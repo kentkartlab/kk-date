@@ -108,16 +108,16 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **72ms** | 780ms | 495ms | 594ms | **6.8x faster** than Day.js |
-| **Time Operations** | **106ms** | 793ms | 340ms | 1676ms | **3.2x faster** than Day.js |
-| **Timezone Conversions** | **255ms** | 1733ms | 13332ms | 3265ms | **6.8x faster** than Moment.js |
-| **Complex Operations** | **149ms** | 1610ms | 749ms | 1788ms | **5.0x faster** than Day.js |
+| **Date Creation & Formatting** | **50ms** | 601ms | 388ms | 441ms | **7.8x faster** than Day.js |
+| **Time Operations** | **81ms** | 604ms | 252ms | 1247ms | **3.1x faster** than Day.js |
+| **Timezone Conversions** | **188ms** | 1449ms | 8725ms | 2787ms | **7.7x faster** than Moment.js |
+| **Complex Operations** | **101ms** | 1260ms | 584ms | 1397ms | **5.8x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
 | Library | Heap per instance | Size (gzipped, as loaded) |
 |---------|-------------------|---------------------------|
-| kk-date | ~160 bytes | 93 KB |
+| kk-date | ~160 bytes | 94 KB |
 | Moment.js | ~456 bytes | 78 KB |
 | Day.js | ~304 bytes | 7 KB |
 | Luxon | ~680 bytes | 58 KB |
