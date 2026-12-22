@@ -67,6 +67,17 @@ describe('offsets', () => {
 			],
 		],
 		[
+			'a weekday behind them',
+			(sign, h, m) => [
+				['timeZoneName', 'GMT'],
+				['literal', sign],
+				['literal', h],
+				['literal', ':'],
+				['timeZoneName', m],
+				['weekday', '5'],
+			],
+		],
+		[
 			'a name behind them',
 			(sign, h, m) => [
 				['timeZoneName', 'GMT'],
@@ -104,6 +115,30 @@ describe('offsets', () => {
 		}
 	});
 
+	// (as older versions of ICU do)
+	test('when the offset of London in winter is only "GMT"', () => {
+		const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format');
+		const { formatToParts } = Intl.DateTimeFormat.prototype;
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
+			configurable: true,
+			get() {
+				const format = get.call(this);
+				return (date) => format(date).replace('GMT+00:00', 'GMT');
+			},
+		});
+		Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+			return formatToParts.call(this, date).map((part) => (part.value === 'GMT+00:00' ? { ...part, value: 'GMT' } : part));
+		};
+		const kk_date = load();
+		for (const [ms, expected] of [
+			[Date.UTC(2024, 0, 15), '+00:00'],
+			[Date.UTC(2024, 6, 15), '+01:00'],
+		]) {
+			expect(moment.tz(ms, 'Europe/London').format('Z')).toBe(expected);
+			expect(new kk_date(ms).tz('Europe/London').format('Z')).toBe(expected);
+		}
+	});
+
 	test('a timezone nobody knows is an error, a date that is none has no offset', () => {
 		let functions;
 		jest.isolateModules(() => {
@@ -133,6 +168,16 @@ describe('names', () => {
 		expect(new kk_date('2024-01-15').config({ locale: 'ru' }).format('DD MMMM YYYY')).toBe('15 январь 2024');
 		expect(new kk_date('15 Ağustos 2024').format('YYYY-MM-DD')).toBe('2024-08-15');
 		expect(() => new kk_date('15 января 2024')).toThrow('Invalid Date');
+	});
+
+	test('when the parts have no month, the name alone is read', () => {
+		const { formatToParts } = Intl.DateTimeFormat.prototype;
+		Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+			return formatToParts.call(this, date).filter(({ type }) => type !== 'month');
+		};
+		const kk_date = load();
+		expect(new kk_date('15 Ağustos 2024').format('YYYY-MM-DD')).toBe('2024-08-15');
+		expect(new kk_date('2024-01-15').config({ locale: 'ru' }).format('DD MMMM')).toBe('15 январь');
 	});
 
 	test('without supportedLocalesOf(), every language is asked for', () => {

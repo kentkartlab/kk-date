@@ -267,8 +267,6 @@ const other_languages = [
 	.join(' ')
 	.split(' ');
 
-const default_en_day_number = new Intl.DateTimeFormat('en', { day: 'numeric' });
-
 const timezone_cache = new Map();
 const timezone_check_cache = new Map();
 const timezone_abbreviation_cache = new Map();
@@ -411,7 +409,6 @@ module.exports.month_numbers = month_numbers;
 module.exports.day_numbers = day_numbers;
 module.exports.iso6391_languages = iso6391_languages;
 module.exports.other_languages = other_languages;
-module.exports.default_en_day_number = default_en_day_number;
 module.exports.format_types_regex = format_types_regex;
 module.exports.timezone_cache = timezone_cache;
 module.exports.timezone_check_cache = timezone_check_cache;

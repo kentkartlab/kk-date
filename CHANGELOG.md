@@ -141,9 +141,9 @@ format explicitly.
 - The source is in `src/`, organized by subject. `require('kk-date/functions')`, `/constants` and `/nope-redis` keep
   working. Loading takes about 6 ms longer.
 - Removed, never documented: `formatter_cache`, `converter_results_cache`, `cached_converter_int`,
-  `timezone_formatter_cache`, `cached_dateTimeFormat` and `cached_dateTimeFormat_with_locale` from `kk-date/constants`,
-  `hasExplicitZone`, `nativeZoneKind`, `closedEngineText`, `isWallCaptureEnabled`, `recordParsedWall` and `ZONE_…` from
-  `kk-date/functions`, `rtf` from `temp_config`.
+  `timezone_formatter_cache`, `cached_dateTimeFormat`, `cached_dateTimeFormat_with_locale` and `default_en_day_number`
+  from `kk-date/constants`, `hasExplicitZone`, `nativeZoneKind`, `closedEngineText`, `isWallCaptureEnabled`,
+  `recordParsedWall` and `ZONE_…` from `kk-date/functions`, `rtf` from `temp_config`.
 - `CHANGELOG.md` is no longer published to npm.
 
 ## v5.1.1

@@ -184,25 +184,19 @@ function exactTimezoneOffset(timezone, date) {
 		// e.g., [timeZoneName: "GMT"], [literal: "+"], [literal: "03"], [literal: ":"], [timeZoneName: "00"]
 		if (offsetStr === '') {
 			// Try to reconstruct offset from split parts
-			const gmtIndex = parts.findIndex((p) => p.type === 'timeZoneName' && p.value.startsWith('GMT'));
-			if (gmtIndex !== -1) {
-				// Collect subsequent parts that form the offset
-				let reconstructed = '';
-				for (let i = gmtIndex + 1; i < parts.length; i++) {
-					const part = parts[i];
-					// Stop if we hit a non-offset part (another timeZoneName that's not numeric)
-					if (part.type === 'timeZoneName' && !/^\d+$/.test(part.value)) {
-						break;
-					}
-					// Collect literals (+, -, :, digits) and numeric timeZoneName parts
-					if (part.type === 'literal' || (part.type === 'timeZoneName' && /^\d+$/.test(part.value))) {
-						reconstructed += part.value;
-					}
+			let reconstructed = '';
+			for (const part of parts.slice(parts.indexOf(offsetPart) + 1)) {
+				const isNumber = /^\d+$/.test(part.value);
+				// Stop at another name of a timezone
+				if (part.type === 'timeZoneName' && !isNumber) {
+					break;
 				}
-				if (reconstructed) {
-					offsetStr = reconstructed;
+				// Collect literals (+, -, :, digits) and numeric timeZoneName parts
+				if (part.type === 'literal' || part.type === 'timeZoneName') {
+					reconstructed += part.value;
 				}
 			}
+			offsetStr = reconstructed;
 		}
 
 		// If still empty or invalid, fallback

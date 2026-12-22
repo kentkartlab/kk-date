@@ -272,6 +272,11 @@ describe('kk-date/functions', () => {
 		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});
 
+	test('getTimezoneLongName() is the name now, in English, when nothing else is given', () => {
+		expect(functions.getTimezoneLongName('Asia/Tokyo')).toBe('Japan Standard Time');
+		expect(functions.getTimezoneLongName('Asia/Tokyo', new Date(0), 'de')).toBe('Japanische Normalzeit');
+	});
+
 	test('converter() gives the fields that exist, in the timezone of the system or of an instance', () => {
 		const date = new Date(2024, 7, 3, 4, 5, 6, 7);
 		expect(functions.converter(date, ['year', 'month', 'day', 'hours', 'minutes', 'seconds', 'milliseconds', 'era'])).toEqual({

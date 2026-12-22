@@ -92,7 +92,7 @@ function dateTimeFormat(orj_this, template) {
 		throw new Error('unkown template for dateTimeFormat !');
 	}
 	const locale = orj_this.temp_config.locale || global_config.locale;
-	const timeZone = effectiveTimezone(orj_this) || undefined;
+	const timeZone = effectiveTimezone(orj_this);
 	return { value: nameFormatter(locale, { ...options, timeZone }), id: `${locale}_${timeZone}_${template}` };
 }
 

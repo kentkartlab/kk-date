@@ -369,14 +369,11 @@ module.exports.SERVICE_START = () => {
  */
 function runner() {
 	try {
-		if (memory.config.status === false) {
-			if (criticalError <= 3) {
-				memory.config.status = true;
-			} else {
-				console.error('nope-redis -> critic error, nope-redis not started');
-				return false;
-			}
+		if (criticalError > 3) {
+			console.error('nope-redis -> critic error, nope-redis not started');
+			return false;
 		}
+		memory.config.status = true;
 		runnerInterval = setInterval(() => {
 			try {
 				if (KILL_SERVICE) {
@@ -385,9 +382,7 @@ function runner() {
 					KILL_SERVICE = false;
 					return true;
 				}
-				if (memory.config.killerIsFinished) {
-					killer();
-				}
+				killer();
 				memory.config.nextKiller = Math.floor(Date.now() / 1000) + intervalSecond;
 			} catch (error) {
 				console.error('nope-redis -> Critical Error flushed all data! > ', error.message);
@@ -404,14 +399,10 @@ function runner() {
 		}
 	} catch (error) {
 		console.error('nope-redis -> Critical Error flushed all data! > ', error.message);
-		if (typeof runnerInterval !== 'undefined') {
-			clearInterval(runnerInterval);
-		}
+		clearInterval(runnerInterval);
 		defaultMemory(true);
 		criticalError++;
-		if (memory.config.status === false) {
-			runner();
-		}
+		runner();
 		return false;
 	}
 }
