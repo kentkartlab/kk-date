@@ -70,8 +70,10 @@ npm run benchmark
 npm run benchmark2
 ```
 
-There is no build step: the package ships the source files `index.js`, `functions.js`,
-`constants.js`, `nope-redis.js` and `index.d.ts` as they are.
+There is no build step: the package ships the source files as they are. `files` in `package.json` is a
+whitelist (`src/**/*.js` and the files in the repository root listed below); tests, docs, benchmarks
+and the changelog are not published. `test/package-contents.test.js` compares the real tarball with
+the files the library loads, so a missing or a superfluous file fails the suite.
 
 ### Development Workflow
 
@@ -149,11 +151,33 @@ function formatDate (dateString) {
 
 ### File Organization
 
-- **Source files**: Repository root (`index.js`, `functions.js`, `constants.js`, `nope-redis.js`) plus the type definitions in `index.d.ts`
+- **Source files**: `src/`, by subject, with the entry points in the repository root and the type definitions in `index.d.ts` (see below)
 - **Test files**: `test/` directory (fixtures in `test/fixtures/`)
 - **Documentation**: `docs/` directory; user-facing changes also go into `CHANGELOG.md`
 - **Benchmarks**: `benchmark.js` and `benchmark2.js` in the repository root
 - **Maintenance scripts**: `scripts/` (format-fixture generator, benchmark-docs updater)
+
+```
+index.js              # entry point: exports src/kk-date.js
+functions.js          # keeps require('kk-date/functions') working (re-exports from src/)
+constants.js          # format templates, global configuration, shared caches
+nope-redis.js         # in-memory cache
+src/
+├── kk-date.js        # the KkDate class, global config, caching, static API
+├── core/             # numbers, digits, bounded maps, instance helpers
+├── calendar/         # calendar arithmetic on year/month/day fields
+├── locale/           # month and weekday names, Intl name formatters
+├── timezone/         # offsets, wall-clock conversions (all DST rules), timezone information
+├── math/             # startOf/endOf, month arithmetic and differences, durations
+├── validate/         # isValid(): numeric templates, dynamic templates, strict checks
+├── format/           # template compiler, field converter, formatter with its result cache
+└── parse/            # auto-detection, numeric and text dates, forced templates, engine zone rules
+```
+
+Modules depend on each other in one direction only: `parse` may use `validate`, `timezone`, `locale`,
+`calendar` and `core`, never the other way round, and only `src/kk-date.js` knows the class. Keep it
+free of cycles. A module-level `let` can only be changed in its own file: export a function that
+changes it (`invalidateFormatSignatures()`, `resetParseCapture()`).
 
 ### Naming Conventions
 

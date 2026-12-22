@@ -1,0 +1,41 @@
+// Time constants and small number helpers.
+
+// From 1973 on every zone's offset is a whole number of minutes (Liberia, the last zone on a
+// local-mean-time offset with seconds, moved to GMT in 1972).
+const WHOLE_MINUTE_OFFSETS_FROM = Date.UTC(1973, 0, 1);
+
+const DAY_MS = 86400000;
+const HOUR_MS = 3600000;
+
+/**
+ * absFloor function
+ *
+ * @param {number} number
+ * @returns {number}
+ */
+function absFloor(number) {
+	if (number < 0) {
+		return Math.ceil(number) || 0;
+	}
+	return Math.floor(number);
+}
+
+/**
+ * padZero
+ *
+ * @param {number} num
+ * @returns {string}
+ */
+const padZero = (num) => String(num).padStart(2, '0');
+
+/**
+ * Rounds half away from zero (moment's absRound): 1.5 -> 2, -1.5 -> -2.
+ *
+ * @param {number} number
+ * @returns {number}
+ */
+function absRound(number) {
+	return number < 0 ? -Math.round(-number) : Math.round(number);
+}
+
+module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, absFloor, padZero, absRound };

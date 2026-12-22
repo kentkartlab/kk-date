@@ -33,7 +33,7 @@ in three system timezones).
 
 ### Tests
 
-- 1,454 → 1,722 tests. Breaking single lines of the library on purpose showed that about a third of such
+- 1,454 → 1,725 tests. Breaking single lines of the library on purpose showed that about a third of such
   changes went unnoticed; the gaps are closed (in a new random sample 80 of 90 are caught, and the rest do
   not change any result). New references: every one-character change of the numeric templates
   against the legacy regexes, moment strict and the engine's own parser, and zone detection on 20,000
@@ -41,6 +41,16 @@ in three system timezones).
 - Tests that could not fail were rewritten with exact expected values: checks such as "the hour is
   between 0 and 23" or "is a string", cache tests that only measured time, and Hermes fallback tests whose
   mock was never used. A test that runs no assertion now fails.
+
+### Package
+
+- The source is organized in `src/` by subject (parsing, timezones, formatting, validation, ...) instead of
+  two files of more than 3,000 lines. The code was moved unchanged: 440,000 random operations and 950,000
+  parse/format/validate results are identical before and after, and so is the speed.
+  `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working. Loading takes about 3 ms
+  longer, and a minified browser bundle is 2 KB (gzip) larger.
+- `CHANGELOG.md` is no longer published to npm (89 KB instead of 96 KB packed). A test compares the
+  published files with the ones the library loads.
 
 ### Development
 

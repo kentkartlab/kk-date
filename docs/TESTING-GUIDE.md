@@ -60,7 +60,7 @@ TZ=Asia/Kolkata npm test
 
 ## Test Structure
 
-### Test File Organization (36 files, 1,722 tests)
+### Test File Organization (37 files, 1,725 tests)
 
 ```
 test/
@@ -81,12 +81,13 @@ test/
 ├── format-tokens.test.js              # Full moment/dayjs token vocabulary (YY, M, Q, DDD, weekday numbers, week-of-year, week-years, k/kk, fractional seconds, Z/z)
 ├── format.test.js                     # Formatting functionality (including overflow time)
 ├── fromNow.test.js                    # Relative time calculations
-├── functions-coverage.test.js         # Coverage tests for functions.js utilities
+├── functions-coverage.test.js         # Coverage tests for the internal utilities (functions.js)
 ├── hermes-fallback.test.js            # Hermes/React Native timezone fallback
 ├── index-coverage.test.js             # Coverage tests for index.js
 ├── native-parser-parity.test.js       # Numeric/ISO inputs outside the templates and zone detection against the engine's own Date parser
 ├── nope-redis.test.js                 # Black-box tests of the vendored nope-redis cache (fake timers: TTL expiry, cleanup interval, LRU bookkeeping, hit/miss stats)
 ├── other.test.js                      # Miscellaneous functionality
+├── package-contents.test.js           # The npm tarball holds exactly the files the library loads, and works after unpacking
 ├── parse-behavior-lock.test.js        # Constructor auto-detection lock: input → detected_format → instant
 ├── parsing-fixes.test.js              # Constructor format argument for every predefined template (incl. 2-digit years), ReDoS inputs, explicit zones checked against the engine itself, anchored text templates, other-language text + time, years 0-99, numeric inputs, locale month names, today-relative inputs, system-zone DST gaps
 ├── real-world-timezone.test.js        # Real-world timezone examples
@@ -719,15 +720,15 @@ tables in `README.md` and `docs/PERFORMANCE.md`.
 (`npm run test:coverage` / `npm test -- --coverage`); Jest fails the run if any metric falls
 below it:
 
-| Metric | Enforced minimum | Measured (36 files, 1,722 tests) |
+| Metric | Enforced minimum | Measured (37 files, 1,725 tests) |
 |--------|------------------|----------------------------------|
-| Statements | 88% | 94.12% |
+| Statements | 88% | 94.30% |
 | Branches | 85% | 91.34% |
-| Functions | 95% | 98.09% |
-| Lines | 88% | 94.08% |
+| Functions | 95% | 98.10% |
+| Lines | 88% | 94.27% |
 
-Coverage is collected from the four runtime files (`index.js`, `functions.js`, `constants.js`,
-`nope-redis.js`). New code should come with tests that keep the measured numbers from dropping:
+Coverage is collected from every runtime file (`src/**/*.js`, `index.js`, `functions.js`,
+`constants.js`, `nope-redis.js`). New code should come with tests that keep the measured numbers from dropping:
 cover the happy path, the error conditions (kk-date throws instead of returning invalid values)
 and the boundary cases (DST transitions, month ends, leap years, year boundaries).
 

@@ -10,7 +10,7 @@
 		"constants.js",
 		"nope-redis.js",
 		"index.d.ts",
-		"CHANGELOG.md"
+		"src/**/*.js"
 	],
 	"engines": {
 		"node": ">=22"
@@ -33,7 +33,8 @@
 			"index.js",
 			"functions.js",
 			"constants.js",
-			"nope-redis.js"
+			"nope-redis.js",
+			"src/**/*.js"
 		],
 		"coverageDirectory": "coverage",
 		"coverageReporters": [

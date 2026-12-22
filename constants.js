@@ -313,7 +313,7 @@ const converter_results_cache = new Map();
 const formatter_cache = new Map();
 
 // Dynamic formatter: part kinds of a compiled template. Each compiled part is
-// { t: <one of these ints>, v: <string> } — produced by compileFormat() in functions.js.
+// { t: <one of these ints>, v: <string> } — produced by compileFormat() in src/format/compile.js.
 // Numeric fields get one kind each so the formatter core reads converter results
 // with direct named property loads instead of a dynamic values[key] access.
 const format_part_types = Object.freeze({
@@ -379,7 +379,7 @@ const format_derived_flags = Object.freeze({
 	OFFSET: 32, // UTC offset minutes of the target timezone
 });
 
-// template string -> frozen compiled template (see getCompiledTemplate in functions.js)
+// template string -> frozen compiled template (see getCompiledTemplate in src/format/compile.js)
 const compiled_templates = new Map();
 
 const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
