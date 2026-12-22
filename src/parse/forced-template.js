@@ -1,19 +1,20 @@
 // Parsing with the constructor's format argument.
 
 const { cc2, cc4 } = require('../core/digits');
-const { getDayOfWeek } = require('../calendar/fields');
+const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { getWeekdayIndex, getMonthNumber, isValidDayName } = require('../locale/names');
-const { parseTemplateFields } = require('../validate/template-fields');
+const { parseTemplateFields, matchesTemplate } = require('../validate/template-fields');
 const { TEMPLATE_DDDD } = require('../validate');
-const { localFromFields, parseToday } = require('./capture');
+const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { namesWrongWeekday } = require('./weekday');
 const { format_types, global_config, format_types_regex_cache } = require('../../constants');
 
 // Forced templates whose weekday word is validated (see parseForcedTemplate).
 const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', 'DD MMMM dddd YYYY']);
 
 /**
- * Constructor forced-format parsing: the input must match the template (its legacy regex — the
- * default-mode isValid semantics), and the template's fields then define the date. Missing fields
+ * Constructor forced-format parsing: the input must match the template (the default-mode isValid
+ * semantics), and the template's fields then define the date. Missing fields
  * follow moment: no date field at all -> today; otherwise a missing year/month defaults to the
  * current one (month: only when a day is given, else January) and a missing day to the 1st;
  * missing time fields are 0. "Today" is the global timezone's date. A 2-digit year in a YYYY field
@@ -25,7 +26,6 @@ const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', '
  * @param {string} template
  */
 function parseForcedTemplate(kk, date, template) {
-	const regex = format_types_regex_cache.get(template);
 	const input = typeof date === 'string' ? date : `${date}`;
 	if (template === TEMPLATE_DDDD) {
 		// A bare weekday name identifies no date: it resolves to today, like moment('Monday', 'dddd').
@@ -33,10 +33,10 @@ function parseForcedTemplate(kk, date, template) {
 			throw new Error(`Invalid format ! ${template} !`);
 		}
 	} else {
-		if (regex === undefined) {
+		if (!format_types_regex_cache.has(template)) {
 			throw new Error(`Unsupported Format! ${template} !`);
 		}
-		if (!regex.test(input)) {
+		if (!matchesTemplate(template, input)) {
 			throw new Error(`Invalid format ! ${format_types[template]} !`);
 		}
 		// Hot shapes keep their charCode fast paths.
@@ -83,7 +83,11 @@ function parseForcedTemplate(kk, date, template) {
 				// the global weekStartDay.
 				const target = getWeekdayIndex(fields.weekday);
 				const weekStart = global_config.weekStartDay;
-				day += ((target - weekStart + 7) % 7) - ((getDayOfWeek(year, month, day) - weekStart + 7) % 7);
+				const days = daysFromCivil(year, month - 1, day);
+				const date = civilFromDays(days + ((target - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
+				year = date >> 9;
+				month = (date >> 5) & 15;
+				day = date & 31;
 			}
 		} else {
 			if (year === -1) {
@@ -100,6 +104,9 @@ function parseForcedTemplate(kk, date, template) {
 	let hour = fields.hour !== -1 ? fields.hour : 0;
 	if (fields.hour12 !== -1) {
 		hour = (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
+	}
+	if (fields.weekday !== null && isStrictParse() && namesWrongWeekday(input, year, month, day)) {
+		noteMismatch();
 	}
 	kk.date = localFromFields(
 		year,

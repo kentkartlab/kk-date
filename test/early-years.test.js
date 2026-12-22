@@ -1,7 +1,7 @@
 const { describe, test, expect, afterAll, beforeEach } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { formatter_cache, converter_results_cache } = require('../constants');
+const { clearTexts } = require('../src/format/result-cache');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const DAY = 86400000;
@@ -17,8 +17,7 @@ beforeEach(() => {
 	kk_date.config({ timezone: 'UTC' });
 	// an earlier test may have formatted the same instant for the same display timezone through
 	// another path: without this its cached text would answer
-	formatter_cache.clear();
-	converter_results_cache.clear();
+	clearTexts();
 });
 
 afterAll(() => {
@@ -64,6 +63,13 @@ describe('years below 1000 and before year 1', () => {
 			}
 		}
 		const template = 'YYYY-MM-DD gggg gg GGGG GG w W';
+		expect(days.map((ms) => new kk_date(ms).format(template))).toEqual(days.map((ms) => moment.utc(ms).format(template)));
+	});
+
+	test('29 February of the years 0-99, year 0 included', () => {
+		// 1900 is no leap year, year 0 is one
+		const template = 'YYYY-MM-DD DDD DDDD d E e w W gggg GGGG';
+		const days = Array.from({ length: 100 }, (_, year) => [utc(year, 1, 28), utc(year, 1, 28) + DAY, utc(year, 1, 28) + 2 * DAY]).flat();
 		expect(days.map((ms) => new kk_date(ms).format(template))).toEqual(days.map((ms) => moment.utc(ms).format(template)));
 	});
 

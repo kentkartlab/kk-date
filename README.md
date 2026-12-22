@@ -1,579 +1,139 @@
-# kk-date - Advanced JavaScript Date Library
+# kk-date
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/Tests-1725%20passed-brightgreen)](https://github.com/kentkartlab/kk-date)
 
-A blazing-fast JavaScript date library with intelligent caching, automatic DST detection, and zero-config timezone handling. Perfect for high-performance applications, real-time systems, and data-intensive operations where speed and accuracy matter most.
+A fast date library for JavaScript: it reads, formats, compares and calculates with dates, in every timezone. No
+dependencies, no plugins, no timezone files to load.
 
-## 🌟 Why Choose kk-date?
-
-### Performance & Efficiency *(measured on Node.js 26; reproduced by CI, results vary)*
 <!-- BENCH:readme-why -->
-- **⚡ Lightning Fast** - Over 40x faster timezone operations than Day.js
-- **🚀 ~95% Less Time Overall** - Fastest in every scenario vs Moment.js, Day.js, and Luxon
-- **💾 Memory Efficient** - Bounded caches with automatic eviction keep long-running processes stable
-- **⚙️ Smart Caching** - ~30% less time on repeated operations with built-in caching
+- **⚡ Fast** - The fastest library, or within 5% of it, in 29 of 29 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
+- **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and a text means the same in
+  every engine
+- **🕐 Timezones and daylight saving time built in** - From the engine, for parsing, display and calculations
+- **🧩 Ready for Temporal** - Takes its objects wherever a date is expected, and gives a `Temporal.Instant`
 
-### Reliability & Safety
-- **🛡️ Fail-Fast Design** - Invalid dates immediately throw errors, preventing silent bugs in production
-- **🎯 Type Safety** - Rejects malformed dates instead of returning unexpected results
-- **✅ Predictable Behavior** - Never continues with invalid dates, unlike libraries that return "Invalid Date"
-- **🔒 Production Tested** - 1,725 tests covering edge cases and DST transitions, with expected values checked against moment, Luxon and `Intl`
-
-### Features & Compatibility
-- **🌍 Accurate Timezone Handling** - Fast, DST-aware timezone conversions and calendar arithmetic (a day stays a day across DST changes)
-- **🧠 Zero-Config DST** - Automatic Daylight Saving Time detection without manual intervention
-- **📊 Big Data Ready** - Handles 1M-operation workloads efficiently
-- **🌍 Production Proven** - Cross-platform compatibility with zero dependencies
-
-## 📦 Installation
+## Installation
 
 ```bash
 npm install kk-date
 ```
 
-## 🚨 Breaking Changes in v5.0.0
+Node.js 22 or later; TypeScript types are included. It is a CommonJS package: `import kk_date from 'kk-date'` works in
+Node.js and with a bundler, which browsers need. The JavaScript it is written in runs in Chrome and Edge 80, Firefox 78
+and Safari 14 or later; the automated tests run in Node.js only.
 
-- **`format_c()` was removed.** Dynamic `format()` templates cover every use case in a single call:
+## Quick Start
 
-```javascript
-// before (v4): date.format_c(' ', 'DD', 'MMMM', 'YYYY')
-date.format('DD MMMM YYYY');
-
-// separators that could read as tokens go in [brackets]:
-// before (v4): date.format_c('T', 'YYYY-MM-DD', 'HH:mm:ss')
-date.format('YYYY-MM-DDTHH:mm:ss');
-```
-
-- **`format()` now supports the full moment/dayjs display-token vocabulary** — `YY M Mo Q Qo DDD
-  DDDo DDDD d dd do e E w wo ww W Wo WW gg gggg GG GGGG H h k kk m s S..SSSSSSSSS Z ZZ z zz zzz`
-  plus in-template `X`/`x` were added to the existing 16 tokens. Because many single letters are
-  now significant, unbracketed literal words in templates can change output — bracket literal text
-  (`'[Week] w'`), exactly as in moment/dayjs. See the
-  [supported tokens table](docs/FORMATTING-GUIDE.md#supported-tokens).
-
-See the [migration guide](docs/FORMATTING-GUIDE.md#migrating-from-format_c-removed-in-v500) for details.
-
-## 🚀 Quick Start
+The results are those with the global timezone UTC; by default it is the timezone of the system.
 
 ```javascript
 const kk_date = require('kk-date');
-
-// Enable caching for high-performance applications
-kk_date.caching({ status: true, defaultTtl: 3600 });
-
-// Create and format dates
-const date = new kk_date('2024-08-23 10:30:00');
-console.log(date.format('YYYY-MM-DD HH:mm:ss')); // 2024-08-23 10:30:00
-
-// Format templates are dynamic: combine the supported tokens any way you like.
-// Templates are compiled once and cached, so custom combinations stay fast.
-console.log(date.format('YYYYMM'));              // 202408
-console.log(date.format('HHmm'));                // 1030
-console.log(date.format('[Created:] DD MMMM')); // Created: 23 August
-
-// Safe error handling - catches invalid dates early!
-try {
-    const invalid = new kk_date('invalid-date'); // ❌ Throws error immediately
-} catch (error) {
-    console.log('Invalid date prevented!'); // ✅ Error caught, no silent bugs
-}
-
-// Pre-validate dates without throwing errors (the static isValid() requires a format template)
-if (kk_date.isValid('2024-13-45', 'YYYY-MM-DD')) { // false - invalid month
-    // Won't execute
-}
-if (kk_date.isValid('2024-08-23', 'YYYY-MM-DD')) { // true - valid date
-    const safeDate = new kk_date('2024-08-23'); // ✅ Safe to create
-}
-
-// isValid accepts ANY display-token template, not just the predefined ones
-kk_date.isValid('31/12/2024 23:59', 'DD/MM/YYYY HH:mm'); // true
-kk_date.isValid('03:45', 'mm:ss');                       // true - minutes:seconds
-
-// Optional strict mode (moment strict parity): real calendar days + wall-clock hours
-kk_date.isValid('2021-02-30', 'YYYY-MM-DD');       // true  - shape check only (default)
-kk_date.isValid('2021-02-30', 'YYYY-MM-DD', true); // false - Feb 30 doesn't exist
-kk_date.isValid('25:00:00', 'HH:mm:ss');           // true  - day-overflow support (default)
-kk_date.isValid('25:00:00', 'HH:mm:ss', true);     // false - strict wall-clock hours
-// Migrating from moment(value, format, true).isValid()? Pass true as the 3rd argument.
-
-// Zero-config timezone conversion with automatic DST detection.
-// Note: a naive string like '2024-08-23 10:30:00' is parsed in the process's LOCAL timezone.
-// The examples below assume the process timezone is UTC (run with TZ=UTC, or call
-// kk_date.setTimezone('UTC')). Pass an absolute instant ('...Z') for identical results everywhere.
-const nyTime = new kk_date('2024-08-23 10:30:00').tz('America/New_York');
-console.log(nyTime.format('HH:mm')); // 06:30 (EDT - automatically detected)
-
-const tokyoTime = new kk_date('2024-08-23 10:30:00').tz('Asia/Tokyo');
-console.log(tokyoTime.format('HH:mm')); // 19:30 (JST)
-
-// Lightning-fast date manipulation
-const tomorrow = new kk_date('2024-08-23 10:30:00').add(1, 'days');
-console.log(tomorrow.format('YYYY-MM-DD')); // 2024-08-24
-```
-
-## 📚 Documentation
-
-### 📖 [Complete API Reference](docs/API-REFERENCE.md)
-Comprehensive documentation of all available methods and properties.
-
-### 🕐 [Timezone Guide](docs/TIMEZONE-GUIDE.md)
-Detailed guide on timezone handling, DST support, and conversion examples.
-
-### 📅 [Formatting Guide](docs/FORMATTING-GUIDE.md)
-Complete list of supported date/time formats with examples.
-
-### ⚙️ [Configuration Guide](docs/CONFIGURATION-GUIDE.md)
-How to configure global settings, locales, and timezone preferences.
-
-### ⚡ [Performance Guide](docs/PERFORMANCE.md)
-Comprehensive benchmarks, optimization strategies, and performance monitoring.
-
-### 🔧 [Advanced Usage](docs/ADVANCED-USAGE.md)
-Advanced features, performance tips, and best practices.
-
-### 🧪 [Testing Guide](docs/TESTING-GUIDE.md)
-How to run tests and contribute to the project.
-
-## 🌍 Timezone Accuracy & Reliability
-
-### Why Timezone Accuracy Matters
-
-Timezone handling is one of the most critical aspects of date libraries. Inconsistent timezone conversions can lead to:
-- **Data corruption** in financial applications
-- **Scheduling conflicts** in calendar systems
-- **User confusion** in global applications
-- **Production bugs** that are hard to detect
-
-### kk-date vs Other Libraries
-
-| Library | Timezone Accuracy | DST Handling | Cross-Platform Consistency | Configuration Required |
-|---------|------------------|--------------|---------------------------|----------------------|
-| **kk-date** | ✅ **Perfect** | ✅ **Automatic** | ✅ **Consistent** | ✅ **Zero Config** |
-| Moment.js | ⚠️ **System Dependent** | ⚠️ **Manual Setup** | ❌ **Inconsistent** | ⚠️ **Complex Setup** |
-| Day.js | ⚠️ **System Dependent** | ⚠️ **Plugin Required** | ❌ **Inconsistent** | ⚠️ **Plugin Setup** |
-
-### Real-World Example
-
-```javascript
-// Test instant: an absolute UTC instant (ISO-8601 with 'Z') is unambiguous on every machine.
-// (A naive string like '2024-08-23 10:00:00' would instead be parsed in the process's local
-// timezone, so pass an absolute instant when you need identical results everywhere.)
-const testDate = '2024-08-23T10:00:00.000Z';
-
-// kk-date: absolute instant converts to the same wall-clock on every system
-const kkDate = new kk_date(testDate).tz('America/New_York');
-console.log(kkDate.format('YYYY-MM-DD HH:mm:ss'));
-// Result: 2024-08-23 06:00:00 (identical on every system)
-
-// Moment.js: requires the moment-timezone add-on for .tz()
-const moment = require('moment-timezone');
-const momentDate = moment(testDate);
-console.log(momentDate.tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'));
-// Result: 2024-08-23 06:00:00 (needs moment-timezone)
-
-// Day.js: requires the utc + timezone plugins for .tz()
-const dayjs = require('dayjs');
-const dayjsDate = dayjs(testDate);
-console.log(dayjsDate.tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'));
-// Result: 2024-08-23 06:00:00 (needs dayjs timezone plugin)
-```
-
-### Cross-Platform Consistency
-
-**kk-date** provides **identical results** across different systems:
-
-```javascript
-// Same code, same results on Windows, macOS, Linux, and Docker.
-// Use an absolute instant (ISO-8601 with 'Z') so the value does not depend on the system timezone.
-const baseTime = '2024-08-23T10:00:00.000Z';
-
-// These results are identical on all platforms:
-console.log(new kk_date(baseTime).tz('UTC').format('YYYY-MM-DD HH:mm:ss'));        // 2024-08-23 10:00:00
-console.log(new kk_date(baseTime).tz('America/New_York').format('YYYY-MM-DD HH:mm:ss')); // 2024-08-23 06:00:00
-console.log(new kk_date(baseTime).tz('Europe/London').format('YYYY-MM-DD HH:mm:ss'));    // 2024-08-23 11:00:00
-console.log(new kk_date(baseTime).tz('Asia/Tokyo').format('YYYY-MM-DD HH:mm:ss'));       // 2024-08-23 19:00:00
-```
-
-### Automatic DST Detection
-
-**kk-date** automatically handles Daylight Saving Time transitions:
-
-```javascript
-// DST transition dates - kk-date handles automatically.
-// (Naive inputs below assume the process timezone is UTC; see the note above.)
-const dstStart = new kk_date('2024-03-10 02:30:00'); // near DST start
-const dstEnd = new kk_date('2024-11-03 02:30:00');   // near DST end
-
-console.log(new kk_date('2024-03-10 02:30:00').tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'));
-// Result: 2024-03-09 21:30:00 (EST, correctly adjusted)
-
-console.log(new kk_date('2024-11-03 02:30:00').tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'));
-// Result: 2024-11-02 22:30:00 (EDT, correctly adjusted)
-
-// Calendar arithmetic keeps the wall-clock time across DST changes (like moment and Luxon), also
-// where the change happens at midnight (America/Santiago, Asia/Beirut, America/Havana, ...):
-kk_date.setTimezone('America/Santiago');
-new kk_date('2024-04-06 00:00:00').add(1, 'days').format('YYYY-MM-DD HH:mm'); // '2024-04-07 00:00' (a 25-hour day)
-
-kk_date.setTimezone('America/New_York');
-new kk_date('2024-11-03 00:00:00').add(1, 'days').format('YYYY-MM-DD HH:mm');   // '2024-11-04 00:00'
-new kk_date('2024-11-03 00:00:00').add(24, 'hours').format('YYYY-MM-DD HH:mm'); // '2024-11-03 23:00'
-new kk_date('2024-03-10 02:30:00').format('HH:mm'); // '03:30' (02:30 does not exist that day)
-```
-
-### Safety Comparison: kk-date vs Others
-
-```javascript
-// ❌ Moment.js & Day.js - Silent failures can cause production bugs
-const momentDate = moment('invalid-date');
-console.log(momentDate.isValid()); // false
-console.log(momentDate.format('YYYY-MM-DD')); // 'Invalid date' - but continues!
-// Risk: This string can propagate through your app causing unexpected behavior
-
-// ✅ kk-date - Fail-fast approach prevents bugs
-try {
-    const kkDate = new kk_date('invalid-date'); // Throws immediately!
-} catch (error) {
-    // Handle error properly - no silent failures
-    console.log('Date validation failed - handling error safely');
-}
-```
-
-### Why Other Libraries Fail
-
-**Moment.js and Day.js** have fundamental issues:
-
-1. **System Timezone Dependency**: Results vary based on the server's timezone
-2. **Manual DST Configuration**: Requires complex setup for DST handling
-3. **Plugin Requirements**: Need additional plugins for timezone support
-4. **Inconsistent Results**: Same code produces different results on different systems
-
-**kk-date** solves these problems with:
-- **Built-in timezone support** (no plugins needed)
-- **Automatic DST detection** (no manual configuration)
-- **Cross-platform consistency** (same results everywhere)
-- **Zero configuration** (works out of the box)
-
-## 🎯 Performance & Reliability
-
-### 🚀 Intelligent Caching System
-
-```javascript
-// Enable caching for repeated work
-kk_date.caching({ status: true, defaultTtl: 3600 });
-
-// Caching speeds up REPEATED operations (the same input parsed/formatted/converted again);
-// see "Cache Performance Impact" below for the measured effect.
-// (Distinct-input / first-time operations are already fast without caching.)
-// Cached parses stay correct: a parse that depends on today's date ('15 March', '14:30') or on the
-// global locale's month names is only reused on the same date / under the same language.
-
-// Monitor cache performance
-const stats = kk_date.caching_status();
-const lookups = stats.totalHits + stats.totalMisses;
-const hitRate = lookups > 0 ? ((stats.totalHits / lookups) * 100).toFixed(1) : 0;
-console.log('Cache hit rate:', hitRate + '%'); // close to 100% for repeated inputs
-console.log('Cache size:', stats.cacheSize + '/' + stats.maxCacheSize); // Current/Max
-
-// Handle millions of operations efficiently
-for (let i = 0; i < 1000000; i++) {
-    const date = new kk_date('2024-08-23 10:00:00');
-    date.tz('America/New_York'); // Much faster on repeat (served from cache)
-}
-```
-
-**When to Enable Caching:**
-- 📊 Data processing pipelines with repeated date operations
-- 🌍 Global applications with multiple timezone conversions
-- ⚡ Real-time systems requiring low-latency date operations
-- 📈 Analytics dashboards with thousands of date calculations
-- 🔄 APIs serving high-frequency date/time requests
-
-### Zero-Config DST Handling
-```javascript
-// Automatic DST detection - no manual configuration needed
-const summerTime = new kk_date('2024-08-23 10:00:00').tz('America/New_York'); // Automatically EDT
-const winterTime = new kk_date('2024-12-23 10:00:00').tz('America/New_York'); // Automatically EST
-
-console.log(summerTime.format('HH:mm')); // Summer time (EDT)
-console.log(winterTime.format('HH:mm')); // Winter time (EST)
-```
-
-### Memory-Efficient Operations
-```javascript
-// Every internal cache is bounded (format results, compiled templates, timezone offsets,
-// Intl formatters, the optional parse cache), so long-running processes do not grow
-const dates = [];
-for (let i = 0; i < 10000; i++) {
-    dates.push(new kk_date('2024-08-23 10:00:00'));
-}
-
-// Lazy loading - Intl formatters for a timezone are created on its first use
-const date = new kk_date('2024-08-23 10:00:00');
-date.tz('America/New_York'); // creates (and caches) the New York formatters
-```
-
-### Date Manipulation
-```javascript
-const date = new kk_date('2024-08-23 10:30:00');
-
-// Add/subtract time
-date.add(2, 'hours');                   // Add 2 hours
-date.add(-1, 'days');                   // Subtract 1 day
-date.add(3, 'months');                  // Add 3 months
-
-// Start/end of periods
-date.startOf('months');                 // Start of month
-date.endOf('weeks');                    // End of week
-```
-
-### Comparison Operations
-```javascript
-const date1 = new kk_date('2024-08-23');
-const date2 = new kk_date('2024-08-25');
-
-date1.isBefore(date2);                  // true
-date1.isAfter(date2);                   // false
-date1.isSame(date2);                    // false
-// diff is measured as (other - this), so a later argument yields a positive result:
-date1.diff(date2, 'days');              // 2
-date2.diff(date1, 'days');              // -2
-```
-
-## 🔧 Configuration
-
-```javascript
-// Global configuration
 kk_date.setTimezone('UTC');
-kk_date.config({ locale: 'en', weekStartDay: 1 }); // Monday
 
-// Instance-specific configuration
-const date = new kk_date('2024-08-23');
-date.config({ 
-    timezone: 'America/New_York',
-    locale: 'tr',
-    weekStartDay: 0
-});
+// Read: day first with dots and dashes, names of months in every language
+new kk_date('2024-08-23 10:30').format('DD MMMM YYYY');     // '23 August 2024'
+new kk_date('23.08.2024 10:30').format('YYYY-MM-DD HH:mm'); // '2024-08-23 10:30'
+new kk_date('23 Ağustos 2024').format('dddd');              // 'Friday'
+
+// Format: any combination of tokens, which are those of moment with few exceptions
+const date = new kk_date('2024-08-23 10:30');
+date.format('YYYYMMDD[-]HHmm');                             // '20240823-1030'
+date.clone().config({ locale: 'tr' }).format('DD MMMM dddd'); // '23 Ağustos Cuma'
+
+// Timezones
+date.clone().tz('America/New_York').format('HH:mm Z');      // '06:30 -04:00'
+new kk_date('2024-08-23 14:00', { timezone: 'Asia/Tokyo' }).toISOString(); // '2024-08-23T05:00:00.000Z'
+
+// Calculate and compare
+date.clone().add(1, 'months').format('YYYY-MM-DD');         // '2024-09-23'
+date.clone().endOf('days').format('HH:mm:ss.SSS');          // '23:59:59.999'
+date.isBefore('2024-08-24');                                // true
+date.diff('2024-08-26 10:30', 'days');                      // 3 (positive: the argument is later)
+date.diff_range('2024-08-25', 'days');                      // ['2024-08-23', '2024-08-24', '2024-08-25']
+
+// Check
+new kk_date('no date');                                     // throws 'Invalid Date'
+new kk_date('2026-02-30').format('YYYY-MM-DD');             // '2026-03-02' (rolls over, like Date)
+new kk_date('2026-02-30', { strict: true });                // throws 'Invalid Date'
+kk_date.isValid('2024-13-45', 'YYYY-MM-DD');                // false
 ```
 
-## 📱 React Native & Hermes Support
-
-kk-date is compatible with **React Native** using the **Hermes** JavaScript engine.
-
-**Tested Environment:**
-- Expo **54**
-- React Native **0.81**
-- Hermes engine enabled
-
-### What Works Out of the Box
-
-All core features work without any additional configuration:
-
-- Date creation, formatting, and parsing
-- `add` (negative amounts subtract), `set`, `get`, `diff`, `diff_range`, `startOf`, `endOf`
-- `isBefore`, `isAfter`, `isSame`, `isBetween`
-- Timezone conversions (`.tz()`)
-- `fromNow` relative time
-- Caching system
-
-### Hermes Intl Compatibility
-
-Hermes has a known limitation with `Intl.DateTimeFormat` — the `timeZoneName: 'longOffset'` option either splits the GMT offset across multiple parts or is not supported at all. kk-date automatically detects and handles this with a built-in fallback:
+`add()`, `set()`, `startOf()`, `endOf()`, `tz()` and `config()` change the instance. Copy it with `clone()` as above, or
+use the class that returns new instances:
 
 ```javascript
-// This works seamlessly on Hermes — no configuration needed
-const date = new kk_date('2024-08-23 10:30:00');
-const istanbul = date.tz('Europe/Istanbul');
-console.log(istanbul.format('YYYY-MM-DD HH:mm')); // 2024-08-23 13:30
+const { immutable: kk_date } = require('kk-date');
+
+const date = new kk_date('2026-12-22');
+date.add(3, 'days').format('YYYY-MM-DD'); // '2026-12-25'
+date.format('YYYY-MM-DD');                // '2026-12-22'
 ```
 
-The fallback uses a date-comparison method to calculate timezone offsets when `longOffset` is unavailable, ensuring correct DST-aware results across all timezones.
+## Documentation
 
-### Installation (React Native)
+- [API Reference](docs/API-REFERENCE.md): every method and function
+- [Formatting Guide](docs/FORMATTING-GUIDE.md): tokens, predefined formats, languages
+- [Timezone Guide](docs/TIMEZONE-GUIDE.md): how texts are read, daylight saving time
+- [Configuration Guide](docs/CONFIGURATION-GUIDE.md): global and instance settings
+- [Performance Guide](docs/PERFORMANCE.md): all benchmarks, the first call, the optional cache
+- [Advanced Usage](docs/ADVANCED-USAGE.md): recipes, coming from moment, Day.js and Luxon
+- [Changelog](CHANGELOG.md)
 
-```bash
-npm install kk-date
-```
+## Upgrading
 
-No polyfills or additional packages required.
+**To 5.2:** some texts were read as a date nobody meant. They are now read as they are written, or rejected. Check these if
+your application passes texts without a format:
 
-```javascript
-// CommonJS (Metro bundler compatible)
-const kk_date = require('kk-date');
+| Text | Before | Now |
+|------|--------|-----|
+| `4.1.2024`, `4-1-2024`, `4 1 2024` | 1 April | 4 January, like `04.01.2024` |
+| `04-01-24` | 1 April 2024 | 4 January 2024 |
+| `15 Jan 24` | 24 January 2015 | 15 January 2024 |
+| `January 15` | in 2001 | in the current year, like `15 January` |
+| `5`, `1/15`, `Foo 2024`, `12.30.45`, `32 January` | some date | `Invalid Date` |
 
-const date = new kk_date('2024-08-23');
-console.log(date.format('DD/MM/YYYY')); // 23/08/2024
-```
+Dates with slashes are still month first (`1/4/2024` is 4 January). Everything else is in the [changelog](CHANGELOG.md).
 
----
+**From 5.0 or 4:** see also "Read before upgrading from 5.0.x" in the changelog. In version 5, `format_c()` is gone, see the
+[Formatting Guide](docs/FORMATTING-GUIDE.md#upgrading-from-version-4).
 
-## 🌍 Browser Support
+## Benchmarks
 
-- Chrome / Edge 80+
-- Firefox 78+
-- Safari 14+
-- Node.js 22+
-- Internet Explorer is not supported (the package ships untranspiled ES2020)
-
-`fromNow()` needs `Intl.RelativeTimeFormat`; everything else needs `Intl.DateTimeFormat` with
-timezone support. See the [API Reference](docs/API-REFERENCE.md#browser-compatibility) for details.
-
-## 📊 Performance Benchmarks
-
-> **Note:** All performance figures in this README come from our own benchmark suite on Node.js 26 and are **refreshed by CI** (the "Update Benchmark Docs" workflow runs `benchmark.js` + `benchmark2.js` after the tests pass on every push to `dev` that changes JavaScript, uploads the JSON results and updates these tables). They are **not guarantees** — results vary by workload, hardware, Node version, and caching. Reproduce locally with `node benchmark.js` / `node benchmark2.js`.
-
-### Real-World Sequential Operations (1000 days, 100 operations/day)
-
-Our benchmark simulates real-world usage by processing 1000 sequential days with 100 operations per day. This reflects typical production scenarios where dates are processed in sequence rather than synthetic benchmarks.
-
-**Run the benchmark yourself:**
-```bash
-node benchmark2.js
-```
-
-**Representative run (Node.js 26) — refreshed by CI (see the "Update Benchmark Docs" workflow artifacts). Numbers vary run-to-run.** Totals are for 100,000 operations per scenario:
+1000 consecutive days with 100 operations a day, time for all 100,000 on Node.js 26. The
+[Performance Guide](docs/PERFORMANCE.md) has the single tests, the comparison with `Date`, `Intl` and Temporal, and how
+to run them.
 
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **148ms** | 1163ms | 768ms | 1026ms | **~81% less time (5.2x faster)** than Day.js |
-| **Time Operations** | **188ms** | 1304ms | 635ms | 2910ms | **~70% less time (3.4x faster)** than Day.js |
-| **Timezone Conversions** | **462ms** | 3385ms | 19514ms | 4586ms | **~86% less time (7.3x faster)** than Moment |
-| **Complex Operations** | **254ms** | 2555ms | 1271ms | 3056ms | **~80% less time (5.0x faster)** than Day.js |
+| **Date Creation & Formatting** | **53ms** | 431ms | 335ms | 371ms | **6.3x faster** than Day.js |
+| **Time Operations** | **64ms** | 460ms | 182ms | 1039ms | **2.9x faster** than Day.js |
+| **Timezone Conversions** | **99ms** | 1030ms | 10764ms | 2246ms | **10.4x faster** than Moment.js |
+| **Complex Operations** | **72ms** | 928ms | 491ms | 1169ms | **6.8x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
-### Overall Performance Summary
-
-kk-date wins the overall sequential run and every individual scenario above.
-
-<!-- BENCH:readme-overall -->
-| Library | Total Time | Operations/sec | Performance |
-|---------|------------|---------------|-------------|
-| **kk-date** | **1.05s** | **379,999 ops/sec** | 🏆 **Winner** |
-| Moment.js | 8.41s | 47,582 ops/sec | ~699% more time (8.0x slower) |
-| Luxon | 11.58s | 34,546 ops/sec | ~1000% more time (11.0x slower) |
-| Day.js | 22.19s | 18,027 ops/sec | **~2008% more time (21.1x slower)** |
-<!-- /BENCH:readme-overall -->
-
-### Memory & Bundle Size
-
-Net heap delta after creating 100,000 date instances (from `node benchmark.js`). This metric is **dominated by GC timing**, so it is noisy and several libraries can show a *negative* net delta — it is not a unique kk-date property. Sizes are measured the same way for every library by the docs generator: the gzipped total of the files Node.js loads for it (`require()` of kk-date; `moment-timezone` with its bundled zone data; Day.js with the `utc`, `timezone` and `customParseFormat` plugins the benchmark uses; Luxon). kk-date ships unminified source.
-
 <!-- BENCH:readme-memory -->
-| Library | Heap Δ / 100k instances* | Size (gzipped, as loaded) | DST Support |
-|---------|--------------------------|---------------------------|-------------|
-| **kk-date** | ~-17 MB* | **67 KB** | **Built-in** |
-| Moment.js | ~-1 MB* | 78 KB | Plugin required |
-| Day.js | ~-4 MB* | 7 KB | Plugin required |
-| Luxon | ~+5 MB | 58 KB | Built-in |
+| Library | Heap per instance | Size (gzipped, as loaded) |
+|---------|-------------------|---------------------------|
+| kk-date | ~158 bytes | 93 KB |
+| Moment.js | ~456 bytes | 78 KB |
+| Day.js | ~304 bytes | 7 KB |
+| Luxon | ~664 bytes | 58 KB |
 <!-- /BENCH:readme-memory -->
 
-<sub>* GC-timing artifact — varies run-to-run and can be negative for multiple libraries; reproduce with `node benchmark.js`.</sub>
+The size is that of all files Node.js loads, compressed. kk-date is published as readable source, not minified.
 
-kk-date's real memory advantages come from **bounded caches** (LRU eviction or clearing when full) and creating few intermediate objects — which keep long-running processes stable. The exact heap-delta number is not a guarantee.
+## React Native
 
-```javascript
-// Measurement methodology:
-const before = process.memoryUsage().heapUsed;
-// Create 100,000 date instances...
-const after = process.memoryUsage().heapUsed;
-console.log((after - before) / 1024 / 1024, 'MB'); // GC-dependent; can be negative
-```
+kk-date works with Hermes, last checked with React Native 0.88 on a virtual device with Android 14. `fromNow()` and
+`toTemporalInstant()` throw there, because Hermes has neither `Intl.RelativeTimeFormat` nor `Temporal`.
 
-### Cache Performance Impact
+## Contributing
 
-**Without Cache vs With Cache (representative run):**
-<!-- BENCH:readme-cache -->
-- **~30% less time** on repeated operations when cache is enabled
-- Average operation time: ~37ms → ~26ms with cache
-- Cache hit ratio: **100%** for repeated operations
-<!-- /BENCH:readme-cache -->
-- Memory overhead: minimal (every cache is bounded: the parse cache evicts least-recently-used entries above 10,000, the internal caches are cleared when they reach their limit)
+Issues and pull requests are welcome, see the [Contributing Guide](docs/CONTRIBUTING.md).
 
-**Why Enable Caching:**
-```javascript
-// Enable for high-performance scenarios
-kk_date.caching({ status: true, defaultTtl: 3600 });
+## License
 
-// Perfect for:
-// ✅ Repeated timezone conversions (the biggest cache win)
-// ✅ Frequently re-formatting the same inputs
-// ✅ Large-scale data processing (handles 1M ops efficiently)
-// ✅ Hot paths that re-convert/re-format the same instants
-```
-
-### Key Performance Advantages
-
-<!-- BENCH:readme-advantages -->
-- **⚡ ~95% less time** on average vs competing libraries (comprehensive benchmark)
-- **🚀 up to ~98% less time** in timezone operations (critical for global apps)
-- **📊 Big-data ready** - efficient for bulk/1M-operation workloads
-- **💾 Stable memory** - bounded caches with automatic eviction; net heap delta is GC-dependent (often negative)
-- **⚙️ ~30% less time** with smart caching enabled
-- **🌍 Over 40x faster** than Day.js in timezone conversions (Day.js takes ≈4122% more time)
-<!-- /BENCH:readme-advantages -->
-- **✅ Production tested** with 1,725 tests
-
-## 🤝 Contributing
-
-We welcome contributions! Please see our [Contributing Guide](docs/CONTRIBUTING.md) for details.
-
-### Running Tests
-```bash
-npm test                    # Run all tests
-npm test -- --watch        # Run tests in watch mode
-npm test -- --coverage     # Run tests with coverage
-```
-
-### Running Benchmarks
-```bash
-node benchmark.js           # Run comprehensive benchmark suite
-node benchmark2.js          # Run sequential 1000-day benchmark
-```
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- Inspired by modern date libraries like Moment.js and Day.js
-- Built with performance and developer experience in mind
-- Comprehensive timezone support using IANA timezone database
-
-## 📞 Support
-- 🐛 **Issues**: [GitHub Issues](https://github.com/kentkartlab/kk-date/issues)
-- 📖 **Documentation**: [Full Documentation](docs/)
-- 💬 **Discussions**: [GitHub Discussions](https://github.com/kentkartlab/kk-date/discussions)
-
-## ⚠️ Disclaimer
-
-This software is provided "as is", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and noninfringement. Use of the kk-date package is at your own risk. The maintainers and contributors do not guarantee that the package will function without errors or produce accurate results in all scenarios. In no event shall the authors or contributors be held liable for any damages, losses, or issues arising from the use of this package.
-
-## 🚀 What's Next?
-
-We're constantly working to improve kk-date! Here are some exciting features we're planning:
-
-- **🌐 Web Workers Support** - Asynchronous date operations for better performance
-- **📦 Tree Shaking** - Bundle size optimization for production builds
-- **🔌 Plugin System** - Extensible architecture for custom functionality
-- **🎯 Enhanced Caching** - More intelligent cache strategies for specific use cases
-
-✅ **Template Compilation** shipped: `format()` now compiles any token combination once and caches it —
-see the [Formatting Guide](docs/FORMATTING-GUIDE.md#custom-formatting).
-
-## 💡 Pro Tips
-
-- **Enable caching** for applications with repeated timezone operations
-- **Use instance configuration** for date-specific settings
-- **Monitor cache statistics** in production for optimal performance
-- **Test DST transitions** thoroughly in your application
-- **Consider memory usage** for high-frequency operations
-
----
-
-**Made with ❤️ for the JavaScript community**
+[MIT](LICENSE)

@@ -111,7 +111,11 @@ describe('isValid(input, template, true) matches moment strict', () => {
 		expect(kk_date.isValid('31 February 2024', 'DD MMMM YYYY')).toBe(true);
 		expect(kk_date.isValid('Febuary 2024', 'MMMM YYYY')).toBe(true);
 		expect(kk_date.isValid('2021-02-30', 'YYYY-MM-DD')).toBe(true);
-		expect(kk_date.isValid('anything at all', 'dddd')).toBe(true);
+		expect(kk_date.isValid('Mondai', 'dddd')).toBe(true);
+		// 'dddd' used to accept any input at all, null and numbers included; it has the shape of a name now, like 'ddd'
+		for (const input of ['anything at all', '2024-01-15', '', null, undefined, 123]) {
+			expect(kk_date.isValid(input, 'dddd')).toBe(false);
+		}
 	});
 
 	test('names in other supported languages are accepted (kk is multilingual)', () => {
@@ -249,22 +253,24 @@ describe('Hermes-style "24" midnight is hour 0 of the same day', () => {
 		Intl.DateTimeFormat = OriginalDateTimeFormat;
 		constants.timezone_cache.clear();
 		constants.long_timezone_cache.clear();
-		constants.converter_results_cache.clear();
-		constants.timezone_formatter_cache.clear();
-		constants.cached_converter_int.clear();
+		constants.fallback_formatters.clear();
 	});
 	test('fallback offset at local midnight is not off by 24 hours', () => {
 		constants.timezone_cache.clear();
 		constants.long_timezone_cache.clear();
+		constants.fallback_formatters.clear();
 		expect(getTimezoneOffset('Europe/Istanbul', new Date(Date.UTC(2024, 0, 14, 21)))).toBe(3 * 3600000);
 		expect(getTimezoneOffset('America/New_York', new Date(Date.UTC(2024, 0, 15, 5)))).toBe(-5 * 3600000);
 		expect(getTimezoneOffset('UTC', new Date(Date.UTC(2024, 0, 15)))).toBe(0);
 	});
-	test('formatting a UTC midnight through the Intl fallback prints 00, not 24', () => {
-		constants.converter_results_cache.clear();
-		constants.timezone_formatter_cache.clear();
+	test('a midnight is printed as 00, not 24', () => {
+		constants.timezone_cache.clear();
+		constants.long_timezone_cache.clear();
+		constants.fallback_formatters.clear();
 		kk_date.config({ timezone: 'Europe/Istanbul' });
 		expect(new kk_date(Date.UTC(2024, 0, 15)).tz('UTC').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 14, 21)).format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 15, 5)).tz('America/New_York').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
 });

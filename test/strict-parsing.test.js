@@ -1,0 +1,306 @@
+const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
+const kk_date = require('../index');
+const { format_types } = require('../constants');
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const STRICT = { strict: true };
+
+function reset() {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en', strict: false });
+	kk_date.caching({ status: false });
+}
+beforeEach(reset);
+afterAll(reset);
+
+const pad = (value) => String(value).padStart(2, '0');
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const outcome = (...args) => {
+	try {
+		return new kk_date(...args).format('YYYY-MM-DD HH:mm:ss');
+	} catch (error) {
+		return error.message;
+	}
+};
+
+describe('strict: a date that does not exist is invalid', () => {
+	// each spelling takes its own way through the parser
+	const SPELLINGS = {
+		'YYYY-MM-DD': (y, m, d) => `${y}-${pad(m)}-${pad(d)}`,
+		'DD.MM.YYYY': (y, m, d) => `${pad(d)}.${pad(m)}.${y}`,
+		'DD-MM-YYYY HH:mm': (y, m, d) => `${pad(d)}-${pad(m)}-${y} 00:00`,
+		'YYYY-MM-DD HH:mm:ss': (y, m, d) => `${y}-${pad(m)}-${pad(d)} 00:00:00`,
+		'YYYY.MM.DD': (y, m, d) => `${y}.${pad(m)}.${pad(d)}`,
+		YYYYMMDD: (y, m, d) => `${y}${pad(m)}${pad(d)}`,
+		YYYYMMDDHHmmss: (y, m, d) => `${y}${pad(m)}${pad(d)}000000`,
+		'D.M.YYYY': (y, m, d) => `${d}.${m}.${y}`,
+		'M/D/YYYY': (y, m, d) => `${m}/${d}/${y}`,
+		'D MMM YYYY': (y, m, d) => `${d} ${MONTHS[m - 1]} ${y}`,
+		'MMM D, YYYY': (y, m, d) => `${MONTHS[m - 1]} ${d}, ${y}`,
+		'D MMM YYYY HH:mm': (y, m, d) => `${d} ${MONTHS[m - 1]} ${y} 00:00`,
+		'YYYY-MM-DDTHH:mm:ss': (y, m, d) => `${y}-${pad(m)}-${pad(d)}T00:00:00`,
+		'YYYY-MM-DDTHH:mm': (y, m, d) => `${y}-${pad(m)}-${pad(d)}T00:00`,
+		'YYYY-MM-DDTHH:mm:ssZ': (y, m, d) => `${y}-${pad(m)}-${pad(d)}T00:00:00Z`,
+		'YYYY-MM-DDTHH:mmZ': (y, m, d) => `${y}-${pad(m)}-${pad(d)}T00:00Z`,
+		'YYYY-MM-DDTHH:mm:ss+03:00': (y, m, d) => `${y}-${pad(m)}-${pad(d)}T00:00:00+03:00`,
+		'+YYYYYY-MM-DD': (y, m, d) => `+00${y}-${pad(m)}-${pad(d)}`,
+		'ddd, DD MMM YYYY GMT': (y, m, d) => `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${pad(d)} ${MONTHS[m - 1]} ${y} 00:00:00 GMT`,
+	};
+
+	test.each(Object.keys(SPELLINGS))('%s', (name) => {
+		const wrong = [];
+		for (const y of [1900, 2000, 2023, 2024]) {
+			for (let m = 1; m <= 12; m++) {
+				for (let d = 27; d <= 31; d++) {
+					const text = SPELLINGS[name](y, m, d);
+					const date = new Date(Date.UTC(y, m - 1, d));
+					const exists = date.getUTCDate() === d;
+					const lenient = outcome(text);
+					const strict = outcome(text, undefined, STRICT);
+					// the same date as without strict, or none
+					if (strict !== (exists ? lenient : 'Invalid Date')) {
+						wrong.push(`${text}: ${strict}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('a 0 is neither a day nor a month, and not the year 2000', () => {
+		for (const text of ['Jan 0 15', '0/01-24']) {
+			expect(() => new kk_date(text, { strict: true })).toThrow('Invalid Date');
+		}
+	});
+
+	test('without strict it still rolls over', () => {
+		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-30', undefined, { strict: false })).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-30', undefined, {})).toBe('2026-03-02 00:00:00');
+	});
+
+	test('the hours 24-29 are invalid, except 24:00 at the end of a day', () => {
+		for (const [text, expected] of [
+			['2026-12-22 25:30:00', 'Invalid Date'],
+			['2026-12-22 25:30', 'Invalid Date'],
+			['22.12.2026 29:59:59', 'Invalid Date'],
+			['2026-12-22 24:00:01', 'Invalid Date'],
+			['2026-12-22 24:00:00', '2026-12-23 00:00:00'],
+			['22.12.2026 24:00', '2026-12-23 00:00:00'],
+			['2026-12-22T24:00:00', '2026-12-23 00:00:00'],
+			['2026-12-22 23:59:59', '2026-12-22 23:59:59'],
+		]) {
+			expect(`${text} ${outcome(text, undefined, STRICT)}`).toBe(`${text} ${expected}`);
+		}
+		expect(() => new kk_date('25:30:00', undefined, STRICT)).toThrow('Invalid Date');
+		expect(new kk_date('23:30:00', undefined, STRICT).format('HH:mm:ss')).toBe('23:30:00');
+		expect(new kk_date('25:30:00').format('HH:mm:ss')).toBe('01:30:00');
+	});
+
+	test('inputs that are no text are not affected', () => {
+		const instant = Date.UTC(2026, 1, 28);
+		expect(new kk_date(instant, undefined, STRICT).getTime()).toBe(instant);
+		expect(new kk_date(new Date(instant), undefined, STRICT).getTime()).toBe(instant);
+		expect(new kk_date(new kk_date(instant), undefined, STRICT).getTime()).toBe(instant);
+	});
+});
+
+describe('strict: a weekday that is not that of the date is invalid', () => {
+	test('in every place a weekday can be, in several languages', () => {
+		// 23 August 2024 was a Friday
+		for (const [right, wrong] of [
+			['Friday, 23 August 2024', 'Monday, 23 August 2024'],
+			['23 August 2024 Friday', '23 August 2024 Saturday'],
+			['23 August Friday, 2024', '23 August Thursday, 2024'],
+			['23 August Friday 2024', '23 August Thursday 2024'],
+			['Friday, 23 August 2024 14:30', 'Monday, 23 August 2024 14:30'],
+			['Fri Aug 23 2024 14:30', 'Mon Aug 23 2024 14:30'],
+			['Fri, 23 Aug 2024 10:30:00 GMT', 'Mon, 23 Aug 2024 10:30:00 GMT'],
+			['Fri 23.08.2024', 'Mon 23.08.2024'],
+			['Friday, 8/23/2024', 'Monday, 8/23/2024'],
+			['Cuma, 23 Ağustos 2024', 'Pazartesi, 23 Ağustos 2024'],
+			['Cuma 23.8.2024 10:30', 'Pazar 23.8.2024 10:30'],
+			['ven. 23 août 2024', 'lun. 23 août 2024'],
+			// ("dim.", Sunday, is only known with its period)
+			['ven. 23 août 2024', 'dim. 23 août 2024'],
+		]) {
+			expect(`${right} ${outcome(right, STRICT)}`).toBe(`${right} ${outcome(right)}`);
+			expect(outcome(right)).toMatch(/^2024-08-23/);
+			expect(`${wrong} ${outcome(wrong, STRICT)}`).toBe(`${wrong} Invalid Date`);
+			expect(outcome(wrong)).toMatch(/^2024-08-23/);
+		}
+	});
+
+	test('the weekday belongs to the date in the text, not to the displayed one', () => {
+		// 23:30 on Friday in New York is Saturday in Tokyo
+		kk_date.config({ timezone: 'Asia/Tokyo' });
+		expect(outcome('Fri, 23 Aug 2024 23:30:00 -0400', STRICT)).toBe('2024-08-24 12:30:00');
+		expect(outcome('Sat, 23 Aug 2024 23:30:00 -0400', STRICT)).toBe('Invalid Date');
+	});
+
+	test('a name that is another day or a month in another language is no contradiction', () => {
+		for (const [text, expected] of [
+			['So, 25.08.2024', '2024-08-25'], // Sunday in German, Saturday in Czech
+			['So, 24.08.2024', '2024-08-24'],
+			['15 mar 2024', '2024-03-15'], // Tuesday in Spanish
+			['1st Jan 2024', '2024-01-01'], // "st" is Wednesday in Czech
+			['Jan 1, 2024 10:30 PM', '2024-01-01'],
+		]) {
+			expect(`${text} ${outcome(text, STRICT).slice(0, 10)}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	test('what Date and format() print is read back', () => {
+		for (let i = 0; i < 60; i++) {
+			const date = new Date(2024, 0, 1 + 13 * i, 10, 30);
+			for (const text of [date.toString(), date.toUTCString(), date.toISOString(), new kk_date(date).format('dddd, DD MMMM YYYY HH:mm')]) {
+				expect(`${text} ${new kk_date(text, STRICT).getTime()}`).toBe(`${text} ${date.getTime()}`);
+			}
+		}
+	});
+
+	test('with a format that has no year, it is the weekday in the current year', () => {
+		const date = moment();
+		const text = date.format('DD MMMM dddd');
+		expect(outcome(text, 'DD MMMM dddd', STRICT)).toBe(date.format('YYYY-MM-DD 00:00:00'));
+		expect(
+			outcome(date.format('DD MMMM [').concat(moment(date).add(1, 'day').format('dddd'), ']').replace(/[[\]]/g, ''), 'DD MMMM dddd', STRICT),
+		).toBe('Invalid Date');
+	});
+});
+
+describe('strict with a format follows moment strict', () => {
+	const SAMPLES = {
+		'YYYY-MM-DD': ['2026-02-28', '2026-02-29', '2024-02-29', '2026-13-01', '26-02-01'],
+		'DD.MM.YYYY': ['31.04.2026', '30.04.2026', '04.01.24', '1.2.2024'],
+		'YYYY-DD-MM': ['2026-30-02', '2026-28-02'],
+		'DD/MM/YYYY': ['29/02/2023', '29/02/2024'],
+		'HH:mm': ['23:59', '24:00', '25:00', '12:30:15'],
+		'HH:mm:ss': ['24:00:00', '24:00:01', '29:00:00'],
+		'hh:mm': ['12:30 PM', '13:30 PM', '00:30 AM'],
+		'DD MMMM YYYY': ['31 April 2026', '30 April 2026', '30 Apr 2026', '30 Foo 2026', '1 April 2026'],
+		'DD MMM YYYY': ['30 Apr 2026', '30 April 2026', '31 Apr 2026'],
+		'dddd, DD MMMM YYYY': ['Friday, 23 August 2024', 'Monday, 23 August 2024'],
+		'YYYY-MM-DD HH:mm:ss': ['2026-12-22 25:30:00', '2026-12-22 23:30:00', '2026-02-30 10:00:00'],
+	};
+
+	test.each(Object.keys(SAMPLES))('%s', (template) => {
+		// kk-date's 'hh:mm' stands for 'hh:mm A'
+		const reference = template === 'hh:mm' ? 'hh:mm A' : template;
+		for (const text of SAMPLES[template]) {
+			const expected = moment(text, reference, true);
+			let actual = null;
+			try {
+				actual = new kk_date(text, template, STRICT).getTime();
+			} catch (error) {
+				expect(error.message).toMatch(/^Invalid (Date|format)/);
+			}
+			expect(`${text} ${actual}`).toBe(`${text} ${expected.isValid() ? expected.valueOf() : null}`);
+		}
+	});
+
+	test('it agrees with isValid(text, format, true) for every predefined format', () => {
+		const values = ['2024-02-29 23:59:59', '2023-08-05 07:08:09', '2024-12-31 00:00:00'].map((text) => moment(text));
+		const wrong = [];
+		let valid = 0;
+		for (const template of Object.keys(format_types)) {
+			for (const value of values) {
+				const text = new kk_date(value.toDate()).format(template);
+				// also the text of one format read with the next one
+				for (const candidate of [String(text), String(text).replace(/\d(?=\D*$)/, '9')]) {
+					// isValid() cannot know the year of a text without one. The constructor takes the current
+					// year, in which the day has to exist and to be on the weekday the text names. (moment
+					// reads "05 August Saturday" as a Wednesday: its own weekday is compared here.)
+					let allowed = kk_date.isValid(candidate, template, true);
+					if (allowed && !template.includes('YYYY') && template.includes('DD')) {
+						const date = moment(candidate, template, true);
+						allowed = date.isValid() && (!template.includes('dddd') || candidate.includes(date.format('dddd')));
+					}
+					valid += allowed ? 1 : 0;
+					if (!outcome(candidate, template, STRICT).startsWith('Invalid') !== allowed) {
+						wrong.push(`${template} "${candidate}": isValid ${allowed}, constructor ${outcome(candidate, template, STRICT)}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(valid).toBeGreaterThan(100);
+	});
+
+	test('a day the current month does not have is invalid without a month', () => {
+		const daysInMonth = moment().daysInMonth();
+		for (const day of [28, 29, 30, 31]) {
+			expect(`${day} ${!outcome(String(day), 'DD', STRICT).startsWith('Invalid')}`).toBe(`${day} ${day <= daysInMonth}`);
+		}
+	});
+
+	test('a bare weekday is a day of this week, also when the week reaches into another month', () => {
+		const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+		try {
+			// a Tuesday, a Sunday and a Saturday next to the ends of a month and a year
+			for (const now of [new Date(2026, 11, 1, 12), new Date(2026, 7, 30, 12), new Date(2026, 0, 31, 12), new Date(2026, 11, 31, 12)]) {
+				jest.useFakeTimers({ now });
+				for (let weekStartDay = 0; weekStartDay <= 6; weekStartDay++) {
+					kk_date.config({ weekStartDay });
+					const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - weekStartDay + 7) % 7));
+					const read = DAYS.map((name) => new kk_date(name, 'ddd', STRICT).format('YYYY-MM-DD')).sort();
+					// the seven days from the start of the week on, each on its own weekday
+					const week = Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+					expect(read).toEqual(week.map((date) => moment(date).format('YYYY-MM-DD')));
+					for (const date of week) {
+						expect(new kk_date(DAYS[date.getDay()], 'ddd').format('YYYY-MM-DD')).toBe(moment(date).format('YYYY-MM-DD'));
+					}
+				}
+			}
+		} finally {
+			jest.useRealTimers();
+			kk_date.config({ weekStartDay: 0 });
+		}
+	});
+});
+
+describe('how strict is turned on', () => {
+	test('true is short for { strict: true }, like the third argument of moment', () => {
+		expect(outcome('2026-02-30', 'YYYY-MM-DD', true)).toBe('Invalid Date');
+		expect(outcome('2026-02-28', 'YYYY-MM-DD', true)).toBe('2026-02-28 00:00:00');
+		expect(outcome('2026-02-30', 'YYYY-MM-DD', false)).toBe('2026-03-02 00:00:00');
+	});
+
+	test('the options can be the second argument', () => {
+		expect(outcome('2026-02-30', STRICT)).toBe('Invalid Date');
+		expect(outcome('2026-02-28', STRICT)).toBe('2026-02-28 00:00:00');
+	});
+
+	test('config({ strict: true }) is the default of every text, and an option overrides it', () => {
+		kk_date.config({ strict: true });
+		expect(outcome('2026-02-30')).toBe('Invalid Date');
+		expect(outcome('2026-02-30', 'YYYY-MM-DD')).toBe('Invalid Date');
+		expect(() => new kk_date('2026-02-01').isBefore('2026-02-30')).toThrow('Invalid Date');
+		expect(() => new kk_date('2026-02-01').diff('2026-02-30', 'days')).toThrow('Invalid Date');
+		expect(outcome('2026-02-30', undefined, { strict: false })).toBe('2026-03-02 00:00:00');
+		kk_date.config({ locale: 'en' }); // says nothing about strict
+		expect(outcome('2026-02-30')).toBe('Invalid Date');
+		kk_date.config({ strict: false });
+		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
+	});
+
+	test('anything but a boolean is an error', () => {
+		for (const strict of ['true', 1, null]) {
+			expect(() => kk_date.config({ strict })).toThrow('strict must be a boolean');
+			expect(() => new kk_date('2026-02-28', undefined, { strict })).toThrow('strict must be a boolean');
+		}
+		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
+	});
+
+	test('a cached parse is only used for the same strictness', () => {
+		kk_date.caching({ status: true });
+		for (let i = 0; i < 3; i++) {
+			expect(outcome('30.02.2026 10:00')).toBe('2026-03-02 10:00:00');
+			expect(outcome('30.02.2026 10:00', undefined, STRICT)).toBe('Invalid Date');
+			expect(outcome('30 February 2026', 'DD MMMM YYYY')).toBe('2026-03-02 00:00:00');
+			expect(outcome('30 February 2026', 'DD MMMM YYYY', STRICT)).toBe('Invalid Date');
+			expect(outcome('28.02.2026 10:00', undefined, STRICT)).toBe('2026-02-28 10:00:00');
+		}
+	});
+});

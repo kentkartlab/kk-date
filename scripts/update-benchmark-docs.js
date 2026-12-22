@@ -58,16 +58,12 @@ function loadedSize(lib) {
 	return `${Math.round(bytes / 1024)} KB`;
 }
 
-// Static (non-benchmark) column for the memory table.
-const DST = { 'kk-date': 'Built-in', 'Moment.js': 'Plugin required', 'Day.js': 'Plugin required', Luxon: 'Built-in' };
-
 const SEQ_ORDER = ['Date Creation & Formatting', 'Time Operations', 'Timezone Conversions', 'Complex Operations'];
 const LIBS = ['kk-date', 'Moment', 'Day.js', 'Luxon'];
 const COMPETS = ['Moment', 'Day.js', 'Luxon'];
 
 const round = (v) => Math.round(v);
 const secs = (ms) => `${(ms / 1000).toFixed(2)}s`;
-const ops = (n) => n.toLocaleString('en-US');
 
 function loadInputs() {
 	const args = process.argv.slice(2);
@@ -91,137 +87,109 @@ function loadInputs() {
 }
 
 // ---- table generators ----
-function seqRows(seq) {
-	return SEQ_ORDER.map((name) => {
-		const s = seq.scenarios[name];
-		const min = Math.min(...LIBS.map((l) => s[l]));
-		const cell = (l) => (s[l] === min ? `**${round(s[l])}ms**` : `${round(s[l])}ms`);
-		let fc = COMPETS[0];
-		for (const c of COMPETS) if (s[c] < s[fc]) fc = c;
-		// Unambiguous convention used everywhere: "% less/more time" (bounded at 100% on the
-		// winning side) plus the speed multiple — a bare "% faster" compresses near 100%.
-		const ratio = s[fc] / s['kk-date'];
-		const vs =
-			s['kk-date'] <= s[fc]
-				? `**~${round(((s[fc] - s['kk-date']) / s[fc]) * 100)}% less time (${ratio.toFixed(1)}x faster)** than ${fc}`
-				: `**~${round(((s['kk-date'] - s[fc]) / s[fc]) * 100)}% more time (${(s['kk-date'] / s[fc]).toFixed(1)}x slower)** than ${fc}`;
-		return `| **${name}** | ${cell('kk-date')} | ${cell('Moment')} | ${cell('Day.js')} | ${cell('Luxon')} | ${vs} |`;
-	});
+const display = (lib) => (lib === 'Moment' ? 'Moment.js' : lib);
+const times = (ratio) => `${ratio.toFixed(1)}x`;
+
+/** "3.0x faster than Day.js": kk-date against the fastest of the others (below 5% is noise). */
+function vsFastestOther(ms) {
+	const other = COMPETS.reduce((best, lib) => (ms[lib] < ms[best] ? lib : best));
+	const ratio = ms[other] / ms['kk-date'];
+	if (ratio > 0.95 && ratio < 1.05) {
+		return `as fast as ${display(other)}`;
+	}
+	return ratio >= 1 ? `**${times(ratio)} faster** than ${display(other)}` : `**${times(1 / ratio)} slower** than ${display(other)}`;
 }
 
 function seqTable(seq) {
+	const rows = SEQ_ORDER.map((name) => {
+		const ms = seq.scenarios[name];
+		const min = Math.min(...LIBS.map((lib) => ms[lib]));
+		const cells = LIBS.map((lib) => (ms[lib] === min ? `**${round(ms[lib])}ms**` : `${round(ms[lib])}ms`));
+		return `| **${name}** | ${cells.join(' | ')} | ${vsFastestOther(ms)} |`;
+	});
 	return [
 		'| Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |',
 		'|-----------|---------|-----------|--------|-------|-----------------------|',
-		...seqRows(seq),
-	].join('\n');
-}
-
-function overallTable(seq) {
-	const o = seq.overall;
-	const kk = o['kk-date'];
-	const sortedComps = COMPETS.slice().sort((a, b) => o[a].ms - o[b].ms);
-	const slowest = sortedComps[sortedComps.length - 1];
-	const display = (c) => (c === 'Moment' ? 'Moment.js' : c);
-	const rows = [`| **kk-date** | **${secs(kk.ms)}** | **${ops(kk.ops)} ops/sec** | 🏆 **Winner** |`];
-	for (const c of sortedComps) {
-		const pct = round(((o[c].ms - kk.ms) / kk.ms) * 100);
-		const perfTxt = `~${pct}% more time (${(o[c].ms / kk.ms).toFixed(1)}x slower)`;
-		const perf = c === slowest ? `**${perfTxt}**` : perfTxt;
-		rows.push(`| ${display(c)} | ${secs(o[c].ms)} | ${ops(o[c].ops)} ops/sec | ${perf} |`);
-	}
-	return ['| Library | Total Time | Operations/sec | Performance |', '|---------|------------|---------------|-------------|', ...rows].join('\n');
-}
-
-function perfSeqTable(seq) {
-	const o = seq.overall;
-	const x = (o['Day.js'].ms / o['kk-date'].ms).toFixed(1);
-	const overallRow = `| **Overall** | **${secs(o['kk-date'].ms)}** | ${secs(o['Moment'].ms)} | ${secs(o['Day.js'].ms)} | ${secs(o['Luxon'].ms)} | **~${x}x faster** than Day.js |`;
-	return `${seqTable(seq)}\n${overallRow}`;
-}
-
-function memoryTable(comp) {
-	const mem = comp.memory;
-	const fmt = (v) => {
-		const r = round(v);
-		const sign = r > 0 ? '+' : r < 0 ? '-' : '';
-		return `~${sign}${Math.abs(r)} MB${r < 0 ? '*' : ''}`;
-	};
-	const rows = [
-		`| **kk-date** | ${fmt(mem['kk-date'])} | **${loadedSize('kk-date')}** | **${DST['kk-date']}** |`,
-		`| Moment.js | ${fmt(mem['Moment'])} | ${loadedSize('Moment.js')} | ${DST['Moment.js']} |`,
-		`| Day.js | ${fmt(mem['Day.js'])} | ${loadedSize('Day.js')} | ${DST['Day.js']} |`,
-		`| Luxon | ${fmt(mem['Luxon'])} | ${loadedSize('Luxon')} | ${DST['Luxon']} |`,
-	];
-	return [
-		'| Library | Heap Δ / 100k instances* | Size (gzipped, as loaded) | DST Support |',
-		'|---------|--------------------------|---------------------------|-------------|',
 		...rows,
 	].join('\n');
 }
 
-function cacheBullets(comp) {
-	const c = comp.cache;
+function perfSeqTable(seq) {
+	const ms = Object.fromEntries(LIBS.map((lib) => [lib, seq.overall[lib].ms]));
+	return `${seqTable(seq)}\n| **Overall** | ${LIBS.map((lib) => secs(ms[lib])).join(' | ')} | ${vsFastestOther(ms)} |`;
+}
+
+const microseconds = (us) => (us === null ? '–' : us < 10 ? us.toFixed(2) : us.toFixed(1));
+
+function testsTable(comp) {
+	const rows = comp.tests.map(({ group, name, us }) => {
+		const measured = Object.fromEntries(LIBS.map((lib) => [lib, us[lib] ?? Number.POSITIVE_INFINITY]));
+		return `| ${group} | \`${name}\` | ${LIBS.map((lib) => microseconds(us[lib])).join(' | ')} | ${vsFastestOther(measured)} |`;
+	});
 	return [
-		`- **~${round(c.improvementPct)}% less time** on repeated operations when cache is enabled`,
-		`- Average operation time: ~${round(c.withoutMs)}ms → ~${round(c.withMs)}ms with cache`,
-		`- Cache hit ratio: **${round(c.hitRatioPct)}%** for repeated operations`,
+		'| Group | Test | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |',
+		'|-------|------|---------|-----------|--------|-------|-----------------------|',
+		...rows,
 	].join('\n');
 }
 
-// Headline stats derived from both benchmark JSONs (used by the prose-bullet regions).
-function derived(seq, comp) {
-	const fp = comp.overall.kkDateFasterPct; // kk-date takes X% less time than each competitor (comprehensive)
-	const avgFaster = round((fp.Moment + fp['Day.js'] + fp.Luxon) / 3);
-	const tz = seq.scenarios['Timezone Conversions'];
-	const kkTz = tz['kk-date'];
-	// "% less time" = how much LESS time kk-date takes than a competitor: (1 - kk/comp) * 100.
-	const tzMaxFaster = round(Math.max(...COMPETS.map((c) => (1 - kkTz / tz[c]) * 100)));
-	const tzX = tz['Day.js'] / kkTz; // kk-date is this many TIMES faster than Day.js at tz conversion
-	const tzXfloor = Math.floor(tzX / 10) * 10; // stable "over Nx" (only moves when it crosses a decade)
-	const tzXpct = round((tzX - 1) * 100); // Day.js takes ~this many % MORE time
-	const cachePct = round(comp.cache.improvementPct);
-	// Sequential scenarios where any competitor beats kk-date in THIS run — drives the
-	// win/concession wording below so the prose can never contradict the tables.
-	const lostScenarios = SEQ_ORDER.filter((name) => COMPETS.some((c) => seq.scenarios[name][c] < seq.scenarios[name]['kk-date']));
-	return { avgFaster, tzMaxFaster, tzXfloor, tzXpct, cachePct, lostScenarios };
+function platformTable(comp) {
+	const rows = comp.platform.map(({ name, us }) => {
+		const values = ['kk-date', 'Date / Intl', 'Temporal'].map((lib) => us[lib]);
+		const fastest = Math.min(...values.filter((value) => value !== null));
+		return `| ${name} | ${values.map((value) => (value === fastest ? `**${microseconds(value)}**` : microseconds(value))).join(' | ')} |`;
+	});
+	return ['| Operation | kk-date | Date / Intl | Temporal |', '|-----------|---------|-------------|----------|', ...rows].join('\n');
+}
+
+function memoryTable(comp) {
+	const rows = LIBS.map((lib) => `| ${display(lib)} | ~${comp.memory[lib]} bytes | ${loadedSize(display(lib))} |`);
+	return ['| Library | Heap per instance | Size (gzipped, as loaded) |', '|---------|-------------------|---------------------------|', ...rows].join(
+		'\n',
+	);
+}
+
+/** "4.3x faster" / "2.4x slower" for the second time against the first. */
+function change(before, after) {
+	return before >= after ? `${times(before / after)} faster` : `${times(after / before)} slower`;
+}
+
+function cacheBullets(comp) {
+	const { repeated, distinct } = comp.cache;
+	const { distinctUs, repeatedUs } = comp.format;
+	const us = (value) => `${value.toFixed(2)} µs`;
+	return [
+		`- Parsing the same texts again and again: **${change(repeated.withoutUs, repeated.withUs)}** with \`caching()\` (${us(repeated.withoutUs)} → ${us(repeated.withUs)})`,
+		`- Parsing texts that hardly ever repeat: **${change(distinct.withoutUs, distinct.withUs)}** with \`caching()\` (${us(distinct.withoutUs)} → ${us(distinct.withUs)}) — leave it off for them`,
+		`- Converting and formatting the same dates again (always cached, no setting): ${us(distinctUs)} → ${us(repeatedUs)}`,
+	].join('\n');
+}
+
+const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
+const formatList = (items) => listFormat.format(items);
+
+/** What both benchmarks say about kk-date against the others. */
+function headline(seq, comp) {
+	const compared = (ms) => formatList(COMPETS.map((lib, i) => `${display(lib)}${i === 0 ? ' takes' : ''} ${times(ms[lib] / ms['kk-date'])}`));
+	const slowerIn = comp.slowerThan.map(({ test, libraries }) => `"${test}" (${libraries.map(display).join(', ')})`);
+	const lost = SEQ_ORDER.filter((name) => COMPETS.some((lib) => seq.scenarios[name][lib] < seq.scenarios[name]['kk-date']));
+	return {
+		overall: compared({ 'kk-date': 1, ...comp.timesKkDate }),
+		won: `${comp.tests.length - comp.slowerThan.length} of ${comp.tests.length} single operations and ${SEQ_ORDER.length - lost.length} of ${SEQ_ORDER.length} sequential scenarios`,
+		slower: [...slowerIn, ...lost.map((name) => `"${name}"`)],
+	};
 }
 
 function whyBullets(seq, comp) {
-	const d = derived(seq, comp);
-	return [
-		`- **⚡ Lightning Fast** - Over ${d.tzXfloor}x faster timezone operations than Day.js`,
-		d.lostScenarios.length
-			? `- **🚀 ~${d.avgFaster}% Less Time Overall** - Wins most scenarios vs Moment.js, Day.js, and Luxon (slower in isolated "${d.lostScenarios.join('", "')}")`
-			: `- **🚀 ~${d.avgFaster}% Less Time Overall** - Fastest in every scenario vs Moment.js, Day.js, and Luxon`,
-		'- **💾 Memory Efficient** - Bounded caches with automatic eviction keep long-running processes stable',
-		`- **⚙️ Smart Caching** - ~${d.cachePct}% less time on repeated operations with built-in caching`,
-	].join('\n');
+	const h = headline(seq, comp);
+	return `- **⚡ Fast** - The fastest library, or within 5% of it, in ${h.won} of our benchmarks`;
 }
 
 function advantagesBullets(seq, comp) {
-	const d = derived(seq, comp);
+	const h = headline(seq, comp);
 	return [
-		`- **⚡ ~${d.avgFaster}% less time** on average vs competing libraries (comprehensive benchmark)`,
-		`- **🚀 up to ~${d.tzMaxFaster}% less time** in timezone operations (critical for global apps)`,
-		'- **📊 Big-data ready** - efficient for bulk/1M-operation workloads',
-		'- **💾 Stable memory** - bounded caches with automatic eviction; net heap delta is GC-dependent (often negative)',
-		`- **⚙️ ~${d.cachePct}% less time** with smart caching enabled`,
-		`- **🌍 Over ${d.tzXfloor}x faster** than Day.js in timezone conversions (Day.js takes ≈${d.tzXpct}% more time)`,
-	].join('\n');
-}
-
-function perfMetricsBullets(seq, comp) {
-	const d = derived(seq, comp);
-	return [
-		`- **~${d.avgFaster}% less time** on average vs competing libraries (comprehensive benchmark)`,
-		`- **up to ~${d.tzMaxFaster}% less time** in timezone operations`,
-		`- **~${d.cachePct}% less time** with caching enabled`,
-		d.lostScenarios.length
-			? `- **kk-date does not win every scenario** — slower in isolated "${d.lostScenarios.join('", "')}"`
-			: '- **kk-date wins every scenario** in the current benchmark run',
-		'- **Net memory delta is GC-dependent** (often negative for several libraries); bounded caches with automatic eviction keep long-running processes stable',
-		'- **Near-100% cache hit rate** for repeated operations',
+		`- **Single operations**: ${h.overall} as long (geometric mean of ${comp.tests.length} tests)`,
+		...(h.slower.length ? [`- **Slower** in ${formatList(h.slower)}`] : []),
 	].join('\n');
 }
 
@@ -246,20 +214,22 @@ function main() {
 
 	if (seq?.scenarios && seq?.overall) {
 		readme = replaceRegion(readme, 'readme-seq', seqTable(seq));
-		readme = replaceRegion(readme, 'readme-overall', overallTable(seq));
 		perf = replaceRegion(perf, 'perf-seq', perfSeqTable(seq));
 	} else {
 		console.warn('  ! no sequential benchmark data — skipped seq/overall/perf tables');
 	}
-	if (comp?.memory) readme = replaceRegion(readme, 'readme-memory', memoryTable(comp));
-	if (comp?.cache) readme = replaceRegion(readme, 'readme-cache', cacheBullets(comp));
-	if (!comp) console.warn('  ! no comprehensive benchmark data — skipped memory/cache');
+	if (comp) {
+		readme = replaceRegion(readme, 'readme-memory', memoryTable(comp));
+		perf = replaceRegion(perf, 'perf-tests', testsTable(comp));
+		perf = replaceRegion(perf, 'perf-cache', cacheBullets(comp));
+		perf = replaceRegion(perf, 'perf-platform', platformTable(comp));
+	}
+	if (!comp) console.warn('  ! no comprehensive benchmark data — skipped tests/memory/cache');
 
-	// Prose headline bullets need BOTH benchmarks (avg-faster + timezone + cache).
-	if (seq?.scenarios && comp?.overall && comp?.cache) {
+	// The headline bullets need both benchmarks.
+	if (seq?.scenarios && comp) {
 		readme = replaceRegion(readme, 'readme-why', whyBullets(seq, comp));
-		readme = replaceRegion(readme, 'readme-advantages', advantagesBullets(seq, comp));
-		perf = replaceRegion(perf, 'perf-metrics', perfMetricsBullets(seq, comp));
+		perf = replaceRegion(perf, 'perf-metrics', advantagesBullets(seq, comp));
 	} else {
 		console.warn('  ! need both benchmarks for headline bullets — skipped why/advantages/metrics');
 	}

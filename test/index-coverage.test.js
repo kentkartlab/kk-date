@@ -452,8 +452,7 @@ describe('Index.js Coverage Tests', () => {
 		test('valueOf should return timestamp', () => {
 			const date = new kk_date('2024-01-15T12:00:00Z');
 			const value = date.valueOf();
-			expect(typeof value).toBe('number');
-			expect(value).toBe(date.getTime());
+			expect(value).toBe(Date.UTC(2024, 0, 15, 12));
 		});
 
 		test('valueOfLocal equals valueOf while the global timezone is the system timezone', () => {

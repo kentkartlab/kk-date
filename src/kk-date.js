@@ -1,34 +1,39 @@
 // The KkDate class, the global configuration and the static API.
 
-const { DAY_MS, HOUR_MS, absFloor, absRound } = require('./core/numbers');
+const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound } = require('./core/numbers');
 const {
 	EMPTY_TEMP_CONFIG,
 	ownTempConfig,
 	isInvalid,
+	isDateObject,
 	moveTo,
 	effectiveTimezone,
 	effectiveWeekStartDay,
-	isValidWeekStartDay,
+	hasWeekStartDay,
 } = require('./core/instance');
 const { daysInMonth, daysFromCivil } = require('./calendar/fields');
 const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
-const { displayLocale, displayOptions, ensureInstanceLocaleFormatters } = require('./locale/formatters');
+const { relativeFormatter, localeText } = require('./locale/formatters');
+const { prepare, prepareInBackground } = require('./prepare');
 const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, isSystemZone } = require('./timezone/offset');
-const { toWallClock, wallClockToInstant, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
+const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
 const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthDiff, durationMonths } = require('./math/months');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
-const { setWallCapture, captureWallForParse, takeParsedWall, takeParsedToday, resetParseCapture } = require('./parse/capture');
-const { parseTimestampNumber } = require('./parse/numeric');
+const { setWallCapture, captureWallForParse, takeParsedWall, takeParsedToday, hasMismatch, resetParseCapture } = require('./parse/capture');
+const { timestampToMs, parseTimestampNumber } = require('./parse/numeric');
 const { parseStringInput } = require('./parse/detect');
 const { parseForcedTemplate } = require('./parse/forced-template');
 const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput } = require('./parse/cache');
-const { parseWithTimezone } = require('./parse/global-timezone');
+const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
+const { parseTemporal } = require('./parse/temporal');
+const { checkParseOptions, readParseOptions } = require('./parse/options');
+const { createImmutable } = require('./immutable');
 const nopeRedis = require('../nope-redis');
-const { global_config, systemTimezone, format_types, timeInMilliseconds, cached_dateTimeFormat } = require('../constants');
+const { global_config, systemTimezone, dateTimezone, format_types, timeInMilliseconds } = require('../constants');
 
 nopeRedis.config({ defaultTtl: 1300 });
 
@@ -39,7 +44,7 @@ let cachingEnabled = false;
 // True only while the global timezone differs from the system timezone — the single case where
 // the constructor's parseWithTimezone() call can change the date. Kept in sync by config() and
 // setTimezone() so the constructor can skip that call entirely in the default configuration.
-let timezone_shift_enabled = global_config.timezone !== systemTimezone;
+let timezone_shift_enabled = global_config.timezone !== dateTimezone;
 
 /**
  * Parsers record the requested wall clock (see localFromFields) only while it can be needed: when
@@ -63,6 +68,11 @@ class KkDate {
 	 *
 	 * @param {string} [date_format] - Optional format hint for parsing the date string.
 	 * Supported formats include: `"YYYY-MM-DD"`, `"DD.MM.YYYY"`, `"YYYY-MM-DD HH:mm:ss"`, etc.
+	 * @param {boolean|{timezone?: string, strict?: boolean, disambiguation?: 'compatible'|'earlier'|'later'|'reject'}} [options] -
+	 * How a text is read (also as the second argument); the defaults are those of config().
+	 * timezone: the text is read in it instead of the global one, and the instance is displayed in it.
+	 * strict: a date or time that does not exist throws (true is short for it). disambiguation: which
+	 * instant a wall clock stands for that a clock change repeats or skips.
 	 */
 	constructor(...params) {
 		let is_can_cache = true;
@@ -74,8 +84,10 @@ class KkDate {
 		// Formatter config-signature cache slot (-1 = not computed yet); see formatSig().
 		this._fmt_sig = -1;
 		this._fmt_sig_v = -1;
+		const { strict, disambiguation, ownTimezone } = params.length > 1 ? readParseOptions(params) : global_config;
+		const choosesInstant = disambiguation !== 'compatible';
 		// Start the parse capture afresh (also discards what a construction that threw left behind).
-		resetParseCapture();
+		resetParseCapture(strict, ownTimezone);
 		if (params.length === 0) {
 			this.date = new Date();
 			this.detected_format = 'now';
@@ -87,7 +99,7 @@ class KkDate {
 				// different template ('2024-05-03' is May 3 auto-detected but March 5 as YYYY-DD-MM).
 				cache_key = template === null ? date : `${template}\u0001${date}`;
 				cached = nopeRedis.getItem(cache_key);
-				if (cached && !isCachedParseCurrent(cached, template)) {
+				if (cached && !isCachedParseCurrent(cached, template, strict)) {
 					cached = null;
 				}
 			}
@@ -98,7 +110,7 @@ class KkDate {
 				this.detected_format = cached.f;
 				wall = cached.w;
 			} else {
-				if (cache_key !== null) {
+				if (cache_key !== null || choosesInstant || ownTimezone !== undefined) {
 					captureWallForParse();
 				}
 				if (template !== null) {
@@ -115,10 +127,21 @@ class KkDate {
 					// Clone from Date object - preserve the exact time
 					this.date = new Date(date.getTime());
 					this.detected_format = 'now';
-				} else {
+				} else if (isDateObject(date)) {
+					// A Date of another realm: its text would lose the milliseconds
+					this.date = new Date(date.getTime());
+					this.detected_format = 'now';
+				} else if (typeof date === 'object' && date !== null && date.detected_format !== undefined && isDateObject(date.date)) {
+					// An instance of another copy of this library
+					this.date = new Date(date.date.getTime());
+					this.detected_format = 'kkDate';
+				} else if (!parseTemporal(this, date)) {
 					// Exotic inputs (null, NaN, plain objects): parse their string coercion — the legacy
 					// ladder validated the same coercion, and non-parseable values end at the throw below.
 					is_can_cache = parseStringInput(this, `${date}`);
+				}
+				if (strict && (hasMismatch() || (template !== null && !isValid(`${date}`, template, true)))) {
+					throw new Error('Invalid Date');
 				}
 				// Inline isInvalid(): this.date is always a Date here, so the helper's
 				// try/catch adds nothing. The thrown error must stay byte-identical.
@@ -127,7 +150,7 @@ class KkDate {
 				}
 				wall = takeParsedWall();
 				if (cache_key !== null && is_can_cache && !UNCACHED_FORMATS.has(this.detected_format)) {
-					// p: the forced template (null: auto-detected), d: the date a parse took as "today"
+					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, d: the date a parse took as "today"
 					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
 					// were resolved in (null if none).
 					nopeRedis.setItemSync(cache_key, {
@@ -135,6 +158,7 @@ class KkDate {
 						f: this.detected_format,
 						w: wall,
 						p: template,
+						s: strict,
 						d: takeParsedToday(),
 						l: takeLocaleNamesUsed() ? configuredLanguage() : null,
 					});
@@ -143,7 +167,15 @@ class KkDate {
 		}
 		// parseWithTimezone() can only change the date while the global timezone differs from
 		// the system timezone (a fresh instance never has temp_config.timezone) — skip it otherwise.
-		if (timezone_shift_enabled) {
+		if (choosesInstant || ownTimezone !== undefined) {
+			if (!ABSOLUTE_FORMATS.has(this.detected_format)) {
+				const timezone = ownTimezone ?? global_config.timezone;
+				this.date = new Date(choosesInstant ? resolveWallClock(timezone, wall, disambiguation) : wallClockToInstant(timezone, wall));
+			}
+			if (ownTimezone !== undefined) {
+				ownTempConfig(this).timezone = ownTimezone;
+			}
+		} else if (timezone_shift_enabled) {
 			this.date = parseWithTimezone(this, wall);
 		}
 	}
@@ -175,8 +207,11 @@ class KkDate {
 			return time;
 		}
 		if (Number.isInteger(date)) {
-			// Same seconds-vs-milliseconds rule as the constructor: up to 10 digits = Unix seconds
-			return `${date}`.length <= 10 ? date * 1000 : date;
+			const time = timestampToMs(date);
+			if (Math.abs(time) > MAX_DATE_MS) {
+				throw new Error('Invalid Date');
+			}
+			return time;
 		}
 		// Only create KkDate instance for string inputs
 		return new KkDate(date).getTime();
@@ -237,7 +272,7 @@ class KkDate {
 	 *
 	 * @param {string|Date|KkDate} start - start date/datetime/time
 	 * @param {string|Date|KkDate} end - end date/datetime/time
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'months'|'years'} [unit='milliseconds']
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} [unit='milliseconds']
 	 * @returns {boolean|Error}
 	 */
 	isBetween(start, end, unit = 'milliseconds') {
@@ -324,7 +359,7 @@ class KkDate {
 	 */
 	toLocaleDateString(options) {
 		isInvalid(this.date);
-		return this.date.toLocaleDateString(displayLocale(this), displayOptions(this, options));
+		return localeText(this, 'toLocaleDateString', options);
 	}
 
 	/**
@@ -336,7 +371,7 @@ class KkDate {
 	 */
 	toLocaleString(options) {
 		isInvalid(this.date);
-		return this.date.toLocaleString(displayLocale(this), displayOptions(this, options));
+		return localeText(this, 'toLocaleString', options);
 	}
 
 	/**
@@ -348,7 +383,7 @@ class KkDate {
 	 */
 	toLocaleTimeString(options) {
 		isInvalid(this.date);
-		return this.date.toLocaleTimeString(displayLocale(this), displayOptions(this, options));
+		return localeText(this, 'toLocaleTimeString', options);
 	}
 
 	/**
@@ -399,7 +434,7 @@ class KkDate {
 	 * This is a pretty robust function for adding and subtracting time to an existing moment. To add time, specify the key of the time unit you want to add and the amount you want to add. Similarly, to subtract time, use the same key to subtract the amount of time.
 	 *
 	 * @param {number} amount
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'months'|'years'} type - The unit of time type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type - The unit of time type
 	 * @returns {KkDate}
 	 */
 	add(amount, type) {
@@ -416,14 +451,14 @@ class KkDate {
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
 			throw new Error('amount is wrong');
 		}
-		if (typeof timeInMilliseconds[type] !== 'number') {
+		if (typeof timeInMilliseconds[type] !== 'number' && type !== 'milliseconds') {
 			throw new Error('type is wrong');
 		}
 		if (amount === 0) {
 			return this;
 		}
 
-		const elapsed = ELAPSED_UNIT_MS[type];
+		const elapsed = type === 'milliseconds' ? 1 : ELAPSED_UNIT_MS[type];
 		if (elapsed !== undefined) {
 			// Elapsed-time units are absolute durations, like moment: one hour is 3,600,000 ms even
 			// across a DST transition, and fractional amounts are exact (1.5 hours = 90 minutes).
@@ -467,7 +502,7 @@ class KkDate {
 	/**
 	 * Calculates the difference between this date (start) and the given end date.
 	 * @param {string|Date|KkDate|number} end
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'months'|'years'} type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
 	 * @param {boolean} [is_decimal=false]
 	 * @returns {number}
 	 */
@@ -480,7 +515,7 @@ class KkDate {
 	 * Returns an array of formatted date strings between this date (start) and the given end date,
 	 * stepping by the given unit.
 	 * @param {string|Date|KkDate|number} end
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
 	 * @param {string} [template='YYYY-MM-DD']
 	 * @returns {string[]}
 	 */
@@ -715,19 +750,10 @@ class KkDate {
 		if (options.timezone) {
 			checkTimezone(options.timezone);
 		}
-		if (typeof options.weekStartDay === 'number') {
-			isValidWeekStartDay(options.weekStartDay);
-		}
-		let rtf = null;
+		const has_week_start = hasWeekStartDay(options);
 		if (options.locale) {
 			try {
-				if (typeof Intl?.Locale === 'function') {
-					new Intl.Locale(options.locale);
-				}
-				ensureInstanceLocaleFormatters(options.locale);
-				if (typeof Intl?.RelativeTimeFormat === 'function') {
-					rtf = new Intl.RelativeTimeFormat(options.locale, { numeric: 'auto' });
-				}
+				relativeFormatter(options.locale);
 			} catch {
 				throw new Error('locale not valid for BCP 47, config error !');
 			}
@@ -735,19 +761,15 @@ class KkDate {
 		const temp_config = ownTempConfig(this);
 		if (options.timezone) {
 			temp_config.timezone = options.timezone;
-			temp_config.rtf = {};
 			this._fmt_sig = -1;
 		}
-		if (typeof options.weekStartDay === 'number') {
+		if (has_week_start) {
 			temp_config.weekStartDay = options.weekStartDay;
 			// week tokens (w/ww/wo/gg/gggg/e) depend on the week start
 			this._fmt_sig = -1;
 		}
 		if (options.locale) {
 			temp_config.locale = options.locale;
-			if (rtf !== null) {
-				temp_config.rtf[options.locale] = rtf;
-			}
 			this._fmt_sig = -1;
 		}
 		return this;
@@ -776,6 +798,33 @@ class KkDate {
 	}
 
 	/**
+	 * An independent instance with the same date and settings (timezone, locale, week start).
+	 *
+	 * @returns {KkDate}
+	 */
+	clone() {
+		const copy = new this.constructor(this);
+		copy.detected_format = this.detected_format;
+		if (this.temp_config !== EMPTY_TEMP_CONFIG) {
+			copy.temp_config = { ...this.temp_config };
+		}
+		return copy;
+	}
+
+	/**
+	 * The date as a Temporal.Instant, in engines that have Temporal (Node.js 26, Chrome 144, Firefox 139).
+	 *
+	 * @returns {Temporal.Instant}
+	 */
+	toTemporalInstant() {
+		const Temporal = globalThis.Temporal;
+		if (Temporal === undefined) {
+			throw new Error('toTemporalInstant() requires Temporal, which is not available in this environment.');
+		}
+		return Temporal.Instant.fromEpochMilliseconds(this.getTime());
+	}
+
+	/**
 	 * @description It divides the date string into parts and returns an object.
 	 * @param {number} time - Duration in seconds
 	 * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number}}
@@ -793,7 +842,6 @@ class KkDate {
 		checkTimezone(timezone);
 		ownTempConfig(this).timezone = timezone;
 		this._fmt_sig = -1;
-		this.date = parseWithTimezone(this);
 		return this;
 	}
 
@@ -856,18 +904,14 @@ class KkDate {
 
 		const locale = this.temp_config?.locale || global_config.locale || 'en';
 
-		let rtf = this.temp_config.rtf[locale] || global_config.rtf[locale];
-
-		if (!rtf) {
-			if (typeof Intl?.RelativeTimeFormat !== 'function') {
-				throw new Error(`fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.`);
-			}
-			try {
-				rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
-				ownTempConfig(this).rtf[locale] = rtf;
-			} catch (error) {
-				throw new Error(`Failed to create Intl.RelativeTimeFormat for locale "${locale}": ${error.message || 'Unkown Error'}.`);
-			}
+		let formatter;
+		try {
+			formatter = relativeFormatter(locale);
+		} catch (error) {
+			throw new Error(`Failed to create Intl.RelativeTimeFormat for locale "${locale}": ${error.message}.`);
+		}
+		if (formatter === null) {
+			throw new Error('fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.');
 		}
 
 		// Like moment, every unit is rounded from the whole duration (no cascaded rounding, which
@@ -909,7 +953,7 @@ class KkDate {
 		}
 
 		try {
-			return rtf.format(value === 0 ? 0 : sign * value, unit);
+			return formatter.format(value === 0 ? 0 : sign * value, unit);
 		} catch (error) {
 			throw new Error(`couldn't format relative time: ${error.message || 'Unknown Error'}`);
 		}
@@ -944,6 +988,8 @@ function diffValue(start, end, type) {
 	const endKk = isKkDate(end) ? end : new KkDate(end);
 	const endMs = endKk.getTime();
 	switch (type) {
+		case 'milliseconds':
+			return endMs - startMs;
 		case 'seconds':
 			return (endMs - startMs) / 1000;
 		case 'minutes':
@@ -971,65 +1017,38 @@ function diffValue(start, end, type) {
  * @param {string} options.locale
  * @param {string} options.timezone
  * @param {0|1|2|3|4|5|6} options.weekStartDay - The day of the week to start from (0 = Sunday, 1 = Monday ...)
+ * @param {boolean} options.strict - see the constructor's options
+ * @param {'compatible'|'earlier'|'later'|'reject'} options.disambiguation - see the constructor's options
  * @returns {boolean}
  */
 function config(options = {}) {
 	// Validate every option before applying any: a call that throws (e.g. a valid locale with an
 	// invalid timezone) must leave the global configuration — and every cached format — untouched.
-	let localeFormatters = null;
-	let rtf = null;
 	if (options.locale) {
-		try {
-			if (typeof Intl?.Locale === 'function') {
-				new Intl.Locale(options.locale);
-			}
-			localeFormatters = {
-				dddd: new Intl.DateTimeFormat(options.locale, { weekday: 'long' }),
-				ddd: new Intl.DateTimeFormat(options.locale, { weekday: 'short' }),
-				dd: new Intl.DateTimeFormat(options.locale, { weekday: 'short' }),
-				MMMM: new Intl.DateTimeFormat(options.locale, { month: 'long' }),
-				MMM: new Intl.DateTimeFormat(options.locale, { month: 'short' }),
-			};
-			if (typeof Intl?.RelativeTimeFormat === 'function') {
-				try {
-					rtf = new Intl.RelativeTimeFormat(options.locale, { numeric: 'auto' });
-				} catch {
-					throw new Error('locale not valid for BCP 47 / relative time formatting');
-				}
-			}
-		} catch (error) {
-			throw new Error(error.message || 'locale not valid for BCP 47 / config');
-		}
+		relativeFormatter(options.locale); // throws for a tag Intl rejects
 	}
-	if (typeof options.weekStartDay === 'number') {
-		isValidWeekStartDay(options.weekStartDay);
-	}
+	const has_week_start = hasWeekStartDay(options);
+	checkParseOptions(options);
 	const timezoneChanges = !!options.timezone && global_config.timezone !== options.timezone;
 	if (timezoneChanges) {
 		checkTimezone(options.timezone);
 	}
 
-	if (localeFormatters !== null) {
+	if (options.locale) {
 		global_config.locale = options.locale;
 		global_config.localeConfigured = true;
-		cached_dateTimeFormat.dddd = localeFormatters.dddd;
-		cached_dateTimeFormat.ddd = localeFormatters.ddd;
-		cached_dateTimeFormat.dd = localeFormatters.dd;
-		cached_dateTimeFormat.MMMM = localeFormatters.MMMM;
-		cached_dateTimeFormat.MMM = localeFormatters.MMM;
-		if (rtf !== null) {
-			global_config.rtf[options.locale] = rtf;
-		}
 	}
-	if (typeof options.weekStartDay === 'number') {
+	if (has_week_start) {
 		global_config.weekStartDay = options.weekStartDay;
 	}
+	global_config.strict = options.strict ?? global_config.strict;
+	global_config.disambiguation = options.disambiguation ?? global_config.disambiguation;
 	if (timezoneChanges) {
 		global_config.timezone = options.timezone;
-		timezone_shift_enabled = global_config.timezone !== systemTimezone;
+		timezone_shift_enabled = global_config.timezone !== dateTimezone;
 		updateWallCapture();
 	}
-	if (options.locale || options.timezone || typeof options.weekStartDay === 'number') {
+	if (options.locale || options.timezone || has_week_start) {
 		// Existing instances may have cached a config signature that resolved
 		// through the old global timezone/locale/weekStartDay — force recomputation.
 		invalidateFormatSignatures();
@@ -1070,37 +1089,55 @@ function caching_status() {
 	return nopeRedis.stats({ showKeys: false, showTotal: true, showSize: true });
 }
 
+/**
+ * The date argument of the static timezone functions: everything the constructor takes.
+ *
+ * @param {Date|KkDate|string|number|undefined} date
+ * @returns {Date|undefined} undefined (now) when it is not given
+ */
+function toDate(date) {
+	if (date === undefined) {
+		return undefined;
+	}
+	return (isKkDate(date) ? date : new KkDate(date)).getDate();
+}
+
 // kk date export default
 module.exports = KkDate;
 
 // another functions export
 module.exports.config = config;
+module.exports.immutable = createImmutable(KkDate);
 module.exports.duration = duration;
 module.exports.caching = caching;
 module.exports.caching_status = caching_status;
 module.exports.caching_flush = nopeRedis.flushAll;
 module.exports.isValid = isValid;
-module.exports.getTimezoneInfo = getTimezoneInfo;
-module.exports.convertToTimezone = convertToTimezone;
+module.exports.getTimezoneInfo = (timezone, date) => getTimezoneInfo(timezone, toDate(date));
+module.exports.convertToTimezone = (date, targetTimezone, sourceTimezone) => convertToTimezone(toDate(date), targetTimezone, sourceTimezone);
 module.exports.getAvailableTimezones = getAvailableTimezones;
-module.exports.isDST = isDST;
-module.exports.getTimezoneAbbreviation = getTimezoneAbbreviation;
+module.exports.isDST = (timezone, date) => isDST(timezone, toDate(date));
+module.exports.getTimezoneAbbreviation = (timezone, date) => getTimezoneAbbreviation(timezone, toDate(date));
 module.exports.checkTimezone = checkTimezone;
-module.exports.getTimezoneOffset = getTimezoneOffset;
+module.exports.getTimezoneOffset = (timezone, date) => getTimezoneOffset(timezone, toDate(date));
 
 // Global timezone configuration functions
 module.exports.getTimezone = () => global_config.timezone;
 module.exports.setTimezone = (timezone) => {
 	checkTimezone(timezone);
 	global_config.timezone = timezone;
-	timezone_shift_enabled = global_config.timezone !== systemTimezone;
+	timezone_shift_enabled = global_config.timezone !== dateTimezone;
 	updateWallCapture();
 	// Existing instances may have cached a config signature that resolved
 	// through the old global timezone — force recomputation (see formatSig).
 	invalidateFormatSignatures();
 };
 module.exports.getUserTimezone = () => global_config.userTimezone;
+module.exports.prepare = prepare;
+
 module.exports.setUserTimezone = (timezone) => {
 	checkTimezone(timezone);
 	global_config.userTimezone = timezone;
 };
+
+prepareInBackground();

@@ -10,70 +10,63 @@ const { format_derived_flags, format_part_types, compiled_templates } = require(
 const format_token_regex =
 	/(\[[^\]]*\])|YYYY|YY|MMMM|MMM|MM|Mo|M|Qo|Q|DDDD|DDDo|DDD|Do|DD|D|dddd|ddd|dd|do|d|E|e|wo|ww|w|Wo|WW|W|gggg|gg|GGGG|GG|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|X|x|zzz|zz|z|ZZ|Z/g;
 
-const ymd_fields = ['year', 'month', 'day'];
-const derived_dow = format_derived_flags.YMD | format_derived_flags.DOW;
-const derived_doy = format_derived_flags.YMD | format_derived_flags.DOY;
-const derived_iso_week = format_derived_flags.YMD | format_derived_flags.ISO_WEEK;
-const derived_locale_week = format_derived_flags.YMD | format_derived_flags.LOCALE_WEEK;
-
-// Token compile table: part kind + the converter fields it needs + the
-// derived-value bits the formatter core must precompute. name: locale-aware
-// name token (the NAME part keeps the token itself in v); hour12/meridiem
-// feed has12h/appendMeridiem. S{1,9} runs other than SSS are handled in
-// compileFormat (MS_FRACTION keeps the run in v).
+// Token compile table: part kind + the derived-value bits the formatter core
+// must precompute. name: locale-aware name token (the NAME part keeps the
+// token itself in v); hour12/meridiem decide appendMeridiem. S{1,9} runs
+// other than SSS are handled in compileFormat (MS_FRACTION keeps the run in v).
 const token_parts = {
-	YYYY: { t: format_part_types.YEAR, fields: ['year'] },
-	YY: { t: format_part_types.YEAR2, fields: ['year'] },
+	YYYY: { t: format_part_types.YEAR },
+	YY: { t: format_part_types.YEAR2 },
 	MMMM: { t: format_part_types.NAME, name: true },
 	MMM: { t: format_part_types.NAME, name: true },
-	MM: { t: format_part_types.MONTH, fields: ['month'] },
-	Mo: { t: format_part_types.MONTH_ORDINAL, fields: ['month'] },
-	M: { t: format_part_types.MONTH_UNPADDED, fields: ['month'] },
-	Qo: { t: format_part_types.QUARTER_ORDINAL, fields: ['month'] },
-	Q: { t: format_part_types.QUARTER, fields: ['month'] },
-	DDDD: { t: format_part_types.DAY_OF_YEAR_PADDED, fields: ymd_fields, derived: derived_doy },
-	DDDo: { t: format_part_types.DAY_OF_YEAR_ORDINAL, fields: ymd_fields, derived: derived_doy },
-	DDD: { t: format_part_types.DAY_OF_YEAR, fields: ymd_fields, derived: derived_doy },
-	Do: { t: format_part_types.DAY_ORDINAL, fields: ['day'] },
-	DD: { t: format_part_types.DAY, fields: ['day'] },
-	D: { t: format_part_types.DAY_UNPADDED, fields: ['day'] },
+	MM: { t: format_part_types.MONTH },
+	Mo: { t: format_part_types.MONTH_ORDINAL },
+	M: { t: format_part_types.MONTH_UNPADDED },
+	Qo: { t: format_part_types.QUARTER_ORDINAL },
+	Q: { t: format_part_types.QUARTER },
+	DDDD: { t: format_part_types.DAY_OF_YEAR_PADDED, derived: format_derived_flags.DOY },
+	DDDo: { t: format_part_types.DAY_OF_YEAR_ORDINAL, derived: format_derived_flags.DOY },
+	DDD: { t: format_part_types.DAY_OF_YEAR, derived: format_derived_flags.DOY },
+	Do: { t: format_part_types.DAY_ORDINAL },
+	DD: { t: format_part_types.DAY },
+	D: { t: format_part_types.DAY_UNPADDED },
 	dddd: { t: format_part_types.NAME, name: true },
 	ddd: { t: format_part_types.NAME, name: true },
 	dd: { t: format_part_types.NAME, name: true },
-	do: { t: format_part_types.WEEKDAY_ORDINAL, fields: ymd_fields, derived: derived_dow },
-	d: { t: format_part_types.WEEKDAY, fields: ymd_fields, derived: derived_dow },
-	E: { t: format_part_types.WEEKDAY_ISO, fields: ymd_fields, derived: derived_dow },
-	e: { t: format_part_types.WEEKDAY_LOCALE, fields: ymd_fields, derived: derived_dow },
-	wo: { t: format_part_types.WEEK_ORDINAL, fields: ymd_fields, derived: derived_locale_week },
-	ww: { t: format_part_types.WEEK_PADDED, fields: ymd_fields, derived: derived_locale_week },
-	w: { t: format_part_types.WEEK, fields: ymd_fields, derived: derived_locale_week },
-	gggg: { t: format_part_types.WEEK_YEAR, fields: ymd_fields, derived: derived_locale_week },
-	gg: { t: format_part_types.WEEK_YEAR2, fields: ymd_fields, derived: derived_locale_week },
-	Wo: { t: format_part_types.ISO_WEEK_ORDINAL, fields: ymd_fields, derived: derived_iso_week },
-	WW: { t: format_part_types.ISO_WEEK_PADDED, fields: ymd_fields, derived: derived_iso_week },
-	W: { t: format_part_types.ISO_WEEK, fields: ymd_fields, derived: derived_iso_week },
-	GGGG: { t: format_part_types.ISO_WEEK_YEAR, fields: ymd_fields, derived: derived_iso_week },
-	GG: { t: format_part_types.ISO_WEEK_YEAR2, fields: ymd_fields, derived: derived_iso_week },
-	HH: { t: format_part_types.HOURS, fields: ['hours'] },
-	H: { t: format_part_types.HOURS_UNPADDED, fields: ['hours'] },
-	hh: { t: format_part_types.HOUR12, fields: ['hours'], hour12: true },
-	h: { t: format_part_types.HOUR12_UNPADDED, fields: ['hours'], hour12: true },
-	kk: { t: format_part_types.HOUR24_PADDED, fields: ['hours'] },
-	k: { t: format_part_types.HOUR24, fields: ['hours'] },
-	mm: { t: format_part_types.MINUTES, fields: ['minutes'] },
-	m: { t: format_part_types.MINUTES_UNPADDED, fields: ['minutes'] },
-	ss: { t: format_part_types.SECONDS, fields: ['seconds'] },
-	s: { t: format_part_types.SECONDS_UNPADDED, fields: ['seconds'] },
-	SSS: { t: format_part_types.MILLISECONDS, fields: ['milliseconds'] },
-	A: { t: format_part_types.MERIDIEM_UPPER, fields: ['hours'], meridiem: true },
-	a: { t: format_part_types.MERIDIEM_LOWER, fields: ['hours'], meridiem: true },
+	do: { t: format_part_types.WEEKDAY_ORDINAL },
+	d: { t: format_part_types.WEEKDAY },
+	E: { t: format_part_types.WEEKDAY_ISO },
+	e: { t: format_part_types.WEEKDAY_LOCALE },
+	wo: { t: format_part_types.WEEK_ORDINAL, derived: format_derived_flags.LOCALE_WEEK },
+	ww: { t: format_part_types.WEEK_PADDED, derived: format_derived_flags.LOCALE_WEEK },
+	w: { t: format_part_types.WEEK, derived: format_derived_flags.LOCALE_WEEK },
+	gggg: { t: format_part_types.WEEK_YEAR, derived: format_derived_flags.LOCALE_WEEK },
+	gg: { t: format_part_types.WEEK_YEAR2, derived: format_derived_flags.LOCALE_WEEK },
+	Wo: { t: format_part_types.ISO_WEEK_ORDINAL, derived: format_derived_flags.ISO_WEEK },
+	WW: { t: format_part_types.ISO_WEEK_PADDED, derived: format_derived_flags.ISO_WEEK },
+	W: { t: format_part_types.ISO_WEEK, derived: format_derived_flags.ISO_WEEK },
+	GGGG: { t: format_part_types.ISO_WEEK_YEAR, derived: format_derived_flags.ISO_WEEK },
+	GG: { t: format_part_types.ISO_WEEK_YEAR2, derived: format_derived_flags.ISO_WEEK },
+	HH: { t: format_part_types.HOURS },
+	H: { t: format_part_types.HOURS_UNPADDED },
+	hh: { t: format_part_types.HOUR12, hour12: true },
+	h: { t: format_part_types.HOUR12_UNPADDED, hour12: true },
+	kk: { t: format_part_types.HOUR24_PADDED },
+	k: { t: format_part_types.HOUR24 },
+	mm: { t: format_part_types.MINUTES },
+	m: { t: format_part_types.MINUTES_UNPADDED },
+	ss: { t: format_part_types.SECONDS },
+	s: { t: format_part_types.SECONDS_UNPADDED },
+	SSS: { t: format_part_types.MILLISECONDS },
+	A: { t: format_part_types.MERIDIEM_UPPER, meridiem: true },
+	a: { t: format_part_types.MERIDIEM_LOWER, meridiem: true },
 	X: { t: format_part_types.UNIX_SECONDS },
 	x: { t: format_part_types.UNIX_MS },
 	zzz: { t: format_part_types.TZ_LONG },
 	zz: { t: format_part_types.TZ_ABBR },
 	z: { t: format_part_types.TZ_ABBR },
-	ZZ: { t: format_part_types.OFFSET_BASIC, derived: format_derived_flags.OFFSET },
-	Z: { t: format_part_types.OFFSET_COLON, derived: format_derived_flags.OFFSET },
+	ZZ: { t: format_part_types.OFFSET_BASIC },
+	Z: { t: format_part_types.OFFSET_COLON },
 };
 
 function pushLiteral(parts, text) {
@@ -88,11 +81,8 @@ function pushLiteral(parts, text) {
 	}
 }
 
-function addField(fields, field) {
-	if (fields.indexOf(field) === -1) {
-		fields.push(field);
-	}
-}
+// Every compiled template has a number of its own, also one that is compiled again
+let next_template_id = 0;
 
 /**
  * Compiles a format template into parts consumable by the formatter core.
@@ -108,14 +98,13 @@ function addField(fields, field) {
  * (legacy hh:mm behavior).
  *
  * @param {string} template
- * @returns {{parts: Array<{t: number, v: string}>, fields: string[], has12h: boolean, appendMeridiem: boolean, derived: number}}
+ * @returns {{id: number, parts: Array<{t: number, v: string}>, appendMeridiem: boolean, derived: number}}
  */
 function compileFormat(template) {
 	if (typeof template !== 'string') {
 		throw new Error('template is not right');
 	}
 	const parts = [];
-	const fields = [];
 	let tokenCount = 0;
 	let usedHour12 = false;
 	let explicitMeridiem = false;
@@ -135,12 +124,6 @@ function compileFormat(template) {
 			const token_part = token_parts[token];
 			if (token_part !== undefined) {
 				parts.push({ t: token_part.t, v: token_part.name === true ? token : '' });
-				const token_fields = token_part.fields;
-				if (token_fields !== undefined) {
-					for (let i = 0; i < token_fields.length; i++) {
-						addField(fields, token_fields[i]);
-					}
-				}
 				if (token_part.hour12 === true) {
 					usedHour12 = true;
 				}
@@ -153,7 +136,6 @@ function compileFormat(template) {
 			} else {
 				// Only S{1,9} runs of length 1, 2, 4..9 reach here (SSS is in the map).
 				parts.push({ t: format_part_types.MS_FRACTION, v: token });
-				addField(fields, 'milliseconds');
 			}
 		}
 		lastIndex = format_token_regex.lastIndex;
@@ -166,9 +148,8 @@ function compileFormat(template) {
 		throw new Error('template is not right');
 	}
 	return Object.freeze({
+		id: next_template_id++,
 		parts,
-		fields,
-		has12h: usedHour12 || explicitMeridiem,
 		appendMeridiem: usedHour12 && !explicitMeridiem,
 		derived,
 	});
@@ -178,7 +159,7 @@ function compileFormat(template) {
  * Returns the cached compiled template, compiling it on first use.
  *
  * @param {string} template
- * @returns {{parts: Array<{t: number, v: string}>, fields: string[], has12h: boolean, appendMeridiem: boolean, derived: number}}
+ * @returns {{id: number, parts: Array<{t: number, v: string}>, appendMeridiem: boolean, derived: number}}
  */
 function getCompiledTemplate(template) {
 	let compiled = compiled_templates.get(template);

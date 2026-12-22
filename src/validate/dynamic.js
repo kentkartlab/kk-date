@@ -1,8 +1,9 @@
 // Validators compiled from any display-token template.
 
 const { asString } = require('../core/digits');
+const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
-const { isNameOfForm, getWeekdayIndex, getMonthNumber, getMinWeekdayIndex } = require('../locale/names');
+const { irregularNamesIn, isNameOfForm, getWeekdayIndex, getMonthNumber, getMinWeekdayIndex } = require('../locale/names');
 const { checkHour } = require('./numeric');
 const { format_token_regex } = require('../format/compile');
 const { global_config } = require('../../constants');
@@ -29,7 +30,7 @@ const NAME_TOKEN_SRC = '([\\p{L}\\p{M}.]+)';
 // (moment 2.30 strict: match1to2NoLeadingZero / match1to2HasZero) }
 const validator_token_map = {
 	YYYY: { src: '(\\d{4})', kind: 'year' },
-	YY: { src: '(\\d{2})', kind: '' },
+	YY: { src: '(\\d{2})', kind: 'shortYear' },
 	MMMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MM: { src: '(0[1-9]|1[0-2])', kind: 'month' },
@@ -47,7 +48,7 @@ const validator_token_map = {
 	ddd: { src: NAME_TOKEN_SRC, kind: 'weekdayName' },
 	dd: { src: NAME_TOKEN_SRC, kind: 'weekdayName' },
 	do: { src: `([0-6])${ORDINAL_SUFFIX_SRC}`, kind: '' },
-	d: { src: '([0-6])', kind: '' },
+	d: { src: '([0-6])', kind: 'weekdayNumber' },
 	E: { src: '([1-7])', kind: '' },
 	e: { src: '([0-6])', kind: '' },
 	wo: { src: `([1-9]|[1-4]\\d|5[0-3])${ORDINAL_SUFFIX_SRC}`, kind: 'week' },
@@ -75,18 +76,56 @@ const validator_token_map = {
 	// optional "m": "10:00 pm", "10:00 P", "10:00 p.m." all match "hh:mm A"
 	A: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
 	a: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
-	X: { src: '(\\d{1,12})', kind: '' },
-	x: { src: '(\\d{1,15})', kind: '' },
+	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: '' },
+	x: { src: '([+-]?\\d{1,16})', kind: '' },
 	zzz: { src: '([\\p{L}\\p{M} ]+)', kind: '' },
 	zz: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	z: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
-	ZZ: { src: '([+-]\\d{4}|Z)', kind: 'offset' },
-	Z: { src: '([+-]\\d{2}:\\d{2}|Z)', kind: 'offset' },
+	// moment takes every notation for both tokens
+	ZZ: { src: '([+-]\\d{2}(?::?\\d{2})?|Z)', kind: 'offset' },
+	Z: { src: '([+-]\\d{2}(?::?\\d{2})?|Z)', kind: 'offset' },
 };
 
 function escapeForRegex(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/**
+ * A pattern for a text in any case. (The i flag would also ignore the case of the literal text and of
+ * the other tokens of a template.)
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function anyCase(text) {
+	let src = '';
+	for (const character of text) {
+		const lower = character.toLowerCase();
+		const upper = character.toUpperCase();
+		src += lower === upper ? escapeForRegex(character) : `(?:${lower}|${upper})`;
+	}
+	return src;
+}
+
+/**
+ * Patterns for the names of a text NAME_TOKEN_SRC does not match, in the order to try them: they also take
+ * the names of more than one word kk-date prints ("tháng 1", "segunda-feira", "1月"). Only the names the text
+ * has are in them, so they stay small. The second one, with the names of the rarer languages, is asked for
+ * when the first one did not match.
+ *
+ * @param {string} text
+ * @yields {string}
+ */
+function* knownNameSources(text) {
+	const common = irregularNamesIn(text, false);
+	yield nameSource(common);
+	const all = irregularNamesIn(text, true);
+	if (all.length > common.length) {
+		yield nameSource(all);
+	}
+}
+
+const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
 
 /**
  * Compiles a display-token template into an anchored validation RegExp plus
@@ -96,9 +135,10 @@ function escapeForRegex(text) {
  * the legacy isValid contract for unknown templates.
  *
  * @param {string} template
- * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, zeroless: boolean, ordinal: number}>}}
+ * @param {string} [name_src=NAME_TOKEN_SRC] - pattern of the name tokens
+ * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, zeroless: boolean, ordinal: number}>, names: boolean}}
  */
-function compileValidator(template) {
+function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 	if (typeof template !== 'string') {
 		throw new Error('Invalid template !');
 	}
@@ -106,6 +146,9 @@ function compileValidator(template) {
 	let tokenCount = 0;
 	let groupIndex = 0;
 	const slots = [];
+	let names = false;
+	let hour12 = false;
+	let meridiem = false;
 	let lastIndex = 0;
 	format_token_regex.lastIndex = 0;
 	let match = format_token_regex.exec(template);
@@ -118,9 +161,16 @@ function compileValidator(template) {
 			src += escapeForRegex(token.slice(1, -1));
 		} else {
 			tokenCount++;
+			hour12 = hour12 || token === 'h' || token === 'hh';
+			meridiem = meridiem || token === 'A' || token === 'a';
 			// S-runs other than SSS (S, SS, SSSS..SSSSSSSSS) are the only tokens missing from the map.
 			const spec = validator_token_map[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
-			src += spec.src;
+			if (spec.src === NAME_TOKEN_SRC) {
+				names = true;
+				src += name_src;
+			} else {
+				src += spec.src;
+			}
 			groupIndex++;
 			const group = groupIndex;
 			let ordinal = 0;
@@ -141,10 +191,15 @@ function compileValidator(template) {
 	if (tokenCount === 0) {
 		throw new Error('Invalid template !');
 	}
-	return { regex: new RegExp(`^${src}$`, 'u'), slots };
+	if (hour12 && !meridiem) {
+		src += '(?: [AP]M)?'; // format() adds it
+	}
+	return { regex: new RegExp(`^${src}$`, 'u'), slots, names };
 }
 
 const compiled_validators = new Map();
+// the same templates with a pattern of knownNameSources(), by both
+const compiled_name_validators = new Map();
 
 // No date string any template describes comes close to this length; longer inputs are rejected
 // before the regex runs, so templates with adjacent free-form tokens (e.g. two name tokens
@@ -156,8 +211,8 @@ const MAX_VALIDATION_INPUT_LENGTH = 256;
  * memoized on first use). Default mode is shape-only, mirroring the predefined
  * templates' philosophy (hours up to 29 for day overflow); strict mode adds
  * moment-strict semantics: wall-clock hours (24 only as exactly 24:00[:00]),
- * 4-digit years 1700-2199, real-calendar day checks when numeric year+month+day
- * are present, no zero-padded values on single-letter tokens (D M H h m s), a
+ * 4-digit years 1700-2199 (YY: 1969-2068), real-calendar day checks when year+month+day
+ * are present, a weekday that matches them, no zero-padded values on single-letter tokens (D M H h m s), a
  * required ordinal suffix on Do, and week numbers that exist in their week-year.
  *
  * @param {string} template
@@ -178,12 +233,28 @@ function validateDynamicTemplate(template, input, is_strict) {
 	if (s.length > MAX_VALIDATION_INPUT_LENGTH) {
 		return false;
 	}
-	const m = compiled.regex.exec(s);
+	let m = compiled.regex.exec(s);
+	if (m === null && compiled.names) {
+		for (const names of knownNameSources(s)) {
+			const key = `${names}\u0001${template}`;
+			let extended = compiled_name_validators.get(key);
+			if (extended === undefined) {
+				extended = compileValidator(template, names);
+				boundedSet(compiled_name_validators, key, extended);
+			}
+			m = extended.regex.exec(s);
+			if (m !== null) {
+				break;
+			}
+		}
+	}
 	if (m === null) {
 		return false;
 	}
 	const slots = compiled.slots;
 	let year = -1;
+	let shortYear = -1;
+	let weekdayNumber = -1;
 	let month = -1;
 	let day = -1;
 	let hour = -1;
@@ -215,6 +286,12 @@ function validateDynamicTemplate(template, input, is_strict) {
 		switch (slot.kind) {
 			case 'year':
 				year = v;
+				break;
+			case 'shortYear':
+				shortYear = v;
+				break;
+			case 'weekdayNumber':
+				weekdayNumber = v;
 				break;
 			case 'month':
 				month = v;
@@ -273,6 +350,9 @@ function validateDynamicTemplate(template, input, is_strict) {
 		return false;
 	}
 	if (is_strict) {
+		if (year === -1 && shortYear !== -1) {
+			year = shortYear + (shortYear > 68 ? 1900 : 2000);
+		}
 		if (year !== -1 && (year < 1700 || year > 2199)) {
 			return false;
 		}
@@ -285,6 +365,9 @@ function validateDynamicTemplate(template, input, is_strict) {
 		}
 		// Year-less templates use a leap year so "29 Feb" stays acceptable without a year context.
 		if (month !== -1 && day !== -1 && !isRealDate(year !== -1 ? year : 2000, month, day)) {
+			return false;
+		}
+		if (weekdayNumber !== -1 && year !== -1 && month !== -1 && day !== -1 && weekdayNumber !== getDayOfWeek(year, month, day)) {
 			return false;
 		}
 		if (weekdayName !== null && !isWeekdayConsistent(weekdayName, weekdayToken, year, month, day)) {
@@ -333,7 +416,7 @@ function isWeekdayConsistent(name, token, year, month, day) {
 }
 
 /**
- * UTC offset designator range check (moment): Z, or ±hh:mm / ±hhmm with minutes 00-59 and at
+ * UTC offset designator range check (moment): Z, or ±hh:mm / ±hhmm / ±hh with minutes 00-59 and at
  * most 14:00 away from UTC.
  *
  * @param {string} offset
@@ -349,4 +432,12 @@ function isValidUtcOffset(offset) {
 	return minutes <= 59 && hours * 60 + minutes <= 14 * 60;
 }
 
-module.exports = { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, compileValidator, validateDynamicTemplate, isWeekdayConsistent };
+module.exports = {
+	ORDINAL_SUFFIX_CAPTURE,
+	NAME_TOKEN_SRC,
+	escapeForRegex,
+	knownNameSources,
+	compileValidator,
+	validateDynamicTemplate,
+	isWeekdayConsistent,
+};

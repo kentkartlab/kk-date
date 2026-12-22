@@ -1,9 +1,103 @@
 # Changelog
 
-## v5.1.2
+## v5.2.0
+
+### Added
+
+- **Strict parsing**: with `new kk_date(text, format, { strict: true })` a text that does not name an existing
+  date throws `'Invalid Date'`: 30 February and 25:30 are not rolled over, and a weekday has to be that of the
+  date. With a format it agrees with `isValid(text, format, true)`. The options can also be the second
+  argument, `true` is short for them (as in moment), and `kk_date.config({ strict: true })` sets the default.
+- **`timezone` as an option of the constructor**: `new kk_date('2024-08-23 14:00', { timezone: 'America/New_York' })`
+  reads the text in that timezone and displays it there, whatever the global one is (like `moment.tz(text, zone)`).
+- **`disambiguation`**, `'compatible'` (as before), `'earlier'`, `'later'` or `'reject'`: which instant a text
+  stands for in the hour that a clock change repeats or skips, with the names and the results of Temporal. As
+  an option of the constructor and of `kk_date.config()`.
+- **Temporal**: `Instant`, `ZonedDateTime`, `PlainDateTime`, `PlainDate`, `PlainYearMonth` and `PlainTime`, of the
+  engine or of a polyfill, are taken wherever a date is (constructor, comparisons, `diff()`, static functions).
+  `toTemporalInstant()` gives a `Temporal.Instant`.
+- **`kk_date.immutable`**: the same class, whose `add()`, `set()`, `startOf()`, `endOf()`, `tz()` and `config()`
+  return a new instance.
+- **`clone()`**: an independent copy with its timezone, language and week start.
+- The unit `'milliseconds'` for `add()`, `diff()` and `diff_range()`. (The documentation had it, the code did not.)
+- **What `Intl` has to be asked for only once is prepared in the background** in Node.js, right after an application has
+  started. The first text in another language then takes 1 ms instead of 50.
+  `kk_date.prepare({ timezones, locales })` does it at once, also for other timezones and outside of Node.js.
+- **Names are read in every language of the engine**, about 250 instead of 80 (Hebrew, Kazakh, Irish, Mongolian, …), and
+  in regional forms of the global language (`'15 Jänner 2024'` with `de-AT`). Of the added languages, names of up to
+  three Latin letters and dates without a year are only read when it is the global one.
+- **Names are read in the form they have in a date**: `'15 января 2024'`, `'15 stycznia 2024'`, `'15 marraskuuta 2024'`.
+  In Russian, Polish, Czech, Finnish and 12 other languages only the name as it stands alone was read.
+- **A time with a timezone, AM/PM or milliseconds after a date in any language**: `'18 Temmuz 1971 02:38 GMT'`,
+  `'23 Ağustos 2024 2:30 PM'`. This only worked in English.
+- A weekday in front of a date needs no comma in any language: `'Cuma 23 Ağustos 2024'`, `'ven. 23 août 2024'`.
+  Only the English form was read.
+
+### Changed: dates that were silently read wrong
+
+Up to 5.1.1 many texts became a date the author did not mean, without an error. They are now either read
+the way they are written or rejected with `'Invalid Date'`. **If your application passes such texts, check
+this list.** The second argument of the constructor (`new kk_date(text, 'DD.MM.YYYY')`) always decides the
+format explicitly.
+
+- **Numeric dates with dots, dashes or spaces are day first, with or without leading zeros.** `'04.01.2024'`
+  was 4 January, but `'4.1.2024'`, `'4-1-2024'` and `'4.1.2024 10:30'` were 1 April (and `'15.1.2024'` an
+  error): the engine's parser read them month first. Dates with slashes keep the engine's order, month
+  first (`'1/4/2024'` is January 4), and so do dates that can only be month first (`'12-25-2024'`). One that
+  exists in neither order is invalid (`'04-31-2024'` was 1 May).
+- **2-digit years**: `'04-01-24'` is 4 January 2024 (was 1 April 2024), `'04.01.24'` too (was an error), and
+  `'15 Jan 24'` is 15 January 2024 (was 24 January 2015). The day is first here, too: `'24-08-23'`, an error
+  before, is 24 August 2023. `00`-`49` are 2000-2049 and `50`-`99` are 1950-1999, as for `Date`; with a format the
+  century still follows moment (`00`-`68`, `69`-`99`).
+- **A month name and a day without a year are in the current year in every spelling**: `'January 15'` was in
+  2001 while `'15 January'` was in the current year.
+- **Texts that do not name a date are invalid.** The engine completes them: `'5'` was May 1, 2001, `'1/15'`
+  January 15, 2001, `'Foo 2024'` January 1, 2024, `'010203'` a date in the year 102, `'12.30.45'` December 30,
+  2045, `'32 January'` January 1, 2032, `'1/4/202'` a date in the year 202, `'3 EST'` August 3 (Cornish).
+- **A month in another language that starts like an English one** was that one when a time with a timezone followed or
+  the month came first: `'15 marraskuu 2024 14:30 GMT'` (Finnish for November) was 15 March.
+- **A text means the same in every engine.** What no template claims went to the parser of `Date`, and the standard
+  leaves these texts to each engine: Hermes rejects most of them (`'15 January 2024 14:30 GMT'`, `'1/15/2024'`). kk-date
+  now reads them itself, exactly as V8 does. Only an "offset" of 100 hours and more is invalid.
+- **White space**: tabs, no-break spaces, repeated, leading and trailing spaces are read like single spaces
+  (`'15  Ocak 2024'` was an error, `'1st  Jan 2024'` was in 2001).
+
+### Changed: names of months and weekdays
+
+- **Names are always those of the Gregorian calendar.** In `fa`, `ps` and other languages with a calendar of
+  their own, `format('DD MMMM YYYY')` mixed the month of that calendar with the Gregorian day and year.
+- **Names are recognized in capitals in every language**, in Turkish and Greek too: `'15 KASIM 2024'`,
+  `'15 HAZİRAN 2024'`, `'15 ΑΥΓΟΥΣΤΟΥ 2024'`. Names that are not a single word (`'15 tháng 1 2024'`,
+  `'15 févr. 2024'`) are read back as `format()` prints them.
+- `isValid(text, 'dddd')` needs the shape of a name; every text was valid.
 
 ### Fixed
 
+- **Strict `isValid()`** (compared with moment strict): `YY` decides about 29 February, day 366 and the
+  weekday (`'29/02/23'` with `DD/MM/YY` was valid); the weekday number `d` has to match the date; `Z` and `ZZ`
+  accept `+03`, `+0300` and `+03:00`; `X` accepts a sign and decimals, `x` a sign.
+- **The static timezone functions** (`getTimezoneInfo`, `isDST`, `getTimezoneAbbreviation`,
+  `convertToTimezone`, `getTimezoneOffset`) take everything the constructor takes. For a text or a number
+  `isDST()` always returned `false`, `getTimezoneAbbreviation()` the name of the timezone, and the others
+  failed. An invalid date throws `'Invalid Date'`, not `Invalid timezone: …` (`isDST()` returned `false`).
+- **React Native: dates in the timezone of the device were an hour off** when its standard offset has changed since (in
+  Istanbul all dates before September 2016), because the `Date` of Hermes only knows the present one.
+- **`weekStartDay` that is no number throws** `'weekStartDay must be an integer'`. `'1'` was ignored, and the week started
+  on Sunday. `undefined` and `null` still leave it as it is.
+- Which names were read could depend on the language of the machine.
+- `toLocaleDateString()` and the others ignored options an object inherits.
+- `getTimezoneInfo()` for the years 0-99 looked up the standard and daylight offsets of 1900-1999.
+- A `Date` of another realm (an iframe, `vm`) or an instance of another copy of the library lost its
+  milliseconds.
+- `isBefore()`, `isAfter()` and the other comparisons with a number outside the range of `Date` throw
+  `'Invalid Date'` instead of answering.
+- `diff()` in months and years was 0 next to the ends of the range of `Date`. It is right now, or throws
+  `'Invalid Date'` where the wall clock itself is beyond the range.
+- 29 February of the year 0 had a wrong weekday and week number.
+- `isValid()` accepts what `format()` prints for `h` without `A`: `'9:05 AM'` with `h:mm`.
+- The display of timestamps, `Date` objects and texts with a timezone in the system timezone no longer follows
+  an error of V8 (Node.js 24 and later) in daylight saving periods of a few days (Recife 2000, Tucumán 2004, …).
+- `caching({ defaultTtl })`: `Infinity`, `1e21` and `0.5` were misread.
 - **Junk separators in UTC strings are rejected again.** From 5.0.0 on, a 20- or 24-character string
   ending in `Z` was read from fixed positions without checking the characters in between, so
   `'2024x01y15T10:00:00Z'` or `'2024/01/15T10:00:00Z'` became a date. They throw `'Invalid Date'`, as in
@@ -26,38 +120,27 @@
   of any other unknown name.
 - Hermes / React Native: the timezone offset fallback is right for years below 100 and before
   year 1 (local mean time).
-- Types: the comment on `add()` described the pre-5.1 rule for a repeated wall-clock time.
+- Types: the static timezone functions accept every kind of date.
 
-Dates from year 1000 on format and calculate exactly as in 5.1.1 (compared on 150,000 random operations
-in three system timezones).
+### Performance
 
-### Tests
-
-- 1,454 → 1,725 tests. Breaking single lines of the library on purpose showed that about a third of such
-  changes went unnoticed; the gaps are closed (in a new random sample 80 of 90 are caught, and the rest do
-  not change any result). New references: every one-character change of the numeric templates
-  against the legacy regexes, moment strict and the engine's own parser, and zone detection on 20,000
-  generated strings.
-- Tests that could not fail were rewritten with exact expected values: checks such as "the hour is
-  between 0 and 23" or "is a string", cache tests that only measured time, and Hermes fallback tests whose
-  mock was never used. A test that runs no assertion now fails.
+- **Dates in a timezone**: when the dates do not repeat, `tz()` with `format()` takes less than a tenth of the time of
+  5.1.1, about a fourth of that of `Intl.DateTimeFormat` and a fifth of that of Temporal. The displayed fields are
+  calculated, and `Intl` is only asked for the offset, once for four days.
+- **Formatters are kept** instead of being created in every call: `config({ locale })` takes 0.15 µs instead of 9,
+  `toLocaleString()`, `toLocaleDateString()` and `toLocaleTimeString()` 1 µs instead of 33, `getAvailableTimezones()`
+  0.1 µs instead of 86.
+- `caching_status()` with 10,000 entries: 43 ms → 4 ms.
+- `caching()` is recommended only for texts that repeat: for others it costs time.
 
 ### Package
 
-- The source is organized in `src/` by subject (parsing, timezones, formatting, validation, ...) instead of
-  two files of more than 3,000 lines. The code was moved unchanged: 440,000 random operations and 950,000
-  parse/format/validate results are identical before and after, and so is the speed.
-  `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working. Loading takes about 3 ms
-  longer, and a minified browser bundle is 2 KB (gzip) larger.
-- `CHANGELOG.md` is no longer published to npm (89 KB instead of 96 KB packed). A test compares the
-  published files with the ones the library loads.
-
-### Development
-
-- `npm audit` reports no advisories: `cross-spawn` and `semver` are updated, `glob` and `minimatch` under
-  Jest are lifted with `overrides` (development only; the package still has no dependencies).
-- CI also checks the formatting. The benchmark bot's commits no longer carry a CI-skip directive,
-  which a squash merge copied to `main` and kept 5.1.1 from being published at first.
+- The source is in `src/`, organized by subject. `require('kk-date/functions')`, `/constants` and `/nope-redis` keep
+  working. Loading takes about 6 ms longer.
+- Removed, never documented: `formatter_cache`, `converter_results_cache`, `cached_converter_int`,
+  `timezone_formatter_cache`, `cached_dateTimeFormat` and `cached_dateTimeFormat_with_locale` from `kk-date/constants`,
+  `hasExplicitZone`, `nativeZoneKind`, `closedEngineText` and `ZONE_…` from `kk-date/functions`, `rtf` from `temp_config`.
+- `CHANGELOG.md` is no longer published to npm.
 
 ## v5.1.1
 

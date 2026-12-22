@@ -56,6 +56,35 @@ describe('the npm package', () => {
 		expect(packed).toEqual([...METADATA, ...loaded].sort());
 	});
 
+	// The README names Chrome 80, Firefox 78 and Safari 14. There is no build that would translate newer syntax: one
+	// "??=" (Chrome 85) and those browsers do not load the package at all
+	test('is written in JavaScript the oldest supported browsers read', () => {
+		const NEWER = {
+			'logical assignment': /(?:\?\?|\|\||&&)=/,
+			'numeric separator': /\b\d+_\d/,
+			'private member': /\bthis\.#|^\s*(?:static\s+)?#\w/m,
+			'static block': /\bstatic\s*\{/,
+			lookbehind: /\(\?<[=!]/,
+			'regular expression flag': /\/[gimsuy]*[dv][gimsuy]*[.,;)]/,
+			method: /\.(?:at|replaceAll|findLast|findLastIndex|toSorted|toReversed|toSpliced|with|groupBy|isWellFormed)\(|Object\.hasOwn\b|structuredClone/,
+		};
+		const found = [];
+		for (const file of packed.filter((name) => name.endsWith('.js'))) {
+			const code = fs
+				.readFileSync(path.join(installed, file), 'utf8')
+				.replace(/\/\*[\s\S]*?\*\//g, '')
+				.replace(/^\s*\/\/.*$/gm, '');
+			for (const [what, pattern] of Object.entries(NEWER)) {
+				const match = pattern.exec(code);
+				if (match !== null) {
+					found.push(`${file}: ${what} ${match[0].trim()}`);
+				}
+			}
+		}
+		expect(found).toEqual([]);
+		expect(packed.length).toBeGreaterThan(30);
+	});
+
 	test('every file in src/ is used', () => {
 		const sources = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true, withFileTypes: true });
 		const files = sources.filter((entry) => entry.isFile() && entry.name !== '.DS_Store');

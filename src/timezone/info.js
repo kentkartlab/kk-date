@@ -1,7 +1,8 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
 const { boundedSet } = require('../core/bounded-set');
-const { daysInMonth } = require('../calendar/fields');
+const { DAY_MS } = require('../core/numbers');
+const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, checkTimezone } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
@@ -20,43 +21,70 @@ function getTimezoneInfo(timezone, date = new Date()) {
 		// Get current offset
 		const currentOffset = getTimezoneOffset(timezone, date);
 
+		const wall = new Date(date.getTime() + currentOffset);
+
 		// Standard/daylight offsets: whichever of January 1 and July 1 has the smaller UTC offset is
 		// standard time (DST adds time), which holds in both hemispheres — Sydney Jan +11/Jul +10
 		// -> standard +10; New York Jan -5/Jul -4 -> standard -5.
-		const januaryOffset = getTimezoneOffset(timezone, new Date(date.getFullYear(), 0, 1));
-		const julyOffset = getTimezoneOffset(timezone, new Date(date.getFullYear(), 6, 1));
+		const year = wall.getUTCFullYear();
+		const januaryOffset = getTimezoneOffset(timezone, new Date(daysFromCivil(year, 0, 1) * DAY_MS));
+		const julyOffset = getTimezoneOffset(timezone, new Date(daysFromCivil(year, 6, 1) * DAY_MS));
 		const standardOffset = Math.min(januaryOffset, julyOffset);
 		const daylightOffset = Math.max(januaryOffset, julyOffset);
-
-		// isDST is moment's definition: the current offset exceeds the offset in force at the same
-		// wall-clock day and time in January or in June of the same (zone-local) year. For regular
-		// zones this equals "current > standard"; sampling the same day also keeps years where a zone
-		// changed its base offset mid-year in line with moment (e.g. Africa/Sao_Tome 2018).
-		const wall = new Date(date.getTime() + currentOffset);
-		const isDST = currentOffset > offsetAtWallMonth(timezone, wall, 0) || currentOffset > offsetAtWallMonth(timezone, wall, 5);
-
-		let formatter = timezone_abbreviation_cache.get(timezone);
-		if (formatter === undefined) {
-			formatter = new Intl.DateTimeFormat('en-US', {
-				timeZone: timezone,
-				timeZoneName: 'short',
-			});
-			boundedSet(timezone_abbreviation_cache, timezone, formatter);
-		}
-		// Get timezone abbreviation
-		const abbreviation = formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value || timezone;
 
 		return {
 			timezone,
 			offset: currentOffset,
-			isDST,
-			abbreviation,
+			isDST: isDaylightOffset(timezone, wall, currentOffset),
+			abbreviation: abbreviationAt(timezone, date),
 			standardOffset,
 			daylightOffset,
 		};
 	} catch (error) {
 		throw new Error(`Failed to get timezone info for ${timezone}: ${error.message}`);
 	}
+}
+
+/**
+ * moment's definition of daylight saving time: the current offset exceeds the offset in force at the
+ * same wall-clock day and time in January or in June of the same (zone-local) year. For regular zones
+ * this equals "current > standard"; sampling the same day also keeps years where a zone changed its
+ * base offset mid-year in line with moment (e.g. Africa/Sao_Tome 2018).
+ *
+ * @param {string} timezone
+ * @param {Date} wall - UTC-encoded wall clock
+ * @param {number} offset - the offset in force there
+ * @returns {boolean}
+ */
+function isDaylightOffset(timezone, wall, offset) {
+	return offset > offsetAtWallMonth(timezone, wall, 0) || offset > offsetAtWallMonth(timezone, wall, 5);
+}
+
+/**
+ * The short English name of `timezone` in force at `date` ("EDT", "GMT+3"), the timezone itself when
+ * the engine has none.
+ *
+ * @param {string} timezone - valid
+ * @param {Date} date
+ * @returns {string}
+ */
+function abbreviationAt(timezone, date) {
+	let formatter = timezone_abbreviation_cache.get(timezone);
+	if (formatter === undefined) {
+		// the narrow weekday instead of the date Intl would add: the shortest text is the fastest
+		formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'short', weekday: 'narrow' });
+		boundedSet(timezone_abbreviation_cache, timezone, formatter);
+	}
+	const { format } = formatter;
+	if (typeof format === 'function') {
+		// "M, EDT": several times faster than formatToParts
+		const text = format(date);
+		const name = text.slice(text.indexOf(', ') + 2);
+		if (name.length < text.length - 1 && name !== '') {
+			return name;
+		}
+	}
+	return formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value || timezone;
 }
 
 /**
@@ -98,12 +126,22 @@ function convertToTimezone(date, targetTimezone, sourceTimezone = global_config.
 	}
 }
 
+// The list and the function of the engine it came from
+let available_timezones = null;
+
 /**
  * Get all available timezones (if supported by the environment)
  *
  * @returns {string[]} - Array of available timezone identifiers
  */
 function getAvailableTimezones() {
+	if (available_timezones === null || available_timezones.source !== Intl.supportedValuesOf) {
+		available_timezones = { source: Intl.supportedValuesOf, names: listTimezones() };
+	}
+	return available_timezones.names.slice();
+}
+
+function listTimezones() {
 	// Every IANA zone the engine supports (Node 18+, modern browsers). V8 omits the "UTC" alias
 	// from the list, so it is added. Engines without Intl.supportedValuesOf (e.g. older Hermes)
 	// fall back to the common-zone list below.
@@ -140,8 +178,8 @@ function getAvailableTimezones() {
  */
 function isDST(timezone, date = new Date()) {
 	try {
-		const info = getTimezoneInfo(timezone, date);
-		return info.isDST;
+		const offset = getTimezoneOffset(timezone, date);
+		return isDaylightOffset(timezone, new Date(date.getTime() + offset), offset);
 	} catch {
 		return false;
 	}
@@ -156,8 +194,8 @@ function isDST(timezone, date = new Date()) {
  */
 function getTimezoneAbbreviation(timezone, date = new Date()) {
 	try {
-		const info = getTimezoneInfo(timezone, date);
-		return info.abbreviation;
+		checkTimezone(timezone);
+		return abbreviationAt(timezone, date);
 	} catch {
 		return timezone;
 	}

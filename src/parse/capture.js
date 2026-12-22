@@ -1,5 +1,6 @@
 // What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
 
+const { daysInMonth } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
 const { global_config } = require('../../constants');
@@ -46,6 +47,50 @@ function isWallCaptureEnabled() {
 	return capture_wall;
 }
 
+// The timezone the current parse reads its text in, whose date "today" is (see ensureToday).
+let parse_timezone;
+
+// Whether the current parse is strict, and whether its date is not the one the text names: a day or an
+// hour that does not exist was rolled over (30 February, 25:30), or the weekday is another one. Only a
+// strict parse looks for it.
+let strict_parse = false;
+let parse_mismatch = false;
+
+/**
+ * Whether the current parse has to be checked (see noteMismatch).
+ *
+ * @returns {boolean}
+ */
+function isStrictParse() {
+	return strict_parse;
+}
+
+/**
+ * Records that the date of the current parse is not the one its text names: a strict parse fails.
+ */
+function noteMismatch() {
+	parse_mismatch = true;
+}
+
+/**
+ * Whether the current parse has recorded a mismatch.
+ *
+ * @returns {boolean}
+ */
+function hasMismatch() {
+	return parse_mismatch;
+}
+
+/**
+ * Whether Date moves these fields to another date: a day the month does not have, or an hour above 23
+ * other than 24:00.
+ *
+ * @returns {boolean}
+ */
+function rollsOver(y, mo, d, h, mi, s, ms) {
+	return d > daysInMonth(y, mo) || h > 24 || (h === 24 && (mi !== 0 || s !== 0 || ms !== 0));
+}
+
 // 400 Gregorian years: the calendar (leap years, weekdays) repeats with this period.
 const GREGORIAN_CYCLE_YEARS = 400;
 const GREGORIAN_CYCLE_MS = 146097 * 86400000;
@@ -59,6 +104,9 @@ const GREGORIAN_CYCLE_MS = 146097 * 86400000;
  * @returns {Date}
  */
 function localFromFields(y, mo, d, h, mi, s, ms) {
+	if (strict_parse && (d > 28 || h > 23) && rollsOver(y, mo, d, h, mi, s, ms)) {
+		parse_mismatch = true;
+	}
 	if (y >= 0 && y < 100) {
 		const local = new Date(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms);
 		local.setFullYear(local.getFullYear() - GREGORIAN_CYCLE_YEARS);
@@ -106,9 +154,15 @@ function takeParsedToday() {
 
 /**
  * Starts a parse: clears what a previous (possibly throwing) parse recorded — its wall clock, name
- * resolution and current date — and restores the default wall-clock capture.
+ * resolution, mismatch and current date — and restores the default wall-clock capture.
+ *
+ * @param {boolean} strict - see isStrictParse
+ * @param {string|undefined} timezone - the timezone the text is read in, when it is not the global one
  */
-function resetParseCapture() {
+function resetParseCapture(strict, timezone) {
+	strict_parse = strict;
+	parse_timezone = timezone;
+	parse_mismatch = false;
 	parsed_wall = Number.NaN;
 	takeLocaleNamesUsed();
 	parsed_today = Number.NaN;
@@ -122,8 +176,7 @@ function resetParseCapture() {
 // transitions (23/25-hour days). stamp is the date as a UTC-encoded midnight.
 const today = { year: 0, month: 0, day: 0, stamp: Number.NaN, from: 1, until: 0, zone: null };
 
-function refreshToday(nowMs) {
-	const zone = global_config.timezone;
+function refreshToday(nowMs, zone) {
 	const wall = new Date(toWallClock(zone, nowMs));
 	today.year = wall.getUTCFullYear();
 	today.month = wall.getUTCMonth();
@@ -135,14 +188,16 @@ function refreshToday(nowMs) {
 }
 
 /**
- * Today's date in the global timezone, refreshed when the day or the global timezone changed.
+ * Today's date in the timezone texts are read in (the global one, or the option of the current parse),
+ * refreshed when the day or the timezone changed.
  *
  * @returns {{year: number, month: number, day: number, stamp: number}} month is 0-based
  */
 function ensureToday() {
 	const nowMs = Date.now();
-	if (nowMs < today.from || nowMs >= today.until || today.zone !== global_config.timezone) {
-		refreshToday(nowMs);
+	const zone = parse_timezone ?? global_config.timezone;
+	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
+		refreshToday(nowMs, zone);
 	}
 	return today;
 }
@@ -164,6 +219,9 @@ module.exports = {
 	setWallCapture,
 	captureWallForParse,
 	isWallCaptureEnabled,
+	isStrictParse,
+	noteMismatch,
+	hasMismatch,
 	localFromFields,
 	recordParsedWall,
 	takeParsedWall,

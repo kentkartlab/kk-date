@@ -30,7 +30,6 @@ const { parseTemplateFields } = require('./src/validate/template-fields');
 const { strictTemplateCheck } = require('./src/validate/strict');
 const { converter } = require('./src/format/converter');
 const { compileFormat, getCompiledTemplate } = require('./src/format/compile');
-const { hasExplicitZone, nativeZoneKind, closedEngineText, ZONE_NONE, ZONE_EXPLICIT, ZONE_UTC_DATE } = require('./src/parse/engine-zone');
 const {
 	ensureToday,
 	parseToday,
@@ -87,12 +86,6 @@ module.exports = {
 	daysInMonth,
 	ensureToday,
 	parseToday,
-	hasExplicitZone,
-	nativeZoneKind,
-	closedEngineText,
-	ZONE_NONE,
-	ZONE_EXPLICIT,
-	ZONE_UTC_DATE,
 	localFromFields,
 	takeParsedWall,
 	takeLocaleNamesUsed,

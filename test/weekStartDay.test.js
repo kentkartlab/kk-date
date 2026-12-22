@@ -51,11 +51,25 @@ describe('weekStartDay tests for startOf and endOf', () => {
 		expect(date.endOf('weeks').format('dddd')).toBe('Friday');
 	});
 
-	test('should return Sunday as startOf and Saturday as endOf when weekStartDay is a string', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 'test' });
-		expect(date.startOf('weeks').format('dddd')).toBe('Sunday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Saturday');
+	// (it used to be ignored: a week that starts on '1' started on Sunday without a word)
+	test('a weekStartDay that is no number is an error and changes nothing', () => {
+		for (const weekStartDay of ['1', 'test', '', true, Number.NaN, 1.5, [1], {}]) {
+			const date = new kk_date('2024-08-23').config({ weekStartDay: 3 });
+			expect(() => date.config({ weekStartDay, locale: 'de' })).toThrow('weekStartDay must be an integer');
+			expect(() => kk_date.config({ weekStartDay, locale: 'de' })).toThrow('weekStartDay must be an integer');
+			expect(date.format('dddd')).toBe('Friday');
+			expect(date.startOf('weeks').format('YYYY-MM-DD')).toBe('2024-08-21');
+			expect(new kk_date('2024-08-23').startOf('weeks').format('YYYY-MM-DD')).toBe('2024-08-18');
+		}
+	});
+
+	test('undefined and null leave weekStartDay as it is', () => {
+		for (const weekStartDay of [undefined, null]) {
+			const date = new kk_date('2024-08-23').config({ weekStartDay: 3 }).config({ weekStartDay });
+			expect(date.startOf('weeks').format('YYYY-MM-DD')).toBe('2024-08-21');
+			kk_date.config({ weekStartDay });
+			expect(new kk_date('2024-08-23').startOf('weeks').format('YYYY-MM-DD')).toBe('2024-08-18');
+		}
 	});
 
 	test('should default to Sunday as startOf and Saturday as endOf when weekStartDay is not provided', () => {

@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, beforeAll, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const constants = require('../constants');
+const { countIntlCalls } = require('./helpers/count-intl-calls');
 
 const HOUR = 60 * 60 * 1000;
 
@@ -204,17 +205,17 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 		test('a repeated offset lookup is answered from the cache', () => {
 			constants.timezone_cache.clear();
 			const testDate = new Date('2024-07-15T12:00:00Z');
-			const formatToParts = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+			const intl = countIntlCalls();
 			try {
 				expect(kk_date.getTimezoneOffset('America/New_York', testDate)).toBe(-4 * HOUR);
-				expect(formatToParts.mock.calls.length).toBeGreaterThan(0); // the spy does see the Intl path
-				formatToParts.mockClear();
+				expect(intl.count()).toBeGreaterThan(0); // the Intl path is really counted
+				intl.reset();
 				for (let i = 0; i < 100; i++) {
 					expect(kk_date.getTimezoneOffset('America/New_York', new Date(testDate.getTime()))).toBe(-4 * HOUR);
 				}
-				expect(formatToParts).not.toHaveBeenCalled();
+				expect(intl.count()).toBe(0);
 			} finally {
-				formatToParts.mockRestore();
+				intl.restore();
 			}
 		});
 
@@ -231,7 +232,7 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 			const entries = () => {
 				let count = 0;
 				for (const record of constants.timezone_cache.values()) {
-					count += record.days.size + record.exact.size;
+					count += record.blocks.size + record.edges.size;
 				}
 				return count;
 			};

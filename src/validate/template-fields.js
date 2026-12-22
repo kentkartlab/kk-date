@@ -1,15 +1,18 @@
 // Reads the fields of a predefined template from a text (forced templates, strict validation).
 
-const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex } = require('./dynamic');
+const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
+const { getMonthNumber, isValidDayName } = require('../locale/names');
+const { boundedSet } = require('../core/bounded-set');
 const { format_token_regex } = require('../format/compile');
+const { format_types_regex_cache } = require('../../constants');
 
 /*
  * ---------------------------------------------------------------------------
  * Predefined-template field extraction: the constructor's forced-format parser
  * and strict isValid for the predefined templates that have no charCode
  * validator (name templates, 12-hour times, 'YYYY-MM-DD HH' family). Inputs
- * reach it only after the template's legacy regex accepted them, so the
- * patterns here only need to split already-validated shapes into fields.
+ * reach it only after matchesTemplate() accepted them, so the patterns here
+ * only need to split already-validated shapes into fields.
  * ---------------------------------------------------------------------------
  */
 
@@ -36,10 +39,11 @@ const forced_parse_tokens = {
  * accepts an optional ':ss' tail, and the 12-hour templates carry a trailing ' AM'/' PM'.
  *
  * @param {string} template
+ * @param {string} name_src - pattern of the name tokens
  * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, ordinal: number}>}|null} null when
  * the template uses a token the forced parser does not support
  */
-function compileFieldParser(template) {
+function compileFieldParser(template, name_src) {
 	let src = '';
 	let groupIndex = 0;
 	const slots = [];
@@ -59,7 +63,7 @@ function compileFieldParser(template) {
 			if (spec === undefined) {
 				return null;
 			}
-			src += spec.src;
+			src += spec.src === NAME_TOKEN_SRC ? name_src : spec.src;
 			groupIndex++;
 			const group = groupIndex;
 			let ordinal = 0;
@@ -88,6 +92,10 @@ function compileFieldParser(template) {
 }
 
 const compiled_field_parsers = new Map();
+// the same templates with a pattern of knownNameSources(), by both (bounded)
+const compiled_name_parsers = new Map();
+// No text date comes close to this length (bounds the regular expressions with free-form names).
+const MAX_TEXT_DATE_LENGTH = 128;
 
 /**
  * Splits an input that matches a predefined template into its fields.
@@ -101,9 +109,72 @@ const compiled_field_parsers = new Map();
 function parseTemplateFields(template, input) {
 	let parser = compiled_field_parsers.get(template);
 	if (parser === undefined) {
-		parser = compileFieldParser(template);
+		parser = compileFieldParser(template, NAME_TOKEN_SRC);
 		compiled_field_parsers.set(template, parser);
 	}
+	return readFields(parser, input) ?? fieldsWithKnownNames(template, input);
+}
+
+/**
+ * Whether an input has the shape of a predefined template: its legacy regex, which takes any single
+ * word of letters for a name, or the same numbers and separators around names kk-date itself prints
+ * ("15 févr. 2024", "segunda-feira, 15 janeiro 2024", "15 1月 2024").
+ *
+ * @param {string} template - a key of format_types_regex
+ * @param {string} input
+ * @returns {boolean}
+ */
+function matchesTemplate(template, input) {
+	return format_types_regex_cache.get(template).test(input) || matchesWithKnownNames(template, input);
+}
+
+/**
+ * The second case of matchesTemplate(): every name in the input is one kk-date prints.
+ *
+ * @param {string} template
+ * @param {string} input
+ * @returns {boolean}
+ */
+function matchesWithKnownNames(template, input) {
+	return fieldsWithKnownNames(template, input) !== null;
+}
+
+/**
+ * The fields of an input in which every name is one kk-date prints.
+ *
+ * @param {string} template
+ * @param {string} input
+ * @returns {Object|null} see parseTemplateFields()
+ */
+function fieldsWithKnownNames(template, input) {
+	if (!hasNames(template) || input.length > MAX_TEXT_DATE_LENGTH) {
+		return null;
+	}
+	for (const names of knownNameSources(input)) {
+		const key = `${names}\u0001${template}`;
+		let parser = compiled_name_parsers.get(key);
+		if (parser === undefined) {
+			parser = compileFieldParser(template, names);
+			boundedSet(compiled_name_parsers, key, parser);
+		}
+		const fields = readFields(parser, input);
+		if (
+			fields !== null &&
+			(fields.monthName === null || getMonthNumber(fields.monthName) !== 0) &&
+			(fields.weekday === null || isValidDayName(fields.weekday)) &&
+			format_types_regex_cache.get(template).test(fields.plain)
+		) {
+			return fields;
+		}
+	}
+	return null;
+}
+
+function hasNames(template) {
+	return template.includes('MMM') || template.includes('ddd');
+}
+
+function readFields(parser, input) {
 	if (parser === null) {
 		return null;
 	}
@@ -129,14 +200,20 @@ function parseTemplateFields(template, input) {
 		minute: -1,
 		second: -1,
 		ms: -1,
+		// the input with a plain word for every name
+		plain: '',
 	};
 	const slots = parser.slots;
+	let end = 0;
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i];
 		const raw = m[slot.g];
 		if (raw === undefined) {
 			continue;
 		}
+		const start = input.indexOf(raw, end);
+		fields.plain += input.slice(end, start) + (slot.kind === 'monthName' || slot.kind === 'weekday' ? 'x' : raw);
+		end = start + raw.length;
 		switch (slot.kind) {
 			case 'year':
 				fields.year = +raw;
@@ -181,7 +258,8 @@ function parseTemplateFields(template, input) {
 				break;
 		}
 	}
+	fields.plain += input.slice(end);
 	return fields;
 }
 
-module.exports = { parseTemplateFields };
+module.exports = { parseTemplateFields, matchesTemplate, matchesWithKnownNames };

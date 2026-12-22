@@ -6,6 +6,8 @@ const WHOLE_MINUTE_OFFSETS_FROM = Date.UTC(1973, 0, 1);
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
+// The last instant a Date can hold (year 275760); the first one is its negative.
+const MAX_DATE_MS = 8.64e15;
 
 /**
  * absFloor function
@@ -38,4 +40,4 @@ function absRound(number) {
 	return number < 0 ? -Math.round(-number) : Math.round(number);
 }
 
-module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, absFloor, padZero, absRound };
+module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, padZero, absRound };

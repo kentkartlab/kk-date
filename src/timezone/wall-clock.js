@@ -2,7 +2,7 @@
 
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS } = require('../core/numbers');
 const { offsetAt, isUtcZone, systemOffsetAt, isSystemZone } = require('./offset');
-const { systemTimezone } = require('../../constants');
+const { systemTimezone, dateTimezone } = require('../../constants');
 
 /**
  * Wall-clock reading of instant `ms` in `timezone`, encoded as UTC milliseconds (read it back
@@ -39,7 +39,7 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 	if (Number.isNaN(wallMs) || isUtcZone(timezone)) {
 		return wallMs;
 	}
-	if (!timezone || timezone === systemTimezone) {
+	if ((timezone || systemTimezone) === dateTimezone) {
 		// The engine's own local-time resolution has exactly these semantics (ECMA-262 resolves a
 		// skipped wall time with the offset before the transition, i.e. forward, and a repeated
 		// one to the earlier instant) and costs no offset lookups.
@@ -70,6 +70,36 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 		return lateCandidate;
 	}
 	return wallMs - Math.min(before, after);
+}
+
+/**
+ * wallClockToInstant() with another choice for a reading that is ambiguous, like the option of the same
+ * name in Temporal (whose 'compatible' is what wallClockToInstant() does).
+ *
+ * @param {string|undefined} timezone
+ * @param {number} wallMs
+ * @param {'earlier'|'later'|'reject'} disambiguation - which instant a reading that occurs twice, or
+ * that is skipped, stands for; 'reject' throws
+ * @returns {number} instant in ms (NaN for a NaN reading)
+ */
+function resolveWallClock(timezone, wallMs, disambiguation) {
+	if (Number.isNaN(wallMs) || isUtcZone(timezone)) {
+		return wallMs;
+	}
+	const before = offsetAt(timezone, wallMs - DAY_MS);
+	const after = offsetAt(timezone, wallMs + DAY_MS);
+	const earlier = wallMs - Math.max(before, after);
+	const later = wallMs - Math.min(before, after);
+	const earlierExists = earlier + offsetAt(timezone, earlier) === wallMs;
+	const laterExists = later + offsetAt(timezone, later) === wallMs;
+	if (earlier === later || earlierExists !== laterExists) {
+		return earlierExists ? earlier : later;
+	}
+	if (disambiguation === 'reject') {
+		const text = new Date(wallMs).toISOString().slice(0, 19).replace('T', ' ');
+		throw new Error(`Invalid Date: ${text} ${earlierExists ? 'occurs twice' : 'does not exist'} in ${timezone}`);
+	}
+	return disambiguation === 'earlier' ? earlier : later;
 }
 
 /**
@@ -174,4 +204,4 @@ function transitionInstant(timezone, lo, hi, offset) {
 	return hi;
 }
 
-module.exports = { toWallClock, wallClockToInstant, keepSystemOffset, wallClockOf, keepOriginalSide, transitionInstant };
+module.exports = { toWallClock, wallClockToInstant, resolveWallClock, keepSystemOffset, wallClockOf, keepOriginalSide, transitionInstant };

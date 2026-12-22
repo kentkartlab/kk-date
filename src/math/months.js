@@ -93,6 +93,9 @@ function addMonthsInstant(ms, months, timezone) {
 function monthDiff(aDate, bDate, timezone) {
 	const a = new Date(wallClockOf(timezone, aDate));
 	const b = new Date(wallClockOf(timezone, bDate));
+	if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) {
+		throw new Error('Invalid Date'); // a wall clock beyond the range of Date
+	}
 	if (a.getUTCDate() < b.getUTCDate()) {
 		return -monthDiff(bDate, aDate, timezone);
 	}
@@ -107,7 +110,29 @@ function monthDiff(aDate, bDate, timezone) {
 		const anchor2 = monthAnchor(aDate, wholeMonthDiff + 1, timezone);
 		adjust = (bMs - anchor) / (anchor2 - anchor);
 	}
+	if (Number.isNaN(adjust)) {
+		// next to the ends of the Date range an anchor is no Date: the same on the wall clocks
+		const timeOfDay = a.getTime() - Math.floor(a.getTime() / DAY_MS) * DAY_MS;
+		const wallAnchor = (months) => daysFromCivilMonths(a, months) * DAY_MS + timeOfDay;
+		const wall = wallAnchor(wholeMonthDiff);
+		const other = wallAnchor(wholeMonthDiff + (b.getTime() < wall ? -1 : 1));
+		adjust = (b.getTime() - wall) / Math.abs(other - wall);
+	}
 	return wholeMonthDiff + adjust || 0;
+}
+
+/**
+ * Days from 1970-01-01 to the date of a UTC-encoded wall clock plus whole months (month end clamped).
+ *
+ * @param {Date} wall
+ * @param {number} months
+ * @returns {number}
+ */
+function daysFromCivilMonths(wall, months) {
+	const target = wall.getUTCMonth() + months;
+	const year = wall.getUTCFullYear() + Math.floor(target / 12);
+	const month = ((target % 12) + 12) % 12;
+	return daysFromCivil(year, month, Math.min(wall.getUTCDate(), daysInMonth(year, month)));
 }
 
 /**

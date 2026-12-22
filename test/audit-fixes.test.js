@@ -91,7 +91,7 @@ describe('comparison methods consistently reject invalid instances', () => {
 	// Pre-fix: isBefore/isSameOrBefore threw on an invalidated instance while
 	// isAfter/isSame/isSameOrAfter silently returned false.
 	const makeInvalid = () => {
-		// set() rejects NaN since 5.1.2, so the only way left is the instance's own Date
+		// set() rejects NaN since 5.2.0, so the only way left is the instance's own Date
 		const d = new kk_date('2024-01-01');
 		d.getDate().setTime(Number.NaN);
 		return d;

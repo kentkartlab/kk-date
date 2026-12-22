@@ -2,10 +2,11 @@
 
 const { boundedSet } = require('../core/bounded-set');
 const { effectiveTimezone } = require('../core/instance');
-const { cached_dateTimeFormat, global_config, cached_dateTimeFormat_with_locale } = require('../../constants');
+const { nameFormatter } = require('./names');
+const { displayed_names, global_config } = require('../../constants');
 
 // Intl options per locale-aware name token. dd is a formatting-only token (never in
-// format_types): the short weekday name, sliced to 2 chars by formatNameToken.
+// format_types): the short weekday name, sliced to 2 chars by displayedName.
 const name_token_options = {
 	dddd: { weekday: 'long' },
 	ddd: { weekday: 'short' },
@@ -13,12 +14,42 @@ const name_token_options = {
 	MMMM: { month: 'long' },
 	MMM: { month: 'short' },
 };
-const global_name_token_ids = { dddd: '1', ddd: '2', MMMM: '3', MMM: '4', dd: '5' };
 
 /**
- * @description It formats the date with the locale and template.
+ * The name of a month or a weekday as format() prints it (MMMM, MMM, dddd, ddd, dd). It depends on
+ * nothing but the language: Intl is asked once, for all names of the token.
+ *
+ * @param {string} locale
+ * @param {string} token
+ * @param {number} index - month 0-11, or weekday 0-6 (0 = Sunday)
+ * @returns {string}
+ */
+function displayedName(locale, token, index) {
+	let tables = displayed_names.get(locale);
+	if (tables === undefined) {
+		tables = {};
+		boundedSet(displayed_names, locale, tables);
+	}
+	let names = tables[token];
+	if (names === undefined) {
+		const formatter = nameFormatter(locale, { ...name_token_options[token], timeZone: 'UTC' });
+		names = [];
+		for (let i = 0; i < (token[0] === 'M' ? 12 : 7); i++) {
+			// 2024-01-07 is a Sunday
+			const name = formatter.format(token[0] === 'M' ? Date.UTC(2024, i, 15) : Date.UTC(2024, 0, 7 + i));
+			names.push(token === 'dd' ? name.slice(0, 2) : name); // (the closest to moment's "min" weekday names)
+		}
+		tables[token] = names;
+	}
+	return names[index];
+}
+
+/**
+ * The Intl formatter of a name token in the language and timezone of an instance. Only kept for
+ * require('kk-date/functions'): format() uses displayedName().
+ *
  * @param {KkDate} orj_this
- * @param {string} template
+ * @param {string} template - dddd, ddd, dd, MMMM or MMM
  * @returns {{value: Intl.DateTimeFormat, id: string}}
  */
 function dateTimeFormat(orj_this, template) {
@@ -26,34 +57,34 @@ function dateTimeFormat(orj_this, template) {
 	if (options === undefined) {
 		throw new Error('unkown template for dateTimeFormat !');
 	}
-	const tempLocale = orj_this.temp_config.locale;
-	const timezone = orj_this.temp_config.timezone || global_config.timezone;
-	if (timezone) {
-		const locale = tempLocale || global_config.locale;
-		const cache = cached_dateTimeFormat_with_locale[template];
-		const key = `${locale}_${timezone}`;
-		let entry = cache.get(key);
-		if (entry === undefined) {
-			entry = {
-				value: new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone }),
-				id: `${key}_${template}`,
-			};
-			boundedSet(cache, key, entry);
-		}
-		return entry;
-	}
+	const locale = orj_this.temp_config.locale || global_config.locale;
+	const timeZone = effectiveTimezone(orj_this) || undefined;
+	return { value: nameFormatter(locale, { ...options, timeZone }), id: `${locale}_${timeZone}_${template}` };
+}
 
-	if (tempLocale) {
-		const temp = cached_dateTimeFormat.temp[template];
-		let value = temp.get(tempLocale);
-		if (value === undefined) {
-			value = new Intl.DateTimeFormat(tempLocale, options);
-			boundedSet(temp, tempLocale, value);
+// locale tag -> its Intl.RelativeTimeFormat, or null in engines without: the tags Intl accepts (bounded)
+const relative_formatters = new Map();
+
+/**
+ * The formatter of fromNow(). Asking for it is also the check of a locale: Intl is asked once for each tag.
+ *
+ * @param {string} locale
+ * @returns {Intl.RelativeTimeFormat|null} null in engines without Intl.RelativeTimeFormat
+ * @throws {Error} the one of Intl for a tag it rejects
+ */
+function relativeFormatter(locale) {
+	let formatter = relative_formatters.get(locale);
+	if (formatter === undefined) {
+		if (typeof Intl.Locale === 'function') {
+			new Intl.Locale(locale);
 		}
-		return { value, id: `${tempLocale}_0` };
+		nameFormatter(locale, { month: 'long' });
+		formatter = typeof Intl.RelativeTimeFormat === 'function' ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }) : null;
+		if (typeof locale === 'string') {
+			boundedSet(relative_formatters, locale, formatter);
+		}
 	}
-	// The id carries the global locale so memoized names never outlive a locale change.
-	return { value: cached_dateTimeFormat[template], id: `${global_config.locale}_${global_name_token_ids[template]}` };
+	return formatter;
 }
 
 /**
@@ -67,42 +98,54 @@ function displayLocale(kk) {
 	return kk.temp_config.locale || (global_config.localeConfigured ? global_config.locale : undefined);
 }
 
+const DATE_FIELDS = ['weekday', 'year', 'month', 'day'];
+const TIME_FIELDS = ['dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits'];
+const DATE_DEFAULTS = { year: 'numeric', month: 'numeric', day: 'numeric' };
+const TIME_DEFAULTS = { hour: 'numeric', minute: 'numeric', second: 'numeric' };
+// What each method of Date shows when none of the fields are in its options, and the style it does not take
+const LOCALE_METHODS = {
+	toLocaleString: { fields: [...DATE_FIELDS, ...TIME_FIELDS], defaults: { ...DATE_DEFAULTS, ...TIME_DEFAULTS }, not: null },
+	toLocaleDateString: { fields: DATE_FIELDS, defaults: DATE_DEFAULTS, not: 'timeStyle' },
+	toLocaleTimeString: { fields: TIME_FIELDS, defaults: TIME_DEFAULTS, not: 'dateStyle' },
+};
+// method, locale and options -> formatter (bounded)
+const locale_formatters = new Map();
+
 /**
- * Options for the toLocale*() methods: the caller's options, with the instance/global timezone as
- * the default timeZone (so they display in the same zone as format()).
+ * The text of a toLocale*() method of Date. Date creates a formatter for each call, which takes a hundred
+ * times as long as using it: here it is kept.
  *
  * @param {KkDate} kk
- * @param {Intl.DateTimeFormatOptions|undefined} options
- * @returns {Intl.DateTimeFormatOptions|undefined}
+ * @param {'toLocaleString'|'toLocaleDateString'|'toLocaleTimeString'} method
+ * @param {Intl.DateTimeFormatOptions|undefined} options - the timezone is that of the instance unless they
+ * have one
+ * @returns {string}
  */
-function displayOptions(kk, options) {
-	const timeZone = effectiveTimezone(kk);
-	if (!timeZone || (options && options.timeZone !== undefined)) {
-		return options;
+function localeText(kk, method, options) {
+	const locale = displayLocale(kk);
+	const given = {};
+	for (const name in options) {
+		if (options[name] !== undefined) {
+			given[name] = options[name];
+		}
 	}
-	return options ? { ...options, timeZone } : { timeZone };
+	given.timeZone = given.timeZone ?? effectiveTimezone(kk);
+	const key = `${method} ${locale} ${JSON.stringify(given)}`;
+	let formatter = locale_formatters.get(key);
+	if (formatter === undefined) {
+		const { fields, defaults, not } = LOCALE_METHODS[method];
+		const isComplete = given.dateStyle !== undefined || given.timeStyle !== undefined || fields.some((name) => given[name] !== undefined);
+		try {
+			formatter = given[not] === undefined ? new Intl.DateTimeFormat(locale, isComplete ? given : { ...given, ...defaults }) : null;
+		} catch {
+			formatter = null;
+		}
+		if (formatter === null) {
+			return kk.date[method](locale, given); // throws the error of Date
+		}
+		boundedSet(locale_formatters, key, formatter);
+	}
+	return formatter.format(kk.date);
 }
 
-/**
- * Builds (bounded, memoized) the per-locale name formatters an instance .config({ locale }) uses.
- *
- * @param {string} locale
- */
-function ensureInstanceLocaleFormatters(locale) {
-	const temp = cached_dateTimeFormat.temp;
-	if (temp.dddd.has(locale) && temp.MMM.has(locale)) {
-		return;
-	}
-	const formatters = {
-		dddd: new Intl.DateTimeFormat(locale, { weekday: 'long' }),
-		ddd: new Intl.DateTimeFormat(locale, { weekday: 'short' }),
-		dd: new Intl.DateTimeFormat(locale, { weekday: 'short' }),
-		MMMM: new Intl.DateTimeFormat(locale, { month: 'long' }),
-		MMM: new Intl.DateTimeFormat(locale, { month: 'short' }),
-	};
-	for (const token in formatters) {
-		boundedSet(temp[token], locale, formatters[token]);
-	}
-}
-
-module.exports = { dateTimeFormat, displayLocale, displayOptions, ensureInstanceLocaleFormatters };
+module.exports = { name_token_options, displayedName, dateTimeFormat, relativeFormatter, localeText };

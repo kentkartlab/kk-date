@@ -350,8 +350,8 @@ describe('system-zone DST gaps do not distort the global-timezone wall clock', (
 });
 
 /**
- * Whether a string carries its own zone is decided the way the engine's Date parser decides it
- * (nativeZoneKind mirrors V8's DateParser). Oracle: the engine itself — a string with a zone (or an
+ * Whether a string carries its own zone is decided the way V8's Date parser decides it (readDateText).
+ * Oracle: the engine itself — a string with a zone (or an
  * ES5 date-only form, read as UTC) parses to the same instant whatever the system timezone is, a
  * naive one does not.
  */
@@ -405,6 +405,7 @@ describe('explicit zones are recognized exactly as the engine reads them', () =>
 		'2024-01',
 		'2024-01-15',
 		'+002024-01-15',
+		'+002024-12-31',
 		'2024-01-15T10:00',
 		'2024-01-15T10:00:00.5',
 		'2024-01-15T10:00Z',
@@ -434,7 +435,7 @@ describe('explicit zones are recognized exactly as the engine reads them', () =>
 	const parseAll = `return ${JSON.stringify(inputs)}.map((s) => { const v = Date.parse(s); return Number.isNaN(v) ? null : v; });`;
 
 	test('zone-independent instants are exactly the strings classified as absolute', () => {
-		const { nativeZoneKind, hasExplicitZone, ZONE_NONE, ZONE_EXPLICIT } = require('../functions');
+		const { readDateText } = require('../src/parse/date-text');
 		const inUtc = runInZone('UTC', parseAll);
 		const inTokyo = runInZone('Asia/Tokyo', parseAll);
 		const mismatches = [];
@@ -445,8 +446,9 @@ describe('explicit zones are recognized exactly as the engine reads them', () =>
 			}
 			checked++;
 			const independent = inUtc[i] === inTokyo[i];
-			const kind = nativeZoneKind(input);
-			if ((kind !== ZONE_NONE) !== independent || hasExplicitZone(input) !== (kind === ZONE_EXPLICIT)) {
+			// (a date alone is UTC for the engine, and has no timezone for kk-date)
+			const isDateAlone = /^(?:\+\d{6}|\d{4})(?:-\d\d){0,2}$/.test(input);
+			if ((readDateText(input).offset !== null || isDateAlone) !== independent) {
 				mismatches.push(input);
 			}
 		});
@@ -553,21 +555,23 @@ describe('text dates in other languages', () => {
 	test('other unknown month words stay invalid, exactly as in 5.0.1', () => {
 		// 5.0.1 handed only "<weekday>, <zero-padded day> <word> <year>" to the engine; everything else
 		// with a month word it did not know threw (the engine would take "Junk" for June, year 2001)
+		// (Mayis, with a dotted i, is the Turkish month since 5.2.0: it cannot be told from MAYIS)
 		for (const input of [
-			'15 Mayis',
-			'06 Mayis',
+			'15 Mayus',
+			'06 Mayus',
 			'15 Junk',
 			'15 Decoy 2024',
 			'15 Junk 2024',
 			'Monday, 15 Junk 2024',
 			'2024 Junk 15',
 			'15th Junk 2024',
-			'Saturday, 6 Mayis 2022',
-			'06 Mayis 2022',
-			'15 Mayis 2022',
+			'Saturday, 6 Mayus 2022',
+			'06 Mayus 2022',
+			'15 Mayus 2022',
 		]) {
 			expect(() => new kk_date(input)).toThrow('Invalid Date');
 		}
+		expect(new kk_date('15 Mayis 2022').format('YYYY-MM-DD')).toBe('2022-05-15');
 	});
 
 	test('a year-less text date with a time is in the current year, in every language', () => {
@@ -591,11 +595,28 @@ describe('text dates in other languages', () => {
 	});
 
 	test('rejecting long text takes linear time', () => {
-		const start = Date.now();
-		for (const input of [' '.repeat(200000), `a${' '.repeat(100000)}x9`, `15 Ocak 2024${' 14:30'.repeat(16000)}`]) {
+		// Half a million characters take some milliseconds each; if the time grew with the square of the length, it
+		// would be minutes. (The time of the processor, which does not depend on what else the machine does.)
+		const n = 500000;
+		const inputs = [
+			' '.repeat(n),
+			`a${' '.repeat(n)}x9`,
+			`15 Ocak 2024${' 14:30'.repeat(n / 6)}`,
+			'marx '.repeat(n / 5),
+			'jan-'.repeat(n / 4),
+			'('.repeat(n),
+			'1.'.repeat(n / 2),
+			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
+			'Cuma '.repeat(n / 5),
+		];
+		const start = process.cpuUsage();
+		for (const input of inputs) {
 			expect(() => new kk_date(input)).toThrow('Invalid Date');
 		}
-		expect(Date.now() - start).toBeLessThan(500);
+		// (a word that starts like a month is one, however long)
+		expect(new kk_date(`mar${'x'.repeat(n)} 5 2024`).format('YYYY-MM-DD')).toBe('2024-03-05');
+		const { user } = process.cpuUsage(start);
+		expect(user / 1000).toBeLessThan(1500);
 	});
 });
 

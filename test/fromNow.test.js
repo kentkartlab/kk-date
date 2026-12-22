@@ -1,131 +1,90 @@
-const { describe, test, expect } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 
-describe('KkDate fromNow Tests', () => {
-	test('should return seconds ago', () => {
-		const fewSecondsAgo = new kk_date().add(-15, 'seconds');
-		expect(fewSecondsAgo.fromNow()).toMatch(/seconds ago|second ago/);
+const NOW = Date.UTC(2026, 5, 15, 12);
+
+beforeEach(() => {
+	jest.useFakeTimers({ now: NOW });
+	kk_date.config({ locale: 'en' });
+});
+afterEach(() => {
+	jest.useRealTimers();
+	kk_date.config({ locale: 'en' });
+});
+
+describe('fromNow()', () => {
+	// the texts of Intl.RelativeTimeFormat with numeric: 'auto', the units and amounts by hand
+	test.each([
+		[-15, 'seconds', '15 seconds ago'],
+		[-5, 'minutes', '5 minutes ago'],
+		[-1, 'hours', '1 hour ago'],
+		[-5, 'hours', '5 hours ago'],
+		[-1, 'days', 'yesterday'],
+		[-5, 'days', '5 days ago'],
+		[-1, 'months', 'last month'],
+		[-5, 'months', '5 months ago'],
+		[-1, 'years', 'last year'],
+		[-5, 'years', '5 years ago'],
+		[0, 'seconds', 'now'],
+		[15, 'seconds', 'in 15 seconds'],
+		[5, 'minutes', 'in 5 minutes'],
+		[1, 'hours', 'in 1 hour'],
+		[5, 'hours', 'in 5 hours'],
+		[1, 'days', 'tomorrow'],
+		[5, 'days', 'in 5 days'],
+		[1, 'months', 'next month'],
+		[5, 'months', 'in 5 months'],
+		[1, 'years', 'next year'],
+		[5, 'years', 'in 5 years'],
+	])('%d %s: %s', (amount, unit, expected) => {
+		expect(new kk_date().add(amount, unit).fromNow()).toBe(expected);
 	});
 
-	test('should return minutes ago', () => {
-		const fewMinutesAgo = new kk_date().add(-5, 'minutes');
-		expect(fewMinutesAgo.fromNow()).toMatch(/minutes ago|minute ago/);
+	test('changes the unit where moment does', () => {
+		// moment's text names the unit: "a minute", "5 minutes", "a few seconds"
+		const second = 1000;
+		const minute = 60 * second;
+		const hour = 60 * minute;
+		const day = 24 * hour;
+		const wrong = [];
+		const units = new Set();
+		for (const around of [45 * second, 90 * second, 45 * minute, 90 * minute, 22 * hour, 36 * hour, 26 * day, 45 * day, 320 * day, 548 * day]) {
+			for (const difference of [-hour, -minute, -second, 0, second, minute, hour]) {
+				const ago = around + difference;
+				if (ago < 0) {
+					continue;
+				}
+				const [, unit] = /(second|minute|hour|day|month|year)s?$/.exec(moment.duration(ago).humanize());
+				const text = new kk_date(new Date(NOW - ago)).fromNow();
+				const own =
+					{ now: 'second', yesterday: 'day', 'last month': 'month', 'last year': 'year' }[text] ??
+					/(second|minute|hour|day|month|year)/.exec(text)[1];
+				units.add(unit);
+				if (own !== unit) {
+					wrong.push(`${ago} ms ago: "${text}", moment "${moment.duration(ago).humanize()}"`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(units.size).toBe(6);
 	});
 
-	test('should return an hour ago', () => {
-		const anHourAgo = new kk_date().add(-1, 'hours');
-		expect(anHourAgo.fromNow()).toMatch(/an hour ago|1 hour ago/);
-	});
-
-	test('should return hours ago', () => {
-		const fewHoursAgo = new kk_date().add(-5, 'hours');
-		expect(fewHoursAgo.fromNow()).toMatch(/hours ago/);
-	});
-
-	test('should return a day ago', () => {
-		const yesterday = new kk_date().add(-1, 'days');
-		expect(yesterday.fromNow()).toMatch(/a day ago|yesterday|1 day ago/);
-	});
-
-	test('should return days ago', () => {
-		const fewDaysAgo = new kk_date().add(-5, 'days');
-		expect(fewDaysAgo.fromNow()).toMatch(/days ago/);
-	});
-
-	test('should return a month ago', () => {
-		const lastMonth = new kk_date().add(-1, 'months');
-		expect(lastMonth.fromNow()).toMatch(/last month/);
-	});
-
-	test('should return months ago', () => {
-		const fewMonthsAgo = new kk_date().add(-5, 'months');
-		expect(fewMonthsAgo.fromNow()).toMatch(/months ago/);
-	});
-
-	test('should return a year ago', () => {
-		const lastYear = new kk_date().add(-1, 'years');
-		expect(lastYear.fromNow()).toMatch(/a year ago|1 year ago|last year/);
-	});
-
-	test('should return years ago', () => {
-		const fewYearsAgo = new kk_date().add(-5, 'years');
-		expect(fewYearsAgo.fromNow()).toMatch(/years ago/);
-	});
-
-	test('should return in seconds', () => {
-		const inFewSeconds = new kk_date().add(15, 'seconds');
-		expect(inFewSeconds.fromNow()).toMatch(/in .* seconds|in .* second/);
-	});
-
-	test('should return in minutes', () => {
-		const inFewMinutes = new kk_date().add(5, 'minutes');
-		expect(inFewMinutes.fromNow()).toMatch(/in .* minutes|in .* minute/);
-	});
-
-	test('should return in an hour', () => {
-		const inAnHour = new kk_date().add(1, 'hours');
-		expect(inAnHour.fromNow()).toMatch(/in an hour|in 1 hour/);
-	});
-
-	test('should return in hours', () => {
-		const inFewHours = new kk_date().add(5, 'hours');
-		expect(inFewHours.fromNow()).toMatch(/in .* hours/);
-	});
-
-	test('should return in a day', () => {
-		const tomorrow = new kk_date().add(1, 'days');
-		expect(tomorrow.fromNow()).toMatch(/in a day|tomorrow|in 1 day/);
-	});
-
-	test('should return in days', () => {
-		const inFewDays = new kk_date().add(5, 'days');
-		expect(inFewDays.fromNow()).toMatch(/in .* days/);
-	});
-
-	test('should return in a month', () => {
-		const nextMonth = new kk_date().add(1, 'months');
-		expect(nextMonth.fromNow()).toMatch(/next month/);
-	});
-
-	test('should return in months', () => {
-		const inFewMonths = new kk_date().add(5, 'months');
-		expect(inFewMonths.fromNow()).toMatch(/in .* months/);
-	});
-
-	test('should return in a year', () => {
-		const nextYear = new kk_date().add(1, 'years');
-		expect(nextYear.fromNow()).toMatch(/in a year|in 1 year|next year/);
-	});
-
-	test('should return in years', () => {
-		const inFewYears = new kk_date().add(5, 'years');
-		expect(inFewYears.fromNow()).toMatch(/in .* years/);
-	});
-
-	// --- Locale Tests --- //
-	test('should return relative time in Turkish', () => {
-		const date = new kk_date().add(-3, 'days');
+	test('the global language', () => {
 		kk_date.config({ locale: 'tr-TR' });
-		expect(date.fromNow()).toMatch(/gün önce/);
-
-		const futureDate = new kk_date().add(3, 'hours');
-		expect(futureDate.fromNow()).toMatch(/saat sonra/);
-
-		kk_date.config({ locale: 'en-US' });
+		expect(new kk_date().add(-3, 'days').fromNow()).toBe('3 gün önce');
+		expect(new kk_date().add(3, 'hours').fromNow()).toBe('3 saat sonra');
+		expect(new kk_date().add(-1, 'days').fromNow()).toBe('dün');
 	});
 
-	test('should return relative time in German using instance config', () => {
-		const date = new kk_date().add(-5, 'minutes');
-		expect(date.config({ locale: 'de-DE' }).fromNow()).toMatch(/Minuten/);
-
-		const futureDate = new kk_date().add(1, 'months');
-		expect(futureDate.config({ locale: 'de-DE' }).fromNow()).toMatch(/Monat|Wochen|Tagen/);
+	test('the language of the instance', () => {
+		expect(new kk_date().add(-5, 'minutes').config({ locale: 'de-DE' }).fromNow()).toBe('vor 5 Minuten');
+		expect(new kk_date().add(1, 'months').config({ locale: 'de-DE' }).fromNow()).toBe('nächsten Monat');
+		expect(new kk_date().add(1, 'months').fromNow()).toBe('next month');
 	});
 
-	test('should default to English for unsupported/invalid locale', () => {
-		const date = new kk_date().add(-10, 'seconds');
-		expect(() => kk_date.config({ locale: 'absolutely-invalid-locale' })).toThrow();
-		expect(date.fromNow()).toMatch(/seconds ago/);
-		kk_date.config({ locale: 'en-US' });
+	test('a language that does not exist is an error and changes nothing', () => {
+		expect(() => kk_date.config({ locale: 'absolutely-invalid-locale' })).toThrow('locale');
+		expect(new kk_date().add(-10, 'seconds').fromNow()).toBe('10 seconds ago');
 	});
 });

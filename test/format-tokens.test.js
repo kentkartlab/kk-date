@@ -53,6 +53,17 @@ describe('weekday tokens', () => {
 		expect(new kk_date('2024-08-24').format('d E')).toBe('6 6'); // Saturday
 	});
 
+	test('a Sunday start of the instance wins over a Monday start of the global setting in every week token', () => {
+		// Sunday 2024-08-18 begins week 34 when weeks start on Sunday, and ends week 33 when on Monday
+		kk_date.config({ weekStartDay: 1 });
+		try {
+			expect(new kk_date('2024-08-18').format('w ww wo e')).toBe('33 33 33rd 6');
+			expect(new kk_date('2024-08-18').config({ weekStartDay: 0 }).format('w ww wo e')).toBe('34 34 34th 0');
+		} finally {
+			kk_date.config({ weekStartDay: 0 });
+		}
+	});
+
 	test('e renders the locale weekday index relative to weekStartDay', () => {
 		expect(new kk_date(test_datetime).format('e')).toBe('1');
 		expect(new kk_date('2024-08-18').format('e')).toBe('0');
@@ -265,21 +276,16 @@ describe('compileFormat token precedence and metadata', () => {
 		]);
 	});
 
-	test('fields and derived bits are collected per token', () => {
-		expect(compileFormat('w').fields).toEqual(['year', 'month', 'day']);
-		expect(compileFormat('Z').fields).toEqual([]);
-		expect(compileFormat('X [and] x').fields).toEqual([]);
-		expect(compileFormat('w').derived).toBe(format_derived_flags.YMD | format_derived_flags.LOCALE_WEEK);
-		expect(compileFormat('E').derived).toBe(format_derived_flags.YMD | format_derived_flags.DOW);
-		expect(compileFormat('DDD').derived).toBe(format_derived_flags.YMD | format_derived_flags.DOY);
-		expect(compileFormat('W').derived).toBe(format_derived_flags.YMD | format_derived_flags.ISO_WEEK);
-		expect(compileFormat('Z').derived).toBe(format_derived_flags.OFFSET);
-		expect(compileFormat('YYYY-MM-DD').derived).toBe(0);
+	test('only the tokens of weeks and days of the year ask for derived values', () => {
+		expect(compileFormat('w').derived).toBe(format_derived_flags.LOCALE_WEEK);
+		expect(compileFormat('DDD').derived).toBe(format_derived_flags.DOY);
+		expect(compileFormat('W DDDD').derived).toBe(format_derived_flags.ISO_WEEK | format_derived_flags.DOY);
+		expect(compileFormat('YYYY-MM-DD dddd E Z X').derived).toBe(0);
 	});
 
 	test('h sets the 12-hour flags like hh', () => {
-		expect(compileFormat('h')).toMatchObject({ has12h: true, appendMeridiem: true });
-		expect(compileFormat('h A')).toMatchObject({ has12h: true, appendMeridiem: false });
+		expect(compileFormat('h').appendMeridiem).toBe(true);
+		expect(compileFormat('h A').appendMeridiem).toBe(false);
 	});
 });
 

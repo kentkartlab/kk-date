@@ -3,6 +3,24 @@
 const { num2, num4, asString } = require('../core/digits');
 const { isRealDate } = require('../calendar/fields');
 
+/*
+ * ---------------------------------------------------------------------------
+ * Template validators (static isValid hot path).
+ *
+ * Every validator replicates its legacy regex in `constants.format_types_regex`
+ * bit-for-bit when `is_strict` is false — including the deliberate quirks
+ * (hour 20-29 day-overflow support, `HH:mm` accepting an optional `:ss` tail,
+ * the empty-year-alternative that also matches 2-digit years). They are plain
+ * charCode/integer checks so they beat the multi-alternation regexes without
+ * allocating.
+ *
+ * `is_strict` layers wall-clock semantics on top of the shape check (moment
+ * strict parity): 4-digit years only (1700-2199), real calendar days with leap
+ * years, hours 00-23 plus exactly `24:00[:00[.000]]`, and no `:ss` tail on
+ * `HH:mm`. Strict always accepts a subset of the default mode.
+ * ---------------------------------------------------------------------------
+ */
+
 /**
  * Hour policy shared by all time validators. `hourMax` mirrors the legacy
  * regex of the template (29 for the `([01]\d|2[0-9])` day-overflow templates,

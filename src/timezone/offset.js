@@ -1,8 +1,9 @@
 // UTC offset of a timezone at an instant, with its cache and the Hermes fallback.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
-const { timezone_cache, long_timezone_cache, timezone_check_cache, systemTimezone } = require('../../constants');
+const { daysFromCivil } = require('../calendar/fields');
+const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache, systemTimezone, dateTimezone } = require('../../constants');
 
 /**
  * Enhanced timezone offset calculation with DST support
@@ -14,55 +15,98 @@ const { timezone_cache, long_timezone_cache, timezone_check_cache, systemTimezon
 function getTimezoneOffset(timezone, date = new Date()) {
 	// Validate timezone first (outside try-catch for proper error handling)
 	checkTimezone(timezone);
-	return zoneOffsetMs(timezone, date.getTime(), date);
+	const ms = date.getTime();
+	if (Number.isNaN(ms)) {
+		throw new Error('Invalid Date');
+	}
+	return zoneOffsetMs(timezone, ms);
 }
 
+// Offsets are looked up in blocks of four days. No two changes of an offset are that close in any timezone
+// (the closest are 6.96 days apart: Recife had summer time for one week in October 2000; a test checks
+// this), so a block has one offset when it is the same at both ends, and else exactly one change.
+const BLOCK_MS = 4 * DAY_MS;
+
 /**
- * Offset (ms) of an already validated `timezone` at instant `ms` — the cached core of
- * getTimezoneOffset, used directly by the internal arithmetic (no validation, and a Date is only
- * allocated when Intl must actually be asked).
+ * Offset (ms) of an already validated `timezone` at instant `ms` — the cached core of getTimezoneOffset,
+ * used directly by the internal arithmetic (no validation).
+ *
+ * Intl is asked for the ends of a block when an instant in it is first asked for, and neighbouring blocks
+ * share an end: at most one call for four days.
  *
  * @param {string} timezone
  * @param {number} ms
- * @param {Date} [date] - the same instant as a Date, when the caller has one
- * @returns {number}
+ * @returns {number} NaN for NaN
  */
-function zoneOffsetMs(timezone, ms, date) {
+function zoneOffsetMs(timezone, ms) {
 	// Per-zone record, stored in timezone_cache under the zone name so that clearing timezone_cache
-	// resets everything: `days` maps a UTC day to its offset once the day is verified to have a
-	// constant one (see verifyConstantDay), to false for a day with a transition, and to null for a
-	// day seen once; `exact` maps instants to offsets (a repeated instant needs no Intl call and no
-	// string key).
+	// resets everything. blocks: number of a block -> its offset, or { at, before, after } around its
+	// change; edges: number of a block -> the offset at its start.
 	let zone = timezone_cache.get(timezone);
 	if (zone === undefined) {
-		zone = { days: new Map(), exact: new Map() };
+		zone = { blocks: new Map(), edges: new Map() };
 		boundedTimezoneCacheSet(timezone, zone);
 	}
-	const day = Math.floor(ms / DAY_MS);
-	const dayOffset = zone.days.get(day);
-	if (typeof dayOffset === 'number') {
-		return dayOffset;
-	}
-	const cachedOffset = zone.exact.get(ms);
-	if (cachedOffset !== undefined) {
-		return cachedOffset;
-	}
-	if (Number.isNaN(day)) {
-		return exactTimezoneOffset(timezone, date || new Date(ms));
-	}
-	if (dayOffset === null) {
-		// A second instant on this day: verify the day once, so later lookups are free.
-		return verifyConstantDay(timezone, zone, day, ms, date || new Date(ms));
-	}
-	if (dayOffset === undefined) {
+	const number = Math.floor(ms / BLOCK_MS);
+	let block = zone.blocks.get(number);
+	if (block === undefined) {
+		if (Number.isNaN(ms)) {
+			return Number.NaN;
+		}
+		block = readBlock(timezone, zone, number);
 		countZoneOffsetEntry();
-		zone.days.set(day, null);
+		zone.blocks.set(number, block);
 	}
-	return rememberExactOffset(zone, ms, exactTimezoneOffset(timezone, date || new Date(ms)));
+	if (typeof block === 'number') {
+		return block;
+	}
+	return ms < block.at ? block.before : block.after;
 }
 
-// Entries held by the per-zone records (days + exact instants, all zones together): above this
-// many, timezone_cache is cleared wholesale like the other result caches.
+/**
+ * @param {string} timezone
+ * @param {{edges: Map<number, number>}} zone
+ * @param {number} number - of the block
+ * @returns {number|{at: number, before: number, after: number}} its offset, or its change
+ */
+function readBlock(timezone, zone, number) {
+	const before = edgeOffset(timezone, zone, number);
+	const after = edgeOffset(timezone, zone, number + 1);
+	if (before === after) {
+		return before;
+	}
+	// The change, which is at a full second: the first instant with the offset of the end
+	let lo = (number * BLOCK_MS) / 1000;
+	let hi = lo + BLOCK_MS / 1000;
+	while (hi - lo > 1) {
+		const middle = Math.floor((lo + hi) / 2);
+		if (instantOffset(timezone, middle * 1000) === before) {
+			lo = middle;
+		} else {
+			hi = middle;
+		}
+	}
+	return { at: hi * 1000, before, after };
+}
+
+function edgeOffset(timezone, zone, number) {
+	let offset = zone.edges.get(number);
+	if (offset === undefined) {
+		offset = instantOffset(timezone, number * BLOCK_MS);
+		countZoneOffsetEntry();
+		zone.edges.set(number, offset);
+	}
+	return offset;
+}
+
+// Intl throws beyond the range of Date, where the first and the last block, and wall clocks and probes next
+// to its ends, can lie: the offset at the end applies.
+function instantOffset(timezone, ms) {
+	return exactTimezoneOffset(timezone, new Date(Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, ms))));
+}
+
+// Entries held by the per-zone records (blocks and edges, all zones together): above this many,
+// timezone_cache is cleared wholesale like the other result caches.
 const ZONE_OFFSET_ENTRY_LIMIT = 50000;
 let zone_offset_entries = 0;
 
@@ -74,17 +118,6 @@ function countZoneOffsetEntry() {
 		timezone_cache.clear();
 		zone_offset_entries = 1;
 	}
-}
-
-/**
- * Stores the offset of instant `ms` in a per-zone record.
- *
- * @returns {number} the offset
- */
-function rememberExactOffset(zone, ms, offset) {
-	countZoneOffsetEntry();
-	zone.exact.set(ms, offset);
-	return offset;
 }
 
 /**
@@ -100,6 +133,8 @@ function boundedTimezoneCacheSet(key, value) {
 	timezone_cache.set(key, value);
 }
 
+const OFFSET_REGEX = /^([+-])(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/;
+
 /**
  * Offset of `timezone` at exactly `date` from Intl (longOffset), with the Hermes fallback.
  *
@@ -108,16 +143,34 @@ function boundedTimezoneCacheSet(key, value) {
  * @returns {number}
  */
 function exactTimezoneOffset(timezone, date) {
-	try {
-		let formatter = long_timezone_cache.get(timezone);
-		if (formatter === undefined) {
+	let formatter = long_timezone_cache.get(timezone);
+	if (formatter === undefined) {
+		try {
 			formatter = new Intl.DateTimeFormat('en-US', {
 				timeZone: timezone,
 				timeZoneName: 'longOffset',
+				weekday: 'narrow', // instead of the date Intl would add: the shortest text is the fastest
 			});
-			boundedSet(long_timezone_cache, timezone, formatter);
+		} catch {
+			formatter = null; // longOffset is not supported: do not ask again
 		}
-		// Get timezone offset using Intl.DateTimeFormat with timeZoneName
+		boundedSet(long_timezone_cache, timezone, formatter);
+	}
+	if (formatter === null) {
+		return getTimezoneOffsetFallback(timezone, date);
+	}
+	try {
+		const { format } = formatter; // an accessor that returns a bound function
+		if (typeof format === 'function') {
+			// "M, GMT-04:00": four times faster than formatToParts
+			const text = format(date);
+			const match = OFFSET_REGEX.exec(text.slice(text.lastIndexOf('GMT') + 3));
+			if (match !== null) {
+				// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
+				const seconds = +match[2] * 3600 + (+match[3] || 0) * 60 + (+match[4] || 0);
+				return (match[1] === '-' ? -seconds : seconds) * 1000;
+			}
+		}
 		const parts = formatter.formatToParts(date);
 		const offsetPart = parts.find((part) => part.type === 'timeZoneName');
 
@@ -181,23 +234,6 @@ function exactTimezoneOffset(timezone, date) {
 	}
 }
 
-/**
- * Exact offset for `date` plus a one-time check of its UTC day: when the offset is identical at
- * the day's start, every six hours and its last millisecond, no transition happens that day (two
- * transitions cancelling out within six hours do not occur in tzdata) and all later lookups on
- * that day are answered from the cache without Intl.
- *
- * @returns {number}
- */
-function verifyConstantDay(timezone, zone, day, ms, date) {
-	const start = day * DAY_MS;
-	const probes = [start, start + 6 * HOUR_MS, start + 12 * HOUR_MS, start + 18 * HOUR_MS, start + DAY_MS - 1];
-	const offsets = probes.map((probe) => exactTimezoneOffset(timezone, new Date(probe)));
-	const constant = offsets.every((offset) => offset === offsets[0]);
-	zone.days.set(day, constant ? offsets[0] : false);
-	return constant ? offsets[0] : rememberExactOffset(zone, ms, exactTimezoneOffset(timezone, date));
-}
-
 const YEAR_1000_MS = Date.UTC(1000, 0, 1);
 
 /**
@@ -216,16 +252,20 @@ function getTimezoneOffsetFallback(timezone, date) {
 		date = new Date(YEAR_1000_MS);
 	}
 	try {
-		const formatter = new Intl.DateTimeFormat('en-CA', {
-			timeZone: timezone,
-			year: 'numeric',
-			month: '2-digit',
-			day: '2-digit',
-			hour: '2-digit',
-			minute: '2-digit',
-			second: '2-digit',
-			hour12: false,
-		});
+		let formatter = fallback_formatters.get(timezone);
+		if (formatter === undefined) {
+			formatter = new Intl.DateTimeFormat('en-CA', {
+				timeZone: timezone,
+				year: 'numeric',
+				month: '2-digit',
+				day: '2-digit',
+				hour: '2-digit',
+				minute: '2-digit',
+				second: '2-digit',
+				hour12: false,
+			});
+			boundedSet(fallback_formatters, timezone, formatter);
+		}
 
 		const parts = formatter.formatToParts(date);
 		const p = {};
@@ -234,8 +274,8 @@ function getTimezoneOffsetFallback(timezone, date) {
 		}
 
 		// Engines that resolve hour12:false to the h24 cycle render midnight as "24" on the SAME
-		// calendar day (CLDR "k" pattern), so it is hour 0 of that day — exactly how converter()
-		// reads it. Adding a day here would skew the offset by +24h.
+		// calendar day (CLDR "k" pattern), so it is hour 0 of that day. Adding a day here would skew the
+		// offset by +24h.
 		let hour = parseInt(p.hour, 10);
 		if (hour === 24) {
 			hour = 0;
@@ -282,12 +322,9 @@ function checkTimezone(timezone) {
 	}
 }
 
-// The last instant a Date can hold (year 275760); the first one is its negative.
-const MAX_DATE_MS = 8.64e15;
-
 /**
  * UTC offset (ms) of `timezone` at instant `ms`. The system zone (and an unset zone) use the
- * native Date offset — identical to Intl there, without a formatToParts call — and UTC is 0.
+ * native Date offset — identical to Intl there, without a call of it — and UTC is 0.
  *
  * @param {string|undefined} timezone
  * @param {number} ms
@@ -297,16 +334,9 @@ function offsetAt(timezone, ms) {
 	if (isUtcZone(timezone)) {
 		return 0;
 	}
-	if (!timezone || timezone === systemTimezone) {
-		return systemOffsetAt(ms);
-	}
-	// Internal callers only pass zones validated by tz()/config()/setTimezone(). A wall clock or a
-	// probe next to the ends of the Date range can lie past them, where Intl throws: the offset at
-	// the end applies.
-	if (ms > MAX_DATE_MS || ms < -MAX_DATE_MS) {
-		return zoneOffsetMs(timezone, ms > 0 ? MAX_DATE_MS : -MAX_DATE_MS);
-	}
-	return zoneOffsetMs(timezone, ms);
+	// Internal callers only pass zones validated by tz()/config()/setTimezone().
+	const zone = timezone || systemTimezone;
+	return zone === dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(zone, ms);
 }
 
 // Names of the zero-offset zone; when the system zone is one of them, local time is UTC.
@@ -356,14 +386,16 @@ function systemOffsetAt(ms) {
 	if (!(ms < WHOLE_MINUTE_OFFSETS_FROM)) {
 		return -d.getTimezoneOffset() * 60000;
 	}
-	const utc = new Date(0);
-	utc.setUTCFullYear(d.getFullYear(), d.getMonth(), d.getDate());
-	utc.setUTCHours(d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds());
-	return utc.getTime() - ms;
+	if (Number.isNaN(ms)) {
+		return Number.NaN;
+	}
+	// (by arithmetic: at the start of the range of Date, these fields read as UTC are beyond it)
+	const time = d.getHours() * HOUR_MS + d.getMinutes() * 60000 + d.getSeconds() * 1000 + d.getMilliseconds();
+	return daysFromCivil(d.getFullYear(), d.getMonth(), d.getDate()) * DAY_MS + time - ms;
 }
 
 /**
- * Whether calendar arithmetic in `timezone` can use the engine's local-time methods directly.
+ * Whether calendar arithmetic in `timezone` can use the local-time methods of Date directly.
  *
  * @param {string|undefined} timezone
  * @returns {boolean}
@@ -371,7 +403,7 @@ function systemOffsetAt(ms) {
 function isSystemZone(timezone) {
 	// A UTC system zone takes the generic path instead: its conversions are the identity there,
 	// cheaper than the engine's local-time resolution.
-	return (!timezone || timezone === systemTimezone) && !isUtcZone(timezone);
+	return (timezone || systemTimezone) === dateTimezone && !isUtcZone(timezone);
 }
 
-module.exports = { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };
+module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };

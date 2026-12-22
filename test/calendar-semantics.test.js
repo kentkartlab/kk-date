@@ -414,7 +414,7 @@ describe('isBetween() with a unit compares calendar periods', () => {
 
 	test('an invalid instance throws like the other comparisons', () => {
 		const invalid = new kk_date('2024-01-01');
-		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.1.2
+		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.2.0
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31')).toThrow('Invalid Date');
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31', 'days')).toThrow('Invalid Date');
 	});
@@ -568,5 +568,32 @@ describe('historical local mean time (offsets with seconds)', () => {
 		const viaGlobal = new kk_date('2000-05-21T02:19:18.977Z').add(-131, 'years');
 		expect(viaGlobal.format('YYYY-MM-DD HH:mm:ss.SSS Z')).toBe('1869-05-21 05:19:18.977 +01:55');
 		expect(kk_date.getTimezoneOffset('Europe/Istanbul', new Date(Date.UTC(1869, 4, 21, 3, 23)))).toBe((1 * 3600 + 55 * 60 + 52) * 1000);
+	});
+});
+
+describe("the unit 'milliseconds' (moment)", () => {
+	const START = Date.UTC(2024, 2, 10, 6, 59, 59, 999); // the last millisecond before summer time in New York
+
+	test('add() and diff()', () => {
+		for (const amount of [1, -1, 0, 1500, -86400000, 90000000, 2.5, -2.5]) {
+			for (const zone of ['America/New_York', 'UTC']) {
+				const expected = moment.tz(START, zone).add(amount, 'milliseconds');
+				const date = new kk_date(START).tz(zone).add(amount, 'milliseconds');
+				expect(`${amount} ${date.getTime()}`).toBe(`${amount} ${expected.valueOf()}`);
+				expect(new kk_date(START).tz(zone).diff(date, 'milliseconds')).toBe(expected.diff(moment(START), 'milliseconds'));
+			}
+		}
+		expect(new kk_date(START).add(1, 'milliseconds').tz('America/New_York').format('HH:mm:ss.SSS')).toBe('03:00:00.000');
+		expect(new kk_date(START).diff(START + 1, 'milliseconds', true)).toBe(1);
+	});
+
+	test('diff_range()', () => {
+		expect(new kk_date(START).tz('UTC').diff_range(START + 2, 'milliseconds', 'ss.SSS')).toEqual(['59.999', '00.000', '00.001']);
+	});
+
+	test('a result beyond the range of Date throws', () => {
+		const date = new kk_date(new Date(8.64e15));
+		expect(() => date.add(1, 'milliseconds')).toThrow('Invalid Date');
+		expect(date.getTime()).toBe(8.64e15);
 	});
 });

@@ -1,7 +1,9 @@
 // Dates with a month name in any supported language ("15 January 2024").
 
-const { getMonthNumber, isValidDayName } = require('../locale/names');
-const { localFromFields, parseToday } = require('./capture');
+const { getMonthNumber, isCommonMonth, isValidDayName } = require('../locale/names');
+const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { namesWrongWeekday } = require('./weekday');
+const { fullYear } = require('./text-rules');
 const { format_types, format_types_regex } = require('../../constants');
 
 // Ordinal day tokens accepted by the 'Do MMM YYYY' template ("1st", "3.", "1er", "3-й", ...).
@@ -22,8 +24,7 @@ function digitCount(token) {
 /**
  * Claims a text-month input for `template` when — and only when — the happy path is certain:
  * the template's own legacy regex accepts the whole string, the month name is known, and the
- * day is within the range the legacy string round-trip accepted (native parsing of
- * "YYYY-MonthName-DD" is Invalid for day > 31 and rolls like the numeric constructor below it).
+ * day is 1-31 (one the month does not have rolls over).
  * Every other shape returns false so the caller's legacy ladder handles it byte-identically.
  *
  * @param {KkDate} kkDate
@@ -42,6 +43,9 @@ function claimTextDate(kkDate, input, template, year, monthToken, day) {
 	if (!monthNumber) {
 		return false;
 	}
+	if (isStrictParse() && namesWrongWeekday(input, year, monthNumber, day)) {
+		noteMismatch();
+	}
 	kkDate.date = localFromFields(year, monthNumber - 1, day, 0, 0, 0, 0);
 	kkDate.detected_format = format_types[template];
 	return true;
@@ -54,8 +58,8 @@ function claimTextDate(kkDate, input, template, year, monthToken, day) {
  * Prediction order mirrors the ladder's claim precedence for overlapping layouts
  * (DD MMMM YYYY before D MMMM YYYY, ordinal Do before the 4-token forms).
  *
- * Declined shapes (2-digit years, unknown month names, day tokens with junk, extra or
- * tab-separated tokens, ...) return false and MUST keep falling through to the legacy chain.
+ * Declined shapes (unknown month names, day tokens with junk, extra tokens, ...) return false and
+ * MUST keep falling through (see parseOtherText in detect.js).
  *
  * @param {KkDate} kkDate
  * @param {string} input - constructor string input containing at least one space
@@ -75,9 +79,13 @@ function tryParseTextDate(kkDate, input) {
 					claimTextDate(kkDate, input, 'D MMMM YYYY', +parts[2], parts[1], +parts[0])
 				);
 			}
+			if (lastDigits === 2) {
+				// "15 Jan 24"
+				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+parts[2]), parts[1], +parts[0]);
+			}
 			if (lastDigits === 0) {
 				// "15 January Monday" — the weekday token is not validated (legacy behavior)
-				return claimTextDate(kkDate, input, 'DD MMMM dddd', parseToday().year, parts[1], +parts[0]);
+				return isCommonMonth(parts[1]) && claimTextDate(kkDate, input, 'DD MMMM dddd', parseToday().year, parts[1], +parts[0]);
 			}
 			return false;
 		}
@@ -122,11 +130,10 @@ function tryParseTextDate(kkDate, input) {
 		const dayDigits = digitCount(parts[0]);
 		if (dayDigits >= 1 && dayDigits <= 2) {
 			// "15 January" — current year in the global timezone (legacy behavior)
-			return claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, parts[1], +parts[0]);
+			return isCommonMonth(parts[1]) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, parts[1], +parts[0]);
 		}
 		if (dayDigits === 0 && digitCount(parts[1]) === 4) {
-			// "January 2024" — new rung with no legacy equivalent: unknown month names must keep
-			// falling through so inputs like "Blah 2024" keep their legacy native-parse result.
+			// "January 2024"
 			return claimTextDate(kkDate, input, 'MMMM YYYY', +parts[1], parts[0], 1);
 		}
 	}

@@ -13,25 +13,6 @@ function getOrdinal(n) {
 }
 
 /**
- * UTC timestamp of a wall-clock calendar day. Years 0-99 need the
- * setUTCFullYear round-trip because Date.UTC maps them to 1900-1999.
- *
- * @param {number} y
- * @param {number} m 1-based month
- * @param {number} d
- * @returns {number}
- */
-function dayTimestampUTC(y, m, d) {
-	let ts = Date.UTC(y, m - 1, d);
-	if (y >= 0 && y <= 99) {
-		const t = new Date(ts);
-		t.setUTCFullYear(y);
-		ts = t.getTime();
-	}
-	return ts;
-}
-
-/**
  * Day of week for a wall-clock date (0 = Sunday .. 6 = Saturday).
  *
  * @param {number} y
@@ -40,7 +21,7 @@ function dayTimestampUTC(y, m, d) {
  * @returns {number}
  */
 function getDayOfWeek(y, m, d) {
-	return new Date(dayTimestampUTC(y, m, d)).getUTCDay();
+	return weekdayOf(daysFromCivil(y, m - 1, d));
 }
 
 /**
@@ -52,7 +33,7 @@ function getDayOfWeek(y, m, d) {
  * @returns {number}
  */
 function getDayOfYear(y, m, d) {
-	return (dayTimestampUTC(y, m, d) - dayTimestampUTC(y, 1, 1)) / 86400000 + 1;
+	return daysFromCivil(y, m - 1, d) - daysFromCivil(y, 0, 1) + 1;
 }
 
 /**
@@ -66,12 +47,10 @@ function getDayOfYear(y, m, d) {
  * @returns {{week: number, year: number}}
  */
 function getIsoWeekInfo(y, m, d) {
-	const t = dayTimestampUTC(y, m, d);
-	const dow = new Date(t).getUTCDay() || 7;
-	const thursday = t + (4 - dow) * 86400000;
-	const isoYear = new Date(thursday).getUTCFullYear();
-	const week = Math.floor((thursday - dayTimestampUTC(isoYear, 1, 1)) / 604800000) + 1;
-	return { week, year: isoYear };
+	const day = daysFromCivil(y, m - 1, d);
+	const thursday = day + 4 - (weekdayOf(day) || 7);
+	const isoYear = civilFromDays(thursday) >> 9;
+	return { week: Math.floor((thursday - daysFromCivil(isoYear, 0, 1)) / 7) + 1, year: isoYear };
 }
 
 /**
@@ -87,13 +66,12 @@ function getIsoWeekInfo(y, m, d) {
  * @returns {{week: number, year: number}}
  */
 function getLocaleWeekInfo(y, m, d, weekStartDay) {
-	const t = dayTimestampUTC(y, m, d);
-	const diff = (new Date(t).getUTCDay() - weekStartDay + 7) % 7;
-	const weekStart = t - diff * 86400000;
-	const weekYear = new Date(weekStart + 6 * 86400000).getUTCFullYear();
-	const jan1 = dayTimestampUTC(weekYear, 1, 1);
-	const week1Start = jan1 - ((new Date(jan1).getUTCDay() - weekStartDay + 7) % 7) * 86400000;
-	return { week: (weekStart - week1Start) / 604800000 + 1, year: weekYear };
+	const day = daysFromCivil(y, m - 1, d);
+	const weekStart = day - ((weekdayOf(day) - weekStartDay + 7) % 7);
+	const weekYear = civilFromDays(weekStart + 6) >> 9;
+	const jan1 = daysFromCivil(weekYear, 0, 1);
+	const week1Start = jan1 - ((weekdayOf(jan1) - weekStartDay + 7) % 7);
+	return { week: (weekStart - week1Start) / 7 + 1, year: weekYear };
 }
 
 /**
@@ -118,28 +96,10 @@ function daysInMonth(year, month0) {
 	return m === 3 || m === 5 || m === 8 || m === 10 ? 30 : 31;
 }
 
-/*
- * ---------------------------------------------------------------------------
- * Template validators (static isValid hot path).
- *
- * Every validator replicates its legacy regex in `constants.format_types_regex`
- * bit-for-bit when `is_strict` is false — including the deliberate quirks
- * (hour 20-29 day-overflow support, `HH:mm` accepting an optional `:ss` tail,
- * the empty-year-alternative that also matches 2-digit years). They are plain
- * charCode/integer checks so they beat the multi-alternation regexes without
- * allocating.
- *
- * `is_strict` layers wall-clock semantics on top of the shape check (moment
- * strict parity): 4-digit years only (1700-2199), real calendar days with leap
- * years, hours 00-23 plus exactly `24:00[:00[.000]]`, and no `:ss` tail on
- * `HH:mm`. Strict always accepts a subset of the default mode.
- * ---------------------------------------------------------------------------
- */
-
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /**
- * Real-calendar check for an already range-checked date (month 1-12, day 1-31).
+ * Whether a date exists in the calendar (false for any month or day out of range).
  *
  * @param {number} year
  * @param {number} month - 1-based month
@@ -148,7 +108,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
  */
 function isRealDate(year, month, day) {
 	if (day <= DAYS_IN_MONTH[month - 1]) {
-		return true;
+		return day >= 1;
 	}
 	return month === 2 && day === 29 && year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
@@ -194,6 +154,38 @@ function daysFromCivil(year, month0, day) {
 	return era * 146097 + yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear - 719468;
 }
 
+/**
+ * The proleptic Gregorian date of a day counted from 1970-01-01 (any year; H. Hinnant's
+ * civil_from_days), packed into one integer: year = date >> 9, month (1-12) = (date >> 5) & 15,
+ * day = date & 31.
+ *
+ * @param {number} days
+ * @returns {number}
+ */
+function civilFromDays(days) {
+	const shifted = days + 719468; // days since 0000-03-01
+	const era = Math.floor(shifted / 146097);
+	const dayOfEra = shifted - era * 146097;
+	const yearOfEra = ((dayOfEra - ((dayOfEra / 1460) | 0) + ((dayOfEra / 36524) | 0) - ((dayOfEra / 146096) | 0)) / 365) | 0;
+	const dayOfYear = dayOfEra - (365 * yearOfEra + (yearOfEra >> 2) - ((yearOfEra / 100) | 0)); // from 1 March
+	const monthIndex = ((5 * dayOfYear + 2) / 153) | 0;
+	const day = dayOfYear - (((153 * monthIndex + 2) / 5) | 0) + 1;
+	const month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
+	const year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+	return (year << 9) | (month << 5) | day;
+}
+
+/**
+ * The weekday (0 = Sunday) of a day counted from 1970-01-01, a Thursday.
+ *
+ * @param {number} days
+ * @returns {number}
+ */
+function weekdayOf(days) {
+	const weekday = (days + 4) % 7;
+	return weekday < 0 ? weekday + 7 : weekday;
+}
+
 module.exports = {
 	getOrdinal,
 	getDayOfWeek,
@@ -205,4 +197,6 @@ module.exports = {
 	isoWeeksInYear,
 	localeWeeksInYear,
 	daysFromCivil,
+	civilFromDays,
+	weekdayOf,
 };

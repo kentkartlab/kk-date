@@ -40,10 +40,8 @@ module.exports.config = (options = { defaultTtl }) => {
 		// caching({ status: true }) is not silently lost.
 		if (typeof options === 'object' && options !== null) {
 			if (typeof options.defaultTtl === 'number' && options.defaultTtl > 0) {
-				const now_ttl = Number.parseInt(options.defaultTtl, 10);
-				if (typeof now_ttl === 'number') {
-					defaultTtl = now_ttl;
-				}
+				// whole seconds, at least one (Infinity: entries never expire)
+				defaultTtl = Math.max(1, Math.trunc(options.defaultTtl));
 			}
 			return true;
 		}
@@ -103,7 +101,7 @@ module.exports.setItemSync = (key, value, ttl = defaultTtl) => {
 		memory.store[keyStr] = {
 			value: value,
 			hit: 0,
-			expires_at: Math.floor(Date.now() / 1000) + Number.parseInt(ttl, 10),
+			expires_at: Math.floor(Date.now() / 1000) + Math.trunc(ttl),
 		};
 		// Update LRU tracking
 		memory.lru.set(keyStr, Date.now());
@@ -333,7 +331,7 @@ function roughSizeOfObject(object) {
 			}
 			return '0 bytes';
 		}
-		const objectList = [];
+		const seen = new Set();
 		const stack = [object];
 		let bytes = 0;
 
@@ -346,8 +344,8 @@ function roughSizeOfObject(object) {
 				bytes += value.length * 2;
 			} else if (typeof value === 'number') {
 				bytes += 8;
-			} else if (typeof value === 'object' && objectList.indexOf(value) === -1) {
-				objectList.push(value);
+			} else if (typeof value === 'object' && !seen.has(value)) {
+				seen.add(value);
 				for (const i in value) {
 					stack.push(value[i]);
 				}

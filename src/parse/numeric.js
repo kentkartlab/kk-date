@@ -1,35 +1,19 @@
 // Numeric inputs: times, ISO strings, dates with separators, timestamps.
 
 const { num2, num4, cc2, cc4 } = require('../core/digits');
+const { isRealDate } = require('../calendar/fields');
 const { isValid } = require('../validate');
-const { localFromFields, parseToday } = require('./capture');
-const { nativeLocalDate, fastLocalDate, fastLocalDateTime } = require('./local-date');
+const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { fullYear } = require('./text-rules');
 const { format_types } = require('../../constants');
-
-/**
- * @class KkDate
- * @description A utility class for date parsing, validation, and formatting.
- * Accepts various input types (string, Date, KkDate) and supports multiple date formats
- * like "YYYY-MM-DD" or "YYYY-DD-MM".
- */
-
-// ---------------------------------------------------------------------------
-// Constructor auto-detection
-//
-// String inputs are routed by (length, separator charCode) so each input runs at most a
-// couple of template validators instead of walking a long rung ladder. The validators are
-// the same `format_validators` the ladder used — acceptance is unchanged — and every shape
-// the fast paths decline falls through to `parseTextLegacy`, which keeps the original
-// regex rung chain and the native `new Date(string)` fallback verbatim.
-// ---------------------------------------------------------------------------
 
 /**
  * Parses bare time-of-day strings onto today's date in a single charCode pass (no split()).
  * Acceptance is bit-identical to the legacy validator/regex set:
  *   24-hour "HH:mm[:ss[.SSS]]" with hours 00-29 (24+ rolls into the next day),
  *   12-hour "hh:mm[:ss[.SSS]] AM|PM" with hours 01-12 (uppercase meridiem only).
- * Everything else returns false and must keep falling through — e.g. "12:30:60" reaches the
- * native parser, which reads ":60" as a 2-digit year (locked legacy behavior).
+ * Everything else returns false and must keep falling through — e.g. "12:30:60", which is
+ * no time.
  *
  * detected_format quirks are load-bearing (tests and timezone reinterpretation key off them):
  * zero seconds report 'HH:mm' ("14:30:00", "02:30 PM" and "02:30:00 PM" all detect as
@@ -90,10 +74,8 @@ function parseTimeOnly(kk, s, len) {
 		return false;
 	}
 	const today = parseToday();
-	// Hours 24-29 spill into the following day through the day argument — the same
-	// normalization the legacy setDate() + setHours() pair produced.
-	const extraDay = hours >= 24 ? 1 : 0;
-	kk.date = localFromFields(today.year, today.month, today.day + extraDay, hours - extraDay * 24, minutes, seconds, milliseconds);
+	// (hours 24-29 are the following day)
+	kk.date = localFromFields(today.year, today.month, today.day, hours, minutes, seconds, milliseconds);
 	if (milliseconds !== 0) {
 		kk.detected_format = isTwelveHour ? format_types['hh:mm:ss.SSS'] : format_types['HH:mm:ss.SSS'];
 	} else if (hasSeconds && seconds !== 0) {
@@ -109,9 +91,8 @@ function parseTimeOnly(kk, s, len) {
  *   len 19 "YYYY-MM-DDTHH:mm:ss"      → local time (utc = false)
  *   len 20 "YYYY-MM-DDTHH:mm:ssZ"     → UTC
  *   len 24 "YYYY-MM-DDTHH:mm:ss.SSSZ" → UTC
- * Day overflow rolls exactly like the native parser; the shapes where native semantics
- * differ from the numeric constructors (month 13, hour 24, year < 100 two-digit mapping)
- * return false so the caller's native `new Date(string)` keeps producing the locked result.
+ * Day overflow rolls over. What needs a closer look (month 13, hour 24, years below 100) returns
+ * false, for the caller to use readDateText().
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -157,6 +138,9 @@ function parseIsoExact(kk, s, len, utc) {
 		}
 		milliseconds = msHi * 10 + msLo;
 	}
+	if (utc && isStrictParse() && !isRealDate(year, month, day)) {
+		noteMismatch();
+	}
 	kk.date = utc
 		? new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds, milliseconds))
 		: localFromFields(year, month - 1, day, hours, minutes, seconds, milliseconds);
@@ -171,8 +155,7 @@ function parseIsoExact(kk, s, len, utc) {
 function claimYmdDateTime(kk, s, template, withSeconds) {
 	const hours = cc2(s, 11);
 	const day = cc2(s, 8);
-	const extraDay = hours >= 24 ? 1 : 0;
-	kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, day + extraDay, hours - extraDay * 24, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
+	kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, day, hours, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
 	kk.detected_format = format_types[template];
 	return true;
 }
@@ -181,49 +164,33 @@ function claimYmdDateTime(kk, s, template, withSeconds) {
 function claimDmyDateTime(kk, s, template, withSeconds) {
 	const hours = cc2(s, 11);
 	const day = cc2(s, 0);
-	const extraDay = hours >= 24 ? 1 : 0;
-	kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, day + extraDay, hours - extraDay * 24, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
+	kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, day, hours, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
 	kk.detected_format = format_types[template];
 	return true;
 }
 
 /**
- * Legacy construction for the rare 2-digit-year datetime shapes ("15-01-24 14:30", ...).
- * The exact split()-based pipeline is preserved — including the string round-trips — because
- * V8's string parser defines their (locked, often Invalid) results.
+ * Claims a date with a 2-digit year, "DD(sep)MM(sep)YY[ HH:mm[:ss]]": day first like the 4-digit
+ * templates. Only called after the template's validator accepted the string. A date that does not
+ * exist (April 31) may be written in another order: not claimed.
  */
-function claimShortYearDateTime(kk, s, template, sep, dayFirst, withSeconds) {
-	const [datePart, timePart] = s.split(' ');
-	const dateParts = datePart.split(sep);
-	const year = dayFirst ? dateParts[2] : dateParts[0];
-	const month = dateParts[1];
-	const day = dayFirst ? dateParts[0] : dateParts[2];
-	const timeParts = timePart.split(':').map(Number);
-	const hours = timeParts[0];
-	if (hours >= 24) {
-		const extraDays = Math.floor(hours / 24);
-		const dateObj = fastLocalDate(year, month, day);
-		dateObj.setDate(dateObj.getDate() + extraDays);
-		const newDay = String(dateObj.getDate()).padStart(2, '0');
-		const newMonth = String(dateObj.getMonth() + 1).padStart(2, '0');
-		const newYear = dateObj.getFullYear();
-		const hoursText = (hours % 24).toString().padStart(2, '0');
-		const minutesText = timeParts[1].toString().padStart(2, '0');
-		kk.date = withSeconds
-			? nativeLocalDate(`${newYear}-${newMonth}-${newDay}T${hoursText}:${minutesText}:${timeParts[2].toString().padStart(2, '0')}`)
-			: nativeLocalDate(`${newYear}-${newMonth}-${newDay}T${hoursText}:${minutesText}`);
-	} else {
-		kk.date = fastLocalDateTime(year, month, day, timePart);
+function claimShortYear(kk, s, template) {
+	const day = cc2(s, 0);
+	const month = cc2(s, 3);
+	const year = fullYear(cc2(s, 6));
+	if (!isRealDate(year, month, day)) {
+		return false;
 	}
+	const hours = s.length > 8 ? cc2(s, 9) : 0;
+	kk.date = localFromFields(year, month - 1, day, hours, s.length > 8 ? cc2(s, 12) : 0, s.length > 14 ? cc2(s, 15) : 0, 0);
 	kk.detected_format = format_types[template];
 	return true;
 }
 
 /**
  * Numeric date shapes ("-" / "." separated and compact digits), dispatched by length and
- * separator position. Branch order inside each length class preserves the legacy ladder's
- * claim precedence for overlapping shapes (dot DD.MM.YY before dot YY.MM.DD, dash YY-MM-DD
- * before dash DD-MM-YY, ...).
+ * separator position. With a 2-digit year only the day-first shapes are claimed; digits without
+ * separators need a 4-digit year ("240115" can be YYMMDD, DDMMYY or a plain number).
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -280,8 +247,7 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 				kk.detected_format = format_types['YYYY-DD-MM'];
 				return true;
 			}
-			// New rung: date-only "YYYY.MM.DD" previously fell through to the native parser with
-			// the same resulting instant; out-of-range shapes still do (e.g. "2300.01.15").
+			// (years this template does not have, "2300.01.15", are read by parseLooseText())
 			if (probe4 === 46 && isValid(s, format_types['YYYY.MM.DD'])) {
 				kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, cc2(s, 8), 0, 0, 0, 0);
 				kk.detected_format = format_types['YYYY.MM.DD'];
@@ -321,42 +287,20 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 			return false;
 		}
 		case 17: {
-			// 2-digit-year datetime shapes share separator positions; ladder order decides.
-			if (probe2 === 46) {
-				if (isValid(s, format_types['DD.MM.YYYY HH:mm:ss'])) {
-					return claimShortYearDateTime(kk, s, 'DD.MM.YYYY HH:mm:ss', '.', true, true);
-				}
-				if (isValid(s, format_types['YYYY.MM.DD HH:mm:ss'])) {
-					return claimShortYearDateTime(kk, s, 'YYYY.MM.DD HH:mm:ss', '.', false, true);
-				}
-			} else if (probe2 === 45) {
-				if (isValid(s, format_types['YYYY-MM-DD HH:mm:ss'])) {
-					return claimShortYearDateTime(kk, s, 'YYYY-MM-DD HH:mm:ss', '-', false, true);
-				}
-				if (isValid(s, format_types['DD-MM-YYYY HH:mm:ss'])) {
-					return claimShortYearDateTime(kk, s, 'DD-MM-YYYY HH:mm:ss', '-', true, true);
-				}
+			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm:ss'])) {
+				return claimShortYear(kk, s, 'DD.MM.YYYY HH:mm:ss');
+			}
+			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm:ss'])) {
+				return claimShortYear(kk, s, 'DD-MM-YYYY HH:mm:ss');
 			}
 			return false;
 		}
 		case 14: {
-			if (probe2 === 46) {
-				if (isValid(s, format_types['DD.MM.YYYY HH:mm'])) {
-					return claimShortYearDateTime(kk, s, 'DD.MM.YYYY HH:mm', '.', true, false);
-				}
-				if (isValid(s, format_types['YYYY.MM.DD HH:mm'])) {
-					return claimShortYearDateTime(kk, s, 'YYYY.MM.DD HH:mm', '.', false, false);
-				}
-				return false;
+			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm'])) {
+				return claimShortYear(kk, s, 'DD.MM.YYYY HH:mm');
 			}
-			if (probe2 === 45) {
-				if (isValid(s, format_types['YYYY-MM-DD HH:mm'])) {
-					return claimShortYearDateTime(kk, s, 'YYYY-MM-DD HH:mm', '-', false, false);
-				}
-				if (isValid(s, format_types['DD-MM-YYYY HH:mm'])) {
-					return claimShortYearDateTime(kk, s, 'DD-MM-YYYY HH:mm', '-', true, false);
-				}
-				return false;
+			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm'])) {
+				return claimShortYear(kk, s, 'DD-MM-YYYY HH:mm');
 			}
 			if (isValid(s, format_types['YYYYMMDDHHmmss'])) {
 				kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), cc2(s, 8), cc2(s, 10), cc2(s, 12), 0);
@@ -365,49 +309,15 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 			}
 			return false;
 		}
-		case 12: {
-			if (isValid(s, format_types['YYYYMMDDHHmmss'])) {
-				// Legacy body verbatim: fixed substrings produce a truncated string for
-				// 12-char inputs, whose (Invalid) native-parse result is locked.
-				const year = s.substring(0, 4);
-				const month = s.substring(4, 6);
-				const day = s.substring(6, 8);
-				const hour = s.substring(8, 10);
-				const minute = s.substring(10, 12);
-				const second = s.substring(12, 14);
-				kk.date = nativeLocalDate(`${year}-${month}-${day} ${hour}:${minute}:${second}`);
-				kk.detected_format = format_types['YYYYMMDDHHmmss'];
-				return true;
-			}
-			return false;
-		}
 		case 8: {
 			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY'])) {
-				const [day, month, year] = s.split('.');
-				kk.date = fastLocalDate(year, month, day);
-				kk.detected_format = format_types['DD.MM.YYYY'];
-				return true;
+				return claimShortYear(kk, s, 'DD.MM.YYYY');
 			}
 			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY'])) {
-				const [day, month, year] = s.split('-');
-				kk.date = fastLocalDate(year, month, day);
-				kk.detected_format = format_types['DD-MM-YYYY'];
-				return true;
+				return claimShortYear(kk, s, 'DD-MM-YYYY');
 			}
 			if (probe2 !== 46 && probe2 !== 45 && isValid(s, format_types['YYYYMMDD'])) {
 				kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), 0, 0, 0, 0);
-				kk.detected_format = format_types['YYYYMMDD'];
-				return true;
-			}
-			return false;
-		}
-		case 6: {
-			if (isValid(s, format_types['YYYYMMDD'])) {
-				// Legacy body verbatim for the short compact form (locked Invalid result).
-				const year = String(s.substring(0, 4), 10);
-				const month = String(s.substring(4, 6), 10);
-				const day = String(s.substring(6, 8), 10);
-				kk.date = nativeLocalDate(`${year}-${month}-${day} 00:00:00`);
 				kk.detected_format = format_types['YYYYMMDD'];
 				return true;
 			}
@@ -419,21 +329,27 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 }
 
 /**
- * Numeric inputs: Unix timestamps. Up to 10 digits (sign included, legacy rule) are seconds,
- * longer values milliseconds. Fractional values follow the same rule on their integer part
- * (1700000000.5 is 1700000000500 ms) instead of being string-parsed.
+ * Milliseconds of a numeric input. A number whose integer part has up to 10 characters, sign included
+ * (-999999999 to 9999999999), is Unix seconds (1700000000.5 is 1700000000500 ms), any other
+ * milliseconds.
+ *
+ * @param {number} value - a finite number
+ * @returns {number}
+ */
+function timestampToMs(value) {
+	const whole = Math.trunc(value);
+	return whole < 1e10 && whole > -1e9 ? Math.round(value * 1000) : value;
+}
+
+/**
+ * Numeric inputs: Unix timestamps, always absolute.
  *
  * @param {KkDate} kk
  * @param {number} date - a finite number
  */
 function parseTimestampNumber(kk, date) {
-	if (Number.isInteger(date)) {
-		// Unix timestamp (seconds) or JavaScript timestamp (milliseconds) - always UTC
-		kk.date = new Date(`${date}`.length <= 10 ? date * 1000 : date);
-	} else {
-		kk.date = new Date(`${Math.trunc(date)}`.length <= 10 ? Math.round(date * 1000) : date);
-	}
+	kk.date = new Date(timestampToMs(date));
 	kk.detected_format = 'Xx';
 }
 
-module.exports = { parseTimeOnly, parseIsoExact, parseNumericDate, parseTimestampNumber };
+module.exports = { parseTimeOnly, parseIsoExact, parseNumericDate, timestampToMs, parseTimestampNumber };

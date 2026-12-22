@@ -2,12 +2,11 @@
 
 const { global_config } = require('../../constants');
 
-// Shared frozen per-instance config: most instances never call config()/tz()/fromNow(), so the
-// constructor assigns this sentinel instead of allocating a fresh { rtf: {} } per instance.
+// Shared frozen per-instance config: most instances never call config()/tz(), so the
+// constructor assigns this sentinel instead of allocating a fresh object per instance.
 // Readers behave exactly as with a fresh object (every property is undefined); the few methods
 // that write per-instance config go through ownTempConfig() first (copy-on-write).
-const EMPTY_RTF = Object.freeze({});
-const EMPTY_TEMP_CONFIG = Object.freeze({ timezone: undefined, locale: undefined, weekStartDay: undefined, rtf: EMPTY_RTF });
+const EMPTY_TEMP_CONFIG = Object.freeze({ timezone: undefined, locale: undefined, weekStartDay: undefined });
 
 /**
  * Copy-on-write escape from the shared temp_config sentinel; call before any temp_config write.
@@ -17,7 +16,7 @@ const EMPTY_TEMP_CONFIG = Object.freeze({ timezone: undefined, locale: undefined
  */
 function ownTempConfig(kkDate) {
 	if (kkDate.temp_config === EMPTY_TEMP_CONFIG) {
-		kkDate.temp_config = { timezone: undefined, locale: undefined, weekStartDay: undefined, rtf: {} };
+		kkDate.temp_config = { timezone: undefined, locale: undefined, weekStartDay: undefined };
 	}
 	return kkDate.temp_config;
 }
@@ -39,6 +38,17 @@ function isInvalid(date) {
 		throw new Error('Invalid Date');
 	}
 	return true;
+}
+
+/**
+ * Whether a value is a Date, also one of another realm (an iframe, a vm context), which instanceof
+ * does not recognize.
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+function isDateObject(value) {
+	return Object.prototype.toString.call(value) === '[object Date]';
 }
 
 /**
@@ -78,6 +88,17 @@ function effectiveWeekStartDay(kk) {
 }
 
 /**
+ * Whether options have a weekStartDay. (undefined and null leave the setting as it is.)
+ *
+ * @param {{weekStartDay?: number}} options
+ * @returns {boolean}
+ * @throws {Error} when it is no number from 0 to 6
+ */
+function hasWeekStartDay({ weekStartDay }) {
+	return weekStartDay !== undefined && weekStartDay !== null && isValidWeekStartDay(weekStartDay);
+}
+
+/**
  * @description checks the number of week start day
  * @param {number} weekStartDay
  * @returns {boolean}
@@ -92,4 +113,14 @@ function isValidWeekStartDay(weekStartDay) {
 	return true;
 }
 
-module.exports = { EMPTY_TEMP_CONFIG, ownTempConfig, isInvalid, moveTo, effectiveTimezone, effectiveWeekStartDay, isValidWeekStartDay };
+module.exports = {
+	EMPTY_TEMP_CONFIG,
+	ownTempConfig,
+	isInvalid,
+	isDateObject,
+	moveTo,
+	effectiveTimezone,
+	effectiveWeekStartDay,
+	isValidWeekStartDay,
+	hasWeekStartDay,
+};

@@ -28,12 +28,13 @@ const UNCACHED_FORMATS = new Set([
  * A parse that depended on today's date or on the global locale's language (month/weekday names)
  * is only reused on the same date and under the same language.
  *
- * @param {{p: string|null, d: number, l: string|null}} cached
+ * @param {{p: string|null, s: boolean, d: number, l: string|null}} cached
  * @param {string|null} template - the forced template of this construction (null: auto-detected)
+ * @param {boolean} strict - whether this construction is strict (`s`: the one that stored the entry)
  * @returns {boolean}
  */
-function isCachedParseCurrent(cached, template) {
-	if (cached.p !== template || (cached.l !== null && cached.l !== configuredLanguage())) {
+function isCachedParseCurrent(cached, template, strict) {
+	if (cached.p !== template || cached.s !== strict || (cached.l !== null && cached.l !== configuredLanguage())) {
 		return false;
 	}
 	if (Number.isNaN(cached.d)) {

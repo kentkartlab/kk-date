@@ -2,7 +2,7 @@
 
 kk-date uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`) and publishes to npm as [`kk-date`](https://www.npmjs.com/package/kk-date).
 
-Releases are **developer-driven**: you bump the version in your PR. On merge to `main`, CI publishes to npm, tags `vX.Y.Z`, and creates the GitHub Release. You never run `npm publish` by hand, and nothing is published from `dev`.
+Releases are **developer-driven**: you bump the version in your PR, and CI publishes when it is merged to `main`. You never run `npm publish` by hand, and nothing is published from `dev`.
 
 ## Bump the version
 
@@ -14,13 +14,13 @@ npm version minor --no-git-tag-version   # new feature      4.2.0 -> 4.3.0
 npm version major --no-git-tag-version   # breaking change  4.2.0 -> 5.0.0
 ```
 
-Then commit and push, and merge the PR to `main`:
+Then commit and push:
 
 ```bash
 git commit -am "chore: bump version" && git push
 ```
 
-> The version-reminder bot comments the exact command and the resulting version on every PR — copy it from there.
+> While a PR does not change the version, the version-reminder bot comments the commands and the resulting versions.
 > Docs / tests / CI / internal refactors need no bump; the reminder never blocks the merge.
 
 ## Custom release notes
@@ -41,8 +41,7 @@ Add a `## Release Notes` section to the **PR description**; everything under it 
 4. When `All checks passed` is green, a code owner other than the last pusher approves (an approval
    given before your last push is dismissed); then merge with **Create a merge commit**. A squash
    merge puts every commit message of the PR into the commit on `main`; if one of them contains a
-   CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. (The
-   benchmark bot wrote one until 5.1.2, and the 5.1.1 release was held up by it.) If it happens:
+   CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. If it happens:
    merge `main` into `dev`, open a new PR and merge it with a merge commit.
 5. `publish.yml` runs the tests again, publishes to npm (trusted publishing with provenance — the
    npm configuration is bound to the file name `publish.yml`, don't rename it), tags `vX.Y.Z` and

@@ -53,10 +53,10 @@ describe('nope-redis cache layer', () => {
 		expect(nopeRedis.stats().defaultTtl).toBe(900);
 	});
 
-	test('stats size reporting is well-formed', () => {
+	test('stats report the size of the stored values', () => {
 		nopeRedis.setItemSync('sized', 'x'.repeat(64));
 		const stats = nopeRedis.stats({ showSize: true, showTotal: true, showKeys: false });
-		expect(stats.size).toMatch(/bytes|KB|MB|GB/);
+		expect(stats.size).toBe('144 bytes'); // 64 characters of 2 bytes, two numbers (hits, expiry) of 8
 		expect(stats.total).toBe(1);
 	});
 
