@@ -119,11 +119,6 @@ changes that were decided recently, or about the future. In Node.js, `process.ve
 
 Before the introduction of standard time, offsets are the local mean time with seconds; `Z` shows whole minutes.
 
-**An error of V8 13.6 and later** (Node.js 24, Chrome 136): the local time of `Date` can be wrong in a daylight saving period
-of a few days, when dates on both sides of it have been used before (Recife in October 2000, Gaza in October 2040).
-kk-date uses `Date` for calculations and texts in the timezone of the system, so this error is in its results there. Other
-timezones are not affected, nor is the display of timestamps, `Date` objects and texts with a timezone.
-
 **React Native with Hermes**: its `Date` applies the present standard offset of the system timezone to every date, so that all
 dates in Istanbul before 2016 are an hour off. kk-date does not use the local time of `Date` there, but `Intl`. Older
 versions of Hermes have no `longOffset` in `Intl.DateTimeFormat`; the offset is then calculated from the displayed time.

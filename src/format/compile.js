@@ -81,6 +81,23 @@ function pushLiteral(parts, text) {
 	}
 }
 
+const DAY_PARTS = new Set([format_part_types.DAY, format_part_types.DAY_UNPADDED, format_part_types.DAY_ORDINAL]);
+
+/**
+ * Whether the last token is the day of the month. A month behind it has another form in many languages:
+ * "15 января", but "январь 2024" (moment decides it the same way).
+ *
+ * @param {Array<{t: number, v: string}>} parts - so far
+ * @returns {boolean}
+ */
+function followsDay(parts) {
+	let i = parts.length - 1;
+	while (i >= 0 && parts[i].t === format_part_types.LITERAL) {
+		i--;
+	}
+	return i >= 0 && DAY_PARTS.has(parts[i].t);
+}
+
 // Every compiled template has a number of its own, also one that is compiled again
 let next_template_id = 0;
 
@@ -123,7 +140,11 @@ function compileFormat(template) {
 			tokenCount++;
 			const token_part = token_parts[token];
 			if (token_part !== undefined) {
-				parts.push({ t: token_part.t, v: token_part.name === true ? token : '' });
+				let name = token_part.name === true ? token : '';
+				if ((token === 'MMMM' || token === 'MMM') && followsDay(parts)) {
+					name += ' in date';
+				}
+				parts.push({ t: token_part.t, v: name });
 				if (token_part.hour12 === true) {
 					usedHour12 = true;
 				}

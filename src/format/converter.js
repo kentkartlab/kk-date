@@ -4,11 +4,7 @@ const { DAY_MS } = require('../core/numbers');
 const { civilFromDays } = require('../calendar/fields');
 const { zoneOffsetMs } = require('../timezone/offset');
 const { wallClockOf } = require('../timezone/wall-clock');
-const { global_config, systemTimezone } = require('../../constants');
-
-// detected_format of the inputs that are instants (an instance made from another one keeps to the engine,
-// like the one it was made from)
-const INSTANT_FORMATS = new Set(['ISO8601', 'RFC2822', 'Xx', 'now']);
+const { global_config, dateTimezone } = require('../../constants');
 
 // '00' to '99'
 const PAD2 = Array.from({ length: 100 }, (_, value) => String(value).padStart(2, '0'));
@@ -25,9 +21,7 @@ function pad3(value) {
  * The wall clock an instance displays: UTC-encoded milliseconds, which may lie beyond the range of
  * Date (read them with arithmetic).
  *
- * In the system timezone the engine's local time answers without Intl. A timestamp, a Date and a text with
- * its own zone take the offset from Intl there too: V8 13.6 and later give wrong local times in DST periods
- * of a few days.
+ * In the system timezone Date answers without Intl, where it can be trusted (see dateTimezone).
  *
  * @param {KkDate} kk
  * @returns {number}
@@ -39,14 +33,10 @@ function displayedWallClock(kk) {
 	if (timezone === 'UTC') {
 		return ms;
 	}
-	const format = kk.detected_format;
 	if (!timezone) {
-		return format === 'ISO8601' ? ms : wallClockOf(undefined, date);
+		return kk.detected_format === 'ISO8601' ? ms : wallClockOf(undefined, date);
 	}
-	if (timezone === systemTimezone && !INSTANT_FORMATS.has(format)) {
-		return wallClockOf(timezone, date);
-	}
-	return ms + zoneOffsetMs(timezone, ms);
+	return timezone === dateTimezone ? wallClockOf(timezone, date) : ms + zoneOffsetMs(timezone, ms);
 }
 
 /**

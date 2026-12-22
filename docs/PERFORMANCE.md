@@ -111,8 +111,8 @@ global timezone.
 steps of a few milliseconds, so that it knows the global settings and does not hold anything up. A call that needs something earlier
 gets it itself.
 
-**In browsers and React Native it does not**, because it would slow down the start of an app (it takes about a second in
-React Native). There, the first text with a month that is not English takes longer than the later ones.
+**In browsers and React Native it does not**, because it would slow down the start of an app (it took one to three seconds
+in React Native). There, the first text with a month that is not English takes longer than the later ones.
 
 `prepare()` does it at a moment you choose, in about 170 ms in Node.js, and also for other timezones and languages:
 

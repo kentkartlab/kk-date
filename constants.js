@@ -364,7 +364,28 @@ const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 // The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl.
 // In Hermes (React Native) there is none: it applies the present standard offset to every date, so that in
 // Istanbul all dates before 2016 are an hour off.
-const dateTimezone = typeof globalThis.HermesInternal === 'undefined' ? systemTimezone : null;
+// Neither in the timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136)
+// assumes that this does not happen, and its Date is wrong between two such changes.
+const zonesWithShortPeriods = new Set([
+	'Africa/El_Aaiun',
+	'Africa/Tunis',
+	'America/Argentina/Tucuman',
+	'America/Boa_Vista',
+	'America/Cambridge_Bay',
+	'America/Fortaleza',
+	'America/Maceio',
+	'America/Noronha',
+	'America/Recife',
+	'Asia/Gaza',
+	'Asia/Hebron',
+	'Brazil/DeNoronha',
+	'Europe/Kaliningrad',
+	'Europe/Riga',
+	'Europe/Simferopol',
+	'Europe/Tirane',
+	'Europe/Vienna',
+]);
+const dateTimezone = typeof globalThis.HermesInternal === 'undefined' && !zonesWithShortPeriods.has(systemTimezone) ? systemTimezone : null;
 // Common timezones list - defined once at module level for performance
 const COMMON_TIMEZONES = [
 	'UTC',
@@ -400,6 +421,7 @@ module.exports.long_timezone_cache = long_timezone_cache;
 module.exports.global_config = global_config;
 module.exports.systemTimezone = systemTimezone;
 module.exports.dateTimezone = dateTimezone;
+module.exports.zonesWithShortPeriods = zonesWithShortPeriods;
 module.exports.fallback_formatters = fallback_formatters;
 module.exports.displayed_names = displayed_names;
 module.exports.COMMON_TIMEZONES = COMMON_TIMEZONES;

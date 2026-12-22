@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const kk_date = require('../index');
+const { monthInDate } = require('./helpers/month-in-date');
 const { iso6391_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -64,15 +65,13 @@ test('what format() prints in the global language is read back and valid, in eve
 	let compared = 0;
 	for (const language of LANGUAGES) {
 		kk_date.config({ locale: language });
-		const long = new Intl.DateTimeFormat(language, { month: 'long', calendar: 'gregory' });
-		const short = new Intl.DateTimeFormat(language, { month: 'short', calendar: 'gregory' });
 		const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', calendar: 'gregory' });
 		for (const date of DATES) {
 			const [day, year] = [pad(date.getDate()), date.getFullYear()];
 			for (const [template, text] of [
-				['DD MMMM YYYY', `${day} ${long.format(date)} ${year}`],
-				['DD MMM YYYY', `${day} ${short.format(date)} ${year}`],
-				['dddd, DD MMMM YYYY', `${weekday.format(date)}, ${day} ${long.format(date)} ${year}`],
+				['DD MMMM YYYY', `${day} ${monthInDate(language, date, 'long')} ${year}`],
+				['DD MMM YYYY', `${day} ${monthInDate(language, date, 'short')} ${year}`],
+				['dddd, DD MMMM YYYY', `${weekday.format(date)}, ${day} ${monthInDate(language, date, 'long')} ${year}`],
 			]) {
 				if (!HAS_LETTER.test(text)) {
 					continue; // (a language that prints the month as a number)

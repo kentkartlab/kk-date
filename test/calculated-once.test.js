@@ -297,3 +297,19 @@ describe('prepare() on its own', () => {
 		expect(timers('globalThis.process = { env: {}, versions: {} };')).toBe(0); // (as bundlers replace it)
 	});
 });
+
+// React Native has no Intl.RelativeTimeFormat and no Temporal: an app can load a polyfill, also after kk-date
+test('a polyfill that is loaded later is used', () => {
+	const result = runInZone(
+		'UTC',
+		`const Missing = Intl.RelativeTimeFormat;
+		delete Intl.RelativeTimeFormat;
+		const attempt = (run) => { try { return run(); } catch (error) { return error.message; } };
+		kk_date.config({ locale: 'tr' });
+		const past = () => new kk_date().add(-5, 'minutes').fromNow();
+		const before = attempt(past);
+		Intl.RelativeTimeFormat = Missing;
+		return [before, attempt(past)];`,
+	);
+	expect(result).toEqual(['fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.', '5 dakika önce']);
+});

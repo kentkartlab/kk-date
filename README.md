@@ -21,8 +21,8 @@ npm install kk-date
 ```
 
 Node.js 22 or later; TypeScript types are included. It is a CommonJS package: `import kk_date from 'kk-date'` works in
-Node.js and with a bundler, which browsers need. The JavaScript it is written in runs in Chrome and Edge 80, Firefox 78
-and Safari 14 or later; the automated tests run in Node.js only.
+Node.js and with a bundler, which browsers need. The JavaScript it is written in is that of Chrome and Edge 80, Firefox
+78 and Safari 14; it was last checked in Chromium 161, Firefox 162 and WebKit 27, the engine of Safari.
 
 ## Quick Start
 
@@ -127,8 +127,9 @@ The size is that of all files Node.js loads, compressed. kk-date is published as
 
 ## React Native
 
-kk-date works with Hermes, last checked with React Native 0.88 on a virtual device with Android 14. `fromNow()` and
-`toTemporalInstant()` throw there, because Hermes has neither `Intl.RelativeTimeFormat` nor `Temporal`.
+kk-date works with Hermes, last checked with React Native 0.88 on a virtual device with Android 14. Hermes has neither
+`Intl.RelativeTimeFormat` nor `Temporal`: `fromNow()` needs the polyfill `@formatjs/intl-relativetimeformat`, and
+`toTemporalInstant()` one of Temporal.
 
 ## Contributing
 

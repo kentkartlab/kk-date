@@ -195,11 +195,13 @@ describe('formatting in another timezone does not ask Intl for every instant', (
 
 	test('many instants of a few days', () => {
 		const start = Date.UTC(2024, 6, 15);
+		// (both at -04:00 in July; in the timezone of the system Date answers, without any call)
+		const other = SYSTEM_TIMEZONE === 'America/New_York' ? 'America/Toronto' : 'America/New_York';
 		const texts = [];
 		const intl = countIntlCalls();
 		try {
 			for (let i = 0; i < 1500; i++) {
-				texts.push(new kk_date(start + i * 170000).tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'));
+				texts.push(new kk_date(start + i * 170000).tz(other).format('YYYY-MM-DD HH:mm:ss'));
 			}
 			expect(intl.count()).toBeLessThanOrEqual(3);
 			expect(intl.count()).toBeGreaterThan(0);

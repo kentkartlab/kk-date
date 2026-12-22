@@ -64,6 +64,9 @@ format explicitly.
 
 ### Changed: names of months and weekdays
 
+- **`format()` prints a month behind a day in the form it has in a date**, like moment: `DD MMMM YYYY` is `15 января 2024`
+  in Russian (was `15 январь 2024`), and right in Polish, Czech, Ukrainian, Croatian, Finnish and others, too. A template
+  that added an ending itself, like `D. MMMM[ta]` for Finnish, does not need it any more.
 - **Names are always those of the Gregorian calendar.** In `fa`, `ps` and other languages with a calendar of
   their own, `format('DD MMMM YYYY')` mixed the month of that calendar with the Gregorian day and year.
 - **Names are recognized in capitals in every language**, in Turkish and Greek too: `'15 KASIM 2024'`,
@@ -95,8 +98,8 @@ format explicitly.
   `'Invalid Date'` where the wall clock itself is beyond the range.
 - 29 February of the year 0 had a wrong weekday and week number.
 - `isValid()` accepts what `format()` prints for `h` without `A`: `'9:05 AM'` with `h:mm`.
-- The display of timestamps, `Date` objects and texts with a timezone in the system timezone no longer follows
-  an error of V8 (Node.js 24 and later) in daylight saving periods of a few days (Recife 2000, Tucumán 2004, …).
+- An error of V8 (Node.js 24 and later) no longer has an effect: in 17 timezones that once changed their offset twice
+  in less than 19 days (Recife 2000, Vienna 1945, …), dates in between were an hour off.
 - `caching({ defaultTtl })`: `Infinity`, `1e21` and `0.5` were misread.
 - **Junk separators in UTC strings are rejected again.** From 5.0.0 on, a 20- or 24-character string
   ending in `Z` was read from fixed positions without checking the characters in between, so

@@ -1,7 +1,7 @@
 // Asks Intl for everything kk-date needs only once: kk_date.prepare(), and on its own in Node.js.
 
 const { prepareNames } = require('./locale/names');
-const { name_token_options, displayedName, relativeFormatter } = require('./locale/formatters');
+const { displayed_tokens, displayedName, relativeFormatter } = require('./locale/formatters');
 const { BLOCK_MS, checkTimezone, zoneOffsetMs, isUtcZone } = require('./timezone/offset');
 const { getTimezoneAbbreviation } = require('./timezone/info');
 const { getCompiledTemplate } = require('./format/compile');
@@ -24,7 +24,7 @@ function* prepareSteps({ timezones = [], locales = [] } = {}) {
 
 	// What is displayed first, as it is needed most
 	for (const locale of all_locales) {
-		for (const token of Object.keys(name_token_options)) {
+		for (const token of displayed_tokens) {
 			displayedName(locale, token, 0);
 		}
 		yield;

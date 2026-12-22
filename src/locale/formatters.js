@@ -14,13 +14,17 @@ const name_token_options = {
 	MMMM: { month: 'long' },
 	MMM: { month: 'short' },
 };
+const LETTER_REGEX = /\p{L}/u;
+// The same behind a day ("15 января"), see compileFormat()
+const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM' };
+const displayed_tokens = [...Object.keys(name_token_options), ...Object.keys(IN_DATE)];
 
 /**
- * The name of a month or a weekday as format() prints it (MMMM, MMM, dddd, ddd, dd). It depends on
- * nothing but the language: Intl is asked once, for all names of the token.
+ * The name of a month or a weekday as format() prints it. It depends on nothing but the language: Intl is
+ * asked once, for all names of the token.
  *
  * @param {string} locale
- * @param {string} token
+ * @param {string} token - one of displayed_tokens
  * @param {number} index - month 0-11, or weekday 0-6 (0 = Sunday)
  * @returns {string}
  */
@@ -31,6 +35,10 @@ function displayedName(locale, token, index) {
 		boundedSet(displayed_names, locale, tables);
 	}
 	let names = tables[token];
+	if (names === undefined && IN_DATE[token] !== undefined) {
+		names = monthsInDate(locale, IN_DATE[token]);
+		tables[token] = names;
+	}
 	if (names === undefined) {
 		const formatter = nameFormatter(locale, { ...name_token_options[token], timeZone: 'UTC' });
 		names = [];
@@ -42,6 +50,32 @@ function displayedName(locale, token, index) {
 		tables[token] = names;
 	}
 	return names[index];
+}
+
+/**
+ * The months as they are written behind a day. Most languages have no other form for that. The one Intl
+ * prints is not taken when it is only a number ("1", with a separate "月"), nor when it only has a preposition
+ * in front (Catalan "de gener", "d’abril": it belongs to the template). Neither has an abbreviation another form: a short
+ * name is only inflected when it is the full one ("май", "15 мая").
+ *
+ * @param {string} locale
+ * @param {string} token - MMMM or MMM
+ * @returns {string[]}
+ */
+function monthsInDate(locale, token) {
+	const formatter = nameFormatter(locale, { ...name_token_options[token], day: 'numeric', timeZone: 'UTC' });
+	return Array.from({ length: 12 }, (_, month) => {
+		const alone = displayedName(locale, token, month);
+		if (typeof formatter.formatToParts !== 'function' || alone !== displayedName(locale, 'MMMM', month)) {
+			return alone;
+		}
+		const inDate = formatter.formatToParts(Date.UTC(2024, month, 15)).find(({ type }) => type === 'month')?.value;
+		if (inDate === undefined || !LETTER_REGEX.test(inDate)) {
+			return alone;
+		}
+		const hasPreposition = inDate.endsWith(alone) && /[\s'’]$/.test(inDate.slice(0, -alone.length));
+		return hasPreposition ? alone : inDate;
+	});
 }
 
 /**
@@ -74,7 +108,8 @@ const relative_formatters = new Map();
  */
 function relativeFormatter(locale) {
 	let formatter = relative_formatters.get(locale);
-	if (formatter === undefined) {
+	// (null is asked for again: an app can load a polyfill later)
+	if (formatter === undefined || (formatter === null && typeof Intl.RelativeTimeFormat === 'function')) {
 		if (typeof Intl.Locale === 'function') {
 			new Intl.Locale(locale);
 		}
@@ -148,4 +183,4 @@ function localeText(kk, method, options) {
 	return formatter.format(kk.date);
 }
 
-module.exports = { name_token_options, displayedName, dateTimeFormat, relativeFormatter, localeText };
+module.exports = { displayed_tokens, displayedName, dateTimeFormat, relativeFormatter, localeText };
