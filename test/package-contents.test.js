@@ -85,6 +85,25 @@ describe('the npm package', () => {
 		expect(packed.length).toBeGreaterThan(30);
 	});
 
+	test('can be imported by its name, from an ES module and from CommonJS', () => {
+		const project = path.join(directory, 'project');
+		fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
+		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'dir');
+		const show = `console.log(JSON.stringify([kk_date.isValid('2024-08-23', 'YYYY-MM-DD'), new kk_date(0).toISOString(), new immutable(0).add(1, 'days').toISOString()]));`;
+		const files = {
+			'module.mjs': `import kk_date, { immutable } from 'kk-date'; ${show}`,
+			'common.cjs': `const kk_date = require('kk-date'); const { immutable } = kk_date; ${show}`,
+			'parts.cjs': `const { format_types } = require('kk-date/constants'); console.log(JSON.stringify([typeof require('kk-date/functions'), typeof require('kk-date/nope-redis'), typeof format_types]));`,
+		};
+		const output = {};
+		for (const [name, code] of Object.entries(files)) {
+			fs.writeFileSync(path.join(project, name), code);
+			output[name] = JSON.parse(execFileSync(process.execPath, [name], { cwd: project, encoding: 'utf8' }));
+		}
+		const expected = [true, '1970-01-01T00:00:00.000Z', '1970-01-02T00:00:00.000Z'];
+		expect(output).toEqual({ 'module.mjs': expected, 'common.cjs': expected, 'parts.cjs': ['object', 'object', 'object'] });
+	});
+
 	test('every file in src/ is used', () => {
 		const sources = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true, withFileTypes: true });
 		const files = sources.filter((entry) => entry.isFile() && entry.name !== '.DS_Store');

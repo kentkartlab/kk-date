@@ -1,6 +1,7 @@
 # kk-date
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
+[![Tests](https://img.shields.io/github/actions/workflow/status/kentkartlab/kk-date/publish.yml?branch=main&label=tests)](https://github.com/kentkartlab/kk-date/actions/workflows/publish.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A fast date library for JavaScript: it reads, formats, compares and calculates with dates, in every timezone. No

@@ -92,4 +92,108 @@ describe('nope-redis cache layer', () => {
 		expect(nopeRedis.getItem('other')).toBe('v');
 		expect(nopeRedis.stats({ showTotal: true }).total).toBe(2);
 	});
+
+	test('what was used last stays when the oldest entries are removed', () => {
+		for (let i = 0; i <= 10000; i++) {
+			nopeRedis.setItemSync(`k${i}`, i);
+		}
+		jest.advanceTimersByTime(10);
+		expect(nopeRedis.getItem('k0')).toBe(0); // the oldest one, used again
+		nopeRedis.setItemSync('trigger', 'v'); // removes 2000 entries: k1 to k2000 now
+		expect(nopeRedis.getItem('k0')).toBe(0);
+		expect(nopeRedis.getItem('k1')).toBe(null);
+		expect(nopeRedis.getItem('k2000')).toBe(null);
+		expect(nopeRedis.getItem('k2001')).toBe(2001);
+	});
+
+	test('an expired entry is a miss, also before the cleaner has removed it', () => {
+		nopeRedis.setItemSync('short', 'v', 2);
+		nopeRedis.setItemSync('long', 'v', 60);
+		jest.setSystemTime(Date.now() + 3000); // (no timer runs)
+		expect(nopeRedis.stats().cacheSize).toBe(2);
+		expect(nopeRedis.getItem('short')).toBe(null);
+		expect(nopeRedis.getItem('long')).toBe('v');
+		const { totalHits, totalMisses, cacheSize } = nopeRedis.stats();
+		expect({ totalHits, totalMisses, cacheSize }).toEqual({ totalHits: 1, totalMisses: 1, cacheSize: 1 });
+	});
+
+	test('the cleaner only removes what has expired', () => {
+		nopeRedis.setItemSync('short', 'v', 2);
+		nopeRedis.setItemSync('long', 'v', 60);
+		jest.advanceTimersByTime(5000);
+		expect(nopeRedis.stats({ showKeys: true }).keys).toEqual(['long']);
+	});
+
+	test('itemStats() tells the expiry and the hits of an entry', () => {
+		const now = Math.floor(Date.now() / 1000);
+		nopeRedis.setItemSync('item', 'v', 100);
+		nopeRedis.getItem('item');
+		nopeRedis.getItem('item');
+		jest.setSystemTime((now + 40) * 1000);
+		expect(nopeRedis.itemStats('item')).toEqual({ expires_at: now + 100, remaining_seconds: 60, hit: 2 });
+		expect(nopeRedis.itemStats('missing')).toBe(null);
+		expect(nopeRedis.itemStats('constructor')).toBe(null);
+	});
+
+	test('setItemAsync() stores like setItemSync()', async () => {
+		await expect(nopeRedis.setItemAsync('later', 'v', 100)).resolves.toBe(true);
+		expect(nopeRedis.getItem('later')).toBe('v');
+		expect(nopeRedis.itemStats('later').remaining_seconds).toBe(100);
+	});
+
+	test('a time to live that is no number, and an empty key', () => {
+		expect(nopeRedis.setItemSync('item', 'v', '100')).toBe(false);
+		expect(nopeRedis.getItem('item')).toBe(null);
+		expect(nopeRedis.getItem('')).toBe(null);
+	});
+
+	test('nothing is stored or answered while the service is stopped, and it starts empty', () => {
+		nopeRedis.setItemSync('item', 'v');
+		nopeRedis.SERVICE_KILL_SYNC();
+		expect(nopeRedis.stats().status).toBe(false);
+		expect(nopeRedis.setItemSync('other', 'v')).toBe(false);
+		expect(nopeRedis.getItem('item')).toBe(false);
+		expect(nopeRedis.deleteItem('item')).toBe(false);
+		expect(nopeRedis.flushAll()).toBe(false);
+		expect(jest.getTimerCount()).toBe(0);
+		nopeRedis.SERVICE_START();
+		expect(nopeRedis.stats().status).toBe(true);
+		expect(nopeRedis.getItem('item')).toBe(null);
+		expect(jest.getTimerCount()).toBe(1);
+		expect(nopeRedis.SERVICE_START()).toBe(false); // (it already runs: no second timer)
+		expect(jest.getTimerCount()).toBe(1);
+	});
+
+	test('SERVICE_KILL() stops it with the next run of the cleaner', async () => {
+		nopeRedis.setItemSync('item', 'v');
+		await expect(nopeRedis.SERVICE_KILL()).resolves.toBe(true);
+		jest.advanceTimersByTime(5000);
+		expect(nopeRedis.stats().status).toBe(false);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	test('flushAll() empties it, and all of its room can be used again', () => {
+		for (let i = 0; i < 6000; i++) {
+			nopeRedis.setItemSync(`a${i}`, i);
+		}
+		expect(nopeRedis.flushAll()).toBe(true);
+		expect(nopeRedis.stats().cacheSize).toBe(0);
+		for (let i = 0; i < 10000; i++) {
+			nopeRedis.setItemSync(`b${i}`, i);
+		}
+		expect(nopeRedis.stats().cacheSize).toBe(10000);
+	});
+
+	test('the size in larger units, with nested values', () => {
+		const size = () => nopeRedis.stats({ showSize: true }).size;
+		expect(size()).toBe('0 bytes');
+		nopeRedis.setItemSync('text', 'x'.repeat(1000)); // 2000 bytes, and 16 for hits and expiry
+		expect(size()).toBe(`${(2016 / 1024).toFixed(2)} KB`);
+		const nested = { yes: true, list: [1, 2, 'ab'] }; // 4 + 8 + 8 + 4 bytes
+		nested.itself = nested;
+		nopeRedis.setItemSync('nested', nested);
+		expect(size()).toBe(`${((2016 + 24 + 16) / 1024).toFixed(2)} KB`);
+		nopeRedis.setItemSync('large', 'x'.repeat(600000));
+		expect(size()).toBe(`${((2056 + 1200016) / 1048576).toFixed(2)} MB`);
+	});
 });

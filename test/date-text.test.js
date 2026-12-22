@@ -17,7 +17,7 @@ const GENERATOR = `
 	const pick = (list) => list[Math.floor(random() * list.length)];
 	const NUMBERS = ['0', '1', '01', '7', '12', '13', '15', '24', '31', '32', '46', '58', '59', '60', '99', '123', '0530', '2024', '1999', '002024', '000000', '20240115', '000000000060', '1234567890'];
 	const WORDS = ['Jan', 'January', 'sept', 'MAY', 'Marraskuu', 'Mon', 'Monday', 'GMT', 'gmt', 'UTC', 'UT', 'Z', 'z', 'EST', 'pdt', 'CET', 'AM', 'pm', 'T', 't', 'foo', 'ağu', '年', '_'];
-	const SYMBOLS = ['-', '-', '+', ':', ':', '.', '/', ',', ' ', ' ', ' ', '\\t', '\\u00a0', '\\u2028', '\\ufeff', '\\u0000', '(', ')', '(x)', '(a (b) 5)', '::', '#'];
+	const SYMBOLS = ['-', '-', '+', ':', ':', '.', '/', ',', ' ', ' ', ' ', '\\t', '\\n', '\\v', '\\f', '\\r', '\\u00a0', '\\u2028', '\\ufeff', '\\u0000', '(', ')', '(x)', '(a (b) 5)', '::', '#'];
 	const SHAPES = [
 		'2024-01-15', '2024-01-15T10:30', '2024-01-15T10:30:00.123Z', '2024-01-15T10:30:00+03:00', '2024-01-15T10:30-0530', '2024-01-15T24:00:00', '2024-01-15 10:30:15',
 		'2024', '2024-01', '+002024-01-15', '-000001-01-01T00:00Z', '-000000-01-01', '0050-01-15',
@@ -82,6 +82,49 @@ describe('texts are read like V8 reads them', () => {
 		// both answers have to occur often, otherwise the comparison proves nothing
 		expect(valid).toBeGreaterThan(8000);
 		expect(invalid).toBeGreaterThan(8000);
+	});
+
+	// (a text of 128 characters and more is read with buffers of its own)
+	test('long texts, up to the last character', () => {
+		const { wrong, valid } = runInZone(
+			'Asia/Kolkata',
+			`${INSTANT}
+			const wrong = [];
+			let valid = 0;
+			for (const start of ['15 Jan 2024', 'Jan 15 2024 10:30', '2024-01-15 10:30:15', '1/15/2024', '10:30 15 Jan']) {
+				for (const end of ['', ' GMT', ' 10:45', ' 2023', ' +0530', ' PM', ' 7', ' foo', ':', '5']) {
+					for (const length of [126, 127, 128, 129, 130, 200, 5000]) {
+						const padded = [
+							start + ' '.repeat(length - start.length - end.length) + end,
+							start + '(' + 'x'.repeat(length - start.length - end.length - 2) + ')' + end,
+							// as many tokens as characters
+							start + '/'.repeat(length - start.length - end.length) + end,
+						];
+						for (const s of padded) {
+							const expected = Date.parse(s);
+							const actual = instant(s);
+							valid += Number.isNaN(expected) ? 0 : 1;
+							if (s.length !== length || !Object.is(actual, expected)) {
+								wrong.push([s.length, s.slice(0, 20), end, actual, expected]);
+							}
+						}
+					}
+				}
+			}
+			// one token for every character, the last one a number
+			for (const length of [127, 128, 129, 300]) {
+				const s = '/'.repeat(length - 11) + '1/5/2024/' + '/7';
+				const t = ' '.repeat(length - 5) + '1 5 7';
+				for (const text of [s, t]) {
+					if (!Object.is(instant(text), Date.parse(text))) {
+						wrong.push([text.length, text.slice(-12), instant(text), Date.parse(text)]);
+					}
+				}
+			}
+			return { wrong: wrong.slice(0, 10), valid };`,
+		);
+		expect(wrong).toEqual([]);
+		expect(valid).toBeGreaterThan(400);
 	});
 
 	test('an offset of more than 99 hours is none', () => {

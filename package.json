@@ -105,6 +105,7 @@
 		"dayjs": "^1.11.19",
 		"jest": "^30.5.2",
 		"luxon": "^3.7.2",
-		"moment-timezone": "^0.6.0"
+		"moment-timezone": "^0.6.0",
+		"typescript": "^5.9.3"
 	}
 }
