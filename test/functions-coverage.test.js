@@ -3,10 +3,14 @@ const { describe, test, expect } = require('@jest/globals');
 
 describe('Functions.js Coverage Tests', () => {
 	describe('isValidDayName via parsing', () => {
-		test('should parse date with day name format', () => {
-			// Parsing formats like "DD MMMM dddd" use isValidDayName internally
-			const date = new kk_date('15 January Monday');
-			expect(date.isValid()).toBe(true);
+		test('a year after the weekday requires a real weekday name', () => {
+			expect(new kk_date('15 January Monday 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+			expect(new kk_date('15 January Pazartesi 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+			expect(() => new kk_date('15 January Foo 2024')).toThrow('Invalid Date');
+		});
+
+		test('a text date without a year is in the current year', () => {
+			expect(new kk_date('15 January Monday').format('YYYY-MM-DD')).toBe(`${new Date().getFullYear()}-01-15`);
 		});
 
 		test('should format day names correctly', () => {
@@ -44,24 +48,7 @@ describe('Functions.js Coverage Tests', () => {
 		test('should convert between valid timezones', () => {
 			const date = new Date('2024-01-15T12:00:00Z');
 			const converted = kk_date.convertToTimezone(date, 'America/New_York', 'UTC');
-			expect(converted instanceof Date).toBe(true);
-		});
-	});
-
-	describe('getAvailableTimezones', () => {
-		test('should return array of timezones', () => {
-			const timezones = kk_date.getAvailableTimezones();
-			expect(Array.isArray(timezones)).toBe(true);
-			expect(timezones.length).toBeGreaterThan(0);
-			expect(timezones).toContain('UTC');
-		});
-
-		test('should filter invalid timezones', () => {
-			const timezones = kk_date.getAvailableTimezones();
-			// All returned timezones should be valid
-			timezones.slice(0, 10).forEach((tz) => {
-				expect(() => kk_date.checkTimezone(tz)).not.toThrow();
-			});
+			expect(converted).toEqual(new Date('2024-01-15T07:00:00Z')); // EST is UTC-5
 		});
 	});
 

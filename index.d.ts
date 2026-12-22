@@ -147,7 +147,10 @@ declare class KkDate {
 	 * Adds time to the date (mutates and returns this instance). Seconds/minutes/hours are absolute
 	 * durations (fractions exact, DST-independent); days/weeks/months/years move the wall clock in this
 	 * instance's timezone (fractions rounded half away from zero, month ends clamped). A wall-clock
-	 * result skipped by a DST gap moves forward; a repeated one resolves to the earlier instant.
+	 * result skipped by a DST gap moves forward; a repeated one stays on the side of the change this
+	 * date was on (moment-timezone, Luxon) when that reading exists, else it is the earlier instant.
+	 * Throws `'Invalid Date'`, leaving the instance unchanged, when the result is outside the range of
+	 * `Date`.
 	 * @param amount - Amount to add (can be negative to subtract)
 	 * @param type - Unit of time
 	 * @returns This instance for chaining
@@ -186,7 +189,9 @@ declare class KkDate {
 	/**
 	 * Sets a unit of the date on the wall clock of this instance's timezone (mutates and returns this
 	 * instance). Months are 0-based; setting months or years clamps the day to the target month like
-	 * moment (Jan 31 → set February → Feb 28/29); other units overflow like Date.
+	 * moment (Jan 31 → set February → Feb 28/29); other units overflow like Date. Throws
+	 * `'Invalid Date'`, leaving the instance unchanged, when the value is not a number or the result is
+	 * outside the range of `Date`.
 	 * @param type - Unit to set
 	 * @param value - Value to set
 	 * @returns This instance for chaining

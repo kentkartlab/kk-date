@@ -123,8 +123,8 @@ describe('duration extra units', () => {
 describe('valueOfLocal check_error param', () => {
 	test('check_error=false returns a number for valid dates', () => {
 		const base = new kk_date('2024-08-19 10:00:00');
-		expect(typeof base.valueOfLocal(false)).toBe('number');
-		expect(base.valueOfLocal(false)).toBe(base.valueOfLocal());
+		expect(base.valueOfLocal(false)).toBe(new Date(2024, 7, 19, 10).getTime());
+		expect(base.valueOfLocal()).toBe(new Date(2024, 7, 19, 10).getTime());
 	});
 });
 

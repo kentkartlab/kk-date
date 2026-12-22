@@ -123,8 +123,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # The ci-skip marker is built by concatenation so this auto-commit does not
-          # re-trigger the workflow (and so this file itself contains no literal directive).
-          MARKER="[skip"" ci]"
-          git commit -m "chore(bench): refresh performance numbers $MARKER"
+          # No ci-skip directive in the message: a push made with GITHUB_TOKEN starts no workflow
+          # anyway, and a squash merge copies every commit message into the commit on main, where
+          # the directive would keep publish.yml from running (this happened to 5.1.1).
+          git commit -m "chore(bench): refresh performance numbers"
           git push origin HEAD:${{ github.ref_name }}

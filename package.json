@@ -1,6 +1,6 @@
 {
 	"name": "kk-date",
-	"version": "5.1.1",
+	"version": "5.1.2",
 	"description": "kk-date is a fastest JavaScript library that parses, validations, manipulates, and displays dates and times. If you use Moment.js or Day.js already you can easily use kk-date.",
 	"main": "index.js",
 	"types": "index.d.ts",
@@ -26,6 +26,9 @@
 	},
 	"jest": {
 		"testEnvironment": "node",
+		"setupFilesAfterEnv": [
+			"<rootDir>/test/helpers/require-assertions.js"
+		],
 		"collectCoverageFrom": [
 			"index.js",
 			"functions.js",
@@ -91,6 +94,10 @@
 		"url": "https://github.com/kentkartlab/kk-date/issues"
 	},
 	"homepage": "https://github.com/kentkartlab/kk-date#readme",
+	"overrides": {
+		"glob": "^15.0.9",
+		"minimatch": "^11.0.21"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.6",
 		"dayjs": "^1.11.19",

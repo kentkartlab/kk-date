@@ -268,6 +268,27 @@ describe('caches stay bounded', () => {
 		}
 	});
 
+	test('a day without an offset change is verified once: later instants of that day need no Intl call', () => {
+		const { getTimezoneOffset } = require('../functions');
+		constants.timezone_cache.clear();
+		const start = Date.UTC(2024, 6, 15);
+		const formatToParts = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+		try {
+			for (let i = 0; i < 1000; i++) {
+				expect(getTimezoneOffset('America/New_York', new Date(start + i * 86000))).toBe(-4 * 3600000);
+			}
+			// the first instant, then five probes of the day when a second instant asks for it
+			expect(formatToParts.mock.calls.length).toBe(6);
+			// a day with a change is never answered from one offset: EST until 07:00Z, then EDT
+			const spring = Date.UTC(2024, 2, 10);
+			const hours = Array.from({ length: 24 }, (_, hour) => getTimezoneOffset('America/New_York', new Date(spring + hour * 3600000)) / 3600000);
+			expect(hours).toEqual(Array.from({ length: 24 }, (_, hour) => (hour < 7 ? -5 : -4)));
+		} finally {
+			formatToParts.mockRestore();
+			constants.timezone_cache.clear();
+		}
+	});
+
 	test('templates that fail to format leave nothing behind', () => {
 		const date = new kk_date('2024-01-15');
 		const before = constants.formatter_cache.size;

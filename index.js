@@ -61,7 +61,6 @@ const {
 	cached_dateTimeFormat,
 	format_types,
 	timeInMilliseconds,
-	format_types_regex,
 	global_config,
 	format_types_regex_cache,
 	formatter_cache,
@@ -329,7 +328,8 @@ function parseTimeOnly(kk, s, len) {
  * @returns {boolean}
  */
 function parseIsoExact(kk, s, len, utc) {
-	if (s.charCodeAt(13) !== 58 || s.charCodeAt(16) !== 58) {
+	// (the caller has found a 'T', which with the characters checked here can only be at 10)
+	if (s.charCodeAt(4) !== 45 || s.charCodeAt(7) !== 45 || s.charCodeAt(13) !== 58 || s.charCodeAt(16) !== 58) {
 		return false;
 	}
 	const year = num4(s, 0);
@@ -994,7 +994,7 @@ function parseTimestampNumber(kk, date) {
  * @param {string} template
  */
 function parseForcedTemplate(kk, date, template) {
-	const regex = format_types_regex[template];
+	const regex = format_types_regex_cache.get(template);
 	const input = typeof date === 'string' ? date : `${date}`;
 	if (template === TEMPLATE_DDDD) {
 		// A bare weekday name identifies no date: it resolves to today, like moment('Monday', 'dddd').
@@ -1195,8 +1195,15 @@ class KkDate {
 	 * @returns {number}
 	 */
 	_getTimestamp(date) {
-		if (isKkDate(date) || date instanceof Date) {
+		if (isKkDate(date)) {
 			return date.getTime();
+		}
+		if (date instanceof Date) {
+			const time = date.getTime();
+			if (Number.isNaN(time)) {
+				throw new Error('Invalid Date');
+			}
+			return time;
 		}
 		if (Number.isInteger(date)) {
 			// Same seconds-vs-milliseconds rule as the constructor: up to 10 digits = Unix seconds
@@ -1274,7 +1281,7 @@ class KkDate {
 			return date_time >= starts && date_time <= ends;
 		}
 
-		if (!timeInMilliseconds[unit]) {
+		if (typeof timeInMilliseconds[unit] !== 'number') {
 			throw new Error('Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, years');
 		}
 
@@ -1435,13 +1442,12 @@ class KkDate {
 			if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds)) {
 				throw new Error('amount is wrong');
 			}
-			this.date = new Date(this.date.getTime() + milliseconds);
-			return this;
+			return moveTo(this, new Date(this.date.getTime() + milliseconds));
 		}
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
 			throw new Error('amount is wrong');
 		}
-		if (timeInMilliseconds[type] === undefined) {
+		if (typeof timeInMilliseconds[type] !== 'number') {
 			throw new Error('type is wrong');
 		}
 		if (amount === 0) {
@@ -1452,8 +1458,7 @@ class KkDate {
 		if (elapsed !== undefined) {
 			// Elapsed-time units are absolute durations, like moment: one hour is 3,600,000 ms even
 			// across a DST transition, and fractional amounts are exact (1.5 hours = 90 minutes).
-			this.date = new Date(this.date.getTime() + amount * elapsed);
-			return this;
+			return moveTo(this, new Date(this.date.getTime() + amount * elapsed));
 		}
 
 		// Calendar units move the wall clock in this instance's timezone; like moment, fractional
@@ -1473,11 +1478,9 @@ class KkDate {
 			const local = new Date(time);
 			if (days !== 0) {
 				local.setDate(original.getDate() + days);
-				this.date = keepOriginalSide(local, original, days * DAY_MS);
-				return this;
+				return moveTo(this, keepOriginalSide(local, original, days * DAY_MS));
 			}
-			this.date = addMonthsLocal(original, months);
-			return this;
+			return moveTo(this, addMonthsLocal(original, months));
 		}
 		const time = this.date.getTime();
 		const offset = offsetAt(timezone, time);
@@ -1489,8 +1492,7 @@ class KkDate {
 			addMonthsToWall(wall, months);
 		}
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
-		this.date = new Date(wallClockToInstant(timezone, wall.getTime(), offset));
-		return this;
+		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime(), offset)));
 	}
 
 	/**
@@ -1605,6 +1607,7 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	set(type, value) {
+		isInvalid(this.date);
 		// The wall clock in this instance's timezone is edited, then resolved back to an instant at
 		// the new date's own offset (a DST change between the two dates keeps the wall-clock time).
 		const timezone = effectiveTimezone(this);
@@ -1651,8 +1654,7 @@ class KkDate {
 				default:
 					throw new Error('type wrong');
 			}
-			this.date = keepOriginalSide(local, original, wallDelta);
-			return this;
+			return moveTo(this, keepOriginalSide(local, original, wallDelta));
 		}
 		const time = this.date.getTime();
 		const offset = offsetAt(timezone, time);
@@ -1680,8 +1682,7 @@ class KkDate {
 				throw new Error('type wrong');
 		}
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
-		this.date = new Date(wallClockToInstant(timezone, wall.getTime(), offset));
-		return this;
+		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime(), offset)));
 	}
 
 	/**
@@ -1863,8 +1864,8 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	startOf(unit) {
-		this.date = new Date(startOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this)));
-		return this;
+		isInvalid(this.date);
+		return moveTo(this, new Date(startOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this))));
 	}
 
 	/**
@@ -1873,8 +1874,8 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	endOf(unit) {
-		this.date = new Date(endOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this)));
-		return this;
+		isInvalid(this.date);
+		return moveTo(this, new Date(endOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this))));
 	}
 
 	/**
@@ -1979,6 +1980,22 @@ function isKkDate(value = {}) {
 }
 
 // Elapsed-time units: fixed lengths, so arithmetic on them is absolute (DST-independent).
+/**
+ * Gives an instance its new date. A result a Date cannot hold (a value that is not a number, an
+ * amount past the year ±271821) throws and leaves the instance as it was.
+ *
+ * @param {KkDate} kk
+ * @param {Date} date
+ * @returns {KkDate} the same instance
+ */
+function moveTo(kk, date) {
+	if (Number.isNaN(date.getTime())) {
+		throw new Error('Invalid Date');
+	}
+	kk.date = date;
+	return kk;
+}
+
 const ELAPSED_UNIT_MS = { seconds: 1000, minutes: 60000, hours: 3600000 };
 
 /**
@@ -2199,7 +2216,7 @@ function transitionInstant(timezone, lo, hi, offset) {
  */
 function startOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (elapsed !== undefined) {
+	if (typeof elapsed === 'number') {
 		const offset = offsetAt(timezone, ms);
 		const wall = ms + offset;
 		const start = ms - (((wall % elapsed) + elapsed) % elapsed);
@@ -2260,7 +2277,7 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
  */
 function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (elapsed !== undefined) {
+	if (typeof elapsed === 'number') {
 		const offset = offsetAt(timezone, ms);
 		const wall = ms + offset;
 		const end = ms - (((wall % elapsed) + elapsed) % elapsed) + elapsed - 1;
@@ -2580,14 +2597,26 @@ function getTargetOffsetMinutes(orj_this) {
 }
 
 /**
- * A year below 1000 with four digits, like moment and dayjs ('0050'); negative years unchanged.
+ * A year below 1000 with four digits and the sign in front, like moment ('0050', '-0090').
  *
  * @param {number|string} year
  * @returns {string}
  */
 function padYear(year) {
 	const text = String(year);
-	return text[0] === '-' ? text : text.padStart(4, '0');
+	return text[0] === '-' ? `-${text.slice(1).padStart(4, '0')}` : text.padStart(4, '0');
+}
+
+/**
+ * The last two digits of a year, with the sign of a negative year in front, like moment
+ * (2024 -> '24', 5 -> '05', -90 -> '-90').
+ *
+ * @param {number|string} year
+ * @returns {string}
+ */
+function twoDigitYear(year) {
+	const short = year % 100;
+	return short < 0 ? `-${padZero(-short)}` : padZero(short);
 }
 
 /**
@@ -2717,12 +2746,9 @@ function _formatterCore(orj_this, template, isUTC) {
 			case format_part_types.MERIDIEM_LOWER:
 				out += meridiem === 'PM' ? 'pm' : 'am';
 				break;
-			case format_part_types.YEAR2: {
-				// Year is a number on the native converter path, a string on the Intl paths.
-				const year = String(values.year);
-				out += year.length >= 2 ? year.slice(-2) : year.padStart(2, '0');
+			case format_part_types.YEAR2:
+				out += twoDigitYear(values.year);
 				break;
-			}
 			case format_part_types.MONTH_UNPADDED: {
 				const month = values.month;
 				out += month[0] === '0' ? month.slice(1) : month;
@@ -2768,10 +2794,10 @@ function _formatterCore(orj_this, template, isUTC) {
 				out += localeWeek.week < 10 ? `0${localeWeek.week}` : localeWeek.week;
 				break;
 			case format_part_types.WEEK_YEAR2:
-				out += String(localeWeek.year).slice(-2);
+				out += twoDigitYear(localeWeek.year);
 				break;
 			case format_part_types.WEEK_YEAR:
-				out += localeWeek.year;
+				out += localeWeek.year >= 1000 ? localeWeek.year : padYear(localeWeek.year);
 				break;
 			case format_part_types.ISO_WEEK:
 				out += isoWeek.week;
@@ -2783,10 +2809,10 @@ function _formatterCore(orj_this, template, isUTC) {
 				out += isoWeek.week < 10 ? `0${isoWeek.week}` : isoWeek.week;
 				break;
 			case format_part_types.ISO_WEEK_YEAR2:
-				out += String(isoWeek.year).slice(-2);
+				out += twoDigitYear(isoWeek.year);
 				break;
 			case format_part_types.ISO_WEEK_YEAR:
-				out += isoWeek.year;
+				out += isoWeek.year >= 1000 ? isoWeek.year : padYear(isoWeek.year);
 				break;
 			case format_part_types.HOURS_UNPADDED: {
 				const hours = values.hours;

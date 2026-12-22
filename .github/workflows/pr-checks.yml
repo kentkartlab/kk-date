@@ -36,6 +36,8 @@ jobs:
         run: npm ci
       - name: Run lint
         run: npm run lint
+      - name: Check formatting
+        run: npm run format
 
   unit-tests:
     name: Unit tests (Node ${{ matrix.node-version }})

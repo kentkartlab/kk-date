@@ -60,7 +60,7 @@ TZ=Asia/Kolkata npm test
 
 ## Test Structure
 
-### Test File Organization (33 files, 1,454 tests)
+### Test File Organization (36 files, 1,722 tests)
 
 ```
 test/
@@ -72,9 +72,11 @@ test/
 ├── calendar-semantics.test.js         # Calendar semantics: diff/diff_range, isBetween(unit), add() amounts, set() day clamping, fromNow() rounding, valueOfLocal(), hour periods across offset changes, historical local mean time
 ├── comprehensive-timezone-formats.test.js # All format templates (24 combinations)
 ├── coverage-gaps.test.js              # Previously untested public API: isSameOrBefore/After, caching_flush, user timezone, diff is_decimal, duration units, valueOfLocal, isBetween units, convertToTimezone default source
-├── cross-platform-timezone.test.js    # Cross-platform compatibility
+├── cross-platform-timezone.test.js    # Offsets, abbreviations, conversions and DST detection with exact values; offset cache
 ├── dst-arithmetic.test.js             # DST-safe add/startOf/endOf/set via .tz() and the global timezone; add/set onto a repeated hour keep the original side (moment-timezone + Luxon rows, also on the system-zone fast path); every local midnight 2024-2026; global-timezone parsing of every wall-clock time around transitions
+├── early-years.test.js                # Years below 1000 and before year 1: year/week-year tokens and calendar arithmetic against moment, for every input kind and timezone path
 ├── dynamic-format.test.js             # Dynamic template compiler (token combos, [bracket] literals, cache invalidation)
+├── fail-fast.test.js                  # Results outside the range of Date, non-numeric set() values, inherited property names as units, invalid native Dates: throw and leave the instance unchanged
 ├── format-parity.test.js              # Byte-parity contract replayed from test/fixtures/format-parity.json
 ├── format-tokens.test.js              # Full moment/dayjs token vocabulary (YY, M, Q, DDD, weekday numbers, week-of-year, week-years, k/kk, fractional seconds, Z/z)
 ├── format.test.js                     # Formatting functionality (including overflow time)
@@ -82,12 +84,13 @@ test/
 ├── functions-coverage.test.js         # Coverage tests for functions.js utilities
 ├── hermes-fallback.test.js            # Hermes/React Native timezone fallback
 ├── index-coverage.test.js             # Coverage tests for index.js
+├── native-parser-parity.test.js       # Numeric/ISO inputs outside the templates and zone detection against the engine's own Date parser
 ├── nope-redis.test.js                 # Black-box tests of the vendored nope-redis cache (fake timers: TTL expiry, cleanup interval, LRU bookkeeping, hit/miss stats)
 ├── other.test.js                      # Miscellaneous functionality
 ├── parse-behavior-lock.test.js        # Constructor auto-detection lock: input → detected_format → instant
 ├── parsing-fixes.test.js              # Constructor format argument for every predefined template (incl. 2-digit years), ReDoS inputs, explicit zones checked against the engine itself, anchored text templates, other-language text + time, years 0-99, numeric inputs, locale month names, today-relative inputs, system-zone DST gaps
 ├── real-world-timezone.test.js        # Real-world timezone examples
-├── report-fixes.test.js               # isValid legacy-regex parity corpus, strict-mode moment parity, mm:ss template, dynamic-template validation
+├── report-fixes.test.js               # isValid: every character and field of every validator against the legacy regex and moment strict, text and 12-hour templates, mm:ss template, dynamic-template validation
 ├── startEndOf.test.js                 # Start/end of period operations
 ├── time-formatting.test.js            # Time-specific formatting tests
 ├── time-operations.test.js            # Date manipulation tests
@@ -97,6 +100,7 @@ test/
 ├── validation-display-fixes.test.js   # Strict isValid vs moment strict, toLocale*() locale/timezone, getAvailableTimezones(), isDST() (moment definition), Hermes "24" midnight
 ├── validInvalid.test.js               # Date validation
 ├── weekStartDay.test.js               # Week start day functionality
+├── helpers/require-assertions.js      # Jest setup: a test without any assertion fails
 └── helpers/run-in-zone.js             # runInZone(): runs a snippet in a child Node process with a fixed TZ
 ```
 
@@ -123,6 +127,20 @@ The bug-fix suites (`dst-arithmetic`, `parsing-fixes`, `cache-state-fixes`, `cal
 
 When you add a test for a bug, follow the same rules: take the expected value from an independent
 source, and never let it depend on the timezone of the machine running the suite.
+
+### A test has to be able to fail
+
+A test that passes whatever the code does hides bugs. Before you commit one, break the behavior it
+covers (or run it on the code before the fix) and see it fail.
+
+- Assert the exact result. `typeof x === 'string'`, `isValid() === true`, `hour >= 0 && hour <= 23`,
+  `not.toThrow()` or "it took more than 0 ms" accept almost any wrong answer.
+- Prove a cache by counting what it saves (`jest.spyOn(Intl.DateTimeFormat.prototype,
+  'formatToParts')`), not by timing it.
+- Prove a mock was used (`toHaveBeenCalled()`): a value cached before the mock was installed can
+  answer instead.
+- When a test filters or generates its inputs, assert that some inputs are left. A test that runs no
+  assertion at all fails (`test/helpers/require-assertions.js`).
 
 ### Test File Template
 
@@ -701,12 +719,12 @@ tables in `README.md` and `docs/PERFORMANCE.md`.
 (`npm run test:coverage` / `npm test -- --coverage`); Jest fails the run if any metric falls
 below it:
 
-| Metric | Enforced minimum | Measured (33 files, 1,454 tests) |
+| Metric | Enforced minimum | Measured (36 files, 1,722 tests) |
 |--------|------------------|----------------------------------|
-| Statements | 88% | 92.13% |
-| Branches | 85% | 89.05% |
-| Functions | 95% | 97.30% |
-| Lines | 88% | 92.07% |
+| Statements | 88% | 94.12% |
+| Branches | 85% | 91.34% |
+| Functions | 95% | 98.09% |
+| Lines | 88% | 94.08% |
 
 Coverage is collected from the four runtime files (`index.js`, `functions.js`, `constants.js`,
 `nope-redis.js`). New code should come with tests that keep the measured numbers from dropping:

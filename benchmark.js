@@ -633,9 +633,7 @@ const vsDayjsOverall = ((avgDayjsTime - avgKkDateTime) / avgDayjsTime) * 100;
 const vsLuxonOverall = ((avgLuxonTime - avgKkDateTimeVsLuxon) / avgLuxonTime) * 100;
 
 const fasterLabel = (v, ratio) =>
-	v >= 0
-		? `${v.toFixed(1)}% less time (${ratio.toFixed(1)}x faster)`
-		: `${Math.abs(v).toFixed(1)}% more time (${(1 / ratio).toFixed(1)}x slower)`;
+	v >= 0 ? `${v.toFixed(1)}% less time (${ratio.toFixed(1)}x faster)` : `${Math.abs(v).toFixed(1)}% more time (${(1 / ratio).toFixed(1)}x slower)`;
 console.log(`Average kk-date time:  ${avgKkDateTime.toFixed(3)}ms`);
 console.log(`Average Moment time:   ${avgMomentTime.toFixed(3)}ms`);
 console.log(`Average Day.js time:   ${avgDayjsTime.toFixed(3)}ms`);

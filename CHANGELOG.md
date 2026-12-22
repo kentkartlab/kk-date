@@ -1,5 +1,54 @@
 # Changelog
 
+## v5.1.2
+
+### Fixed
+
+- **Junk separators in UTC strings are rejected again.** From 5.0.0 on, a 20- or 24-character string
+  ending in `Z` was read from fixed positions without checking the characters in between, so
+  `'2024x01y15T10:00:00Z'` or `'2024/01/15T10:00:00Z'` became a date. They throw `'Invalid Date'`, as in
+  4.x and as the engine does.
+- **Years before year 1 keep their sign** when the display goes through `Intl` (a timezone other than
+  the system one, a timestamp or a UTC string): `YYYY` showed 91 BC as `0091` instead of `-0090`, and
+  the weekday, day-of-year and week tokens followed the wrong year. All year tokens now render
+  negative years like moment: `YYYY` `-0090` (was `-90` where the sign was kept), `YY` `-90`.
+- **`gggg` and `GGGG` are zero-padded to four digits and `gg`/`GG` to two**, like `YYYY`/`YY` and moment
+  (year 50: `0050`, was `50`).
+- **No silent invalid dates:** `set()` with a value that is not a number (`NaN`, `undefined`, `'abc'`),
+  and `set()`, `add()`, `startOf()` and `endOf()` with a result outside the range of `Date`, throw
+  `'Invalid Date'` and leave the instance unchanged. They used to return an instance holding an
+  invalid date, which failed later in another call.
+- **`isBefore()`, `isAfter()`, `isSame()`, `isSameOrBefore()` and `isSameOrAfter()` throw
+  `'Invalid Date'` for an invalid native `Date`**, as they do for an invalid string and as
+  `isBetween()` and `diff()` do. They used to return `false`.
+- Names every object inherits (`'constructor'`, `'toString'`, …) are rejected as units by `add()`,
+  `startOf()`, `endOf()`, `isBetween()` and `duration()`, and as a constructor format, with the message
+  of any other unknown name.
+- Hermes / React Native: the timezone offset fallback is right for years below 100 and before
+  year 1 (local mean time).
+- Types: the comment on `add()` described the pre-5.1 rule for a repeated wall-clock time.
+
+Dates from year 1000 on format and calculate exactly as in 5.1.1 (compared on 150,000 random operations
+in three system timezones).
+
+### Tests
+
+- 1,454 → 1,722 tests. Breaking single lines of the library on purpose showed that about a third of such
+  changes went unnoticed; the gaps are closed (in a new random sample 80 of 90 are caught, and the rest do
+  not change any result). New references: every one-character change of the numeric templates
+  against the legacy regexes, moment strict and the engine's own parser, and zone detection on 20,000
+  generated strings.
+- Tests that could not fail were rewritten with exact expected values: checks such as "the hour is
+  between 0 and 23" or "is a string", cache tests that only measured time, and Hermes fallback tests whose
+  mock was never used. A test that runs no assertion now fails.
+
+### Development
+
+- `npm audit` reports no advisories: `cross-spawn` and `semver` are updated, `glob` and `minimatch` under
+  Jest are lifted with `overrides` (development only; the package still has no dependencies).
+- CI also checks the formatting. The benchmark bot's commits no longer carry a CI-skip directive,
+  which a squash merge copied to `main` and kept 5.1.1 from being published at first.
+
 ## v5.1.1
 
 ### Fixed

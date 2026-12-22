@@ -801,6 +801,8 @@ function verifyConstantDay(timezone, zone, day, ms, date) {
 	return constant ? offsets[0] : rememberExactOffset(zone, ms, exactTimezoneOffset(timezone, date));
 }
 
+const YEAR_1000_MS = Date.UTC(1000, 0, 1);
+
 /**
  * Fallback method for timezone offset calculation
  * Used when longOffset is not supported (e.g., React Native Hermes)
@@ -810,6 +812,12 @@ function verifyConstantDay(timezone, zone, day, ms, date) {
  * @returns {number} - Offset in milliseconds
  */
 function getTimezoneOffsetFallback(timezone, date) {
+	// Every zone is on its constant local mean time before the 1800s: earlier instants are read at
+	// year 1000, where the year Intl prints needs no era and Date.UTC() takes it literally (it maps
+	// years 0-99 to 1900-1999).
+	if (date.getTime() < YEAR_1000_MS) {
+		date = new Date(YEAR_1000_MS);
+	}
 	try {
 		const formatter = new Intl.DateTimeFormat('en-CA', {
 			timeZone: timezone,
@@ -877,6 +885,9 @@ function checkTimezone(timezone) {
 	}
 }
 
+// The last instant a Date can hold (year 275760); the first one is its negative.
+const MAX_DATE_MS = 8.64e15;
+
 /**
  * UTC offset (ms) of `timezone` at instant `ms`. The system zone (and an unset zone) use the
  * native Date offset — identical to Intl there, without a formatToParts call — and UTC is 0.
@@ -892,7 +903,12 @@ function offsetAt(timezone, ms) {
 	if (!timezone || timezone === systemTimezone) {
 		return systemOffsetAt(ms);
 	}
-	// Internal callers only pass zones validated by tz()/config()/setTimezone().
+	// Internal callers only pass zones validated by tz()/config()/setTimezone(). A wall clock or a
+	// probe next to the ends of the Date range can lie past them, where Intl throws: the offset at
+	// the end applies.
+	if (ms > MAX_DATE_MS || ms < -MAX_DATE_MS) {
+		return zoneOffsetMs(timezone, ms > 0 ? MAX_DATE_MS : -MAX_DATE_MS);
+	}
 	return zoneOffsetMs(timezone, ms);
 }
 
@@ -1818,7 +1834,7 @@ function duration(time, type) {
 		throw new Error('Invalid time');
 	}
 
-	if (!timeInMilliseconds[type]) {
+	if (typeof timeInMilliseconds[type] !== 'number') {
 		throw new Error('Invalid type');
 	}
 
@@ -1895,6 +1911,22 @@ function dateTimeFormat(orj_this, template) {
 	return { value: cached_dateTimeFormat[template], id: `${global_config.locale}_${global_name_token_ids[template]}` };
 }
 
+// 0001-01-02T00:00:00Z: from here on the local date is in year 1 or later in every timezone.
+const YEAR_1_MS = -62135510400000;
+
+/**
+ * Year of an Intl-formatted instant. Intl prints the years before year 1 without their era (91 BC,
+ * astronomical year -90, is "91"): those are taken from the wall clock instead.
+ *
+ * @param {string} printed - the year part of the Intl output
+ * @param {number} timestamp
+ * @param {string} timezone
+ * @returns {string|number}
+ */
+function yearFromIntl(printed, timestamp, timezone) {
+	return timestamp >= YEAR_1_MS ? printed : new Date(toWallClock(timezone, timestamp)).getUTCFullYear();
+}
+
 /**
  * date converter - OPTIMIZED VERSION
  *
@@ -1964,7 +1996,7 @@ function converter(date, to, options = { pad: true }) {
 			const field = to[i];
 			switch (field) {
 				case 'year':
-					result.year = partsMap.year;
+					result.year = yearFromIntl(partsMap.year, timestamp, targetTimezone);
 					break;
 				case 'month':
 					result.month = shouldPad ? partsMap.month : parseInt(partsMap.month, 10);
@@ -2087,7 +2119,7 @@ function converter(date, to, options = { pad: true }) {
 		const field = to[i];
 		switch (field) {
 			case 'year':
-				result.year = in_result.year;
+				result.year = yearFromIntl(in_result.year, timestamp, useTimezone);
 				break;
 			case 'month':
 				result.month = shouldPad ? in_result.month : parseInt(in_result.month, 10);

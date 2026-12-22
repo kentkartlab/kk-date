@@ -217,7 +217,8 @@ for (let index = 0; index < dates.length; index++) {
 	// Show progress
 	if (index % progressInterval === 0) {
 		progress = Math.floor((index / DAYS_TO_TEST) * 100);
-		if (!JSON_MODE) process.stdout.write(`\rProgress: ${'█'.repeat(Math.floor(progress / 5))}${'░'.repeat(20 - Math.floor(progress / 5))} ${progress}%`);
+		if (!JSON_MODE)
+			process.stdout.write(`\rProgress: ${'█'.repeat(Math.floor(progress / 5))}${'░'.repeat(20 - Math.floor(progress / 5))} ${progress}%`);
 	}
 
 	for (const scenario of scenarios) {

@@ -1,4 +1,5 @@
 const { describe, test, expect, afterEach, beforeAll, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, getTimezoneAbbreviation, compileFormat } = require('../functions');
 const { format_part_types, format_derived_flags, timezone_long_name_cache } = require('../constants');
@@ -334,5 +335,24 @@ describe('zzz fallback when Intl lacks long timezone names', () => {
 		// Fresh timestamp so no earlier formatter_cache entry can serve this call.
 		const date = new kk_date('2019-05-05 09:00:00');
 		expect(date.format('zzz')).toBe(getTimezoneAbbreviation('UTC', date.date));
+	});
+});
+
+describe('fractional seconds keep three digits on every path (moment)', () => {
+	const template = 'HH:mm:ss.SSS S SS SSSSSS';
+	const MILLISECONDS = [0, 1, 9, 10, 99, 100, 101, 999];
+
+	// a Date, a timestamp and a UTC string reach the formatter through different branches
+	test.each([
+		['Date', (ms) => new Date(ms)],
+		['timestamp', (ms) => ms],
+		['UTC string', (ms) => new Date(ms).toISOString()],
+	])('%s', (_, input) => {
+		for (const base of [Date.UTC(2024, 6, 15, 1, 2, 3), Date.UTC(1931, 6, 15, 1, 2, 3)]) {
+			for (const zone of ['UTC', 'America/New_York', 'Asia/Kolkata']) {
+				const expected = MILLISECONDS.map((n) => moment.tz(base + n, zone).format(template));
+				expect(MILLISECONDS.map((n) => new kk_date(input(base + n)).tz(zone).format(template))).toEqual(expected);
+			}
+		}
 	});
 });

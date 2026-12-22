@@ -164,7 +164,7 @@ console.log(date.format('[Today is] dddd'));         // 'Today is Friday'
 > (see [Migrating from format_c](FORMATTING-GUIDE.md#migrating-from-format_c-removed-in-v500)).
 
 **Tokens:**
-- `YYYY` - 4-digit year (years below 1000 zero-padded: `0050`)
+- `YYYY` - 4-digit year (years below 1000 zero-padded: `0050`; before year 1 with a sign: `-0090`)
 - `MM` - 2-digit month
 - `DD` - 2-digit day
 - `D` - day without padding
@@ -308,7 +308,10 @@ Sets a specific unit of time to the given value.
 The wall clock in the instance's timezone (instance timezone, else the global one) is edited and
 the other fields are kept. Like moment, setting `months`/`years` clamps the day to the target
 month (`2024-01-31` → `set('months', 1)` → `2024-02-29`); out-of-range values for the other units
-roll over like the native `Date` setters. DST gaps and overlaps resolve as in `add()`.
+roll over like the native `Date` setters. DST gaps and overlaps resolve as in `add()`. A value that
+is not a number (`NaN`, `undefined`, `'abc'`) or a result outside the range of `Date` throws
+`'Invalid Date'` and leaves the instance unchanged; `add()`, `startOf()` and `endOf()` do the same
+for a result outside the range.
 
 **Examples:**
 ```javascript
@@ -410,6 +413,9 @@ date5.endOf('hours');                  // 2024-08-23 10:59:59.999
 ```
 
 ### Comparison Methods
+
+An argument that is not a valid date (a string that does not parse, an invalid `Date`) throws
+`'Invalid Date'`.
 
 #### `isBefore(date)`
 

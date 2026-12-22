@@ -89,6 +89,7 @@ There is no build step: the package ships the source files `index.js`, `function
    ```bash
    npm test
    npm run lint
+   npm run format
    ```
 
 4. **Commit your changes**:
@@ -117,11 +118,14 @@ let the tool format the code instead of formatting by hand:
 - Line width: 150 characters
 - Trailing commas in multi-line literals and calls; parentheses around arrow-function parameters
 - CommonJS modules (`require` / `module.exports`)
-- Zero runtime dependencies: only devDependencies may be added
+- Zero runtime dependencies: only devDependencies may be added. The `overrides` in `package.json` lift
+  `glob` and `minimatch` under Jest to releases without known advisories (they do not affect users of
+  the package); drop them once Jest asks for those versions itself
 - Lint: Biome's recommended rules plus the overrides in `biome.json` (`noUndeclaredVariables` is an error)
 
 Run `npm run lint:fix` (`npx biome check --write`) before committing: it applies safe lint fixes,
-formats the code and organizes imports. CI runs `npm run lint`.
+formats the code and organizes imports. CI runs `npm run lint` and `npm run format` (a check: it
+fails on unformatted files and changes nothing).
 
 ### Code Formatting
 
@@ -208,7 +212,7 @@ All new functionality must include tests. Follow these guidelines:
 3. **Test coverage**: `package.json` sets a global Jest `coverageThreshold` — statements 88%,
    branches 85%, functions 95%, lines 88% — which Jest enforces whenever coverage is collected
    (`npm run test:coverage`), and the Node.js 26 CI job runs exactly that. The suite currently
-   measures about 91% statements, 88% branches, 97% functions and 91% lines; new code should not
+   measures about 94% statements, 91% branches, 98% functions and 94% lines; new code should not
    lower these numbers.
 
 4. **Expected values**: take them from an independent source (moment / moment-timezone, Luxon or
@@ -249,7 +253,8 @@ npm test -- --watch
 
 2. **Check code style**:
    ```bash
-   npm run lint        # what CI runs
+   npm run lint        # CI runs this
+   npm run format      # and this formatting check
    npm run lint:fix    # apply fixes and formatting
    ```
 

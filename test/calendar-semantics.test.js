@@ -285,6 +285,32 @@ describe('diff_range()', () => {
 		]);
 	});
 
+	// The system-zone path counts days with its own civil-date arithmetic: month ends on both sides of
+	// 1 March (where the civil year starts), in leap and century years, before and after 1970 and 2000.
+	test.each([
+		'1899-11-30',
+		'1900-01-31',
+		'1903-12-31',
+		'1969-10-31',
+		'1995-01-31',
+		'1999-12-31',
+		'2000-01-31',
+		'2023-10-31',
+		'2099-12-31',
+	])('system-timezone months and years from %s (moment as the reference)', (start) => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+		for (const [unit, steps] of [
+			['months', 27],
+			['years', 9],
+		]) {
+			const expected = [];
+			for (let n = 0; n <= steps; n++) {
+				expected.push(moment(start).add(n, unit).format('YYYY-MM-DD'));
+			}
+			expect(new kk_date(start).diff_range(expected[steps], unit)).toEqual(expected);
+		}
+	});
+
 	// Luxon as the reference (DateTime.plus keeps the wall clock and the offset side, clamps month ends
 	// and moves a gap forward; an entry the gap pushes into the next date is read with the offset after
 	// the gap), over random ranges around DST gaps and overlaps, midnight transitions, the gap at 23:00
@@ -388,7 +414,7 @@ describe('isBetween() with a unit compares calendar periods', () => {
 
 	test('an invalid instance throws like the other comparisons', () => {
 		const invalid = new kk_date('2024-01-01');
-		invalid.set('years', Number.NaN);
+		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.1.2
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31')).toThrow('Invalid Date');
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31', 'days')).toThrow('Invalid Date');
 	});
@@ -491,6 +517,18 @@ describe('valueOfLocal() does not depend on when it is called', () => {
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 		const a = new kk_date('2024-07-15T12:00:00Z');
 		expect(a.valueOfLocal()).toBe(a.valueOf());
+	});
+	test('and also inside a repeated hour, where the wall clock alone is ambiguous', () => {
+		// 2024-11-03 01:30 happens twice in New York: 05:30Z (EDT) and 06:30Z (EST)
+		expect(
+			runInZone('America/New_York', "return ['2024-11-03T05:30:00Z', '2024-11-03T06:30:00Z'].map((s) => new kk_date(s).valueOfLocal());"),
+		).toEqual([Date.UTC(2024, 10, 3, 5, 30), Date.UTC(2024, 10, 3, 6, 30)]);
+	});
+	test('moves the instant by the difference of the two offsets otherwise', () => {
+		// 12:00Z is 15:00 in Istanbul (UTC+3); New York reads 15:00 (UTC-4 in July, UTC-5 in January) at 19:00Z / 20:00Z
+		const body = "kk_date.setTimezone('America/New_York'); return new kk_date(new Date(MS)).valueOfLocal();";
+		expect(runInZone('Europe/Istanbul', body.replace('MS', String(Date.UTC(2024, 6, 15, 12))))).toBe(Date.UTC(2024, 6, 15, 19));
+		expect(runInZone('Europe/Istanbul', body.replace('MS', String(Date.UTC(2024, 0, 15, 12))))).toBe(Date.UTC(2024, 0, 15, 20));
 	});
 });
 

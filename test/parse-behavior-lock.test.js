@@ -68,11 +68,27 @@ const DATE_CASES = [
 	['24 Jan 15', 'D MMMM YYYY', '2024-01-15 00:00:00.000'],
 	['05-12-31', 'YYYY-MM-DD', '2031-05-12 00:00:00.000'],
 	['15 janv. 2024', null, '2024-01-15 00:00:00.000'],
+	['15 Jan 2024 GMT 10:20', 'RFC2822', '2024-01-15 10:20:00.000'],
 	['2300.01.15', null, '2300-01-15 00:00:00.000'],
 	['Blah 2024', null, '2024-01-01 00:00:00.000'],
 	['2024-02-31T14:30:45Z', 'ISO8601', '2024-03-02 14:30:45.000'],
+	// 2-digit years with a 24+ hour: V8 reads the date part month first ('01-02-03' = 2 January 2003,
+	// and the day-first '01.02.03' is handed over as '03-02-01' = 2 March 2001), then the day rolls over
+	['01-02-03 25:30', 'YYYY-MM-DD HH:mm', '2003-01-03 01:30:00.000'],
+	['01-02-03 25:30:15', 'YYYY-MM-DD HH:mm:ss', '2003-01-03 01:30:15.000'],
+	['01.02.03 25:30', 'DD.MM.YYYY HH:mm', '2001-03-03 01:30:00.000'],
+	['01.02.03 25:30:15', 'DD.MM.YYYY HH:mm:ss', '2001-03-03 01:30:15.000'],
+	['01-02-03 24:00', 'YYYY-MM-DD HH:mm', '2003-01-03 00:00:00.000'],
 	// invalid inputs must throw at construction
 	['15-01-24 14:30', 'THROW', null],
+	['15-01-24 25:30', 'THROW', null],
+	// both separators have to be the template's
+	['17-10.2039 15:34:10', 'THROW', null],
+	['17.10-2039 15:34:10', 'THROW', null],
+	['17-10.2039 15:34', 'THROW', null],
+	['17-10.2039', 'THROW', null],
+	['2024x01y15T10:00:00Z', 'THROW', null],
+	['2024/01/15T10:00:00.000Z', 'THROW', null],
 	['24.01.15', 'THROW', null],
 	['2024.13.01', 'THROW', null],
 	['32.13.2024', 'THROW', null],
@@ -95,10 +111,6 @@ const VALUE_ONLY_CASES = [
 	['Ocak 2024', '2024-01-01 00:00:00.000'],
 	['15 January Monday, 2024', '2024-01-15 00:00:00.000'],
 ];
-
-// Offset-carrying strings used to be reinterpreted relative to the SYSTEM timezone, so their
-// instant varied with TZ; they are absolute now and locked in DATE_CASES above.
-const DETECTED_ONLY_CASES = [];
 
 // Today-anchored inputs: the calendar date is "today", so only detected_format and the
 // time-of-day are locked. [input, detected_format, format('HH:mm:ss.SSS')]
@@ -135,14 +147,6 @@ describe('parser behavior lock (auto-detection)', () => {
 	test('inputs whose detected_format is allowed to improve keep their instant', () => {
 		for (const [input, formatted] of VALUE_ONLY_CASES) {
 			expect(`${input} → ${new kk_date(input).format('YYYY-MM-DD HH:mm:ss.SSS')}`).toBe(`${input} → ${formatted}`);
-		}
-	});
-
-	test('timezone-relative inputs keep their detected_format and stay valid', () => {
-		for (const [input, detected] of DETECTED_ONLY_CASES) {
-			const parsed = new kk_date(input);
-			expect(`${input} → ${parsed.detected_format}`).toBe(`${input} → ${detected}`);
-			expect(parsed.isValid()).toBe(true);
 		}
 	});
 

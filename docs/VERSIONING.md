@@ -32,13 +32,18 @@ Add a `## Release Notes` section to the **PR description**; everything under it 
 1. If you pushed JavaScript changes to `dev`, wait for its **Update Benchmark Docs** run to finish:
    it commits refreshed numbers back to `dev`. Don't open the release PR before that.
 2. Bring `dev` up to date with `main` (`git merge origin/main`; `main` only accepts an up-to-date
-   branch), bump the version, turn the CHANGELOG heading into the new version, commit and push.
+   branch), bump the version, make sure the CHANGELOG has a section for exactly that version (write
+   the version in the heading from the start, not "Unreleased"), commit and push.
    The PR's head must be a commit pushed by a person: commits pushed by the benchmark bot never
    trigger the PR checks, so a PR whose head is the bot's commit waits forever for
    `All checks passed`.
 3. Open the PR `dev` → `main` and add a `## Release Notes` section to its description.
 4. When `All checks passed` is green, a code owner other than the last pusher approves (an approval
-   given before your last push is dismissed); then merge.
+   given before your last push is dismissed); then merge with **Create a merge commit**. A squash
+   merge puts every commit message of the PR into the commit on `main`; if one of them contains a
+   CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. (The
+   benchmark bot wrote one until 5.1.2, and the 5.1.1 release was held up by it.) If it happens:
+   merge `main` into `dev`, open a new PR and merge it with a merge commit.
 5. `publish.yml` runs the tests again, publishes to npm (trusted publishing with provenance — the
    npm configuration is bound to the file name `publish.yml`, don't rename it), tags `vX.Y.Z` and
    creates the GitHub Release. Check with `npm view kk-date version`.

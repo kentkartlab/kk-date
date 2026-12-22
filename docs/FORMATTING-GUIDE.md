@@ -41,7 +41,7 @@ console.log(formatted); // '2024-08-23 10:30:45'
 
 | Template | Description | Example |
 |----------|-------------|---------|
-| `YYYY` | 4-digit year (years below 1000 zero-padded: `0050`) | `2024` |
+| `YYYY` | 4-digit year (years below 1000 zero-padded: `0050`; before year 1 with a sign: `-0090`) | `2024` |
 | `YY` | 2-digit year | `24` |
 
 ```javascript
@@ -210,12 +210,12 @@ year at year boundaries.
 | `w` | Week of year, no padding | `34` |
 | `wo` | Week of year with ordinal | `34th` |
 | `ww` | Week of year, 2-digit | `34` |
-| `gggg` | Week-year (4-digit) | `2024` |
+| `gggg` | Week-year (4-digit, zero-padded like `YYYY`) | `2024` |
 | `gg` | Week-year (2-digit) | `24` |
 | `W` | ISO week of year, no padding | `34` |
 | `Wo` | ISO week of year with ordinal | `34th` |
 | `WW` | ISO week of year, 2-digit | `34` |
-| `GGGG` | ISO week-year (4-digit) | `2024` |
+| `GGGG` | ISO week-year (4-digit, zero-padded like `YYYY`) | `2024` |
 | `GG` | ISO week-year (2-digit) | `24` |
 
 ```javascript

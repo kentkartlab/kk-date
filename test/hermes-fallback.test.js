@@ -35,130 +35,126 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 	});
 
 	describe('Fallback simulation (longOffset not supported)', () => {
-		let originalDateTimeFormat;
+		const { timezone_cache, long_timezone_cache } = require('../constants');
+		const originalDateTimeFormat = Intl.DateTimeFormat;
+		const HOUR = 60 * 60 * 1000;
+		const winter = new Date('2025-01-15T12:00:00Z');
 
-		beforeAll(() => {
-			// Save original Intl.DateTimeFormat
-			originalDateTimeFormat = Intl.DateTimeFormat;
+		// Replaces the longOffset formatter only; every other formatter stays the engine's own.
+		// Returns the mock, so that a test can prove it was the one that was asked: a formatter cached
+		// before the replacement would answer with the real offset and hide the fallback.
+		function mockLongOffset(formatToParts) {
+			const longOffset = jest.fn(formatToParts);
+			// a function, not an arrow: the library calls it with `new`
+			Intl.DateTimeFormat = function DateTimeFormat(locale, options) {
+				if (options && options.timeZoneName === 'longOffset') {
+					return { formatToParts: longOffset };
+				}
+				return new originalDateTimeFormat(locale, options);
+			};
+			return longOffset;
+		}
+
+		beforeEach(() => {
+			timezone_cache.clear();
+			long_timezone_cache.clear();
 		});
 
-		afterAll(() => {
-			// Restore original Intl.DateTimeFormat
+		afterEach(() => {
 			Intl.DateTimeFormat = originalDateTimeFormat;
+			timezone_cache.clear();
+			long_timezone_cache.clear();
 		});
 
 		it('should fallback when longOffset returns no timeZoneName part', () => {
-			// Mock DateTimeFormat to simulate Hermes behavior
-			const MockDateTimeFormat = (locale, options) => {
-				if (options && options.timeZoneName === 'longOffset') {
-					return {
-						formatToParts: () => [
-							{ type: 'month', value: '1' },
-							{ type: 'literal', value: '/' },
-							{ type: 'day', value: '15' },
-							{ type: 'literal', value: '/' },
-							{ type: 'year', value: '2025' },
-							// No timeZoneName part - simulating Hermes
-						],
-					};
-				}
-				// For other calls (validation, fallback), use original
-				return new originalDateTimeFormat(locale, options);
-			};
-
-			Intl.DateTimeFormat = MockDateTimeFormat;
-
-			// Clear cache to force recalculation
-			const { timezone_cache } = require('../constants');
-			timezone_cache.clear();
-
-			const date = new Date('2025-01-15T12:00:00Z');
-			const offset = getTimezoneOffset('Europe/Istanbul', date);
-
-			// Should still return correct offset via fallback
-			expect(offset).toBe(3 * 60 * 60 * 1000);
+			const longOffset = mockLongOffset(() => [
+				{ type: 'month', value: '1' },
+				{ type: 'literal', value: '/' },
+				{ type: 'day', value: '15' },
+				{ type: 'literal', value: '/' },
+				{ type: 'year', value: '2025' },
+			]);
+			expect(getTimezoneOffset('Europe/Istanbul', winter)).toBe(3 * HOUR);
+			expect(longOffset).toHaveBeenCalled();
 		});
 
-		it('should reconstruct offset when longOffset returns split GMT parts (real Hermes behavior)', () => {
-			// This simulates actual Hermes behavior where timeZoneName is split:
-			// {"type": "timeZoneName", "value": "GMT"},
-			// {"type": "literal", "value": "+"},
-			// {"type": "literal", "value": "03"},
-			// {"type": "literal", "value": ":"},
-			// {"type": "timeZoneName", "value": "00"}
-			function MockDateTimeFormat(locale, options) {
-				if (options && options.timeZoneName === 'longOffset') {
-					return {
-						formatToParts: () => [
-							{ type: 'month', value: '12' },
-							{ type: 'literal', value: '/' },
-							{ type: 'day', value: '23' },
-							{ type: 'literal', value: '/' },
-							{ type: 'year', value: '2025' },
-							{ type: 'literal', value: ',' },
-							{ type: 'literal', value: ' ' },
-							{ type: 'timeZoneName', value: 'GMT' }, // Just "GMT", not "GMT+03:00"
-							{ type: 'literal', value: '+' },
-							{ type: 'literal', value: '03' },
-							{ type: 'literal', value: ':' },
-							{ type: 'timeZoneName', value: '00' },
-						],
-					};
-				}
-				return new originalDateTimeFormat(locale, options);
-			}
-
-			Intl.DateTimeFormat = MockDateTimeFormat;
-
-			const { timezone_cache, long_timezone_cache } = require('../constants');
-			timezone_cache.clear();
-			long_timezone_cache.clear();
-
-			const date = new Date('2025-01-15T12:00:00Z');
-			const offset = getTimezoneOffset('Europe/Istanbul', date);
-
-			// Should reconstruct offset from split parts and return correct offset
-			expect(offset).toBe(3 * 60 * 60 * 1000);
+		it.each([
+			['+', '03', '00', 3],
+			['-', '05', '00', -5],
+			['+', '05', '45', 5.75],
+			['-', '03', '30', -3.5],
+		])('should reconstruct offset when longOffset returns split GMT parts: GMT%s%s:%s', (sign, hours, minutes, expected) => {
+			// What Hermes returns: "GMT" alone, then the offset in separate parts. The parts do not match
+			// the zone on purpose: the result must come from them and not from the date comparison.
+			const longOffset = mockLongOffset(() => [
+				{ type: 'month', value: '12' },
+				{ type: 'literal', value: '/' },
+				{ type: 'day', value: '23' },
+				{ type: 'literal', value: '/' },
+				{ type: 'year', value: '2025' },
+				{ type: 'literal', value: ',' },
+				{ type: 'literal', value: ' ' },
+				{ type: 'timeZoneName', value: 'GMT' },
+				{ type: 'literal', value: sign },
+				{ type: 'literal', value: hours },
+				{ type: 'literal', value: ':' },
+				{ type: 'timeZoneName', value: minutes },
+			]);
+			expect(getTimezoneOffset('Asia/Tokyo', winter)).toBe(expected * HOUR);
+			expect(longOffset).toHaveBeenCalled();
 		});
 
 		it('should fallback when longOffset throws error', () => {
-			function MockDateTimeFormat(locale, options) {
-				if (options && options.timeZoneName === 'longOffset') {
-					throw new Error('longOffset not supported');
-				}
-				return new originalDateTimeFormat(locale, options);
-			}
-
-			Intl.DateTimeFormat = MockDateTimeFormat;
-
-			const { timezone_cache } = require('../constants');
-			timezone_cache.clear();
-
-			const date = new Date('2025-01-15T12:00:00Z');
-			const offset = getTimezoneOffset('America/New_York', date);
-
-			expect(offset).toBe(-5 * 60 * 60 * 1000);
+			const longOffset = mockLongOffset(() => {
+				throw new Error('longOffset not supported');
+			});
+			expect(getTimezoneOffset('America/New_York', winter)).toBe(-5 * HOUR);
+			expect(longOffset).toHaveBeenCalled();
 		});
 
-		it('should handle half-hour offsets in fallback mode', () => {
-			function MockDateTimeFormat(locale, options) {
+		it('should fallback when building the longOffset formatter throws', () => {
+			const asked = jest.fn();
+			Intl.DateTimeFormat = function DateTimeFormat(locale, options) {
 				if (options && options.timeZoneName === 'longOffset') {
-					return {
-						formatToParts: () => [], // Empty - no timeZoneName
-					};
+					asked();
+					throw new RangeError('Value longOffset out of range for Intl.DateTimeFormat options property timeZoneName');
 				}
 				return new originalDateTimeFormat(locale, options);
+			};
+			expect(getTimezoneOffset('America/New_York', winter)).toBe(-5 * HOUR);
+			expect(asked).toHaveBeenCalled();
+		});
+
+		it.each([
+			['Asia/Kolkata', '2025-01-15T12:00:00Z', 5.5],
+			['Asia/Kathmandu', '2025-01-15T12:00:00Z', 5.75],
+			['America/New_York', '2025-07-15T12:00:00Z', -4],
+			['Pacific/Kiritimati', '2025-01-15T12:00:00Z', 14],
+			['Pacific/Niue', '2025-01-01T05:00:00Z', -11], // still the previous year there
+			['Europe/Istanbul', '2025-01-15T21:00:00Z', 3], // local midnight ("24" on h24 engines)
+			['America/New_York', '2025-03-09T06:59:59.999Z', -5], // the last millisecond before the transition
+			['America/New_York', '2025-03-09T07:00:00.000Z', -4],
+		])('date comparison for %s at %s gives %d h', (timezone, instant, expected) => {
+			const longOffset = mockLongOffset(() => []);
+			expect(getTimezoneOffset(timezone, new Date(instant))).toBe(expected * HOUR);
+			expect(longOffset).toHaveBeenCalled();
+		});
+
+		it('gives the local mean time for years below 100 and before year 1', () => {
+			// tzdata LMT offsets in seconds, in force everywhere before the 1800s
+			const seconds = {
+				'Europe/Istanbul': 1 * 3600 + 55 * 60 + 52,
+				'Asia/Tokyo': 9 * 3600 + 18 * 60 + 59,
+				'America/New_York': -(4 * 3600 + 56 * 60 + 2),
+			};
+			mockLongOffset(() => []);
+			for (const zone in seconds) {
+				for (const year of [-90, 0, 1, 50, 99, 100, 1500]) {
+					const date = new Date(Date.UTC(2000, 5, 15, 12, 30, 45, 250));
+					date.setUTCFullYear(year);
+					expect(`${zone} ${year}: ${getTimezoneOffset(zone, date) / 1000}`).toBe(`${zone} ${year}: ${seconds[zone]}`);
+				}
 			}
-
-			Intl.DateTimeFormat = MockDateTimeFormat;
-
-			const { timezone_cache } = require('../constants');
-			timezone_cache.clear();
-
-			const date = new Date('2025-01-15T12:00:00Z');
-			const offset = getTimezoneOffset('Asia/Kolkata', date);
-
-			expect(offset).toBe(5.5 * 60 * 60 * 1000);
 		});
 	});
 

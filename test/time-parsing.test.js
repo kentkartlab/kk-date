@@ -247,16 +247,6 @@ describe('Time Parsing Tests', () => {
 	});
 
 	describe('Time Parsing Validation', () => {
-		test('validate parsed time formats', () => {
-			const time1 = new kk_date('12:30:45');
-			const time2 = new kk_date('12:30:45.123');
-			const time3 = new kk_date('12:30');
-
-			expect(time1.isValid()).toBe(true);
-			expect(time2.isValid()).toBe(true);
-			expect(time3.isValid()).toBe(true);
-		});
-
 		test('validate detected formats', () => {
 			const time1 = new kk_date('12:30:45');
 			const time2 = new kk_date('12:30:45.123');
@@ -270,11 +260,17 @@ describe('Time Parsing Tests', () => {
 
 	describe('Time Parsing Performance', () => {
 		test('parse multiple time formats consistently', () => {
-			const times = ['00:00:00', '12:00:00', '23:59:59', '12:30:45', '12:30:45.123', '12:30'];
+			const times = {
+				'00:00:00': '00:00:00.000',
+				'12:00:00': '12:00:00.000',
+				'23:59:59': '23:59:59.000',
+				'12:30:45': '12:30:45.000',
+				'12:30:45.123': '12:30:45.123',
+				'12:30': '12:30:00.000',
+			};
 
-			for (const timeStr of times) {
-				const time = new kk_date(timeStr);
-				expect(time.isValid()).toBe(true);
+			for (const [input, expected] of Object.entries(times)) {
+				expect(new kk_date(input).format('HH:mm:ss.SSS')).toBe(expected);
 			}
 		});
 

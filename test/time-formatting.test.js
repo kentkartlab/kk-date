@@ -187,17 +187,16 @@ describe('Time Formatting and Parsing Tests', () => {
 			const utcTime = new kk_date('2024-08-19 12:00:00').tz('UTC');
 			const convertedTime = utcTime.tz('Europe/Istanbul');
 
-			expect(convertedTime.format('HH:mm:ss')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
-			expect(convertedTime.format('YYYY-MM-DD HH:mm:ss')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+			expect(convertedTime.format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-19 15:00:00'); // UTC+3
 		});
 	});
 
 	describe('Time Validation Tests', () => {
 		test('valid time formats', () => {
-			expect(new kk_date('00:00:00').isValid()).toBe(true);
-			expect(new kk_date('12:30:45').isValid()).toBe(true);
-			expect(new kk_date('23:59:59').isValid()).toBe(true);
-			expect(new kk_date('12:30:45.123').isValid()).toBe(true);
+			expect(new kk_date('00:00:00').format('HH:mm:ss.SSS')).toBe('00:00:00.000');
+			expect(new kk_date('12:30:45').format('HH:mm:ss.SSS')).toBe('12:30:45.000');
+			expect(new kk_date('23:59:59').format('HH:mm:ss.SSS')).toBe('23:59:59.000');
+			expect(new kk_date('12:30:45.123').format('HH:mm:ss.SSS')).toBe('12:30:45.123');
 		});
 
 		test('invalid time formats', () => {
