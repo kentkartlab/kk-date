@@ -196,4 +196,97 @@ describe('nope-redis cache layer', () => {
 		nopeRedis.setItemSync('large', 'x'.repeat(600000));
 		expect(size()).toBe(`${((2056 + 1200016) / 1048576).toFixed(2)} MB`);
 	});
+
+	test('the time to live is the default one when none is given', async () => {
+		const now = Math.floor(Date.now() / 1000);
+		nopeRedis.config({ defaultTtl: 50 });
+		expect(nopeRedis.config()).toBe(true); // (changes nothing)
+		await nopeRedis.setItemAsync('item', 'v');
+		expect(nopeRedis.itemStats('item').expires_at).toBe(now + 50);
+		expect(nopeRedis.config('50')).toBe(false);
+		expect(nopeRedis.config(null)).toBe(false);
+	});
+
+	test('deleting what is not there', () => {
+		nopeRedis.setItemSync('item', 'v');
+		expect(nopeRedis.deleteItem('missing')).toBe(true);
+		expect(nopeRedis.stats().cacheSize).toBe(1);
+	});
+
+	test('works with timers that are numbers, as in browsers', () => {
+		nopeRedis.SERVICE_KILL_SYNC();
+		const timer = jest.spyOn(globalThis, 'setInterval').mockReturnValue(5);
+		nopeRedis.SERVICE_START();
+		timer.mockRestore();
+		expect(nopeRedis.stats().status).toBe(true);
+		nopeRedis.setItemSync('item', 'v');
+		expect(nopeRedis.getItem('item')).toBe('v');
+	});
+
+	test('the size in gigabytes', () => {
+		const text = 'x'.repeat(500000000); // (one text, held twice: it takes no memory of this size)
+		nopeRedis.setItemSync('a', text);
+		nopeRedis.setItemSync('b', text);
+		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${(2000000032 / 1073741824).toFixed(2)} GB`);
+	});
+
+	describe('an error is reported and answered with false, never thrown', () => {
+		let errors;
+
+		beforeEach(() => {
+			errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			errors.mockRestore();
+		});
+
+		test('a key that cannot be a text', () => {
+			const key = Symbol('key');
+			expect(nopeRedis.setItemSync(key, 'v')).toBe(false);
+			expect(nopeRedis.deleteItem(key)).toBe(false);
+			expect(nopeRedis.itemStats(key)).toBe(false);
+			expect(nopeRedis.getItem(key)).toBe(false);
+			expect(errors).toHaveBeenCalledTimes(4);
+			expect(nopeRedis.stats().cacheSize).toBe(0);
+		});
+
+		test('statistics without options, and of a value that cannot be read', () => {
+			expect(nopeRedis.stats(null)).toBe(false);
+			nopeRedis.setItemSync('item', {
+				get broken() {
+					throw new Error('broken');
+				},
+			});
+			expect(nopeRedis.stats({ showSize: true }).size).toBe('Error !');
+			expect(errors).toHaveBeenCalledTimes(2);
+		});
+
+		test('in the cleaner: everything is dropped, and it goes on', () => {
+			nopeRedis.setItemSync('item', 'v');
+			const clock = jest.spyOn(Date, 'now').mockImplementationOnce(() => {
+				throw new Error('no clock');
+			});
+			jest.advanceTimersByTime(5000);
+			clock.mockRestore();
+			expect(errors).toHaveBeenCalledTimes(1);
+			expect(nopeRedis.stats()).toMatchObject({ status: true, cacheSize: 0, criticalError: 1 });
+			expect(jest.getTimerCount()).toBe(1);
+			nopeRedis.setItemSync('item', 'v', 1);
+			jest.advanceTimersByTime(5000);
+			expect(nopeRedis.stats().cacheSize).toBe(0); // (cleaned)
+		});
+
+		test('without timers it gives up after four attempts', () => {
+			nopeRedis.SERVICE_KILL_SYNC();
+			const timer = jest.spyOn(globalThis, 'setInterval').mockImplementation(() => {
+				throw new Error('no timers');
+			});
+			expect(nopeRedis.SERVICE_START()).toBe(false);
+			expect(timer).toHaveBeenCalledTimes(4);
+			timer.mockRestore();
+			expect(nopeRedis.stats().status).toBe(false);
+			expect(nopeRedis.setItemSync('item', 'v')).toBe(false);
+		});
+	});
 });

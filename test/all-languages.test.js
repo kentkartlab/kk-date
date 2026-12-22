@@ -283,6 +283,23 @@ test('months of two words that only a regional variant has', () => {
 	}
 });
 
+test('names of two words of rare languages, in templates of your own', () => {
+	// Friday in Hebrew is "יום שישי", January in Mongolian "нэгдүгээр сар"
+	const friday = new Date(2024, 7, 23);
+	const inLanguage = (language, options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory' }).format(friday);
+	const [weekday, month] = [inLanguage('he', { weekday: 'long' }), inLanguage('mn', { month: 'long' })];
+	expect([weekday, month].every((name) => name.includes(' '))).toBe(true);
+	for (const strict of [false, true]) {
+		expect(kk_date.isValid(`${weekday} 23.08.2024`, 'dddd DD.MM.YYYY', strict)).toBe(true);
+		expect(kk_date.isValid(`2024/${month}/23`, 'YYYY/MMMM/DD', strict)).toBe(true);
+		expect(kk_date.isValid(`${weekday}x 23.08.2024`, 'dddd DD.MM.YYYY', strict)).toBe(false);
+		// a common name of two words, and a rare one, in the same text
+		expect(kk_date.isValid(`${weekday} 15 tháng 8 2024`, 'dddd DD MMMM YYYY', strict)).toBe(!strict);
+	}
+	expect(kk_date.isValid(`${weekday} 22.08.2024`, 'dddd DD.MM.YYYY', true)).toBe(false); // (a Thursday)
+	expect(kk_date.isValid(`${weekday} 23 tháng 8 2024`, 'dddd DD MMMM YYYY', true)).toBe(true);
+});
+
 test('the weekday names of rare languages do not weaken the strict check of the common ones', () => {
 	const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 	read('15 no-such-name 2024'); // (every language has been looked at)

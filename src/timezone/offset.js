@@ -182,9 +182,9 @@ function exactTimezoneOffset(timezone, date) {
 
 		// Handle Hermes/React Native where GMT offset is split into multiple parts
 		// e.g., [timeZoneName: "GMT"], [literal: "+"], [literal: "03"], [literal: ":"], [timeZoneName: "00"]
-		if (offsetStr === '' || offsetStr === 'GMT') {
+		if (offsetStr === '') {
 			// Try to reconstruct offset from split parts
-			const gmtIndex = parts.findIndex((p) => p.type === 'timeZoneName' && (p.value === 'GMT' || p.value.startsWith('GMT')));
+			const gmtIndex = parts.findIndex((p) => p.type === 'timeZoneName' && p.value.startsWith('GMT'));
 			if (gmtIndex !== -1) {
 				// Collect subsequent parts that form the offset
 				let reconstructed = '';
@@ -206,7 +206,7 @@ function exactTimezoneOffset(timezone, date) {
 		}
 
 		// If still empty or invalid, fallback
-		if (!offsetStr || offsetStr === '' || offsetStr === 'GMT') {
+		if (offsetStr === '') {
 			throw new Error('Invalid offset parsing - falling back');
 		}
 
@@ -385,9 +385,6 @@ function systemOffsetAt(ms) {
 	const d = new Date(ms);
 	if (!(ms < WHOLE_MINUTE_OFFSETS_FROM)) {
 		return -d.getTimezoneOffset() * 60000;
-	}
-	if (Number.isNaN(ms)) {
-		return Number.NaN;
 	}
 	// (by arithmetic: at the start of the range of Date, these fields read as UTC are beyond it)
 	const time = d.getHours() * HOUR_MS + d.getMinutes() * 60000 + d.getSeconds() * 1000 + d.getMilliseconds();

@@ -6,9 +6,10 @@
  * are rewritten; all surrounding prose/qualifiers are left untouched.
  *
  * Usage:
- *   node scripts/update-benchmark-docs.js <comprehensive.json> <sequential.json>
- *     - JSON files produced by `node benchmark.js --json` / `node benchmark2.js --json`
- *       (order-independent; detected by each file's `type` field).
+ *   node scripts/update-benchmark-docs.js <comprehensive.json> <sequential.json> [<coverage.json>]
+ *     - JSON files produced by `node benchmark.js --json` / `node benchmark2.js --json` and
+ *       `node scripts/coverage.js --json <file>` (order-independent; detected by each file's `type` field).
+ *       The last one gives the badges in README.md.
  *   node scripts/update-benchmark-docs.js
  *     - with no args, runs both benchmarks itself (slow).
  *
@@ -69,11 +70,13 @@ function loadInputs() {
 	const args = process.argv.slice(2);
 	let seq = null;
 	let comp = null;
+	let coverage = null;
 	if (args.length) {
 		for (const a of args) {
 			const j = JSON.parse(fs.readFileSync(a, 'utf8'));
 			if (j.type === 'sequential') seq = j;
 			else if (j.type === 'comprehensive') comp = j;
+			else if (j.type === 'coverage') coverage = j;
 		}
 	} else {
 		const run = (s) =>
@@ -83,7 +86,7 @@ function loadInputs() {
 		console.log('Running benchmark.js --json ...');
 		comp = run('benchmark.js');
 	}
-	return { seq, comp };
+	return { seq, comp, coverage };
 }
 
 // ---- table generators ----
@@ -180,6 +183,24 @@ function headline(seq, comp) {
 	};
 }
 
+/**
+ * Puts the number of tests and the coverage into their badges. (Not between markers: a comment on a line of its own
+ * would break the row of badges.) The coverage is the lowest one of statements, branches, functions and lines, rounded
+ * down: 99.9% is not all of them.
+ */
+function refreshBadges(content, { tests, statements, branches, functions, lines }) {
+	const values = [
+		[/(badge\/tests-)\d+(%20passed-)/, tests],
+		[/(badge\/coverage-)\d+(%25-)/, Math.floor(Math.min(statements, branches, functions, lines))],
+	];
+	return values.reduce((text, [pattern, value]) => {
+		if (!pattern.test(text)) {
+			throw new Error(`No badge ${pattern} in README.md`);
+		}
+		return text.replace(pattern, `$1${value}$2`);
+	}, content);
+}
+
 function whyBullets(seq, comp) {
 	const h = headline(seq, comp);
 	return `- **⚡ Fast** - The fastest library, or within 5% of it, in ${h.won} of our benchmarks`;
@@ -207,7 +228,7 @@ function replaceRegion(content, id, body) {
 }
 
 function main() {
-	const { seq, comp } = loadInputs();
+	const { seq, comp, coverage } = loadInputs();
 
 	let readme = fs.readFileSync(README, 'utf8');
 	let perf = fs.readFileSync(PERF, 'utf8');
@@ -232,6 +253,10 @@ function main() {
 		perf = replaceRegion(perf, 'perf-metrics', advantagesBullets(seq, comp));
 	} else {
 		console.warn('  ! need both benchmarks for headline bullets — skipped why/advantages/metrics');
+	}
+
+	if (coverage) {
+		readme = refreshBadges(readme, coverage);
 	}
 
 	fs.writeFileSync(README, readme);

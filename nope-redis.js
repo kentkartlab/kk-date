@@ -35,30 +35,22 @@ const memory = {
  * @returns {boolean}
  */
 module.exports.config = (options = { defaultTtl }) => {
-	try {
-		// The TTL is applied even while the service is stopped, so caching({ defaultTtl }) before
-		// caching({ status: true }) is not silently lost.
-		if (typeof options === 'object' && options !== null) {
-			if (typeof options.defaultTtl === 'number' && options.defaultTtl > 0) {
-				// whole seconds, at least one (Infinity: entries never expire)
-				defaultTtl = Math.max(1, Math.trunc(options.defaultTtl));
-			}
-			return true;
-		}
-	} catch (error) {
-		console.error('nope-redis -> config error', error.message);
+	// The TTL is applied even while the service is stopped, so caching({ defaultTtl }) before
+	// caching({ status: true }) is not silently lost.
+	if (typeof options !== 'object' || options === null) {
+		return false;
 	}
-	return false;
+	if (typeof options.defaultTtl === 'number' && options.defaultTtl > 0) {
+		// whole seconds, at least one (Infinity: entries never expire)
+		defaultTtl = Math.max(1, Math.trunc(options.defaultTtl));
+	}
+	return true;
 };
 
 /**
  * LRU eviction - remove least recently used items
  */
 function evictLRU() {
-	if (memory.config.totalKeys <= MAX_CACHE_SIZE) {
-		return;
-	}
-
 	// Sort by access time (least recent first)
 	const sortedKeys = Array.from(memory.lru.entries())
 		.sort((a, b) => a[1] - b[1])
@@ -69,10 +61,8 @@ function evictLRU() {
 	const keysToRemove = sortedKeys.slice(0, itemsToRemove);
 
 	keysToRemove.forEach((key) => {
-		if (memory.store[key] !== undefined) {
-			delete memory.store[key];
-			memory.config.totalKeys--;
-		}
+		delete memory.store[key];
+		memory.config.totalKeys--;
 		memory.lru.delete(key);
 	});
 }
@@ -158,8 +148,8 @@ module.exports.itemStats = (key) => {
  */
 module.exports.getItem = (key) => {
 	if (!key) return null;
-	const keyStr = `${key}`;
 	try {
+		const keyStr = `${key}`;
 		if (!memory.config.status) {
 			return false;
 		}
@@ -221,17 +211,12 @@ module.exports.deleteItem = (key) => {
  * @returns {Boolean}
  */
 module.exports.flushAll = () => {
-	try {
-		if (memory.config.status === false) {
-			return false;
-		}
-		// just store clean
-		defaultMemory(false);
-		return true;
-	} catch (error) {
-		console.error('nope-redis -> Cant flush!', error.message);
+	if (memory.config.status === false) {
 		return false;
 	}
+	// just store clean
+	defaultMemory(false);
+	return true;
 };
 
 /**
@@ -271,37 +256,28 @@ module.exports.stats = (config = { showKeys: true, showTotal: true, showSize: fa
 };
 
 /**
- * default memory set
+ * Empties the store.
  *
- * @param {Boolean} withConfig
- * @returns {Boolean}
+ * @param {boolean} withConfig - also stops the service and resets its statistics
  */
-function defaultMemory(withConfig = false) {
-	try {
-		const defaultMemory = {
-			config: {
-				killerIsFinished: true,
-				lastKiller: 0,
-				nextKiller: 0,
-				totalHits: 0,
-				totalMisses: 0,
-				nextMemoryStatsTime: 0,
-				status: false,
-				memoryStats: {},
-				totalKeys: 0,
-			},
+function defaultMemory(withConfig) {
+	memory.store = Object.create(null);
+	memory.lru.clear();
+	// The key counter drives eviction: it must restart with the emptied store, or every flush
+	// would permanently shrink the usable capacity.
+	memory.config.totalKeys = 0;
+	if (withConfig) {
+		memory.config = {
+			killerIsFinished: true,
+			lastKiller: 0,
+			nextKiller: 0,
+			totalHits: 0,
+			totalMisses: 0,
+			nextMemoryStatsTime: 0,
+			status: false,
+			memoryStats: {},
+			totalKeys: 0,
 		};
-		memory.store = Object.create(null);
-		memory.lru.clear();
-		// The key counter drives eviction: it must restart with the emptied store, or every flush
-		// would permanently shrink the usable capacity.
-		memory.config.totalKeys = 0;
-		if (withConfig) {
-			memory.config = JSON.parse(JSON.stringify(defaultMemory.config));
-		}
-	} catch (error) {
-		console.error('nope-redis -> Cant default memory!', error.message);
-		return false;
 	}
 }
 
@@ -323,13 +299,7 @@ function roughSizeOfObject(object) {
 			if (unit_bytes >= 1024) {
 				return `${(unit_bytes / 1024).toFixed(2)} KB`;
 			}
-			if (unit_bytes > 1) {
-				return `${unit_bytes} bytes`;
-			}
-			if (unit_bytes === 1) {
-				return `${unit_bytes} byte`;
-			}
-			return '0 bytes';
+			return `${unit_bytes} bytes`;
 		}
 		const seen = new Set();
 		const stack = [object];

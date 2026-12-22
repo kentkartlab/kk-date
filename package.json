@@ -17,7 +17,7 @@
 	},
 	"scripts": {
 		"test": "jest",
-		"test:coverage": "jest --coverage",
+		"test:coverage": "node scripts/coverage.js",
 		"lint": "npx biome lint",
 		"lint:fix": "npx biome check --write",
 		"format": "npx biome format",
@@ -35,22 +35,7 @@
 			"constants.js",
 			"nope-redis.js",
 			"src/**/*.js"
-		],
-		"coverageDirectory": "coverage",
-		"coverageReporters": [
-			"text",
-			"text-summary",
-			"lcov",
-			"html"
-		],
-		"coverageThreshold": {
-			"global": {
-				"branches": 85,
-				"functions": 95,
-				"lines": 88,
-				"statements": 88
-			}
-		}
+		]
 	},
 	"author": {
 		"name": "Orhan AYDOGDU",
@@ -103,6 +88,7 @@
 		"@biomejs/biome": "2.4.6",
 		"@js-temporal/polyfill": "^0.5.1",
 		"dayjs": "^1.11.19",
+		"istanbul-lib-coverage": "^3.2.2",
 		"jest": "^30.5.2",
 		"luxon": "^3.7.2",
 		"moment-timezone": "^0.6.0",

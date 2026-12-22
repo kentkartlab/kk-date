@@ -276,11 +276,7 @@ function readTextDate(text) {
 		return null;
 	}
 	const day = { date: null, detected_format: null, temp_config: EMPTY_TEMP_CONFIG };
-	try {
-		parseStringInput(day, text);
-	} catch {
-		return null;
-	}
+	parseStringInput(day, text);
 	return TEXT_DATE_FORMATS.has(day.detected_format) && !Number.isNaN(day.date.getTime()) ? day.date : null;
 }
 

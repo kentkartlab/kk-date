@@ -657,6 +657,6 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `amount is wrong`, `type is wrong`, `type wrong`, `Invalid unit …`, `invalid type for diff` | An amount that is no number, or an unknown unit |
 | `Invalid time`, `Invalid type` | The arguments of `duration()` |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
-| `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …`, `Incorrect locale information provided` | A setting |
+| `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …` (or the error of `Intl`) | A setting |
 
 A method that throws leaves the instance as it was.

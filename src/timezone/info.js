@@ -155,18 +155,13 @@ function listTimezones() {
 			// fall through to the static list
 		}
 	}
-	try {
-		return COMMON_TIMEZONES.filter((tz) => {
-			try {
-				checkTimezone(tz);
-				return true;
-			} catch {
-				return false;
-			}
-		});
-	} catch {
-		return ['UTC']; // Fallback to UTC only
-	}
+	return COMMON_TIMEZONES.filter((tz) => {
+		try {
+			return checkTimezone(tz);
+		} catch {
+			return false;
+		}
+	});
 }
 
 /**

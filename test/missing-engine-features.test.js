@@ -1,0 +1,248 @@
+const { describe, test, expect, afterEach } = require('@jest/globals');
+const moment = require('moment-timezone');
+
+// Engines like Hermes and older browsers do not have all of Intl. Every test loads kk-date anew without one part of
+// it: the results have to be the same, or a clear error.
+const originals = { ...Object.getOwnPropertyDescriptors(Intl) };
+const prototypes = Object.getOwnPropertyDescriptors(Intl.DateTimeFormat.prototype);
+const SUPPORTED_LOCALES_OF = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat, 'supportedLocalesOf');
+
+afterEach(() => {
+	Object.defineProperties(Intl, originals);
+	Object.defineProperties(Intl.DateTimeFormat.prototype, prototypes);
+	delete globalThis.HermesInternal;
+	jest.restoreAllMocks();
+});
+
+function load() {
+	let kk_date;
+	jest.isolateModules(() => {
+		kk_date = require('../index');
+	});
+	kk_date.config({ timezone: 'UTC' });
+	return kk_date;
+}
+
+const ZONES = ['America/New_York', 'Asia/Kolkata', 'Europe/Istanbul', 'Australia/Lord_Howe', 'America/St_Johns', 'UTC'];
+const INSTANTS = [Date.UTC(1999, 0, 15, 12), Date.UTC(2010, 6, 15, 23, 59, 59), Date.UTC(2024, 2, 10, 7), Date.UTC(2024, 10, 3, 5, 30)];
+
+// what every engine has to give, from moment-timezone
+function expectRightOffsets(kk_date) {
+	for (const zone of ZONES) {
+		for (const ms of INSTANTS) {
+			const shown = `${zone} ${new kk_date(ms).tz(zone).format('YYYY-MM-DD HH:mm:ss Z')}`;
+			expect(shown).toBe(`${zone} ${moment.tz(ms, zone).format('YYYY-MM-DD HH:mm:ss Z')}`);
+			expect(kk_date.getTimezoneOffset(zone, ms)).toBe(moment.tz(ms, zone).utcOffset() * 60000);
+		}
+	}
+}
+
+describe('offsets', () => {
+	test('without the function `format`, from the parts', () => {
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
+		const { offsetAt } = (() => {
+			let functions;
+			jest.isolateModules(() => {
+				functions = require('../functions');
+			});
+			return functions;
+		})();
+		for (const zone of ZONES) {
+			for (const ms of INSTANTS) {
+				expect(`${zone} ${offsetAt(zone, ms) / 60000}`).toBe(`${zone} ${moment.tz(ms, zone).utcOffset()}`);
+			}
+		}
+	});
+
+	// How versions of Hermes have split "GMT+05:30", and names that do not help
+	test.each([
+		[
+			'sign and numbers of their own',
+			(sign, h, m) => [
+				['timeZoneName', 'GMT'],
+				['literal', sign],
+				['literal', h],
+				['literal', ':'],
+				['timeZoneName', m],
+			],
+		],
+		[
+			'a name behind them',
+			(sign, h, m) => [
+				['timeZoneName', 'GMT'],
+				['literal', `${sign}${h}:${m}`],
+				['timeZoneName', 'Standard'],
+			],
+		],
+		['no minutes when there are none', (sign, h, m) => [['timeZoneName', `GMT${sign}${Number(h)}${m === '00' ? '' : `:${m}`}`]]],
+		['no offset at all', () => [['timeZoneName', 'GMT']]],
+		[
+			'a word instead',
+			() => [
+				['timeZoneName', 'GMT'],
+				['literal', 'somewhere'],
+			],
+		],
+		['no name of a timezone', () => [['weekday', 'M']]],
+	])('split into parts: %s', (_name, split) => {
+		const { formatToParts } = Intl.DateTimeFormat.prototype;
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
+		Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+			const parts = formatToParts.call(this, date);
+			const name = parts.find(({ type }) => type === 'timeZoneName')?.value;
+			const offset = /^GMT([+-])(\d\d):(\d\d)$/.exec(name ?? '');
+			return offset === null ? parts : split(...offset.slice(1)).map(([type, value]) => ({ type, value }));
+		};
+		let functions;
+		jest.isolateModules(() => {
+			functions = require('../functions');
+		});
+		for (const zone of ZONES) {
+			for (const ms of INSTANTS) {
+				expect(`${zone} ${functions.offsetAt(zone, ms) / 60000}`).toBe(`${zone} ${moment.tz(ms, zone).utcOffset()}`);
+			}
+		}
+	});
+
+	test('a timezone nobody knows is an error, a date that is none has no offset', () => {
+		let functions;
+		jest.isolateModules(() => {
+			functions = require('../functions');
+		});
+		expect(() => functions.offsetAt('Mars/Olympus', 0)).toThrow('Invalid timezone: Mars/Olympus');
+		expect(functions.offsetAt('Asia/Tokyo', Number.NaN)).toBeNaN();
+		expect(() => functions.getTimezoneOffset('Asia/Tokyo', new Date(Number.NaN))).toThrow('Invalid Date');
+	});
+});
+
+test('Hermes: the timezone of the system is calculated with Intl', () => {
+	globalThis.HermesInternal = {};
+	const kk_date = load();
+	expectRightOffsets(kk_date);
+	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const spy = jest.spyOn(Date.prototype, 'getTimezoneOffset');
+	kk_date.config({ timezone: zone });
+	expect(new kk_date('2024-08-23 10:30').add(1, 'months').getTime()).toBe(moment.tz('2024-09-23 10:30', zone).valueOf());
+	expect(spy).not.toHaveBeenCalled();
+});
+
+describe('names', () => {
+	test('without formatToParts(), a month behind a day is the name alone', () => {
+		Intl.DateTimeFormat.prototype.formatToParts = undefined;
+		const kk_date = load();
+		expect(new kk_date('2024-01-15').config({ locale: 'ru' }).format('DD MMMM YYYY')).toBe('15 январь 2024');
+		expect(new kk_date('15 Ağustos 2024').format('YYYY-MM-DD')).toBe('2024-08-15');
+		expect(() => new kk_date('15 января 2024')).toThrow('Invalid Date');
+	});
+
+	test('without supportedLocalesOf(), every language is asked for', () => {
+		Intl.DateTimeFormat.supportedLocalesOf = undefined;
+		try {
+			const kk_date = load();
+			expect(new kk_date('15 Ağustos 2024').format('YYYY-MM-DD')).toBe('2024-08-15');
+			expect(new kk_date('15 января 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+		} finally {
+			delete Intl.DateTimeFormat.supportedLocalesOf;
+			Object.defineProperty(Intl.DateTimeFormat, 'supportedLocalesOf', SUPPORTED_LOCALES_OF);
+		}
+	});
+
+	test('without Intl.Locale, a language is still checked', () => {
+		// (the error is that of the engine, and not the same in all versions)
+		let expected;
+		try {
+			new Intl.DateTimeFormat('no such language');
+		} catch (error) {
+			expected = error.message;
+		}
+		expect(expected).toMatch(/locale|language/);
+		delete Intl.Locale;
+		const kk_date = load();
+		expect(new kk_date('2024-08-23').config({ locale: 'de' }).format('dddd')).toBe('Freitag');
+		expect(() => kk_date.config({ locale: 'no such language' })).toThrow(expected);
+	});
+
+	test('without Intl.RelativeTimeFormat, only fromNow() is missing', () => {
+		delete Intl.RelativeTimeFormat;
+		const kk_date = load();
+		const date = new kk_date('2024-08-23').config({ locale: 'de' });
+		expect(date.format('dddd')).toBe('Freitag');
+		expect(() => date.fromNow()).toThrow('fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.');
+	});
+});
+
+describe('names of timezones', () => {
+	const summer = Date.UTC(2024, 7, 23);
+
+	test('without `format`, and without a name in the parts', () => {
+		let functions;
+		jest.isolateModules(() => {
+			functions = require('../functions');
+		});
+		functions.checkTimezone('America/New_York');
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
+		expect(functions.getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('EDT');
+		Intl.DateTimeFormat.prototype.formatToParts = () => [{ type: 'weekday', value: 'F' }];
+		expect(functions.getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('America/New_York');
+	});
+
+	test('zzz is the short name when there is no long one', () => {
+		const { formatToParts } = Intl.DateTimeFormat.prototype;
+		Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+			return formatToParts.call(this, date).filter(({ value }) => value !== 'Eastern Daylight Time');
+		};
+		expect(new (load())(summer).tz('America/New_York').format('zzz')).toBe('EDT');
+		Intl.DateTimeFormat.prototype.formatToParts = () => {
+			throw new Error('not supported');
+		};
+		expect(new (load())(summer).tz('America/New_York').format('zzz')).toBe('EDT');
+	});
+});
+
+describe('getAvailableTimezones()', () => {
+	test.each([
+		['is missing', undefined],
+		[
+			'throws',
+			() => {
+				throw new RangeError('timeZone');
+			},
+		],
+		['has none', () => []],
+	])('common timezones when Intl.supportedValuesOf %s', (_name, supportedValuesOf) => {
+		Object.defineProperty(Intl, 'supportedValuesOf', { value: supportedValuesOf, configurable: true, writable: true });
+		const zones = load().getAvailableTimezones();
+		expect(zones).toEqual(expect.arrayContaining(['UTC', 'Europe/Istanbul', 'America/New_York', 'Asia/Tokyo']));
+		expect(zones.filter((zone) => moment.tz.zone(zone) === null)).toEqual([]);
+		expect(new Set(zones).size).toBe(zones.length);
+	});
+
+	test('only those the engine really knows', () => {
+		const DateTimeFormat = Intl.DateTimeFormat;
+		const kk_date = load();
+		Object.defineProperty(Intl, 'supportedValuesOf', { value: undefined, configurable: true, writable: true });
+		Intl.DateTimeFormat = class extends DateTimeFormat {
+			constructor(locale, options) {
+				if (options?.timeZone === 'Asia/Tokyo') {
+					throw new RangeError('Invalid time zone specified: Asia/Tokyo');
+				}
+				super(locale, options);
+			}
+		};
+		const zones = kk_date.getAvailableTimezones();
+		expect(zones).toContain('Europe/Istanbul');
+		expect(zones).not.toContain('Asia/Tokyo');
+	});
+
+	test('UTC is there once, whether the engine lists it or not', () => {
+		for (const listed of [
+			['Europe/Istanbul', 'UTC'],
+			['Europe/Istanbul', 'Asia/Tokyo'],
+		]) {
+			Object.defineProperty(Intl, 'supportedValuesOf', { value: () => listed, configurable: true, writable: true });
+			const zones = load().getAvailableTimezones();
+			expect(zones.filter((zone) => zone === 'UTC')).toEqual(['UTC']);
+			expect(zones).toContain('Europe/Istanbul');
+		}
+	});
+});

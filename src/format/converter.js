@@ -33,9 +33,6 @@ function displayedWallClock(kk) {
 	if (timezone === 'UTC') {
 		return ms;
 	}
-	if (!timezone) {
-		return kk.detected_format === 'ISO8601' ? ms : wallClockOf(undefined, date);
-	}
 	return timezone === dateTimezone ? wallClockOf(timezone, date) : ms + zoneOffsetMs(timezone, ms);
 }
 
@@ -45,7 +42,7 @@ function displayedWallClock(kk) {
  *
  * @param {Date} date
  * @param {string[]} to - 'year', 'month', 'day', 'hours', 'minutes', 'seconds', 'milliseconds'
- * @param {{pad?: boolean, isUTC?: boolean, detectedFormat?: string|null, orj_this?: KkDate}} [options] -
+ * @param {{pad?: boolean, isUTC?: boolean, orj_this?: KkDate}} [options] -
  * pad: two (milliseconds: three) digit strings instead of numbers, except for the year (default true)
  * @returns {{year?: number, month?: string|number, day?: string|number, hours?: string|number, minutes?: string|number, seconds?: string|number, milliseconds?: string|number}}
  */
@@ -53,8 +50,7 @@ function converter(date, to, options = {}) {
 	const pad = options.pad !== false;
 	let wall;
 	if (options.orj_this) {
-		const detected_format = options.isUTC ? 'ISO8601' : options.detectedFormat;
-		wall = displayedWallClock({ date, detected_format, temp_config: options.orj_this.temp_config });
+		wall = displayedWallClock({ date, temp_config: options.orj_this.temp_config });
 	} else {
 		wall = options.isUTC ? date.getTime() : wallClockOf(undefined, date);
 	}

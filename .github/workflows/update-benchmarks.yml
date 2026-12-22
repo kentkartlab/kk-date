@@ -88,8 +88,8 @@ jobs:
 
       # Gate the benchmark on a green test run: if tests fail, the workflow stops
       # before benchmarking, so the docs are never refreshed from a broken build.
-      - name: Run tests
-        run: npm test
+      - name: Run tests with coverage
+        run: npm run test:coverage -- --json coverage.json
 
       # All tests passed: produce fresh JSON benchmark numbers.
       - name: Run benchmarks (JSON)
@@ -107,8 +107,8 @@ jobs:
             bench-comprehensive.json
           retention-days: 30
 
-      - name: Refresh performance tables in README.md + docs/PERFORMANCE.md
-        run: node scripts/update-benchmark-docs.js bench-comprehensive.json bench-sequential.json
+      - name: Refresh performance tables and badges in README.md + docs/PERFORMANCE.md
+        run: node scripts/update-benchmark-docs.js bench-comprehensive.json bench-sequential.json coverage.json
 
       - name: Commit refreshed docs
         # Push events commit back to the pushed branch. Manual dispatch only commits

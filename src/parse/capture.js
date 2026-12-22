@@ -38,15 +38,6 @@ function captureWallForParse() {
 	capture_wall = true;
 }
 
-/**
- * Whether the current parse records its wall clock.
- *
- * @returns {boolean}
- */
-function isWallCaptureEnabled() {
-	return capture_wall;
-}
-
 // The timezone the current parse reads its text in, whose date "today" is (see ensureToday).
 let parse_timezone;
 
@@ -119,15 +110,6 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 		parsed_wall = Date.UTC(y, mo, d, h, mi, s, ms);
 	}
 	return new Date(y, mo, d, h, mi, s, ms);
-}
-
-/**
- * Records the wall clock (UTC-encoded ms) of a local parse that did not go through localFromFields.
- *
- * @param {number} wall
- */
-function recordParsedWall(wall) {
-	parsed_wall = wall;
 }
 
 /**
@@ -218,12 +200,10 @@ function parseToday() {
 module.exports = {
 	setWallCapture,
 	captureWallForParse,
-	isWallCaptureEnabled,
 	isStrictParse,
 	noteMismatch,
 	hasMismatch,
 	localFromFields,
-	recordParsedWall,
 	takeParsedWall,
 	takeParsedToday,
 	resetParseCapture,

@@ -18,9 +18,6 @@ const { parseTemplateFields } = require('./template-fields');
  */
 function strictTemplateCheck(template, input) {
 	const f = parseTemplateFields(template, input);
-	if (f === null) {
-		return false;
-	}
 	if (f.year !== -1 && (f.yearDigits !== 4 || f.year < 1700 || f.year > 2199)) {
 		return false;
 	}
@@ -31,9 +28,6 @@ function strictTemplateCheck(template, input) {
 			return false;
 		}
 		month = getMonthNumber(f.monthName);
-	}
-	if (month !== -1 && (month < 1 || month > 12)) {
-		return false;
 	}
 	if (f.day !== -1) {
 		if (f.day < 1 || f.day > 31) {
@@ -51,9 +45,6 @@ function strictTemplateCheck(template, input) {
 		}
 	}
 	if (f.weekday !== null && !isWeekdayConsistent(f.weekday, f.weekdayToken, f.year, month, f.day)) {
-		return false;
-	}
-	if (f.hour12 !== -1 && (f.hour12 < 1 || f.hour12 > 12)) {
 		return false;
 	}
 	if (f.hour !== -1 && !checkHour(f.hour, f.minute, f.second, f.ms, true, 29)) {

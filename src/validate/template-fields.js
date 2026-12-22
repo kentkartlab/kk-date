@@ -40,8 +40,7 @@ const forced_parse_tokens = {
  *
  * @param {string} template
  * @param {string} name_src - pattern of the name tokens
- * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, ordinal: number}>}|null} null when
- * the template uses a token the forced parser does not support
+ * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, ordinal: number}>}}
  */
 function compileFieldParser(template, name_src) {
 	let src = '';
@@ -56,28 +55,18 @@ function compileFieldParser(template, name_src) {
 			src += literal(template.slice(lastIndex, match.index));
 		}
 		const token = match[0];
-		if (match[1] !== undefined) {
-			src += literal(token.slice(1, -1));
-		} else {
-			const spec = forced_parse_tokens[token];
-			if (spec === undefined) {
-				return null;
-			}
-			src += spec.src === NAME_TOKEN_SRC ? name_src : spec.src;
+		const spec = forced_parse_tokens[token];
+		src += spec.src === NAME_TOKEN_SRC ? name_src : spec.src;
+		groupIndex++;
+		const group = groupIndex;
+		let ordinal = 0;
+		if (spec.ordinal === true) {
 			groupIndex++;
-			const group = groupIndex;
-			let ordinal = 0;
-			if (spec.ordinal === true) {
-				groupIndex++;
-				ordinal = groupIndex;
-			}
-			slots.push({ g: group, kind: spec.kind, ordinal, token });
+			ordinal = groupIndex;
 		}
+		slots.push({ g: group, kind: spec.kind, ordinal, token });
 		lastIndex = format_token_regex.lastIndex;
 		match = format_token_regex.exec(template);
-	}
-	if (lastIndex < template.length) {
-		src += literal(template.slice(lastIndex));
 	}
 	if (template === 'HH:mm') {
 		src += '(?::(\\d{2}))?';
@@ -175,9 +164,6 @@ function hasNames(template) {
 }
 
 function readFields(parser, input) {
-	if (parser === null) {
-		return null;
-	}
 	const m = parser.regex.exec(input);
 	if (m === null) {
 		return null;
@@ -253,8 +239,6 @@ function readFields(parser, input) {
 				break;
 			case 'ms':
 				fields.ms = +raw;
-				break;
-			default:
 				break;
 		}
 	}

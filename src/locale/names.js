@@ -288,7 +288,7 @@ function sharedTable(folded) {
  * @returns {string}
  */
 function configuredLanguage() {
-	return global_config.locale || 'en';
+	return global_config.locale;
 }
 
 // locale -> the names of that locale alone (bounded)

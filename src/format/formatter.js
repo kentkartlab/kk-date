@@ -8,7 +8,7 @@ const { getTimezoneAbbreviation, getTimezoneLongName } = require('../timezone/in
 const { PAD2, pad3, displayedWallClock } = require('./converter');
 const { getCompiledTemplate } = require('./compile');
 const { slotOf, getText, storeText, clearTexts } = require('./result-cache');
-const { global_config, format_part_types, format_derived_flags, systemTimezone } = require('../../constants');
+const { global_config, format_part_types, format_derived_flags } = require('../../constants');
 
 // format() without a template
 const DEFAULT_TEMPLATE = 'YYYY-MM-DDTHH:mm:ssZ';
@@ -26,11 +26,11 @@ const format_sig_intern = new Map();
 const last_sig_of_timezone = new Map();
 
 function formatSig(orj_this) {
-	const timezone = orj_this.temp_config.timezone || global_config.timezone || 'none';
-	const locale = orj_this.temp_config.locale || global_config.locale || 'none';
+	const timezone = orj_this.temp_config.timezone || global_config.timezone;
+	const locale = orj_this.temp_config.locale || global_config.locale;
 	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens — cached results must not
 	// survive a week-start change. ?? so an instance override of 0 wins.
-	const weekStartDay = orj_this.temp_config.weekStartDay ?? global_config.weekStartDay ?? 0;
+	const weekStartDay = orj_this.temp_config.weekStartDay ?? global_config.weekStartDay;
 	const detected_format = orj_this.detected_format;
 	const last = last_sig_of_timezone.get(timezone);
 	if (last !== undefined && last.locale === locale && last.detected_format === detected_format && last.weekStartDay === weekStartDay) {
@@ -324,11 +324,11 @@ function _formatterCore(orj_this, compiled) {
 				out += formatUtcOffset(wall - orj_this.date.getTime(), '');
 				break;
 			case format_part_types.TZ_ABBR:
-				out += getTimezoneAbbreviation(orj_this.temp_config.timezone || global_config.timezone || systemTimezone, orj_this.date);
+				out += getTimezoneAbbreviation(orj_this.temp_config.timezone || global_config.timezone, orj_this.date);
 				break;
 			case format_part_types.TZ_LONG:
 				out += getTimezoneLongName(
-					orj_this.temp_config.timezone || global_config.timezone || systemTimezone,
+					orj_this.temp_config.timezone || global_config.timezone,
 					orj_this.date,
 					orj_this.temp_config.locale || global_config.locale,
 				);

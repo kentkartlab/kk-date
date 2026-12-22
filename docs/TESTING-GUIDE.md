@@ -9,7 +9,7 @@ How the tests of kk-date are run and written. (For tests of your own application
 npm test                                   # everything
 npx jest test/timezone.test.js             # one file
 npx jest -t "strict"                       # tests with this in their name
-npm run test:coverage                      # with coverage, which has to reach the thresholds in package.json
+npm run test:coverage                      # with coverage, in three timezones of the system (scripts/coverage.js)
 TZ=America/New_York npm test               # with another timezone of the system
 ```
 

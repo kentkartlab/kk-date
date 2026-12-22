@@ -52,9 +52,6 @@ function parseForcedTemplate(kk, date, template) {
 		}
 	}
 	const fields = parseTemplateFields(template, input);
-	if (fields === null) {
-		throw new Error('Invalid Date');
-	}
 	if (fields.yearDigits === 2) {
 		fields.year += fields.year > 68 ? 1900 : 2000;
 	}

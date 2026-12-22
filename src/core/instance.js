@@ -27,14 +27,7 @@ function ownTempConfig(kkDate) {
  * @returns
  */
 function isInvalid(date) {
-	try {
-		if (!date) {
-			throw new Error('Invalid Date');
-		}
-		if (Number.isNaN(date.valueOf())) {
-			throw new Error('Invalid Date');
-		}
-	} catch {
+	if (!date || Number.isNaN(date.valueOf())) {
 		throw new Error('Invalid Date');
 	}
 	return true;

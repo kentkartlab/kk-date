@@ -1,4 +1,4 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { spawnSync } = require('node:child_process');
 const { runInZone } = require('./helpers/run-in-zone');
@@ -312,4 +312,79 @@ test('a polyfill that is loaded later is used', () => {
 		return [before, attempt(past)];`,
 	);
 	expect(result).toEqual(['fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.', '5 dakika önce']);
+});
+
+// The same work, with timers and a clock of the test's own
+describe('the steps in the background', () => {
+	const original = globalThis.setTimeout;
+	let waiting;
+	let unrefs;
+	let clock;
+
+	beforeEach(() => {
+		waiting = [];
+		unrefs = 0;
+		clock = 0;
+		globalThis.setTimeout = (run, delay) => {
+			waiting.push({ run, delay });
+			return { unref: () => unrefs++ };
+		};
+	});
+
+	afterEach(() => {
+		globalThis.setTimeout = original;
+		delete globalThis.HermesInternal;
+		jest.restoreAllMocks();
+	});
+
+	const load = () => {
+		let prepare;
+		jest.isolateModules(() => {
+			prepare = require('../src/prepare');
+			require('../index');
+		});
+		return prepare;
+	};
+
+	test('one timer after the other, each for two milliseconds of work', () => {
+		// every look at the clock takes a millisecond: one step fits into two
+		jest.spyOn(performance, 'now').mockImplementation(() => clock++);
+		const { isPrepared } = load();
+		let slices = 0;
+		while (waiting.length > 0) {
+			expect(isPrepared()).toBe(false);
+			expect(waiting.length).toBe(1);
+			const { run, delay } = waiting.pop();
+			expect(delay).toBe(0);
+			run();
+			slices++;
+		}
+		expect(isPrepared()).toBe(true);
+		expect(slices).toBeGreaterThan(250); // (a step for each language)
+		expect(unrefs).toBe(slices);
+	});
+
+	test('with a fast clock, everything at once', () => {
+		jest.spyOn(performance, 'now').mockImplementation(() => 0);
+		const { isPrepared } = load();
+		waiting.pop().run();
+		expect(isPrepared()).toBe(true);
+		expect(waiting).toEqual([]);
+	});
+
+	test('an error ends it', () => {
+		const { isPrepared } = load();
+		jest.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get').mockImplementation(() => {
+			throw new Error('broken');
+		});
+		waiting.pop().run();
+		expect(isPrepared()).toBe(false);
+		expect(waiting).toEqual([]);
+	});
+
+	test('not at all in Hermes', () => {
+		globalThis.HermesInternal = {};
+		load();
+		expect(waiting).toEqual([]);
+	});
 });

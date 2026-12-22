@@ -227,3 +227,25 @@ describe('the reference is complete', () => {
 		expect(formats.sort()).toEqual(Object.keys(format_types).sort());
 	});
 });
+
+describe('the badges', () => {
+	const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+
+	test('no dependencies means none', () => {
+		expect(readme).toContain('badge/dependencies-0-');
+		const { dependencies, peerDependencies, optionalDependencies } = require('../package.json');
+		expect({ dependencies, peerDependencies, optionalDependencies }).toEqual({
+			dependencies: undefined,
+			peerDependencies: undefined,
+			optionalDependencies: undefined,
+		});
+	});
+
+	test('the number of tests and the coverage are written by the script', () => {
+		// (scripts/update-benchmark-docs.js looks for exactly these)
+		const [, tests, coverage] = /badge\/tests-(\d+)%20passed-[\s\S]*badge\/coverage-(\d+)%25-/.exec(readme);
+		expect(Number(tests)).toBeGreaterThan(2200);
+		expect(Number(coverage)).toBeGreaterThanOrEqual(99);
+		expect(Number(coverage)).toBeLessThanOrEqual(100);
+	});
+});

@@ -39,8 +39,6 @@ const {
 	resetParseCapture,
 	setWallCapture,
 	captureWallForParse,
-	isWallCaptureEnabled,
-	recordParsedWall,
 } = require('./src/parse/capture');
 const { tryParseTextDate } = require('./src/parse/text-date');
 const { parseWithTimezone, ABSOLUTE_FORMATS } = require('./src/parse/global-timezone');
@@ -94,8 +92,6 @@ module.exports = {
 	configuredLanguage,
 	setWallCapture,
 	captureWallForParse,
-	isWallCaptureEnabled,
-	recordParsedWall,
 	parseTemplateFields,
 	strictTemplateCheck,
 	boundedSet,

@@ -902,14 +902,7 @@ class KkDate {
 	fromNow() {
 		isInvalid(this.date);
 
-		const locale = this.temp_config?.locale || global_config.locale || 'en';
-
-		let formatter;
-		try {
-			formatter = relativeFormatter(locale);
-		} catch (error) {
-			throw new Error(`Failed to create Intl.RelativeTimeFormat for locale "${locale}": ${error.message}.`);
-		}
+		const formatter = relativeFormatter(this.temp_config.locale || global_config.locale);
 		if (formatter === null) {
 			throw new Error('fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.');
 		}
@@ -952,11 +945,7 @@ class KkDate {
 			}
 		}
 
-		try {
-			return formatter.format(value === 0 ? 0 : sign * value, unit);
-		} catch (error) {
-			throw new Error(`couldn't format relative time: ${error.message || 'Unknown Error'}`);
-		}
+		return formatter.format(value === 0 ? 0 : sign * value, unit);
 	}
 }
 
@@ -966,11 +955,8 @@ class KkDate {
  * @param {KkDate} value
  * @returns {boolean}
  */
-function isKkDate(value = {}) {
-	if (value instanceof KkDate) {
-		return true;
-	}
-	return false;
+function isKkDate(value) {
+	return value instanceof KkDate;
 }
 
 /**

@@ -64,7 +64,7 @@ jobs:
       - name: Run tests
         if: matrix.node-version != 26
         run: npm run test
-      # One leg also enforces the coverage thresholds in package.json ("jest.coverageThreshold").
+      # One leg also enforces the coverage thresholds in scripts/coverage.js.
       - name: Run tests with coverage thresholds
         if: matrix.node-version == 26
         run: npm run test:coverage
