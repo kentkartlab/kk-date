@@ -1,785 +1,452 @@
 /**
- * kk-date Performance Benchmark
+ * kk-date Comprehensive Benchmark
  *
- * This benchmark compares kk-date performance against other popular date libraries:
- * - moment-timezone
- * - Day.js + timezone plugin
- * - Luxon
+ * Single operations (parsing, creating, formatting, comparing, calculating, validating, converting
+ * timezones) against moment-timezone, Day.js and Luxon.
  *
- * Test scenarios include:
- * - Constructor Performance (New Date, String parsing, Timestamp)
- * - Formatting Performance (Various date formats)
- * - Comparison Performance (isBefore, isAfter, isSame)
- * - Manipulation Performance (Add days/months, Start of day)
- * - Validation Performance (isValid, Format validation)
- * - Timezone Conversion Performance (UTC to various timezones)
- * - Multiple Timezone Conversions (8 major timezones)
- * - Timezone + Formatting Performance (Combined operations)
- * - DST Transition Performance (Daylight Saving Time handling)
- * - Big Data Performance (1M operations)
- * - Cache Performance Test (With/without caching)
- * - Memory Usage Comparison
+ * - Every test runs over 20,000 different dates in turn: more than the result caches of kk-date hold,
+ *   so that it is measured on calculating answers, not on repeating them. What repeated dates and the
+ *   optional cache are worth is measured separately, on kk-date alone.
+ * - Every test returns its result, and a library whose results differ from those of Moment is not
+ *   compared in that test ("-").
  *
- * Usage:
- *   node benchmark.js
+ * - A separate table compares kk-date with Date, Intl and Temporal of the engine.
  *
- * Dependencies required:
- *   npm install moment-timezone dayjs luxon
+ * Usage: node benchmark.js [--json]
  */
 
+const v8 = require('node:v8');
+const vm = require('node:vm');
 const KkDate = require('./index');
+const moment = require('moment-timezone');
 const dayjs = require('dayjs');
-const momentTimezone = require('moment-timezone');
-const luxon = require('luxon');
+const { DateTime } = require('luxon');
 
-// Enable timezone plugins for dayjs
-const utc = require('dayjs/plugin/utc');
-const timezone = require('dayjs/plugin/timezone');
-// customParseFormat is required for dayjs(str, format) to actually honor the format argument;
-// without it dayjs silently ignores the format and falls back to native Date parsing, which
-// would make every format-string comparison below meaningless (Invalid Date in ~0 time).
-const customParseFormat = require('dayjs/plugin/customParseFormat');
-dayjs.extend(utc);
-dayjs.extend(timezone);
-dayjs.extend(customParseFormat);
+dayjs.extend(require('dayjs/plugin/utc'));
+dayjs.extend(require('dayjs/plugin/timezone'));
+// without it dayjs(text, format) ignores the format
+dayjs.extend(require('dayjs/plugin/customParseFormat'));
 
 // `--json` mode: emit only machine-readable JSON (suppress human-readable output).
 // Used by scripts/update-benchmark-docs.js / the "Update Benchmark Docs" workflow.
 const JSON_MODE = process.argv.includes('--json');
-const _rawLog = console.log;
-if (JSON_MODE) console.log = () => {};
+const log = JSON_MODE ? () => {} : console.log;
 
-// Enable caching for better performance
-KkDate.caching({ status: false, defaultTtl: 3600 });
+const LIBRARIES = ['kk-date', 'Moment', 'Day.js', 'Luxon'];
+const INPUTS = 20000;
+const CHECKED_INPUTS = 200;
+const RUNS = 5;
+const RUN_MS = 25;
 
-// Helper function to measure execution time
-function measureExecutionTime(fn, iterations = 500000) {
-	const start = process.hrtime.bigint();
-	for (let i = 0; i < iterations; i++) {
-		fn();
-	}
-	const end = process.hrtime.bigint();
-	return Number(end - start) / 1_000_000; // Convert to milliseconds
-}
+// 20,000 consecutive days from 1990 on, each at another time of day
+const instants = Array.from({ length: INPUTS }, (_, i) => Date.UTC(1990, 0, 1 + i, 0, 0, (i * 7919) % 86400));
+const texts = (template) => instants.map((ms) => moment(ms).format(template));
 
-// Helper function to calculate operations per second
-function calculateOpsPerSec(timeMs, iterations) {
-	return Math.round((iterations / timeMs) * 1000);
-}
-
-// Performance test scenarios
-const testScenarios = [
-	{
-		name: 'Constructor Performance',
-		tests: [
-			{
-				name: 'New Date()',
-				kkDate: () => new KkDate(new Date()),
-				moment: () => momentTimezone(new Date()),
-				dayjs: () => dayjs(new Date()),
-				luxon: () => luxon.DateTime.fromJSDate(new Date()),
-			},
-			{
-				name: 'String Date (YYYY-MM-DD)',
-				kkDate: () => new KkDate('2024-01-15'),
-				moment: () => momentTimezone('2024-01-15'),
-				dayjs: () => dayjs('2024-01-15'),
-				luxon: () => luxon.DateTime.fromISO('2024-01-15'),
-			},
-			{
-				name: 'String DateTime (YYYY-MM-DD HH:mm:ss)',
-				kkDate: () => new KkDate('2024-01-15 14:30:45'),
-				moment: () => momentTimezone('2024-01-15 14:30:45'),
-				dayjs: () => dayjs('2024-01-15 14:30:45'),
-				luxon: () => luxon.DateTime.fromSQL('2024-01-15 14:30:45'),
-			},
-			{
-				name: 'Timestamp',
-				kkDate: () => new KkDate(1705311045000),
-				moment: () => momentTimezone(1705311045000),
-				dayjs: () => dayjs(1705311045000),
-				luxon: () => luxon.DateTime.fromMillis(1705311045000),
-			},
-			{
-				name: 'DD.MM.YYYY Format',
-				kkDate: () => new KkDate('15.01.2024'),
-				moment: () => momentTimezone('15.01.2024', 'DD.MM.YYYY'),
-				dayjs: () => dayjs('15.01.2024', 'DD.MM.YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15.01.2024', 'dd.MM.yyyy'),
-			},
-			{
-				name: 'DD.MM.YYYY HH:mm:ss Format',
-				kkDate: () => new KkDate('15.01.2024 14:30:45'),
-				moment: () => momentTimezone('15.01.2024 14:30:45', 'DD.MM.YYYY HH:mm:ss'),
-				dayjs: () => dayjs('15.01.2024 14:30:45', 'DD.MM.YYYY HH:mm:ss'),
-				luxon: () => luxon.DateTime.fromFormat('15.01.2024 14:30:45', 'dd.MM.yyyy HH:mm:ss'),
-			},
-			{
-				name: 'DD-MM-YYYY Format',
-				kkDate: () => new KkDate('15-01-2024'),
-				moment: () => momentTimezone('15-01-2024', 'DD-MM-YYYY'),
-				dayjs: () => dayjs('15-01-2024', 'DD-MM-YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15-01-2024', 'dd-MM-yyyy'),
-			},
-			{
-				name: 'DD-MM-YYYY HH:mm:ss Format',
-				kkDate: () => new KkDate('15-01-2024 14:30:45'),
-				moment: () => momentTimezone('15-01-2024 14:30:45', 'DD-MM-YYYY HH:mm:ss'),
-				dayjs: () => dayjs('15-01-2024 14:30:45', 'DD-MM-YYYY HH:mm:ss'),
-				luxon: () => luxon.DateTime.fromFormat('15-01-2024 14:30:45', 'dd-MM-yyyy HH:mm:ss'),
-			},
-			{
-				name: 'YYYY.MM.DD Format',
-				kkDate: () => new KkDate('2024.01.15'),
-				moment: () => momentTimezone('2024.01.15', 'YYYY.MM.DD'),
-				dayjs: () => dayjs('2024.01.15', 'YYYY.MM.DD'),
-				luxon: () => luxon.DateTime.fromFormat('2024.01.15', 'yyyy.MM.dd'),
-			},
-			{
-				name: 'YYYY.MM.DD HH:mm:ss Format',
-				kkDate: () => new KkDate('2024.01.15 14:30:45'),
-				moment: () => momentTimezone('2024.01.15 14:30:45', 'YYYY.MM.DD HH:mm:ss'),
-				dayjs: () => dayjs('2024.01.15 14:30:45', 'YYYY.MM.DD HH:mm:ss'),
-				luxon: () => luxon.DateTime.fromFormat('2024.01.15 14:30:45', 'yyyy.MM.dd HH:mm:ss'),
-			},
-			{
-				name: 'YYYYMMDD Format',
-				kkDate: () => new KkDate('20240115'),
-				moment: () => momentTimezone('20240115', 'YYYYMMDD'),
-				dayjs: () => dayjs('20240115', 'YYYYMMDD'),
-				luxon: () => luxon.DateTime.fromFormat('20240115', 'yyyyMMdd'),
-			},
-			{
-				name: 'DD MMMM YYYY Format',
-				kkDate: () => new KkDate('15 January 2024'),
-				moment: () => momentTimezone('15 January 2024', 'DD MMMM YYYY'),
-				dayjs: () => dayjs('15 January 2024', 'DD MMMM YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15 January 2024', 'dd MMMM yyyy'),
-			},
-			{
-				name: 'DD MMMM dddd Format',
-				kkDate: () => new KkDate('15 January Monday'),
-				moment: () => momentTimezone('15 January Monday', 'DD MMMM dddd'),
-				dayjs: () => dayjs('15 January Monday', 'DD MMMM dddd'),
-				luxon: () => luxon.DateTime.fromFormat('15 January Monday', 'dd MMMM EEEE'),
-			},
-			{
-				name: 'dddd, DD MMMM YYYY Format',
-				kkDate: () => new KkDate('Monday, 15 January 2024'),
-				moment: () => momentTimezone('Monday, 15 January 2024', 'dddd, DD MMMM YYYY'),
-				dayjs: () => dayjs('Monday, 15 January 2024', 'dddd, DD MMMM YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('Monday, 15 January 2024', 'EEEE, dd MMMM yyyy'),
-			},
-			{
-				name: 'YYYY-MM Format',
-				kkDate: () => new KkDate('2024-01'),
-				moment: () => momentTimezone('2024-01', 'YYYY-MM'),
-				dayjs: () => dayjs('2024-01', 'YYYY-MM'),
-				luxon: () => luxon.DateTime.fromFormat('2024-01', 'yyyy-MM'),
-			},
-			{
-				name: 'YYYY-DD-MM Format',
-				kkDate: () => new KkDate('2024-15-01'),
-				moment: () => momentTimezone('2024-15-01', 'YYYY-DD-MM'),
-				dayjs: () => dayjs('2024-15-01', 'YYYY-DD-MM'),
-				luxon: () => luxon.DateTime.fromFormat('2024-15-01', 'yyyy-dd-MM'),
-			},
-			{
-				name: 'D MMMM YYYY Format',
-				kkDate: () => new KkDate('15 January 2024'),
-				moment: () => momentTimezone('15 January 2024', 'D MMMM YYYY'),
-				dayjs: () => dayjs('15 January 2024', 'D MMMM YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15 January 2024', 'd MMMM yyyy'),
-			},
-			{
-				name: 'YYYY MMM DD Format',
-				kkDate: () => new KkDate('2024 Jan 15'),
-				moment: () => momentTimezone('2024 Jan 15', 'YYYY MMM DD'),
-				dayjs: () => dayjs('2024 Jan 15', 'YYYY MMM DD'),
-				luxon: () => luxon.DateTime.fromFormat('2024 Jan 15', 'yyyy MMM dd'),
-			},
-			{
-				name: 'HH:mm:ss Format',
-				kkDate: () => new KkDate('14:30:45'),
-				moment: () => momentTimezone('14:30:45', 'HH:mm:ss'),
-				dayjs: () => dayjs('14:30:45', 'HH:mm:ss'),
-				luxon: () => luxon.DateTime.fromFormat('14:30:45', 'HH:mm:ss'),
-			},
-			{
-				name: 'HH:mm:ss.SSS Format',
-				kkDate: () => new KkDate('14:30:45.123'),
-				moment: () => momentTimezone('14:30:45.123', 'HH:mm:ss.SSS'),
-				dayjs: () => dayjs('14:30:45.123', 'HH:mm:ss.SSS'),
-				luxon: () => luxon.DateTime.fromFormat('14:30:45.123', 'HH:mm:ss.SSS'),
-			},
-			{
-				name: 'HH:mm Format',
-				kkDate: () => new KkDate('14:30'),
-				moment: () => momentTimezone('14:30', 'HH:mm'),
-				dayjs: () => dayjs('14:30', 'HH:mm'),
-				luxon: () => luxon.DateTime.fromFormat('14:30', 'HH:mm'),
-			},
-			{
-				name: 'hh:mm Format',
-				kkDate: () => new KkDate('02:30 PM'),
-				moment: () => momentTimezone('02:30 PM', 'hh:mm A'),
-				dayjs: () => dayjs('02:30 PM', 'hh:mm A'),
-				luxon: () => luxon.DateTime.fromFormat('02:30 PM', 'hh:mm a'),
-			},
-			{
-				name: 'ISO 8601 String',
-				kkDate: () => new KkDate('2024-01-15T14:30:45.123Z'),
-				moment: () => momentTimezone('2024-01-15T14:30:45.123Z'),
-				dayjs: () => dayjs('2024-01-15T14:30:45.123Z'),
-				luxon: () => luxon.DateTime.fromISO('2024-01-15T14:30:45.123Z'),
-			},
-			{
-				name: 'ISO 8601 with Timezone',
-				kkDate: () => new KkDate('2024-01-15T14:30:45+03:00'),
-				moment: () => momentTimezone('2024-01-15T14:30:45+03:00'),
-				dayjs: () => dayjs('2024-01-15T14:30:45+03:00'),
-				luxon: () => luxon.DateTime.fromISO('2024-01-15T14:30:45+03:00'),
-			},
-			{
-				name: 'Unix Timestamp (seconds)',
-				kkDate: () => new KkDate(1705311045),
-				moment: () => momentTimezone.unix(1705311045),
-				dayjs: () => dayjs.unix(1705311045),
-				luxon: () => luxon.DateTime.fromSeconds(1705311045),
-			},
-			{
-				name: 'Unix Timestamp (milliseconds)',
-				kkDate: () => new KkDate(1705311045000),
-				moment: () => momentTimezone(1705311045000),
-				dayjs: () => dayjs(1705311045000),
-				luxon: () => luxon.DateTime.fromMillis(1705311045000),
-			},
-			{
-				name: 'DD MMMM Format',
-				kkDate: () => new KkDate('15 January'),
-				moment: () => momentTimezone('15 January', 'DD MMMM'),
-				dayjs: () => dayjs('15 January', 'DD MMMM'),
-				luxon: () => luxon.DateTime.fromFormat('15 January', 'dd MMMM'),
-			},
-			{
-				name: 'MMMM YYYY Format',
-				kkDate: () => new KkDate('January 2024'),
-				moment: () => momentTimezone('January 2024', 'MMMM YYYY'),
-				dayjs: () => dayjs('January 2024', 'MMMM YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('January 2024', 'MMMM yyyy'),
-			},
-			{
-				name: 'DD MMM YYYY Format',
-				kkDate: () => new KkDate('15 Jan 2024'),
-				moment: () => momentTimezone('15 Jan 2024', 'DD MMM YYYY'),
-				dayjs: () => dayjs('15 Jan 2024', 'DD MMM YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15 Jan 2024', 'dd MMM yyyy'),
-			},
-			{
-				name: 'DD MMMM dddd, YYYY Format',
-				kkDate: () => new KkDate('15 January Monday, 2024'),
-				moment: () => momentTimezone('15 January Monday, 2024', 'DD MMMM dddd, YYYY'),
-				dayjs: () => dayjs('15 January Monday, 2024', 'DD MMMM dddd, YYYY'),
-				luxon: () => luxon.DateTime.fromFormat('15 January Monday, 2024', 'dd MMMM EEEE, yyyy'),
-			},
-		],
-	},
-	{
-		name: 'Formatting Performance',
-		tests: [
-			{
-				name: 'YYYY-MM-DD',
-				kkDate: () => new KkDate('2024-01-15 14:30:45').format('YYYY-MM-DD'),
-				moment: () => momentTimezone('2024-01-15 14:30:45').format('YYYY-MM-DD'),
-				dayjs: () => dayjs('2024-01-15 14:30:45').format('YYYY-MM-DD'),
-			},
-			{
-				name: 'DD.MM.YYYY HH:mm:ss',
-				kkDate: () => new KkDate('2024-01-15 14:30:45').format('DD.MM.YYYY HH:mm:ss'),
-				moment: () => momentTimezone('2024-01-15 14:30:45').format('DD.MM.YYYY HH:mm:ss'),
-				dayjs: () => dayjs('2024-01-15 14:30:45').format('DD.MM.YYYY HH:mm:ss'),
-			},
-			{
-				name: 'Text Format (DD MMMM YYYY)',
-				kkDate: () => new KkDate('2024-01-15 14:30:45').format('DD MMMM YYYY'),
-				moment: () => momentTimezone('2024-01-15 14:30:45').format('DD MMMM YYYY'),
-				dayjs: () => dayjs('2024-01-15 14:30:45').format('DD MMMM YYYY'),
-			},
-		],
-	},
-	{
-		name: 'Comparison Performance',
-		tests: [
-			{
-				name: 'isBefore',
-				kkDate: () => new KkDate('2024-01-15').isBefore(new KkDate('2024-01-20')),
-				moment: () => momentTimezone('2024-01-15').isBefore(momentTimezone('2024-01-20')),
-				dayjs: () => dayjs('2024-01-15').isBefore(dayjs('2024-01-20')),
-			},
-			{
-				name: 'isAfter',
-				kkDate: () => new KkDate('2024-01-20').isAfter(new KkDate('2024-01-15')),
-				moment: () => momentTimezone('2024-01-20').isAfter(momentTimezone('2024-01-15')),
-				dayjs: () => dayjs('2024-01-20').isAfter(dayjs('2024-01-15')),
-			},
-			{
-				name: 'isSame',
-				kkDate: () => new KkDate('2024-01-15').isSame(new KkDate('2024-01-15')),
-				moment: () => momentTimezone('2024-01-15').isSame(momentTimezone('2024-01-15')),
-				dayjs: () => dayjs('2024-01-15').isSame(dayjs('2024-01-15')),
-			},
-		],
-	},
-	{
-		name: 'Manipulation Performance',
-		tests: [
-			{
-				name: 'Add Days',
-				kkDate: () => new KkDate('2024-01-15').add(5, 'days'),
-				moment: () => momentTimezone('2024-01-15').add(5, 'days'),
-				dayjs: () => dayjs('2024-01-15').add(5, 'days'),
-			},
-			{
-				name: 'Add Months',
-				kkDate: () => new KkDate('2024-01-15').add(2, 'months'),
-				moment: () => momentTimezone('2024-01-15').add(2, 'months'),
-				dayjs: () => dayjs('2024-01-15').add(2, 'months'),
-			},
-			{
-				name: 'Start of Day',
-				kkDate: () => new KkDate('2024-01-15 14:30:45').startOf('days'),
-				moment: () => momentTimezone('2024-01-15 14:30:45').startOf('day'),
-				dayjs: () => dayjs('2024-01-15 14:30:45').startOf('day'),
-			},
-		],
-	},
-	{
-		name: 'Validation Performance',
-		tests: [
-			{
-				name: 'isValid',
-				kkDate: () => new KkDate('2024-01-15').isValid(),
-				moment: () => momentTimezone('2024-01-15').isValid(),
-				dayjs: () => dayjs('2024-01-15').isValid(),
-			},
-			{
-				name: 'Format Validation',
-				kkDate: () => KkDate.isValid('2024-01-15', 'YYYY-MM-DD'),
-				moment: () => momentTimezone('2024-01-15', 'YYYY-MM-DD', true).isValid(),
-				dayjs: () => dayjs('2024-01-15', 'YYYY-MM-DD', true).isValid(),
-			},
-		],
-	},
-	{
-		name: 'Timezone Conversion Performance',
-		tests: [
-			{
-				name: 'UTC to America/New_York',
-				kkDate: () => new KkDate('2024-08-23 10:00:00').tz('America/New_York'),
-				moment: () => momentTimezone('2024-08-23 10:00:00').tz('America/New_York'),
-				dayjs: () => dayjs('2024-08-23 10:00:00').tz('America/New_York'),
-				luxon: () => luxon.DateTime.fromISO('2024-08-23T10:00:00Z').setZone('America/New_York'),
-				iterations: 100000,
-			},
-			{
-				name: 'UTC to Europe/London',
-				kkDate: () => new KkDate('2024-08-23 10:00:00').tz('Europe/London'),
-				moment: () => momentTimezone('2024-08-23 10:00:00').tz('Europe/London'),
-				dayjs: () => dayjs('2024-08-23 10:00:00').tz('Europe/London'),
-				luxon: () => luxon.DateTime.fromISO('2024-08-23T10:00:00Z').setZone('Europe/London'),
-				iterations: 100000,
-			},
-			{
-				name: 'UTC to Asia/Tokyo',
-				kkDate: () => new KkDate('2024-08-23 10:00:00').tz('Asia/Tokyo'),
-				moment: () => momentTimezone('2024-08-23 10:00:00').tz('Asia/Tokyo'),
-				dayjs: () => dayjs('2024-08-23 10:00:00').tz('Asia/Tokyo'),
-				luxon: () => luxon.DateTime.fromISO('2024-08-23T10:00:00Z').setZone('Asia/Tokyo'),
-				iterations: 100000,
-			},
-		],
-	},
-	{
-		name: 'Multiple Timezone Conversions',
-		tests: [
-			{
-				name: '8 Major Timezones',
-				kkDate: () => {
-					const date = new KkDate('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.tz('Europe/London');
-					date.tz('Asia/Tokyo');
-					date.tz('Australia/Sydney');
-					date.tz('America/Los_Angeles');
-					date.tz('Europe/Paris');
-					date.tz('Asia/Shanghai');
-					date.tz('America/Chicago');
-					return date;
-				},
-				moment: () => {
-					const date = momentTimezone('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.tz('Europe/London');
-					date.tz('Asia/Tokyo');
-					date.tz('Australia/Sydney');
-					date.tz('America/Los_Angeles');
-					date.tz('Europe/Paris');
-					date.tz('Asia/Shanghai');
-					date.tz('America/Chicago');
-					return date;
-				},
-				dayjs: () => {
-					const date = dayjs('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.tz('Europe/London');
-					date.tz('Asia/Tokyo');
-					date.tz('Australia/Sydney');
-					date.tz('America/Los_Angeles');
-					date.tz('Europe/Paris');
-					date.tz('Asia/Shanghai');
-					date.tz('America/Chicago');
-					return date;
-				},
-				luxon: () => {
-					let date = luxon.DateTime.fromISO('2024-08-23T10:00:00Z');
-					date = date.setZone('America/New_York');
-					date = date.setZone('Europe/London');
-					date = date.setZone('Asia/Tokyo');
-					date = date.setZone('Australia/Sydney');
-					date = date.setZone('America/Los_Angeles');
-					date = date.setZone('Europe/Paris');
-					date = date.setZone('Asia/Shanghai');
-					date = date.setZone('America/Chicago');
-					return date;
-				},
-				iterations: 100000,
-			},
-		],
-	},
-	{
-		name: 'Timezone + Formatting Performance',
-		tests: [
-			{
-				name: 'TZ + Format (YYYY-MM-DD HH:mm:ss)',
-				kkDate: () => new KkDate('2024-08-23 10:00:00').tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'),
-				moment: () => momentTimezone('2024-08-23 10:00:00').tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'),
-				dayjs: () => dayjs('2024-08-23 10:00:00').tz('America/New_York').format('YYYY-MM-DD HH:mm:ss'),
-				luxon: () => luxon.DateTime.fromISO('2024-08-23T10:00:00Z').setZone('America/New_York').toFormat('yyyy-MM-dd HH:mm:ss'),
-				iterations: 100000,
-			},
-		],
-	},
-	{
-		name: 'DST Transition Performance',
-		tests: [
-			{
-				name: 'DST Transition Detection',
-				kkDate: () => {
-					const date = new KkDate('2024-03-10 02:00:00');
-					date.tz('America/New_York');
-					return date.format('YYYY-MM-DD HH:mm:ss');
-				},
-				moment: () => {
-					const date = momentTimezone('2024-03-10 02:00:00');
-					date.tz('America/New_York');
-					return date.format('YYYY-MM-DD HH:mm:ss');
-				},
-				dayjs: () => {
-					const date = dayjs('2024-03-10 02:00:00');
-					date.tz('America/New_York');
-					return date.format('YYYY-MM-DD HH:mm:ss');
-				},
-				luxon: () => {
-					const date = luxon.DateTime.fromISO('2024-03-10T02:00:00Z').setZone('America/New_York');
-					return date.toFormat('yyyy-MM-dd HH:mm:ss');
-				},
-				iterations: 100000,
-			},
-		],
-	},
-	{
-		name: 'Big Data Performance',
-		tests: [
-			{
-				name: '1M Date Operations',
-				kkDate: () => {
-					const date = new KkDate('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.format('YYYY-MM-DD HH:mm:ss');
-					return date;
-				},
-				moment: () => {
-					const date = momentTimezone('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.format('YYYY-MM-DD HH:mm:ss');
-					return date;
-				},
-				dayjs: () => {
-					const date = dayjs('2024-08-23 10:00:00');
-					date.tz('America/New_York');
-					date.format('YYYY-MM-DD HH:mm:ss');
-					return date;
-				},
-				luxon: () => {
-					const date = luxon.DateTime.fromISO('2024-08-23T10:00:00Z').setZone('America/New_York');
-					date.toFormat('yyyy-MM-dd HH:mm:ss');
-					return date;
-				},
-				iterations: 1000000,
-			},
-		],
-	},
+const FORMAT = 'YYYY-MM-DD HH:mm:ss';
+const LUXON_FORMAT = 'yyyy-MM-dd HH:mm:ss';
+const ZONES = [
+	'America/New_York',
+	'Europe/London',
+	'Asia/Tokyo',
+	'Australia/Sydney',
+	'America/Los_Angeles',
+	'Europe/Paris',
+	'Asia/Shanghai',
+	'America/Chicago',
 ];
 
-// Run benchmarks
-console.log('🚀 kk-date Performance Benchmark\n');
+// kk-date detects the format of a text itself; the others are told
+function parsing(template, luxonTemplate = null) {
+	return {
+		name: template,
+		inputs: texts(template),
+		'kk-date': (text) => new KkDate(text).getTime(),
+		Moment: (text) => moment(text, template).valueOf(),
+		'Day.js': (text) => dayjs(text, template).valueOf(),
+		Luxon: luxonTemplate === null ? undefined : (text) => DateTime.fromFormat(text, luxonTemplate).toMillis(),
+	};
+}
 
-let totalKkDateTime = 0;
-let totalMomentTime = 0;
-let totalDayjsTime = 0;
-let totalLuxonTime = 0;
-let totalKkDateTimeVsLuxon = 0;
-let totalLuxonTest = 0;
-let testCount = 0;
+function formatting(template, luxonTemplate) {
+	return {
+		name: template,
+		inputs: instants,
+		'kk-date': (ms) => new KkDate(ms).format(template),
+		Moment: (ms) => moment(ms).format(template),
+		'Day.js': (ms) => dayjs(ms).format(template),
+		Luxon: (ms) => DateTime.fromMillis(ms).toFormat(luxonTemplate),
+	};
+}
 
-testScenarios.forEach((scenario) => {
-	console.log(`\n📊 ${scenario.name}`);
-	console.log('='.repeat(50));
+// [instant, another instant up to 300 days later]
+const pairs = instants.map((ms, i) => [ms, ms + ((i * 131) % 300) * 86400000 + 3600000]);
 
-	scenario.tests.forEach((test) => {
-		const iterations = test.iterations || 500000;
+const groups = {
+	Parsing: [
+		{
+			name: 'YYYY-MM-DD (ISO)',
+			inputs: texts('YYYY-MM-DD'),
+			'kk-date': (text) => new KkDate(text).getTime(),
+			Moment: (text) => moment(text).valueOf(),
+			'Day.js': (text) => dayjs(text).valueOf(),
+			Luxon: (text) => DateTime.fromISO(text).toMillis(),
+		},
+		{
+			name: 'YYYY-MM-DDTHH:mm:ss.SSSZ (ISO, UTC)',
+			inputs: instants.map((ms) => new Date(ms).toISOString()),
+			'kk-date': (text) => new KkDate(text).getTime(),
+			Moment: (text) => moment(text).valueOf(),
+			'Day.js': (text) => dayjs(text).valueOf(),
+			Luxon: (text) => DateTime.fromISO(text).toMillis(),
+		},
+		parsing('YYYY-MM-DD HH:mm:ss', 'yyyy-MM-dd HH:mm:ss'),
+		parsing('DD.MM.YYYY', 'dd.MM.yyyy'),
+		parsing('DD.MM.YYYY HH:mm:ss', 'dd.MM.yyyy HH:mm:ss'),
+		parsing('DD-MM-YYYY', 'dd-MM-yyyy'),
+		parsing('YYYY.MM.DD HH:mm', 'yyyy.MM.dd HH:mm'),
+		parsing('YYYYMMDD', 'yyyyMMdd'),
+		parsing('YYYY-MM', 'yyyy-MM'),
+		parsing('HH:mm:ss', 'HH:mm:ss'),
+		parsing('D MMMM YYYY', 'd MMMM yyyy'),
+		parsing('DD MMM YYYY', 'dd MMM yyyy'),
+		parsing('dddd, DD MMMM YYYY', 'EEEE, dd MMMM yyyy'),
+		parsing('MMMM YYYY', 'MMMM yyyy'),
+	],
+	Creating: [
+		{
+			name: 'from a Date',
+			inputs: instants.map((ms) => new Date(ms)),
+			'kk-date': (date) => new KkDate(date).getTime(),
+			Moment: (date) => moment(date).valueOf(),
+			'Day.js': (date) => dayjs(date).valueOf(),
+			Luxon: (date) => DateTime.fromJSDate(date).toMillis(),
+		},
+		{
+			name: 'from milliseconds',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).getTime(),
+			Moment: (ms) => moment(ms).valueOf(),
+			'Day.js': (ms) => dayjs(ms).valueOf(),
+			Luxon: (ms) => DateTime.fromMillis(ms).toMillis(),
+		},
+	],
+	Formatting: [
+		formatting('YYYY-MM-DD', 'yyyy-MM-dd'),
+		formatting('DD.MM.YYYY HH:mm:ss', 'dd.MM.yyyy HH:mm:ss'),
+		formatting('dddd, DD MMMM YYYY', 'EEEE, dd MMMM yyyy'),
+	],
+	Comparing: [
+		{
+			name: 'isBefore',
+			inputs: pairs,
+			'kk-date': ([a, b]) => new KkDate(a).isBefore(new KkDate(b)),
+			Moment: ([a, b]) => moment(a).isBefore(moment(b)),
+			'Day.js': ([a, b]) => dayjs(a).isBefore(dayjs(b)),
+			Luxon: ([a, b]) => DateTime.fromMillis(a) < DateTime.fromMillis(b),
+		},
+		{
+			name: 'difference in days',
+			inputs: pairs,
+			'kk-date': ([a, b]) => new KkDate(a).diff(new KkDate(b), 'days'),
+			Moment: ([a, b]) => moment(b).diff(moment(a), 'days'),
+			'Day.js': ([a, b]) => dayjs(b).diff(dayjs(a), 'day'),
+			Luxon: ([a, b]) => Math.floor(DateTime.fromMillis(b).diff(DateTime.fromMillis(a), 'days').days),
+		},
+		{
+			name: 'difference in months',
+			inputs: pairs,
+			'kk-date': ([a, b]) => new KkDate(a).diff(new KkDate(b), 'months'),
+			Moment: ([a, b]) => moment(b).diff(moment(a), 'months'),
+			'Day.js': ([a, b]) => dayjs(b).diff(dayjs(a), 'month'),
+			Luxon: ([a, b]) => Math.floor(DateTime.fromMillis(b).diff(DateTime.fromMillis(a), 'months').months),
+		},
+	],
+	Calculating: [
+		{
+			name: 'add 5 days',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).add(5, 'days').getTime(),
+			Moment: (ms) => moment(ms).add(5, 'days').valueOf(),
+			'Day.js': (ms) => dayjs(ms).add(5, 'day').valueOf(),
+			Luxon: (ms) => DateTime.fromMillis(ms).plus({ days: 5 }).toMillis(),
+		},
+		{
+			name: 'add 2 months',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).add(2, 'months').getTime(),
+			Moment: (ms) => moment(ms).add(2, 'months').valueOf(),
+			'Day.js': (ms) => dayjs(ms).add(2, 'month').valueOf(),
+			Luxon: (ms) => DateTime.fromMillis(ms).plus({ months: 2 }).toMillis(),
+		},
+		{
+			name: 'start of the day',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).startOf('days').getTime(),
+			Moment: (ms) => moment(ms).startOf('day').valueOf(),
+			'Day.js': (ms) => dayjs(ms).startOf('day').valueOf(),
+			Luxon: (ms) => DateTime.fromMillis(ms).startOf('day').toMillis(),
+		},
+		{
+			name: 'end of the month',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).endOf('months').getTime(),
+			Moment: (ms) => moment(ms).endOf('month').valueOf(),
+			'Day.js': (ms) => dayjs(ms).endOf('month').valueOf(),
+			Luxon: (ms) => DateTime.fromMillis(ms).endOf('month').toMillis(),
+		},
+	],
+	Validating: [
+		{
+			// every fourth text names a day that does not exist
+			name: 'YYYY-MM-DD (strict)',
+			inputs: texts('YYYY-MM-DD').map((text, i) => (i % 4 === 0 ? `${text.slice(0, 5)}02-30` : text)),
+			'kk-date': (text) => KkDate.isValid(text, 'YYYY-MM-DD', true),
+			Moment: (text) => moment(text, 'YYYY-MM-DD', true).isValid(),
+			'Day.js': (text) => dayjs(text, 'YYYY-MM-DD', true).isValid(),
+			Luxon: (text) => DateTime.fromFormat(text, 'yyyy-MM-dd').isValid,
+		},
+	],
+	'Timezone conversion': [
+		{
+			name: 'to one timezone, formatted',
+			inputs: instants,
+			'kk-date': (ms) => new KkDate(ms).tz('America/New_York').format(FORMAT),
+			Moment: (ms) => moment(ms).tz('America/New_York').format(FORMAT),
+			'Day.js': (ms) => dayjs(ms).tz('America/New_York').format(FORMAT),
+			Luxon: (ms) => DateTime.fromMillis(ms).setZone('America/New_York').toFormat(LUXON_FORMAT),
+		},
+		{
+			name: 'to 8 timezones, formatted',
+			inputs: instants,
+			'kk-date': (ms) => {
+				const date = new KkDate(ms);
+				return ZONES.map((zone) => date.tz(zone).format(FORMAT)).join();
+			},
+			Moment: (ms) => {
+				const date = moment(ms);
+				return ZONES.map((zone) => date.tz(zone).format(FORMAT)).join();
+			},
+			'Day.js': (ms) => {
+				const date = dayjs(ms);
+				return ZONES.map((zone) => date.tz(zone).format(FORMAT)).join();
+			},
+			Luxon: (ms) => {
+				const date = DateTime.fromMillis(ms);
+				return ZONES.map((zone) => date.setZone(zone).toFormat(LUXON_FORMAT)).join();
+			},
+		},
+	],
+};
 
-		// Measure kk-date
-		const kkDateTime = measureExecutionTime(() => {
-			const setup = test.setup ? test.setup() : null;
-			return test.kkDate(setup);
-		}, iterations);
+// Milliseconds `count` calls of `calculate` take, over the inputs in turn from where the last run stopped
+let position = 0;
+function run(calculate, inputs, count) {
+	position %= inputs.length;
+	const start = process.hrtime.bigint();
+	for (let i = 0; i < count; i++) {
+		calculate(inputs[position]);
+		position = position + 1 === inputs.length ? 0 : position + 1;
+	}
+	return Number(process.hrtime.bigint() - start) / 1e6;
+}
 
-		// Measure moment
-		const momentTime = measureExecutionTime(() => {
-			const setup = test.setup ? test.setup() : null;
-			return test.moment(setup);
-		}, iterations);
+/**
+ * Microseconds per call: the median of five runs of about 25 ms, after a warm-up of the same length.
+ */
+function measure(calculate, inputs) {
+	let count = 50;
+	let ms = run(calculate, inputs, count);
+	while (ms < RUN_MS) {
+		count = Math.ceil(count * Math.min(10, (RUN_MS / Math.max(ms, 0.01)) * 1.1));
+		ms = run(calculate, inputs, count);
+	}
+	const times = Array.from({ length: RUNS }, () => run(calculate, inputs, count) / count).sort((a, b) => a - b);
+	return times[(RUNS - 1) / 2] * 1000;
+}
 
-		// Measure dayjs
-		const dayjsTime = measureExecutionTime(() => {
-			const setup = test.setup ? test.setup() : null;
-			return test.dayjs(setup);
-		}, iterations);
+const microseconds = (us) => (us === null ? '-' : us < 10 ? us.toFixed(2) : us.toFixed(1));
 
-		// Measure luxon if available
-		let luxonTime = 0;
-		if (test.luxon) {
-			luxonTime = measureExecutionTime(() => {
-				const setup = test.setup ? test.setup() : null;
-				return test.luxon(setup);
-			}, iterations);
-			totalLuxonTest++;
+log('🚀 kk-date Comprehensive Benchmark');
+log('Microseconds per operation (less is better), every operation on another date\n');
+log(`${''.padEnd(40)}${LIBRARIES.map((library) => library.padStart(10)).join('')}   kk-date vs the fastest other`);
+
+const tests = [];
+for (const [group, entries] of Object.entries(groups)) {
+	log(`\n${group}`);
+	for (const test of entries) {
+		const checked = test.inputs.filter((_, i) => i % (INPUTS / CHECKED_INPUTS) === 0);
+		const expected = checked.map((input) => test.Moment(input));
+		const us = {};
+		for (const library of LIBRARIES) {
+			const comparable = test[library] !== undefined && checked.every((input, i) => test[library](input) === expected[i]);
+			us[library] = comparable ? measure(test[library], test.inputs) : null;
 		}
-
-		// Calculate operations per second
-		const kkDateOps = calculateOpsPerSec(kkDateTime, iterations);
-		const momentOps = calculateOpsPerSec(momentTime, iterations);
-		const dayjsOps = calculateOpsPerSec(dayjsTime, iterations);
-		const luxonOps = test.luxon ? calculateOpsPerSec(luxonTime, iterations) : 0;
-
-		// Calculate improvements vs each library ("% faster" = how much LESS time kk-date takes)
-		const vsMoment = ((momentTime - kkDateTime) / momentTime) * 100;
-		const vsDayjs = ((dayjsTime - kkDateTime) / dayjsTime) * 100;
-		const vsLuxon = test.luxon ? ((luxonTime - kkDateTime) / luxonTime) * 100 : null;
-
-		// Unambiguous label: "% less time" (bounded at 100%) + the speed multiple.
-		// A bare "% faster" compresses near 100% (95% vs 98% hides a 21x-vs-44x gap).
-		const vsLabel = (pct, competitorTime) =>
-			pct >= 0
-				? `${pct.toFixed(1)}% less time (${(competitorTime / kkDateTime).toFixed(1)}x faster)`
-				: `${Math.abs(pct).toFixed(1)}% more time (${(kkDateTime / competitorTime).toFixed(1)}x slower)`;
-		console.log(`\n${test.name}:`);
-		console.log(`  kk-date:  ${kkDateTime.toFixed(3)}ms (${kkDateOps.toLocaleString()} ops/sec)`);
-		console.log(`  Moment:   ${momentTime.toFixed(3)}ms (${momentOps.toLocaleString()} ops/sec) | kk-date ${vsLabel(vsMoment, momentTime)}`);
-		console.log(`  Day.js:   ${dayjsTime.toFixed(3)}ms (${dayjsOps.toLocaleString()} ops/sec) | kk-date ${vsLabel(vsDayjs, dayjsTime)}`);
-		if (test.luxon) {
-			console.log(`  Luxon:    ${luxonTime.toFixed(3)}ms (${luxonOps.toLocaleString()} ops/sec) | kk-date ${vsLabel(vsLuxon, luxonTime)}`);
+		if (us['kk-date'] === null) {
+			const i = checked.findIndex((input, index) => test['kk-date'](input) !== expected[index]);
+			throw new Error(`${group}, ${test.name}, ${checked[i]}: kk-date gives ${test['kk-date'](checked[i])}, Moment ${expected[i]}`);
 		}
+		const fastestOther = Math.min(...LIBRARIES.slice(1).map((library) => us[library] ?? Number.POSITIVE_INFINITY));
+		const ratio = fastestOther / us['kk-date'];
+		const verdict = ratio >= 1 ? `${ratio.toFixed(1)}x faster` : `${(1 / ratio).toFixed(1)}x slower`;
+		log(`  ${test.name.padEnd(38)}${LIBRARIES.map((library) => microseconds(us[library]).padStart(10)).join('')}   ${verdict}`);
+		tests.push({ group, name: test.name, us });
+	}
+}
 
-		totalKkDateTime += kkDateTime;
-		totalMomentTime += momentTime;
-		totalDayjsTime += dayjsTime;
-		if (test.luxon) {
-			totalLuxonTime += luxonTime;
-			// Track kk-date over the SAME subset of tests Luxon runs, so the overall
-			// vs-Luxon comparison is like-for-like (21 of the tests have no Luxon case).
-			totalKkDateTimeVsLuxon += kkDateTime;
+// How many times the time of kk-date a library takes: the geometric mean over the tests, in which
+// every test counts the same, however long it takes
+const timesKkDate = {};
+for (const library of LIBRARIES.slice(1)) {
+	const compared = tests.filter((test) => test.us[library] !== null);
+	const logarithms = compared.reduce((sum, test) => sum + Math.log(test.us[library] / test.us['kk-date']), 0);
+	timesKkDate[library] = Math.exp(logarithms / compared.length);
+}
+// differences below 5% are within the noise of the measurement
+const slowerThan = tests
+	.map((test) => ({
+		test: `${test.group}: ${test.name}`,
+		libraries: LIBRARIES.slice(1).filter((library) => test.us[library] !== null && test.us[library] * 1.05 < test.us['kk-date']),
+	}))
+	.filter((entry) => entry.libraries.length > 0);
+
+log(`\n${'='.repeat(100)}`);
+for (const [library, times] of Object.entries(timesKkDate)) {
+	log(`${library} takes ${times.toFixed(1)}x the time of kk-date (geometric mean of the tests)`);
+}
+log(`kk-date is the fastest, or within 5% of it, in ${tests.length - slowerThan.length} of ${tests.length} tests`);
+for (const { test, libraries } of slowerThan) {
+	log(`  not in "${test}": ${libraries.join(', ')}`);
+}
+
+// ---- against what the engine has itself: Date with Intl, and Temporal where it exists ----
+
+const Temporal = globalThis.Temporal;
+const LONDON = 'Europe/London';
+// (en-CA prints year-month-day; the formatter is made once, as it should be)
+const londonFormat = new Intl.DateTimeFormat('en-CA', {
+	timeZone: LONDON,
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hourCycle: 'h23',
+});
+const toLondon = {
+	'kk-date': (ms) => new KkDate(ms).tz(LONDON).format(FORMAT),
+	'Date / Intl': (ms) => londonFormat.format(ms).replace(', ', ' '),
+	Temporal: (ms) =>
+		Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(LONDON).toPlainDateTime().toString({ smallestUnit: 'second' }).replace('T', ' '),
+};
+const platformTests = [
+	{
+		name: 'ISO text to milliseconds',
+		inputs: instants.map((ms) => new Date(ms).toISOString()),
+		'kk-date': (text) => new KkDate(text).getTime(),
+		'Date / Intl': (text) => new Date(text).getTime(),
+		Temporal: (text) => Temporal.Instant.from(text).epochMilliseconds,
+	},
+	{
+		name: 'milliseconds to ISO text',
+		inputs: instants,
+		'kk-date': (ms) => new KkDate(ms).toISOString(),
+		'Date / Intl': (ms) => new Date(ms).toISOString(),
+		Temporal: (ms) => Temporal.Instant.fromEpochMilliseconds(ms).toString({ smallestUnit: 'millisecond' }),
+	},
+	{
+		name: 'add 15 minutes',
+		inputs: instants,
+		'kk-date': (ms) => new KkDate(ms).add(15, 'minutes').getTime(),
+		'Date / Intl': (ms) => new Date(ms + 900000).getTime(),
+		Temporal: (ms) => Temporal.Instant.fromEpochMilliseconds(ms).add({ minutes: 15 }).epochMilliseconds,
+	},
+	{
+		name: 'add 1 month in a timezone',
+		inputs: instants,
+		'kk-date': (ms) => new KkDate(ms).tz(LONDON).add(1, 'months').getTime(),
+		Temporal: (ms) => Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(LONDON).add({ months: 1 }).epochMilliseconds,
+	},
+	{ name: 'format in a timezone, every 15 minutes', inputs: instants.map((_, i) => Date.UTC(2026, 0, 1) + i * 900000), ...toLondon },
+	{ name: 'format in a timezone, every date on another day', inputs: instants, ...toLondon },
+	{ name: 'format in a timezone, 100 dates again and again', inputs: instants.slice(0, 100), ...toLondon },
+];
+const PLATFORM = ['kk-date', 'Date / Intl', 'Temporal'];
+log(`\n🧩 kk-date and the engine itself${Temporal === undefined ? ' (this one has no Temporal)' : ''}`);
+log(`${''.padEnd(52)}${PLATFORM.map((name) => name.padStart(13)).join('')}`);
+const platform = platformTests.map((test) => {
+	const us = {};
+	const checked = test.inputs.filter((_, i) => i % Math.ceil(test.inputs.length / CHECKED_INPUTS) === 0);
+	for (const name of PLATFORM) {
+		if (test[name] === undefined || (name === 'Temporal' && Temporal === undefined)) {
+			us[name] = null;
+			continue;
 		}
-		testCount++;
-	});
+		for (const input of checked) {
+			if (test[name](input) !== test['kk-date'](input)) {
+				throw new Error(`${test.name}, ${input}: ${name} gives ${test[name](input)}, kk-date ${test['kk-date'](input)}`);
+			}
+		}
+		us[name] = measure(test[name], test.inputs);
+	}
+	log(`  ${test.name.padEnd(50)}${PLATFORM.map((name) => microseconds(us[name]).padStart(13)).join('')}`);
+	return { name: test.name, us };
 });
 
-// Overall results
-console.log(`\n${'='.repeat(60)}`);
-console.log('📈 OVERALL RESULTS');
-console.log('='.repeat(60));
+// ---- repeated dates and the optional cache (kk-date only) ----
 
-const avgKkDateTime = totalKkDateTime / testCount;
-const avgMomentTime = totalMomentTime / testCount;
-const avgDayjsTime = totalDayjsTime / testCount;
-const avgLuxonTime = totalLuxonTime / totalLuxonTest;
-// kk-date average restricted to the tests Luxon participates in (like-for-like)
-const avgKkDateTimeVsLuxon = totalKkDateTimeVsLuxon / totalLuxonTest;
+const cacheTexts = texts('dddd, DD MMMM YYYY');
+const parseText = (text) => new KkDate(text).getTime();
+function measureCache(inputs) {
+	KkDate.caching({ status: false });
+	const withoutUs = measure(parseText, inputs);
+	KkDate.caching({ status: true, defaultTtl: 3600 });
+	const before = KkDate.caching_status();
+	const withUs = measure(parseText, inputs);
+	const after = KkDate.caching_status();
+	KkDate.caching({ status: false });
+	const hits = after.totalHits - before.totalHits;
+	return { withoutUs, withUs, hitRatioPct: (hits / (hits + after.totalMisses - before.totalMisses)) * 100 };
+}
+const cache = { repeated: measureCache(cacheTexts.slice(0, 100)), distinct: measureCache(cacheTexts) };
+const formatInstance = (ms) => new KkDate(ms).tz('America/New_York').format(FORMAT);
+const format = { repeatedUs: measure(formatInstance, instants.slice(0, 100)), distinctUs: measure(formatInstance, instants) };
 
-// Calculate vs each library ("% faster" = how much LESS time kk-date takes)
-const vsMomentOverall = ((avgMomentTime - avgKkDateTime) / avgMomentTime) * 100;
-const vsDayjsOverall = ((avgDayjsTime - avgKkDateTime) / avgDayjsTime) * 100;
-const vsLuxonOverall = ((avgLuxonTime - avgKkDateTimeVsLuxon) / avgLuxonTime) * 100;
+log('\n⚡ What the caches of kk-date are worth');
+for (const [kind, { withoutUs, withUs, hitRatioPct }] of Object.entries(cache)) {
+	const hitRatio = `${hitRatioPct.toFixed(0)}% hits`;
+	log(`  parsing "${cacheTexts[0]}", ${kind} texts: ${withoutUs.toFixed(2)} us, with caching() ${withUs.toFixed(2)} us (${hitRatio})`);
+}
+log(`  timezone conversion with format(): distinct dates ${format.distinctUs.toFixed(2)} us, repeated dates ${format.repeatedUs.toFixed(2)} us`);
 
-const fasterLabel = (v, ratio) =>
-	v >= 0
-		? `${v.toFixed(1)}% less time (${ratio.toFixed(1)}x faster)`
-		: `${Math.abs(v).toFixed(1)}% more time (${(1 / ratio).toFixed(1)}x slower)`;
-console.log(`Average kk-date time:  ${avgKkDateTime.toFixed(3)}ms`);
-console.log(`Average Moment time:   ${avgMomentTime.toFixed(3)}ms`);
-console.log(`Average Day.js time:   ${avgDayjsTime.toFixed(3)}ms`);
-console.log(`Average Luxon time:    ${avgLuxonTime.toFixed(3)}ms (kk-date on same tests: ${avgKkDateTimeVsLuxon.toFixed(3)}ms)`);
-console.log(`\n🎯 kk-date vs Moment.js: ${fasterLabel(vsMomentOverall, avgMomentTime / avgKkDateTime)}`);
-console.log(`🎯 kk-date vs Day.js:    ${fasterLabel(vsDayjsOverall, avgDayjsTime / avgKkDateTime)}`);
-console.log(`🎯 kk-date vs Luxon:     ${fasterLabel(vsLuxonOverall, avgLuxonTime / avgKkDateTimeVsLuxon)}`);
+// ---- memory: what 100,000 instances that stay alive occupy ----
 
-// Memory usage comparison
-console.log('\n💾 MEMORY USAGE COMPARISON');
-console.log('='.repeat(60));
-
-const memoryTest = () => {
-	const startMemory = process.memoryUsage().heapUsed;
-	const iterations = 100000;
-
-	// Test kk-date memory usage
-	for (let i = 0; i < iterations; i++) {
-		new KkDate('2024-08-23 10:00:00');
-	}
-	const kkDateMemory = (process.memoryUsage().heapUsed - startMemory) / 1024 / 1024;
-
-	// Test moment memory usage
-	for (let i = 0; i < iterations; i++) {
-		momentTimezone('2024-08-23 10:00:00');
-	}
-	const momentMemory = (process.memoryUsage().heapUsed - startMemory - kkDateMemory * 1024 * 1024) / 1024 / 1024;
-
-	// Test dayjs memory usage
-	for (let i = 0; i < iterations; i++) {
-		dayjs('2024-08-23 10:00:00');
-	}
-	const dayjsMemory = (process.memoryUsage().heapUsed - startMemory - kkDateMemory * 1024 * 1024 - momentMemory * 1024 * 1024) / 1024 / 1024;
-
-	// Test luxon memory usage
-	for (let i = 0; i < iterations; i++) {
-		luxon.DateTime.fromISO('2024-08-23T10:00:00');
-	}
-	const luxonMemory =
-		(process.memoryUsage().heapUsed - startMemory - kkDateMemory * 1024 * 1024 - momentMemory * 1024 * 1024 - dayjsMemory * 1024 * 1024) /
-		1024 /
-		1024;
-
-	console.log(`Memory usage for ${iterations.toLocaleString()} date instances:`);
-	console.log(`  kk-date:  ${kkDateMemory.toFixed(2)} MB`);
-	console.log(`  Moment:   ${momentMemory.toFixed(2)} MB`);
-	console.log(`  Day.js:   ${dayjsMemory.toFixed(2)} MB`);
-	console.log(`  Luxon:    ${luxonMemory.toFixed(2)} MB`);
-
-	return { 'kk-date': kkDateMemory, Moment: momentMemory, 'Day.js': dayjsMemory, Luxon: luxonMemory };
+v8.setFlagsFromString('--expose-gc');
+const collectGarbage = vm.runInNewContext('gc');
+const CREATE = {
+	'kk-date': (ms) => new KkDate(ms),
+	Moment: (ms) => moment(ms),
+	'Day.js': (ms) => dayjs(ms),
+	Luxon: (ms) => DateTime.fromMillis(ms),
 };
-
-const memResult = memoryTest();
-
-// Cache performance test for all scenarios
-console.log('\n⚡ CACHE PERFORMANCE TEST');
-console.log('='.repeat(60));
-
-const cacheTestAllScenarios = () => {
-	const iterations = 100000;
-	let totalNoCacheTime = 0;
-	let totalWithCacheTime = 0;
-	let scenarioCount = 0;
-
-	// Test each scenario without and with cache
-	for (const scenario of testScenarios) {
-		for (const test of scenario.tests) {
-			// Test without cache
-			KkDate.caching({ status: false });
-			const startTimeNoCache = process.hrtime.bigint();
-			for (let i = 0; i < iterations; i++) {
-				test.kkDate();
-			}
-			const endTimeNoCache = process.hrtime.bigint();
-			const timeNoCache = Number(endTimeNoCache - startTimeNoCache) / 1_000_000;
-
-			// Test with cache
-			KkDate.caching({ status: true, defaultTtl: 3600 });
-			const startTimeWithCache = process.hrtime.bigint();
-			for (let i = 0; i < iterations; i++) {
-				test.kkDate();
-			}
-			const endTimeWithCache = process.hrtime.bigint();
-			const timeWithCache = Number(endTimeWithCache - startTimeWithCache) / 1_000_000;
-
-			totalNoCacheTime += timeNoCache;
-			totalWithCacheTime += timeWithCache;
-			scenarioCount++;
-		}
+const memory = {};
+function heapPerInstance(create) {
+	const kept = new Array(100000).fill(null);
+	collectGarbage();
+	const before = process.memoryUsage().heapUsed;
+	for (let i = 0; i < kept.length; i++) {
+		kept[i] = create(instants[i % INPUTS] + i);
 	}
-
-	const avgNoCacheTime = totalNoCacheTime / scenarioCount;
-	const avgWithCacheTime = totalWithCacheTime / scenarioCount;
-	const cacheImprovement = (((avgNoCacheTime - avgWithCacheTime) / avgNoCacheTime) * 100).toFixed(2);
-
-	console.log(`Average without cache: ${avgNoCacheTime.toFixed(3)}ms`);
-	console.log(`Average with cache:    ${avgWithCacheTime.toFixed(3)}ms`);
-	console.log(`Cache impact:          ${cacheImprovement}% performance improvement`);
-
-	return { withoutMs: avgNoCacheTime, withMs: avgWithCacheTime, improvementPct: parseFloat(cacheImprovement) };
-};
-
-const cacheResult = cacheTestAllScenarios();
-
-// Cache statistics — hit ratio is hits / (hits + misses), both tracked by nope-redis
-const cacheStats = KkDate.caching_status();
-const cacheLookups = cacheStats.totalHits + cacheStats.totalMisses;
-const hitRatioPct = cacheLookups > 0 ? (cacheStats.totalHits / cacheLookups) * 100 : 0;
-console.log('\n💾 Cache Statistics:');
-console.log(`Cache size: ${cacheStats.cacheSize}/${cacheStats.maxCacheSize}`);
-console.log(`Total hits: ${cacheStats.totalHits} | Total misses: ${cacheStats.totalMisses}`);
-console.log(`Hit ratio: ${hitRatioPct.toFixed(2)}%`);
-
-// Memory usage
-const memUsage = process.memoryUsage();
-console.log('\n🧠 Memory Usage:');
-console.log(`RSS: ${(memUsage.rss / 1024 / 1024).toFixed(2)} MB`);
-console.log(`Heap Used: ${(memUsage.heapUsed / 1024 / 1024).toFixed(2)} MB`);
-console.log(`Heap Total: ${(memUsage.heapTotal / 1024 / 1024).toFixed(2)} MB`);
-
-console.log('\n✨ Benchmark completed!');
-KkDate.caching({ status: false });
+	collectGarbage();
+	return Math.round((process.memoryUsage().heapUsed - before) / kept.length);
+}
+log('\n💾 Heap per instance (100,000 live instances)');
+for (const library of LIBRARIES) {
+	heapPerInstance(CREATE[library]); // the first round also sees what earlier tests left to collect
+	memory[library] = heapPerInstance(CREATE[library]);
+	log(`  ${library.padEnd(8)} ${String(memory[library]).padStart(5)} bytes`);
+}
 
 if (JSON_MODE) {
-	_rawLog(
-		JSON.stringify(
-			{
-				type: 'comprehensive',
-				overall: {
-					avgMs: { 'kk-date': avgKkDateTime, Moment: avgMomentTime, 'Day.js': avgDayjsTime, Luxon: avgLuxonTime },
-					kkDateFasterPct: {
-						Moment: Number(vsMomentOverall.toFixed(1)),
-						'Day.js': Number(vsDayjsOverall.toFixed(1)),
-						Luxon: Number(vsLuxonOverall.toFixed(1)),
-					},
-				},
-				memory: memResult,
-				cache: {
-					...cacheResult,
-					hitRatioPct,
-				},
-			},
-			null,
-			2,
-		),
-	);
+	console.log(JSON.stringify({ type: 'comprehensive', tests, timesKkDate, slowerThan, platform, cache, format, memory }, null, 2));
 }

@@ -290,31 +290,10 @@ describe('Comprehensive Timezone Format Tests', () => {
 	});
 
 	describe('Edge Cases and Error Handling', () => {
-		test('Invalid timezone handling', () => {
-			const date = new kk_date(baseUtcTime);
-
-			// Should throw error for invalid timezone
-			expect(() => {
-				date.tz('Invalid/Timezone');
-			}).toThrow();
-		});
-
-		test('Null/undefined timezone handling', () => {
-			const date = new kk_date(baseUtcTime);
-
-			// Should handle null/undefined gracefully
-			expect(() => {
-				date.tz(null);
-			}).toThrow();
-		});
-
-		test('Empty string timezone handling', () => {
-			const date = new kk_date(baseUtcTime);
-
-			// Should throw error for empty string
-			expect(() => {
-				date.tz('');
-			}).toThrow();
+		test.each([['Invalid/Timezone'], [null], ['']])('tz(%p) throws and leaves the instance unchanged', (timezone) => {
+			const date = new kk_date(baseUtcTime).tz('America/New_York');
+			expect(() => date.tz(timezone)).toThrow('Invalid timezone');
+			expect(date.format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-23 06:00:00');
 		});
 	});
 
@@ -333,15 +312,13 @@ describe('Comprehensive Timezone Format Tests', () => {
 		});
 
 		test('Timezone conversion preserves timestamp', () => {
-			// Create new instances for each timezone to avoid mutation
 			const nyDate = new kk_date(baseUtcTime).tz('America/New_York');
 			const malaysiaDate = new kk_date(baseUtcTime).tz('Asia/Kuala_Lumpur');
 
-			// Note: Timezone conversion currently changes the timestamp
-			// This is expected behavior - the internal Date object is adjusted
-			// The important thing is that the formatted output is correct
 			expect(nyDate.format('HH:mm')).toBe('06:00');
 			expect(malaysiaDate.format('HH:mm')).toBe('18:00');
+			expect(nyDate.getTime()).toBe(Date.UTC(2024, 7, 23, 10));
+			expect(malaysiaDate.getTime()).toBe(Date.UTC(2024, 7, 23, 10));
 		});
 	});
 });

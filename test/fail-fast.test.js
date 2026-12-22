@@ -1,0 +1,124 @@
+const { describe, test, expect, afterAll, beforeEach } = require('@jest/globals');
+const kk_date = require('../index');
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// the system timezone takes the local-Date fast paths, any other zone the generic wall-clock path
+const ZONES = [SYSTEM_TIMEZONE, 'Pacific/Chatham'];
+const UNITS = ['seconds', 'minutes', 'hours', 'days', 'months', 'years'];
+const DAY = 86400000;
+const MAX_MS = 8.64e15; // the last instant a Date can hold
+
+beforeEach(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE });
+});
+
+afterAll(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE });
+});
+
+// Contract: invalid input throws immediately; an instance is never left holding an invalid date.
+function expectRejected(operation, message, start = '2024-01-31 10:20:30') {
+	const date = new kk_date(start);
+	const before = date.getTime();
+	expect(() => operation(date)).toThrow(message);
+	expect(date.getTime()).toBe(before);
+}
+
+describe.each(ZONES)('results outside the range of Date throw and leave the instance unchanged (%s)', (zone) => {
+	beforeEach(() => {
+		kk_date.config({ timezone: zone });
+	});
+
+	test.each(UNITS)("set('%s') with a value that is not a finite number", (unit) => {
+		for (const value of [Number.NaN, undefined, 'abc', {}, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e20]) {
+			expectRejected((date) => date.set(unit, value), 'Invalid Date');
+		}
+	});
+
+	test.each([...UNITS, 'weeks'])("add('%s') past the last representable instant", (unit) => {
+		for (const amount of [1e20, -1e20, Number.MAX_VALUE]) {
+			expectRejected((date) => date.add(amount, unit), 'Invalid Date');
+		}
+	});
+
+	test('add() with a duration that leaves the range', () => {
+		expectRejected((date) => date.add(kk_date.duration(300000, 'years')), 'Invalid Date');
+	});
+
+	// the last instant is 00:00:00.000 UTC, so every period containing it ends after it
+	test.each([...UNITS, 'weeks'])('endOf %s past the last instant', (unit) => {
+		expectRejected((date) => date.endOf(unit), 'Invalid Date', MAX_MS);
+	});
+
+	// not 'days': the range starts exactly at the start of a UTC day
+	test.each(['weeks', 'months', 'years'])('startOf %s before the first instant', (unit) => {
+		expectRejected((date) => date.startOf(unit), 'Invalid Date', -MAX_MS);
+	});
+
+	test('the ends of the range themselves are reachable', () => {
+		const last = new kk_date(MAX_MS - 5000);
+		expect(last.add(5, 'seconds').getTime()).toBe(MAX_MS);
+		expect(() => last.add(1, 'seconds')).toThrow('Invalid Date');
+		// calendar units also need the wall clock to be representable: stay a day away
+		expect(new kk_date(MAX_MS - 3 * DAY).add(2, 'days').getTime()).toBe(MAX_MS - DAY);
+		expect(new kk_date(-MAX_MS + 3 * DAY).add(-2, 'days').getTime()).toBe(-MAX_MS + DAY);
+	});
+
+	test('an instance made invalid through its Date is rejected by every operation', () => {
+		const invalid = () => {
+			const date = new kk_date('2024-01-31 10:20:30');
+			date.getDate().setTime(Number.NaN);
+			return date;
+		};
+		expect(() => invalid().set('days', 1)).toThrow('Invalid Date');
+		expect(() => invalid().add(1, 'days')).toThrow('Invalid Date');
+		for (const unit of [...UNITS, 'weeks']) {
+			expect(() => invalid().startOf(unit)).toThrow('Invalid Date');
+			expect(() => invalid().endOf(unit)).toThrow('Invalid Date');
+		}
+	});
+
+	test('set() keeps converting numeric values like the Date setters', () => {
+		const date = (type, value) => new kk_date('2024-01-31 10:20:30').set(type, value).format('YYYY-MM-DD HH:mm:ss');
+		expect(date('hours', '5')).toBe('2024-01-31 05:20:30');
+		expect(date('hours', null)).toBe('2024-01-31 00:20:30');
+		expect(date('days', 0)).toBe('2023-12-31 10:20:30');
+		expect(date('months', '1')).toBe('2024-02-29 10:20:30');
+	});
+});
+
+describe('names every object inherits are not units', () => {
+	// 'constructor' in {} is true: a plain table lookup finds Object.prototype members
+	test.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'])('%s', (name) => {
+		expectRejected((date) => date.add(1, name), 'type is wrong');
+		expectRejected((date) => date.add(0, name), 'type is wrong');
+		expectRejected((date) => date.set(name, 1), 'type wrong');
+		expectRejected((date) => date.get(name), 'type is wrong');
+		expectRejected((date) => date.startOf(name), `Invalid unit for startOf: ${name}`);
+		expectRejected((date) => date.endOf(name), `Invalid unit for endOf: ${name}`);
+		expectRejected((date) => date.isBetween('2024-01-01', '2024-03-01', name), 'Invalid unit type');
+		expectRejected((date) => date.diff('2024-03-01', name), 'invalid type for diff');
+		expect(() => kk_date.duration(5, name)).toThrow('Invalid type');
+		expect(() => new kk_date('2024-01-31', name)).toThrow(`Unsupported Format! ${name} !`);
+	});
+
+	test('a wrong unit is reported before a wrong value', () => {
+		expect(() => new kk_date('2024-01-31').set('bogus', Number.NaN)).toThrow('type wrong');
+		expect(() => new kk_date('2024-01-31').add(1e20, 'bogus')).toThrow('type is wrong');
+	});
+});
+
+describe('an invalid native Date as the other date', () => {
+	test.each(['isBefore', 'isSameOrBefore', 'isAfter', 'isSameOrAfter', 'isSame', 'diff'])('%s throws', (method) => {
+		// strings and isBetween() already threw; an invalid Date used to compare as false
+		expectRejected((date) => date[method](new Date(Number.NaN), 'days'), 'Invalid Date');
+		expectRejected((date) => date[method]('not a date', 'days'), 'Invalid Date');
+	});
+
+	test('a valid native Date still compares', () => {
+		const date = new kk_date('2024-01-31 10:00:00');
+		expect(date.isSame(new Date(date.getTime()))).toBe(true);
+		expect(date.isBefore(new Date(date.getTime() + 1))).toBe(true);
+		expect(date.isAfter(new Date(date.getTime() + 1))).toBe(false);
+	});
+});

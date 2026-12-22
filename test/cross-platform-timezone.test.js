@@ -1,5 +1,9 @@
 const { describe, test, expect, beforeEach, beforeAll, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const constants = require('../constants');
+const { countIntlCalls } = require('./helpers/count-intl-calls');
+
+const HOUR = 60 * 60 * 1000;
 
 describe('Cross-Platform Timezone Compatibility Tests', () => {
 	beforeAll(() => {
@@ -17,76 +21,40 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 		kk_date.config({ timezone: 'UTC' });
 	});
 
-	describe('Environment Detection', () => {
-		test('should detect environment correctly', () => {
-			const isBrowser = typeof window !== 'undefined';
-			const isNode = typeof process !== 'undefined' && process.versions && process.versions.node;
-
-			// Should be in Node.js environment for tests
-			expect(isNode).toBeTruthy();
-			expect(isBrowser).toBeFalsy();
-		});
-	});
-
-	describe('Intl.DateTimeFormat Compatibility', () => {
-		test('should use Intl.DateTimeFormat consistently', () => {
-			const testDate = new Date('2024-07-15T12:00:00Z');
-			const timezone = 'America/New_York';
-
-			// Test that Intl.DateTimeFormat works
-			const formatter = new Intl.DateTimeFormat('en-US', {
-				timeZone: timezone,
-				year: 'numeric',
-				month: '2-digit',
-				day: '2-digit',
-				hour: '2-digit',
-				minute: '2-digit',
-				second: '2-digit',
-			});
-
-			expect(() => formatter.format(testDate)).not.toThrow();
-		});
-
-		test('should handle timezone name formatting', () => {
-			const testDate = new Date('2024-07-15T12:00:00Z');
-			const timezone = 'Europe/London';
-
-			const formatter = new Intl.DateTimeFormat('en-US', {
-				timeZone: timezone,
-				timeZoneName: 'short',
-			});
-
-			const parts = formatter.formatToParts(testDate);
-			const timezonePart = parts.find((part) => part.type === 'timeZoneName');
-
-			expect(timezonePart).toBeDefined();
-			expect(typeof timezonePart.value).toBe('string');
+	describe('Timezone Abbreviations', () => {
+		test.each([
+			['America/New_York', '2024-01-15T12:00:00Z', 'EST'],
+			['America/New_York', '2024-07-15T12:00:00Z', 'EDT'],
+			['Europe/London', '2024-01-15T12:00:00Z', 'GMT'],
+			['Europe/London', '2024-07-15T12:00:00Z', 'GMT+1'],
+			['UTC', '2024-07-15T12:00:00Z', 'UTC'],
+		])('%s at %s is %s', (timezone, instant, expected) => {
+			expect(kk_date.getTimezoneAbbreviation(timezone, new Date(instant))).toBe(expected);
 		});
 	});
 
 	describe('Timezone Offset Calculation', () => {
-		test('should calculate offsets consistently', () => {
-			const testDate = new Date('2024-07-15T12:00:00Z');
-			const timezones = ['UTC', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'];
-
-			timezones.forEach((timezone) => {
-				expect(() => {
-					const offset = kk_date.getTimezoneOffset(timezone, testDate);
-					expect(typeof offset).toBe('number');
-					expect(offset).toBeGreaterThanOrEqual(-12 * 60 * 60 * 1000); // -12 hours
-					expect(offset).toBeLessThanOrEqual(14 * 60 * 60 * 1000); // +14 hours
-				}).not.toThrow();
-			});
+		test.each([
+			['UTC', 0, 0],
+			['Europe/London', 0, 1],
+			['Europe/Paris', 1, 2],
+			['America/New_York', -5, -4],
+			['America/Los_Angeles', -8, -7],
+			['Asia/Tokyo', 9, 9],
+			['Australia/Sydney', 11, 10],
+			['Australia/Lord_Howe', 11, 10.5],
+		])('%s: %d h in January, %d h in July', (timezone, january, july) => {
+			expect(kk_date.getTimezoneOffset(timezone, new Date('2024-01-15T12:00:00Z'))).toBe(january * HOUR);
+			expect(kk_date.getTimezoneOffset(timezone, new Date('2024-07-15T12:00:00Z'))).toBe(july * HOUR);
 		});
 
-		test('should handle DST transitions correctly', () => {
-			// Test DST detection for different seasons
-			const winterOffset = kk_date.getTimezoneOffset('America/New_York', new Date('2024-01-15T12:00:00Z'));
-			const summerOffset = kk_date.getTimezoneOffset('America/New_York', new Date('2024-07-15T12:00:00Z'));
-
-			// Should be different due to DST
-			expect(Math.abs(winterOffset - summerOffset)).toBeGreaterThan(0);
-			expect(Math.abs(winterOffset - summerOffset)).toBeLessThanOrEqual(60 * 60 * 1000); // Max 1 hour difference
+		test('the offset changes exactly at the transition', () => {
+			// New York 2024: spring forward at 07:00Z on March 10, fall back at 06:00Z on November 3
+			const offset = (ms) => kk_date.getTimezoneOffset('America/New_York', new Date(ms)) / HOUR;
+			const spring = Date.UTC(2024, 2, 10, 7);
+			const autumn = Date.UTC(2024, 10, 3, 6);
+			expect([offset(spring - 1), offset(spring)]).toEqual([-5, -4]);
+			expect([offset(autumn - 1), offset(autumn)]).toEqual([-4, -5]);
 		});
 	});
 
@@ -120,8 +88,7 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 				// Calculate the actual offset
 				const actualOffset = converted.getTime() - date.getTime();
 
-				// Allow for small differences due to DST rules
-				expect(Math.abs(actualOffset - expectedOffset)).toBeLessThan(60 * 60 * 1000);
+				expect(actualOffset).toBe(expectedOffset);
 			});
 		});
 
@@ -200,103 +167,84 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 	});
 
 	describe('Timezone Information Consistency', () => {
-		test('should provide consistent timezone information', () => {
-			const testDate = new Date('2024-07-15T12:00:00Z');
-			const timezone = 'America/New_York';
-
-			const info = kk_date.getTimezoneInfo(timezone, testDate);
-
-			// Check all required properties
-			expect(info).toHaveProperty('timezone', timezone);
-			expect(info).toHaveProperty('offset');
-			expect(info).toHaveProperty('isDST');
-			expect(info).toHaveProperty('abbreviation');
-			expect(info).toHaveProperty('standardOffset');
-			expect(info).toHaveProperty('daylightOffset');
-
-			// Check data types
-			expect(typeof info.offset).toBe('number');
-			expect(typeof info.isDST).toBe('boolean');
-			expect(typeof info.abbreviation).toBe('string');
-			expect(typeof info.standardOffset).toBe('number');
-			expect(typeof info.daylightOffset).toBe('number');
-
-			// Check logical consistency
-			expect(info.isDST).toBe(true); // July should be DST
-			expect(info.abbreviation).toBe('EDT'); // Eastern Daylight Time
-			expect(Math.abs(info.offset - info.daylightOffset)).toBeLessThan(1000); // Should be close
+		test('reports both offsets of the year and the one in force', () => {
+			const common = { timezone: 'America/New_York', standardOffset: -5 * HOUR, daylightOffset: -4 * HOUR };
+			expect(kk_date.getTimezoneInfo('America/New_York', new Date('2024-07-15T12:00:00Z'))).toEqual({
+				...common,
+				offset: -4 * HOUR,
+				isDST: true,
+				abbreviation: 'EDT',
+			});
+			expect(kk_date.getTimezoneInfo('America/New_York', new Date('2024-01-15T12:00:00Z'))).toEqual({
+				...common,
+				offset: -5 * HOUR,
+				isDST: false,
+				abbreviation: 'EST',
+			});
 		});
 
-		test('should handle edge case timezones', () => {
-			const edgeCases = [
-				'Pacific/Kiritimati', // UTC+14
-				'Pacific/Niue', // UTC-11
-				'Asia/Kolkata', // UTC+5:30
-				'Asia/Kathmandu', // UTC+5:45
-			];
-
-			const testDate = new Date('2024-07-15T12:00:00Z');
-
-			edgeCases.forEach((timezone) => {
-				expect(() => {
-					const info = kk_date.getTimezoneInfo(timezone, testDate);
-					expect(info.timezone).toBe(timezone);
-					expect(typeof info.offset).toBe('number');
-					expect(typeof info.isDST).toBe('boolean');
-				}).not.toThrow();
-			});
+		test.each([
+			['Pacific/Kiritimati', 14],
+			['Pacific/Niue', -11],
+			['Asia/Kolkata', 5.5],
+			['Asia/Kathmandu', 5.75],
+		])('%s is UTC%d all year', (timezone, hours) => {
+			for (const instant of ['2024-01-15T12:00:00Z', '2024-07-15T12:00:00Z']) {
+				expect(kk_date.getTimezoneInfo(timezone, new Date(instant))).toMatchObject({
+					timezone,
+					offset: hours * HOUR,
+					isDST: false,
+					standardOffset: hours * HOUR,
+					daylightOffset: hours * HOUR,
+				});
+			}
 		});
 	});
 
 	describe('Performance and Memory', () => {
-		test('should cache timezone calculations efficiently', () => {
+		test('a repeated offset lookup is answered from the cache', () => {
+			constants.timezone_cache.clear();
 			const testDate = new Date('2024-07-15T12:00:00Z');
-			const timezone = 'America/New_York';
-
-			// First call
-			const start1 = performance.now();
-			const info1 = kk_date.getTimezoneInfo(timezone, testDate);
-			const time1 = performance.now() - start1;
-
-			// Second call (should be cached)
-			const start2 = performance.now();
-			const info2 = kk_date.getTimezoneInfo(timezone, testDate);
-			const time2 = performance.now() - start2;
-
-			// Results should be identical
-			expect(info1).toEqual(info2);
-
-			// Both calls should complete successfully
-			expect(time1).toBeGreaterThan(0);
-			expect(time2).toBeGreaterThan(0);
+			const intl = countIntlCalls();
+			try {
+				expect(kk_date.getTimezoneOffset('America/New_York', testDate)).toBe(-4 * HOUR);
+				expect(intl.count()).toBeGreaterThan(0); // the Intl path is really counted
+				intl.reset();
+				for (let i = 0; i < 100; i++) {
+					expect(kk_date.getTimezoneOffset('America/New_York', new Date(testDate.getTime()))).toBe(-4 * HOUR);
+				}
+				expect(intl.count()).toBe(0);
+			} finally {
+				intl.restore();
+			}
 		});
 
-		test('should handle multiple timezone operations without memory leaks', () => {
+		test('repeating the same lookups does not grow the offset cache', () => {
 			const timezones = ['UTC', 'Europe/London', 'America/New_York', 'Asia/Tokyo', 'Europe/Paris', 'America/Los_Angeles', 'Australia/Sydney'];
-
-			const iterations = 1000;
-
-			// Force GC before measuring (if available)
-			if (global.gc) global.gc();
-			const startMemory = process.memoryUsage().heapUsed;
-
-			for (let i = 0; i < iterations; i++) {
-				const testDate = new Date('2024-07-15T12:00:00Z');
-				timezones.forEach((timezone) => {
+			const testDate = new Date('2024-07-15T12:00:00Z');
+			const round = () => {
+				for (const timezone of timezones) {
 					kk_date.getTimezoneInfo(timezone, testDate);
 					kk_date.isDST(timezone, testDate);
 					kk_date.getTimezoneAbbreviation(timezone, testDate);
-				});
+				}
+			};
+			const entries = () => {
+				let count = 0;
+				for (const record of constants.timezone_cache.values()) {
+					count += record.blocks.size + record.edges.size;
+				}
+				return count;
+			};
+			constants.timezone_cache.clear();
+			round();
+			round(); // the second lookup of a day may store the verified day
+			const settled = entries();
+			expect(settled).toBeGreaterThan(0);
+			for (let i = 0; i < 200; i++) {
+				round();
 			}
-
-			// Force GC after measuring (if available)
-			if (global.gc) global.gc();
-			const endMemory = process.memoryUsage().heapUsed;
-			const memoryIncrease = endMemory - startMemory;
-
-			// Memory increase should be reasonable (less than 50MB)
-			// Note: Actual increase varies based on GC timing and environment
-			expect(memoryIncrease).toBeLessThan(50 * 1024 * 1024);
+			expect(entries()).toBe(settled);
 		});
 	});
 

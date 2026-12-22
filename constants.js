@@ -254,47 +254,26 @@ const iso6391_languages = {
 	zu: 'Zulu',
 };
 
-const default_en_day_number = new Intl.DateTimeFormat('en', { day: 'numeric' });
+// The other languages Intl has names in (CLDR 48). A name is only looked for in them when none of the
+// languages above has it.
+const other_languages = [
+	'agq ak ars asa ast bas bem bez bgc bho blo bo brx bua ccp ceb cgg chr ckb csw dav dje doi dsb dua dyo dz ebu',
+	'ee ewo fa-AF ff fur fy ga gaa gd gl gsw guz gv ha haw he hsb ia ie ig ii jgo jmc kab kam kde kea kgp khq ki kk',
+	'kkj kl kln kok ks ksb ksf ksh ku kxv ky lag lb lg lij lkt lmo ln lo lrc lu luo luy mai mas mer mfe mg mgh mgo',
+	'mi mn mni mt mua mzn naq nb nd nds nmg nn nnh nqo nso nus nyn oc om or os pcm pms prg ps raj rm rn rof rw rwk',
+	'sa sah saq sat sbp sc scn sd se seh ses sg shi shn smn sn so sr-Latn sr-ME st sw-CD syr szl teo tg ti tk tn to',
+	'tok tt twq tyv tzm ug uz vai vec vmw vun wae wo xnr xog yav yo yrl yue za zgh',
+]
+	.join(' ')
+	.split(' ');
 
 const timezone_cache = new Map();
 const timezone_check_cache = new Map();
 const timezone_abbreviation_cache = new Map();
 const timezone_long_name_cache = new Map();
 const long_timezone_cache = new Map();
-const timezone_formatter_cache = new Map();
-const cached_dateTimeFormat = {
-	dddd: new Intl.DateTimeFormat('en', {
-		weekday: 'long',
-	}),
-	ddd: new Intl.DateTimeFormat('en', {
-		weekday: 'short',
-	}),
-	// dd renders the short weekday name sliced to 2 chars (formatNameToken)
-	dd: new Intl.DateTimeFormat('en', {
-		weekday: 'short',
-	}),
-	MMMM: new Intl.DateTimeFormat('en', {
-		month: 'long',
-	}),
-	MMM: new Intl.DateTimeFormat('en', { month: 'short' }),
-	// per-instance-locale formatters (instance .config({ locale })), locale -> Intl.DateTimeFormat
-	temp: {
-		dddd: new Map(),
-		ddd: new Map(),
-		dd: new Map(),
-		MMMM: new Map(),
-		MMM: new Map(),
-	},
-};
-
-// `${locale}_${timezone}` -> { value: Intl.DateTimeFormat, id } per name token (bounded)
-const cached_dateTimeFormat_with_locale = {
-	dddd: new Map(),
-	ddd: new Map(),
-	dd: new Map(),
-	MMMM: new Map(),
-	MMM: new Map(),
-};
+// locale -> { MMMM, MMM, dddd, ddd, dd }: the names format() prints, by month or weekday (bounded)
+const displayed_names = new Map();
 
 const global_config = {
 	locale: 'en',
@@ -303,17 +282,17 @@ const global_config = {
 	localeConfigured: false,
 	timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 	userTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-	rtf: {},
 	weekStartDay: 0,
+	// how texts are read (see src/parse/options.js)
+	strict: false,
+	disambiguation: 'compatible',
 };
 
-// timezone -> Intl.DateTimeFormat used by converter() (bounded)
-const cached_converter_int = new Map();
-const converter_results_cache = new Map();
-const formatter_cache = new Map();
+// timezone -> Intl.DateTimeFormat of the offset fallback for engines without longOffset (bounded)
+const fallback_formatters = new Map();
 
 // Dynamic formatter: part kinds of a compiled template. Each compiled part is
-// { t: <one of these ints>, v: <string> } — produced by compileFormat() in functions.js.
+// { t: <one of these ints>, v: <string> } — produced by compileFormat() in src/format/compile.js.
 // Numeric fields get one kind each so the formatter core reads converter results
 // with direct named property loads instead of a dynamic values[key] access.
 const format_part_types = Object.freeze({
@@ -371,18 +350,40 @@ const format_part_types = Object.freeze({
 // Derived values a compiled template needs the formatter core to precompute
 // (at most once per format call). Collected as a bitmask by compileFormat().
 const format_derived_flags = Object.freeze({
-	YMD: 1, // numeric year/month/day parsed from converter values
-	DOW: 2, // day of week
-	DOY: 4, // day of year
-	ISO_WEEK: 8, // ISO week + ISO week-year
-	LOCALE_WEEK: 16, // locale week + week-year (weekStartDay-dependent)
-	OFFSET: 32, // UTC offset minutes of the target timezone
+	DOY: 1, // day of year
+	ISO_WEEK: 2, // ISO week + ISO week-year
+	LOCALE_WEEK: 4, // locale week + week-year (weekStartDay-dependent)
 });
 
-// template string -> frozen compiled template (see getCompiledTemplate in functions.js)
+// template string -> frozen compiled template (see getCompiledTemplate in src/format/compile.js)
 const compiled_templates = new Map();
 
 const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+// The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl.
+// In Hermes (React Native) there is none: it applies the present standard offset to every date, so that in
+// Istanbul all dates before 2016 are an hour off.
+// Neither in the timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136)
+// assumes that this does not happen, and its Date is wrong between two such changes.
+const zonesWithShortPeriods = new Set([
+	'Africa/El_Aaiun',
+	'Africa/Tunis',
+	'America/Argentina/Tucuman',
+	'America/Boa_Vista',
+	'America/Cambridge_Bay',
+	'America/Fortaleza',
+	'America/Maceio',
+	'America/Noronha',
+	'America/Recife',
+	'Asia/Gaza',
+	'Asia/Hebron',
+	'Brazil/DeNoronha',
+	'Europe/Kaliningrad',
+	'Europe/Riga',
+	'Europe/Simferopol',
+	'Europe/Tirane',
+	'Europe/Vienna',
+]);
+const dateTimezone = typeof globalThis.HermesInternal === 'undefined' && !zonesWithShortPeriods.has(systemTimezone) ? systemTimezone : null;
 // Common timezones list - defined once at module level for performance
 const COMMON_TIMEZONES = [
 	'UTC',
@@ -407,21 +408,19 @@ module.exports.format_types_regex_cache = format_types_regex_cache;
 module.exports.month_numbers = month_numbers;
 module.exports.day_numbers = day_numbers;
 module.exports.iso6391_languages = iso6391_languages;
-module.exports.default_en_day_number = default_en_day_number;
+module.exports.other_languages = other_languages;
 module.exports.format_types_regex = format_types_regex;
 module.exports.timezone_cache = timezone_cache;
 module.exports.timezone_check_cache = timezone_check_cache;
 module.exports.timezone_abbreviation_cache = timezone_abbreviation_cache;
 module.exports.timezone_long_name_cache = timezone_long_name_cache;
 module.exports.long_timezone_cache = long_timezone_cache;
-module.exports.timezone_formatter_cache = timezone_formatter_cache;
-module.exports.cached_dateTimeFormat = cached_dateTimeFormat;
 module.exports.global_config = global_config;
 module.exports.systemTimezone = systemTimezone;
-module.exports.cached_converter_int = cached_converter_int;
-module.exports.converter_results_cache = converter_results_cache;
-module.exports.formatter_cache = formatter_cache;
-module.exports.cached_dateTimeFormat_with_locale = cached_dateTimeFormat_with_locale;
+module.exports.dateTimezone = dateTimezone;
+module.exports.zonesWithShortPeriods = zonesWithShortPeriods;
+module.exports.fallback_formatters = fallback_formatters;
+module.exports.displayed_names = displayed_names;
 module.exports.COMMON_TIMEZONES = COMMON_TIMEZONES;
 module.exports.ordinal_suffix = ordinal_suffix;
 module.exports.format_part_types = format_part_types;

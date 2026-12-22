@@ -1,7 +1,7 @@
 {
 	"name": "kk-date",
-	"version": "5.1.1",
-	"description": "kk-date is a fastest JavaScript library that parses, validations, manipulates, and displays dates and times. If you use Moment.js or Day.js already you can easily use kk-date.",
+	"version": "5.2.0",
+	"description": "Fast JavaScript date library without dependencies: parses, validates, formats, compares and calculates with dates in every timezone. Familiar to users of Moment.js and Day.js.",
 	"main": "index.js",
 	"types": "index.d.ts",
 	"files": [
@@ -10,14 +10,14 @@
 		"constants.js",
 		"nope-redis.js",
 		"index.d.ts",
-		"CHANGELOG.md"
+		"src/**/*.js"
 	],
 	"engines": {
 		"node": ">=22"
 	},
 	"scripts": {
 		"test": "jest",
-		"test:coverage": "jest --coverage",
+		"test:coverage": "node scripts/coverage.js",
 		"lint": "npx biome lint",
 		"lint:fix": "npx biome check --write",
 		"format": "npx biome format",
@@ -26,27 +26,16 @@
 	},
 	"jest": {
 		"testEnvironment": "node",
+		"setupFilesAfterEnv": [
+			"<rootDir>/test/helpers/require-assertions.js"
+		],
 		"collectCoverageFrom": [
 			"index.js",
 			"functions.js",
 			"constants.js",
-			"nope-redis.js"
-		],
-		"coverageDirectory": "coverage",
-		"coverageReporters": [
-			"text",
-			"text-summary",
-			"lcov",
-			"html"
-		],
-		"coverageThreshold": {
-			"global": {
-				"branches": 85,
-				"functions": 95,
-				"lines": 88,
-				"statements": 88
-			}
-		}
+			"nope-redis.js",
+			"src/**/*.js"
+		]
 	},
 	"author": {
 		"name": "Orhan AYDOGDU",
@@ -91,11 +80,18 @@
 		"url": "https://github.com/kentkartlab/kk-date/issues"
 	},
 	"homepage": "https://github.com/kentkartlab/kk-date#readme",
+	"overrides": {
+		"glob": "^15.0.9",
+		"minimatch": "^11.0.21"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.6",
+		"@js-temporal/polyfill": "^0.5.1",
 		"dayjs": "^1.11.19",
+		"istanbul-lib-coverage": "^3.2.2",
 		"jest": "^30.5.2",
 		"luxon": "^3.7.2",
-		"moment-timezone": "^0.6.0"
+		"moment-timezone": "^0.6.0",
+		"typescript": "^5.9.3"
 	}
 }

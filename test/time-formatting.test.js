@@ -53,17 +53,16 @@ describe('Time Formatting and Parsing Tests', () => {
 			});
 
 			test('second overflow handling', () => {
-				// kk_date overflow değerleri için hata fırlatmıyor, truncate ediyor
-				expect(new kk_date('12:30:60').format('HH:mm:ss')).toBe('12:30:00');
-				expect(new kk_date('12:30:120').format('HH:mm:ss')).toBe('12:30:00');
-				expect(new kk_date('23:59:60').format('HH:mm:ss')).toBe('23:59:00');
+				// not truncated: the engine took the seconds for a year ('12:30:60' was in 1960)
+				for (const text of ['12:30:60', '12:30:120', '23:59:60']) {
+					expect(() => new kk_date(text)).toThrow('Invalid Date');
+				}
 			});
 		});
 
 		test('partial time input', () => {
 			expect(new kk_date('12:30').format('HH:mm:ss')).toBe('12:30:00');
-			// kk_date sadece saat verildiğinde 00:00:00 döndürüyor
-			expect(new kk_date('12').format('HH:mm:ss')).toBe('00:00:00');
+			expect(() => new kk_date('12')).toThrow('Invalid Date'); // was December 1, 2001
 			expect(new kk_date('12:30:45').format('HH:mm')).toBe('12:30');
 		});
 
@@ -125,9 +124,9 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('ISO format with time', () => {
-			// kk_date ISO formatında timezone offset'i farklı olabilir
+			// without a zone it is a wall clock: the same in every timezone
 			const isoDate = new kk_date('2024-08-19T23:50:59');
-			expect(isoDate.format('YYYY-MM-DDTHH:mm:ss')).toMatch(/^2024-08-19T\d{2}:\d{2}:\d{2}$/);
+			expect(isoDate.format('YYYY-MM-DDTHH:mm:ss')).toBe('2024-08-19T23:50:59');
 		});
 	});
 
@@ -175,29 +174,28 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('different timezone time formatting', () => {
-			const nyTime = new kk_date('2024-08-19 12:00:00').tz('America/New_York');
-			const tokyoTime = new kk_date('2024-08-19 12:00:00').tz('Asia/Tokyo');
+			// the zone in the text makes the result independent of the machine
+			const nyTime = new kk_date('2024-08-19T12:00:00Z').tz('America/New_York');
+			const tokyoTime = new kk_date('2024-08-19T12:00:00Z').tz('Asia/Tokyo');
 
-			// Timezone offset'leri farklı olabilir, bu yüzden sadece format'ın çalıştığını kontrol ediyoruz
-			expect(nyTime.format('HH:mm:ss')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
-			expect(tokyoTime.format('HH:mm:ss')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+			expect(nyTime.format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-19 08:00:00');
+			expect(tokyoTime.format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-19 21:00:00');
 		});
 
 		test('timezone conversion with time', () => {
 			const utcTime = new kk_date('2024-08-19 12:00:00').tz('UTC');
 			const convertedTime = utcTime.tz('Europe/Istanbul');
 
-			expect(convertedTime.format('HH:mm:ss')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
-			expect(convertedTime.format('YYYY-MM-DD HH:mm:ss')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+			expect(convertedTime.format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-19 15:00:00'); // UTC+3
 		});
 	});
 
 	describe('Time Validation Tests', () => {
 		test('valid time formats', () => {
-			expect(new kk_date('00:00:00').isValid()).toBe(true);
-			expect(new kk_date('12:30:45').isValid()).toBe(true);
-			expect(new kk_date('23:59:59').isValid()).toBe(true);
-			expect(new kk_date('12:30:45.123').isValid()).toBe(true);
+			expect(new kk_date('00:00:00').format('HH:mm:ss.SSS')).toBe('00:00:00.000');
+			expect(new kk_date('12:30:45').format('HH:mm:ss.SSS')).toBe('12:30:45.000');
+			expect(new kk_date('23:59:59').format('HH:mm:ss.SSS')).toBe('23:59:59.000');
+			expect(new kk_date('12:30:45.123').format('HH:mm:ss.SSS')).toBe('12:30:45.123');
 		});
 
 		test('invalid time formats', () => {

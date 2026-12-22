@@ -120,8 +120,7 @@ describe('format', () => {
 		// Create a date with explicit UTC timezone
 		const utcDate = new kk_date(timestamp * 1000).tz('UTC');
 		const formatted = utcDate.format('YYYY-MM-DDTHH:mm:ss');
-		// Check that it's a valid time format
-		expect(formatted).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+		expect(formatted).toBe(new Date(timestamp * 1000).toISOString().slice(0, 19));
 	});
 
 	test('DD MMMM YYYY dddd', () => {

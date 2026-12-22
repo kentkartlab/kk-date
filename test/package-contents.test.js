@@ -1,0 +1,131 @@
+const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// What npm publishes: `files` in package.json is a whitelist, so a new source file that it does not
+// cover breaks the published package while every other test still passes, and a pattern that is too
+// wide ships development files. These tests look at the real tarball.
+const ROOT = path.join(__dirname, '..');
+const METADATA = ['LICENSE', 'README.md', 'index.d.ts', 'package.json'];
+const ENTRY_POINTS = ['index.js', 'functions.js', 'constants.js', 'nope-redis.js'];
+
+let directory;
+let packed;
+let installed;
+
+// files under `root` that Node loads for the entry points, in a process of its own
+function loadedFiles(root) {
+	const script = `for (const file of ${JSON.stringify(ENTRY_POINTS)}) require(${JSON.stringify(root)} + '/' + file);
+		process.stdout.write(JSON.stringify(Object.keys(require.cache)));`;
+	const files = JSON.parse(execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' }));
+	return files.map((file) => path.relative(root, file).split(path.sep).join('/')).sort();
+}
+
+beforeAll(() => {
+	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-pack-')));
+	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', directory], {
+		cwd: ROOT,
+		encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'ignore'],
+	});
+	const report = Object.values(JSON.parse(output))[0];
+	packed = report.files.map((file) => file.path).sort();
+	execFileSync('tar', [
+		'-xzf',
+		path.join(
+			directory,
+			fs.readdirSync(directory).find((name) => name.endsWith('.tgz')),
+		),
+		'-C',
+		directory,
+	]);
+	installed = path.join(directory, 'package');
+}, 60000);
+
+afterAll(() => {
+	fs.rmSync(directory, { recursive: true, force: true });
+});
+
+describe('the npm package', () => {
+	test('contains the metadata and exactly the files the library loads', () => {
+		const loaded = loadedFiles(ROOT);
+		expect(loaded).toEqual(expect.arrayContaining(ENTRY_POINTS));
+		expect(loaded.filter((file) => file.startsWith('src/')).length).toBeGreaterThan(20);
+		expect(packed).toEqual([...METADATA, ...loaded].sort());
+	});
+
+	// The README names Chrome 80, Firefox 78 and Safari 14. There is no build that would translate newer syntax: one
+	// "??=" (Chrome 85) and those browsers do not load the package at all
+	test('is written in JavaScript the oldest supported browsers read', () => {
+		const NEWER = {
+			'logical assignment': /(?:\?\?|\|\||&&)=/,
+			'numeric separator': /\b\d+_\d/,
+			'private member': /\bthis\.#|^\s*(?:static\s+)?#\w/m,
+			'static block': /\bstatic\s*\{/,
+			lookbehind: /\(\?<[=!]/,
+			'regular expression flag': /\/[gimsuy]*[dv][gimsuy]*[.,;)]/,
+			method: /\.(?:at|replaceAll|findLast|findLastIndex|toSorted|toReversed|toSpliced|with|groupBy|isWellFormed)\(|Object\.hasOwn\b|structuredClone/,
+		};
+		const found = [];
+		for (const file of packed.filter((name) => name.endsWith('.js'))) {
+			const code = fs
+				.readFileSync(path.join(installed, file), 'utf8')
+				.replace(/\/\*[\s\S]*?\*\//g, '')
+				.replace(/^\s*\/\/.*$/gm, '');
+			for (const [what, pattern] of Object.entries(NEWER)) {
+				const match = pattern.exec(code);
+				if (match !== null) {
+					found.push(`${file}: ${what} ${match[0].trim()}`);
+				}
+			}
+		}
+		expect(found).toEqual([]);
+		expect(packed.length).toBeGreaterThan(30);
+	});
+
+	test('can be imported by its name, from an ES module and from CommonJS', () => {
+		const project = path.join(directory, 'project');
+		fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
+		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'dir');
+		const show = `console.log(JSON.stringify([kk_date.isValid('2024-08-23', 'YYYY-MM-DD'), new kk_date(0).toISOString(), new immutable(0).add(1, 'days').toISOString()]));`;
+		const files = {
+			'module.mjs': `import kk_date, { immutable } from 'kk-date'; ${show}`,
+			'common.cjs': `const kk_date = require('kk-date'); const { immutable } = kk_date; ${show}`,
+			'parts.cjs': `const { format_types } = require('kk-date/constants'); console.log(JSON.stringify([typeof require('kk-date/functions'), typeof require('kk-date/nope-redis'), typeof format_types]));`,
+		};
+		const output = {};
+		for (const [name, code] of Object.entries(files)) {
+			fs.writeFileSync(path.join(project, name), code);
+			output[name] = JSON.parse(execFileSync(process.execPath, [name], { cwd: project, encoding: 'utf8' }));
+		}
+		const expected = [true, '1970-01-01T00:00:00.000Z', '1970-01-02T00:00:00.000Z'];
+		expect(output).toEqual({ 'module.mjs': expected, 'common.cjs': expected, 'parts.cjs': ['object', 'object', 'object'] });
+	});
+
+	test('every file in src/ is used', () => {
+		const sources = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true, withFileTypes: true });
+		const files = sources.filter((entry) => entry.isFile() && entry.name !== '.DS_Store');
+		const names = files.map((entry) => path.relative(ROOT, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
+		expect(names.sort()).toEqual(loadedFiles(ROOT).filter((file) => file.startsWith('src/')));
+	});
+
+	test('works after unpacking, without anything else from the repository', () => {
+		expect(loadedFiles(installed)).toEqual(packed.filter((file) => file.endsWith('.js')));
+		const script = `const kk_date = require(${JSON.stringify(installed)});
+			kk_date.setTimezone('Europe/Istanbul');
+			const date = new kk_date('2024-08-19 23:50:59');
+			process.stdout.write(JSON.stringify([
+				date.toISOString(), date.add(1, 'months').tz('America/New_York').format('dddd, DD MMMM YYYY HH:mm'),
+				kk_date.isValid('2024-02-30', 'YYYY-MM-DD', true), kk_date.duration(90, 'minutes').hours,
+			]));`;
+		// 23:50:59 in Istanbul (UTC+3); a month later the same wall clock, 16:50 in New York (EDT, UTC-4)
+		expect(JSON.parse(execFileSync(process.execPath, ['-e', script], { encoding: 'utf8' }))).toEqual([
+			'2024-08-19T20:50:59.000Z',
+			'Thursday, 19 September 2024 16:50',
+			false,
+			1,
+		]);
+	});
+});

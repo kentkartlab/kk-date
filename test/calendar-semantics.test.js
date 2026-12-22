@@ -285,6 +285,32 @@ describe('diff_range()', () => {
 		]);
 	});
 
+	// The system-zone path counts days with its own civil-date arithmetic: month ends on both sides of
+	// 1 March (where the civil year starts), in leap and century years, before and after 1970 and 2000.
+	test.each([
+		'1899-11-30',
+		'1900-01-31',
+		'1903-12-31',
+		'1969-10-31',
+		'1995-01-31',
+		'1999-12-31',
+		'2000-01-31',
+		'2023-10-31',
+		'2099-12-31',
+	])('system-timezone months and years from %s (moment as the reference)', (start) => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+		for (const [unit, steps] of [
+			['months', 27],
+			['years', 9],
+		]) {
+			const expected = [];
+			for (let n = 0; n <= steps; n++) {
+				expected.push(moment(start).add(n, unit).format('YYYY-MM-DD'));
+			}
+			expect(new kk_date(start).diff_range(expected[steps], unit)).toEqual(expected);
+		}
+	});
+
 	// Luxon as the reference (DateTime.plus keeps the wall clock and the offset side, clamps month ends
 	// and moves a gap forward; an entry the gap pushes into the next date is read with the offset after
 	// the gap), over random ranges around DST gaps and overlaps, midnight transitions, the gap at 23:00
@@ -388,7 +414,7 @@ describe('isBetween() with a unit compares calendar periods', () => {
 
 	test('an invalid instance throws like the other comparisons', () => {
 		const invalid = new kk_date('2024-01-01');
-		invalid.set('years', Number.NaN);
+		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.2.0
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31')).toThrow('Invalid Date');
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31', 'days')).toThrow('Invalid Date');
 	});
@@ -492,6 +518,18 @@ describe('valueOfLocal() does not depend on when it is called', () => {
 		const a = new kk_date('2024-07-15T12:00:00Z');
 		expect(a.valueOfLocal()).toBe(a.valueOf());
 	});
+	test('and also inside a repeated hour, where the wall clock alone is ambiguous', () => {
+		// 2024-11-03 01:30 happens twice in New York: 05:30Z (EDT) and 06:30Z (EST)
+		expect(
+			runInZone('America/New_York', "return ['2024-11-03T05:30:00Z', '2024-11-03T06:30:00Z'].map((s) => new kk_date(s).valueOfLocal());"),
+		).toEqual([Date.UTC(2024, 10, 3, 5, 30), Date.UTC(2024, 10, 3, 6, 30)]);
+	});
+	test('moves the instant by the difference of the two offsets otherwise', () => {
+		// 12:00Z is 15:00 in Istanbul (UTC+3); New York reads 15:00 (UTC-4 in July, UTC-5 in January) at 19:00Z / 20:00Z
+		const body = "kk_date.setTimezone('America/New_York'); return new kk_date(new Date(MS)).valueOfLocal();";
+		expect(runInZone('Europe/Istanbul', body.replace('MS', String(Date.UTC(2024, 6, 15, 12))))).toBe(Date.UTC(2024, 6, 15, 19));
+		expect(runInZone('Europe/Istanbul', body.replace('MS', String(Date.UTC(2024, 0, 15, 12))))).toBe(Date.UTC(2024, 0, 15, 20));
+	});
 });
 
 describe('hour periods never straddle an offset change', () => {
@@ -530,5 +568,32 @@ describe('historical local mean time (offsets with seconds)', () => {
 		const viaGlobal = new kk_date('2000-05-21T02:19:18.977Z').add(-131, 'years');
 		expect(viaGlobal.format('YYYY-MM-DD HH:mm:ss.SSS Z')).toBe('1869-05-21 05:19:18.977 +01:55');
 		expect(kk_date.getTimezoneOffset('Europe/Istanbul', new Date(Date.UTC(1869, 4, 21, 3, 23)))).toBe((1 * 3600 + 55 * 60 + 52) * 1000);
+	});
+});
+
+describe("the unit 'milliseconds' (moment)", () => {
+	const START = Date.UTC(2024, 2, 10, 6, 59, 59, 999); // the last millisecond before summer time in New York
+
+	test('add() and diff()', () => {
+		for (const amount of [1, -1, 0, 1500, -86400000, 90000000, 2.5, -2.5]) {
+			for (const zone of ['America/New_York', 'UTC']) {
+				const expected = moment.tz(START, zone).add(amount, 'milliseconds');
+				const date = new kk_date(START).tz(zone).add(amount, 'milliseconds');
+				expect(`${amount} ${date.getTime()}`).toBe(`${amount} ${expected.valueOf()}`);
+				expect(new kk_date(START).tz(zone).diff(date, 'milliseconds')).toBe(expected.diff(moment(START), 'milliseconds'));
+			}
+		}
+		expect(new kk_date(START).add(1, 'milliseconds').tz('America/New_York').format('HH:mm:ss.SSS')).toBe('03:00:00.000');
+		expect(new kk_date(START).diff(START + 1, 'milliseconds', true)).toBe(1);
+	});
+
+	test('diff_range()', () => {
+		expect(new kk_date(START).tz('UTC').diff_range(START + 2, 'milliseconds', 'ss.SSS')).toEqual(['59.999', '00.000', '00.001']);
+	});
+
+	test('a result beyond the range of Date throws', () => {
+		const date = new kk_date(new Date(8.64e15));
+		expect(() => date.add(1, 'milliseconds')).toThrow('Invalid Date');
+		expect(date.getTime()).toBe(8.64e15);
 	});
 });

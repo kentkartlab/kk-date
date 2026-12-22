@@ -239,9 +239,9 @@ describe('Time Operations Tests', () => {
 		});
 
 		test('get time in different units', () => {
-			const time = new kk_date('12:30:45');
-
-			expect(time.valueOf()).toBeGreaterThan(0); // Milliseconds since epoch
+			// global timezone: UTC, so the time of day is the remainder of the epoch milliseconds
+			expect(new kk_date('12:30:45').valueOf() % 86400000).toBe((12 * 3600 + 30 * 60 + 45) * 1000);
+			expect(new kk_date('2024-08-19 12:30:45').valueOf()).toBe(Date.UTC(2024, 7, 19, 12, 30, 45));
 		});
 	});
 

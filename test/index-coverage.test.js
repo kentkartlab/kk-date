@@ -1,4 +1,5 @@
 const kk_date = require('../index');
+const { runInZone } = require('./helpers/run-in-zone');
 
 describe('Index.js Coverage Tests', () => {
 	describe('Unix Timestamp handling (lines 88-89)', () => {
@@ -12,9 +13,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 
 		test('should handle short Unix timestamp', () => {
-			const shortTimestamp = 1000000000; // Sep 9, 2001
-			const date = new kk_date(shortTimestamp);
-			expect(date.isValid()).toBe(true);
+			expect(new kk_date(1000000000).toISOString()).toBe('2001-09-09T01:46:40.000Z');
 		});
 	});
 
@@ -103,43 +102,26 @@ describe('Index.js Coverage Tests', () => {
 			expect(result).toContain('12:30:45');
 		});
 
-		test('toLocaleDateString should return locale date', () => {
-			const date = new kk_date('2024-01-15');
-			const result = date.toLocaleDateString();
-			expect(typeof result).toBe('string');
-			expect(result.length).toBeGreaterThan(0);
+		// The output is Intl's for the configured locale ('en' by default) in the system timezone
+		const instant = Date.UTC(2024, 0, 15, 12, 30, 45);
+		const native = new Date(instant);
+
+		test('toLocaleDateString', () => {
+			expect(new kk_date(instant).toLocaleDateString()).toBe(native.toLocaleDateString('en'));
+			expect(new kk_date('2024-01-15').toLocaleDateString()).toBe('1/15/2024');
+			expect(new kk_date('2024-01-15').toLocaleDateString({ weekday: 'long' })).toBe('Monday');
 		});
 
-		test('toLocaleDateString with options', () => {
-			const date = new kk_date('2024-01-15');
-			const result = date.toLocaleDateString({ weekday: 'long' });
-			expect(typeof result).toBe('string');
+		test('toLocaleString', () => {
+			expect(new kk_date(instant).toLocaleString()).toBe(native.toLocaleString('en'));
+			expect(new kk_date('2024-01-15T12:30:45').toLocaleString()).toMatch(/^1\/15\/2024, 12:30:45\sPM$/);
+			expect(new kk_date('2024-01-15T15:30:45').toLocaleString({ hour12: false })).toBe('1/15/2024, 15:30:45');
 		});
 
-		test('toLocaleString should return locale datetime', () => {
-			const date = new kk_date('2024-01-15T12:30:45');
-			const result = date.toLocaleString();
-			expect(typeof result).toBe('string');
-			expect(result.length).toBeGreaterThan(0);
-		});
-
-		test('toLocaleString with options', () => {
-			const date = new kk_date('2024-01-15T12:30:45');
-			const result = date.toLocaleString({ hour12: false });
-			expect(typeof result).toBe('string');
-		});
-
-		test('toLocaleTimeString should return locale time', () => {
-			const date = new kk_date('2024-01-15T12:30:45');
-			const result = date.toLocaleTimeString();
-			expect(typeof result).toBe('string');
-			expect(result.length).toBeGreaterThan(0);
-		});
-
-		test('toLocaleTimeString with options', () => {
-			const date = new kk_date('2024-01-15T12:30:45');
-			const result = date.toLocaleTimeString({ hour12: true });
-			expect(typeof result).toBe('string');
+		test('toLocaleTimeString', () => {
+			expect(new kk_date(instant).toLocaleTimeString()).toBe(native.toLocaleTimeString('en'));
+			expect(new kk_date('2024-01-15T15:30:45').toLocaleTimeString({ hour12: false })).toBe('15:30:45');
+			expect(new kk_date('2024-01-15T15:30:45').toLocaleTimeString({ hour12: true })).toMatch(/^3:30:45\sPM$/);
 		});
 
 		test('toTimeString should return time string', () => {
@@ -148,11 +130,12 @@ describe('Index.js Coverage Tests', () => {
 			expect(result).toContain('12:30:45');
 		});
 
-		test('toString should return string representation', () => {
-			const date = new kk_date('2024-01-15');
-			const result = date.toString();
-			expect(typeof result).toBe('string');
-			expect(result.length).toBeGreaterThan(0);
+		test('toString is the native Date text of the same instant', () => {
+			expect(new kk_date(instant).toString()).toBe(native.toString());
+			// not the UTC text, and with the offset of the system timezone in January
+			expect(runInZone('America/New_York', `return new kk_date(${instant}).toString();`)).toBe(
+				'Mon Jan 15 2024 07:30:45 GMT-0500 (Eastern Standard Time)',
+			);
 		});
 	});
 
@@ -317,8 +300,8 @@ describe('Index.js Coverage Tests', () => {
 		test('should set month', () => {
 			const date = new kk_date('2024-01-15');
 			date.set('months', 6);
-			// Month is 0-indexed internally, so 6 = July
-			expect(parseInt(date.format('MM'), 10)).toBeGreaterThanOrEqual(6);
+			// months are 0-based in set()/get(), like moment and Date: 6 is July
+			expect(date.format('YYYY-MM-DD')).toBe('2024-07-15');
 		});
 
 		test('should set day', () => {
@@ -354,9 +337,7 @@ describe('Index.js Coverage Tests', () => {
 
 		test('should get month', () => {
 			const date = new kk_date('2024-06-15');
-			// get('months') returns 0-indexed month (5 = June) or 1-indexed depending on implementation
-			const month = date.get('months');
-			expect(month === 5 || month === 6).toBe(true);
+			expect(date.get('months')).toBe(5); // 0-based: June
 		});
 
 		test('should get day', () => {
@@ -457,7 +438,13 @@ describe('Index.js Coverage Tests', () => {
 		});
 
 		test('should accept valid locale', () => {
-			expect(() => kk_date.config({ locale: 'en' })).not.toThrow();
+			try {
+				kk_date.config({ locale: 'tr' });
+				expect(new kk_date('2024-01-15').format('dddd')).toBe('Pazartesi');
+			} finally {
+				kk_date.config({ locale: 'en' });
+			}
+			expect(new kk_date('2024-01-15').format('dddd')).toBe('Monday');
 		});
 	});
 
@@ -465,14 +452,12 @@ describe('Index.js Coverage Tests', () => {
 		test('valueOf should return timestamp', () => {
 			const date = new kk_date('2024-01-15T12:00:00Z');
 			const value = date.valueOf();
-			expect(typeof value).toBe('number');
-			expect(value).toBe(date.getTime());
+			expect(value).toBe(Date.UTC(2024, 0, 15, 12));
 		});
 
-		test('valueOfLocal should return adjusted timestamp', () => {
+		test('valueOfLocal equals valueOf while the global timezone is the system timezone', () => {
 			const date = new kk_date('2024-01-15T12:00:00');
-			const value = date.valueOfLocal();
-			expect(typeof value).toBe('number');
+			expect(date.valueOfLocal()).toBe(new Date(2024, 0, 15, 12).getTime());
 		});
 	});
 
@@ -480,8 +465,8 @@ describe('Index.js Coverage Tests', () => {
 		test('should return ISO format with timezone offset when template is null', () => {
 			const date = new kk_date('2024-01-15T12:30:45');
 			const result = date.format(null);
-			// Should be like: 2024-01-15T12:30:45+03:00
-			expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+			expect(result).toMatch(/^2024-01-15T12:30:45[+-]\d{2}:\d{2}$/);
+			expect(new Date(result).getTime()).toBe(new Date(2024, 0, 15, 12, 30, 45).getTime()); // the offset is the right one
 		});
 	});
 
@@ -521,8 +506,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 
 		test('should parse YYYY-MM format', () => {
-			const date = new kk_date('2024-01');
-			expect(date.isValid()).toBe(true);
+			expect(new kk_date('2024-03').format('YYYY-MM-DD HH:mm:ss')).toBe('2024-03-01 00:00:00');
 		});
 	});
 });

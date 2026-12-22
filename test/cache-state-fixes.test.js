@@ -2,7 +2,10 @@ const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@je
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const kk_date = require('../index');
+const moment = require('moment-timezone');
 const constants = require('../constants');
+const { SLOTS } = require('../src/format/result-cache');
+const { countIntlCalls } = require('./helpers/count-intl-calls');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -230,7 +233,8 @@ describe('configuration changes are atomic', () => {
 		const d = new kk_date('2024-01-15');
 		expect(() => d.config({ locale: 'xx-INVALID-locale-!!' })).toThrow('locale not valid for BCP 47, config error !');
 		expect(d.format('dddd')).toBe('Monday');
-		expect(d.fromNow()).toEqual(expect.any(String));
+		expect(d.temp_config).toEqual(new kk_date('2024-01-15').temp_config);
+		expect(new kk_date().add(-1, 'days').fromNow()).toBe('yesterday');
 		expect(() => d.config({ timezone: 'Europe/Istanbul', weekStartDay: 9 })).toThrow('weekStartDay must be between 0 and 6');
 		expect(d.temp_config.timezone).toBeUndefined();
 	});
@@ -255,26 +259,157 @@ describe('caches stay bounded', () => {
 		for (const date of dates) {
 			getTimezoneOffset('America/New_York', date);
 		}
-		const formatToParts = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+		const intl = countIntlCalls();
 		try {
 			for (let pass = 0; pass < 3; pass++) {
 				for (const date of dates) {
 					getTimezoneOffset('America/New_York', date);
 				}
 			}
-			expect(formatToParts).not.toHaveBeenCalled();
+			expect(intl.count()).toBe(0);
 		} finally {
-			formatToParts.mockRestore();
+			intl.restore();
+		}
+	});
+
+	test('the offsets of more than 50,000 blocks of days are not kept', () => {
+		const { getTimezoneOffset } = require('../functions');
+		constants.timezone_cache.clear();
+		const entries = () => [...constants.timezone_cache.values()].reduce((sum, zone) => sum + zone.blocks.size + zone.edges.size, 0);
+		const zones = kk_date.getAvailableTimezones().filter((zone) => zone !== 'UTC');
+		let largest = 0;
+		let lookups = 0;
+		for (const zone of zones) {
+			// (the wall clock Intl prints: the data of moment-timezone can be of another year than the engine's)
+			const clock = new Intl.DateTimeFormat('sv', { timeZone: zone, dateStyle: 'short', timeStyle: 'medium' });
+			for (let i = 0; i < 80; i++) {
+				const ms = Date.UTC(2024, 0, 1) + i * 8 * 86400000;
+				lookups++;
+				const offset = getTimezoneOffset(zone, new Date(ms)); // still the right one while the cache is emptied
+				if (new Date(ms + offset).toISOString().slice(0, 19).replace('T', ' ') !== clock.format(ms)) {
+					throw new Error(`${zone} ${new Date(ms).toISOString()}: ${offset}`);
+				}
+			}
+			largest = Math.max(largest, entries());
+		}
+		expect(lookups * 3).toBeGreaterThan(50000); // a block and its two ends each
+		expect(largest).toBeGreaterThan(10000);
+		expect(largest).toBeLessThanOrEqual(50000);
+		constants.timezone_cache.clear();
+	});
+
+	test('days without an offset change are answered from their two ends', () => {
+		const { getTimezoneOffset } = require('../functions');
+		constants.timezone_cache.clear();
+		const start = Date.UTC(2024, 6, 15);
+		const intl = countIntlCalls();
+		try {
+			for (let i = 0; i < 1000; i++) {
+				expect(getTimezoneOffset('America/New_York', new Date(start + i * 86000))).toBe(-4 * 3600000);
+			}
+			// the ends of the four days this day is in
+			expect(intl.count()).toBe(2);
+			// a day with a change is never answered from one offset: EST until 07:00Z, then EDT
+			const spring = Date.UTC(2024, 2, 10);
+			const hours = Array.from({ length: 24 }, (_, hour) => getTimezoneOffset('America/New_York', new Date(spring + hour * 3600000)) / 3600000);
+			expect(hours).toEqual(Array.from({ length: 24 }, (_, hour) => (hour < 7 ? -5 : -4)));
+		} finally {
+			intl.restore();
+			constants.timezone_cache.clear();
 		}
 	});
 
 	test('templates that fail to format leave nothing behind', () => {
 		const date = new kk_date('2024-01-15');
-		const before = constants.formatter_cache.size;
+		const before = constants.compiled_templates.size;
 		for (let i = 0; i < 2000; i++) {
 			expect(() => date.format(`[literal ${i}]`)).toThrow('template is not right');
 		}
-		expect(constants.formatter_cache.size).toBe(before);
+		expect(constants.compiled_templates.size).toBe(before);
+	});
+
+	test('a cached text is never the answer for another date, template, timezone, language or week start', () => {
+		// More combinations than the table of cached texts has slots, in two passes: every slot is
+		// taken over by other keys. moment formats each of them on its own
+		const zones = ['UTC', 'Asia/Tokyo', 'America/New_York'];
+		const templates = ['YYYY-MM-DD HH:mm', 'DD.MM.YYYY HH:mm', 'w gggg HH:mm'];
+		const wrong = [];
+		let checked = 0;
+		for (let pass = 0; pass < 2; pass++) {
+			for (let i = 0; i < 900; i++) {
+				const ms = Date.UTC(2024, 0, 1) + i * 5 * 3600000;
+				for (const zone of zones) {
+					for (const weekStartDay of [0, 1]) {
+						moment.updateLocale('en', { week: { dow: weekStartDay, doy: 6 + weekStartDay } });
+						const expected = moment.tz(ms, zone);
+						const date = new kk_date(ms).tz(zone).config({ weekStartDay });
+						for (const template of templates) {
+							checked++;
+							if (date.format(template) !== expected.format(template)) {
+								wrong.push(`${ms} ${zone} ${weekStartDay} ${template}: ${date.format(template)}`);
+							}
+						}
+					}
+				}
+			}
+		}
+		moment.updateLocale('en', { week: { dow: 0, doy: 6 } });
+		expect(wrong.slice(0, 5)).toEqual([]);
+		expect(checked).toBeGreaterThan(2 * SLOTS);
+	});
+
+	// The key of a cached text is one number, made of the number of the template and that of the settings
+	// (timezone, language, week start), of which there can be 1,024 at a time.
+	test('more settings than there are numbers for do not mix', () => {
+		const instant = Date.UTC(2024, 0, 15, 12);
+		const zones = kk_date.getAvailableTimezones().map((zone) => [zone, moment.tz(instant, zone).format('HH:mm')]);
+		const wrong = [];
+		let settings = 0;
+		for (let pass = 0; pass < 3; pass++) {
+			for (const [zone, time] of zones) {
+				// backwards in every second pass: the first settings of a timezone are then its last ones
+				for (const weekStartDay of pass % 2 === 0 ? [0, 1, 6] : [6, 1, 0]) {
+					settings++;
+					const date = new kk_date(instant).tz(zone).config({ weekStartDay });
+					for (const literal of ['a', 'b', 'c']) {
+						if (date.format(`HH:mm [${literal}]`) !== `${time} ${literal}`) {
+							wrong.push(`${zone} ${weekStartDay} ${literal}: ${date.format(`HH:mm [${literal}]`)}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong.slice(0, 5)).toEqual([]);
+		expect(settings / 3).toBeGreaterThan(1024);
+	});
+
+	test('more than 1,024 templates in several settings do not mix', () => {
+		const instant = Date.UTC(2024, 0, 15, 12);
+		const zones = ['Asia/Tokyo', 'Asia/Dubai', 'Asia/Karachi', 'Asia/Dhaka'].map((zone) => [zone, moment.tz(instant, zone).format('HH:mm')]);
+		const wrong = [];
+		for (let i = 0; i < 1500; i++) {
+			for (const [zone, time] of zones) {
+				const text = new kk_date(instant).tz(zone).config({ weekStartDay: 4 }).format(`HH:mm [t${i}]`);
+				if (text !== `${time} t${i}`) {
+					wrong.push(`${zone} t${i}: ${text}`);
+				}
+			}
+		}
+		expect(wrong.slice(0, 5)).toEqual([]);
+	});
+
+	test('repeated dates are answered from the table of cached texts', () => {
+		const dates = Array.from({ length: 500 }, (_, i) => new kk_date(Date.UTC(2024, 0, 1) + i * 3600000).tz('America/New_York'));
+		const texts = dates.map((date) => date.format('HH:mm z'));
+		const intl = countIntlCalls(); // z asks Intl for every date
+		try {
+			expect(dates.map((date) => date.format('HH:mm z'))).toEqual(texts);
+			expect(intl.count()).toBeLessThan(50); // some share a slot with another date
+			dates.map((date) => date.format('HH:mm:ss z'));
+			expect(intl.count()).toBeGreaterThan(500);
+		} finally {
+			intl.restore();
+		}
 	});
 
 	test('timezone spellings and locale tags cannot grow the Intl caches without limit', () => {
@@ -292,9 +427,7 @@ describe('caches stay bounded', () => {
 			new kk_date('2024-01-15').config({ locale: `en-x-u${i}` }).format('dddd');
 		}
 		expect(constants.timezone_check_cache.size).toBeLessThanOrEqual(500);
-		expect(constants.cached_converter_int.size).toBeLessThanOrEqual(500);
 		expect(constants.long_timezone_cache.size).toBeLessThanOrEqual(500);
-		expect(constants.cached_dateTimeFormat_with_locale.dddd.size).toBeLessThanOrEqual(500);
-		expect(constants.cached_dateTimeFormat.temp.dddd.size).toBeLessThanOrEqual(500);
+		expect(constants.displayed_names.size).toBeLessThanOrEqual(500);
 	});
 });

@@ -138,29 +138,23 @@ describe('compileFormat', () => {
 			{ t: format_part_types.LITERAL, v: '-' },
 			{ t: format_part_types.MONTH, v: '' },
 		]);
-		expect(compiled.fields).toEqual(['year', 'month']);
-		expect(compiled.has12h).toBe(false);
 		expect(compiled.appendMeridiem).toBe(false);
 	});
 
-	test('YYYYMMDDHHmmss tokenizes into exactly six fields', () => {
+	test('YYYYMMDDHHmmss tokenizes into exactly six parts', () => {
 		const compiled = compileFormat('YYYYMMDDHHmmss');
-		expect(compiled.fields).toEqual(['year', 'month', 'day', 'hours', 'minutes', 'seconds']);
-		expect(compiled.parts).toHaveLength(6);
+		const { YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS } = format_part_types;
+		expect(compiled.parts.map((part) => part.t)).toEqual([YEAR, MONTH, DAY, HOURS, MINUTES, SECONDS]);
 	});
 
-	test('deduplicates fields and merges adjacent literals', () => {
-		expect(compileFormat('DD.DD').fields).toEqual(['day']);
+	test('merges adjacent literals', () => {
 		expect(compileFormat('[a][b]YYYY').parts[0]).toEqual({ t: format_part_types.LITERAL, v: 'ab' });
 	});
 
 	test('12-hour flags', () => {
-		expect(compileFormat('hh:mm')).toMatchObject({ has12h: true, appendMeridiem: true });
-		expect(compileFormat('hh:mm A')).toMatchObject({ has12h: true, appendMeridiem: false });
-		expect(compileFormat('HH:mm')).toMatchObject({ has12h: false, appendMeridiem: false });
-		expect(compileFormat('hh').fields).toEqual(['hours']);
-		expect(compileFormat('A').fields).toEqual(['hours']);
-		expect(compileFormat('Do').fields).toEqual(['day']);
+		expect(compileFormat('hh:mm').appendMeridiem).toBe(true);
+		expect(compileFormat('hh:mm A').appendMeridiem).toBe(false);
+		expect(compileFormat('HH:mm').appendMeridiem).toBe(false);
 	});
 
 	test('compiled templates are cached by reference', () => {

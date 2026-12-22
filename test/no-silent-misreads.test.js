@@ -1,0 +1,482 @@
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
+const kk_date = require('../index');
+const { runInZone } = require('./helpers/run-in-zone');
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+beforeEach(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
+});
+
+afterAll(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
+});
+
+// Up to 5.1.1 a text no template claimed went to the engine's Date parser, which reads numeric dates
+// month first and fills in whatever is missing: '4.1.2024' was April 1 (while '04.01.2024' was
+// January 4), '15 Jan 24' was 24 January 2015 and 'Agustos 2024' was 1 January 2024.
+// Here the date comes first: it is written in one of the spellings and has to be read back.
+const pad = (n) => String(n).padStart(2, '0');
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const TURKISH = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const short = (m) => MONTHS[m - 1].slice(0, 3);
+const ordinal = (d) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
+
+// every 3rd day of 2001-2030
+const DATES = [];
+for (let day = Date.UTC(2001, 0, 1); day < Date.UTC(2031, 0, 1); day += 3 * 86400000) {
+	const date = new Date(day);
+	DATES.push([date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()]);
+}
+
+function misread(spell, hour = 0, minute = 0, second = 0, ms = 0) {
+	const wrong = [];
+	for (const [y, m, d] of DATES) {
+		const text = spell(y, m, d);
+		const expected = new Date(y, m - 1, d, hour, minute, second, ms).getTime();
+		let actual;
+		try {
+			actual = new kk_date(text).getTime();
+		} catch (error) {
+			actual = error.message;
+		}
+		if (actual !== expected) {
+			wrong.push(`${JSON.stringify(text)}: ${typeof actual === 'number' ? new Date(actual).toString().slice(0, 24) : actual}`);
+		}
+	}
+	return { count: wrong.length, examples: wrong.slice(0, 5) };
+}
+const NOTHING = { count: 0, examples: [] };
+
+describe('numeric dates that are not separated by slashes are day-month-year', () => {
+	test.each([
+		['D.M.YYYY', (y, m, d) => `${d}.${m}.${y}`],
+		['DD.M.YYYY', (y, m, d) => `${pad(d)}.${m}.${y}`],
+		['D-M-YYYY', (y, m, d) => `${d}-${m}-${y}`],
+		['D. M. YYYY', (y, m, d) => `${d}. ${m}. ${y}`],
+		['D - M - YYYY', (y, m, d) => `${d} - ${m} - ${y}`],
+		['DD MM YYYY', (y, m, d) => `${pad(d)} ${pad(m)} ${y}`],
+		['D.M-YYYY', (y, m, d) => `${d}.${m}-${y}`],
+		['DD.MM.YYYY with a trailing space', (y, m, d) => `${pad(d)}.${pad(m)}.${y} `],
+		['DD.MM.YYYY with a line break', (y, m, d) => `${pad(d)}.${pad(m)}.${y}\n`],
+		['DD-MM-YYYY with a leading space', (y, m, d) => ` ${pad(d)}-${pad(m)}-${y}`],
+		['a weekday before the date', (y, m, d) => `Per, ${pad(d)}.${pad(m)}.${y}`],
+		['a weekday that looks like an English month (Romanian Tuesday)', (y, m, d) => `Marți, ${pad(d)}.${pad(m)}.${y}`],
+		['a word before the date', (y, m, d) => `Tarih: ${pad(d)}.${pad(m)}.${y}`],
+		['a comment before the date', (y, m, d) => `(x) ${pad(d)}.${pad(m)}.${y}`],
+		['DD.MM.YY', (y, m, d) => `${pad(d)}.${pad(m)}.${pad(y % 100)}`],
+		['DD-MM-YY', (y, m, d) => `${pad(d)}-${pad(m)}-${pad(y % 100)}`],
+		['D.M.YY', (y, m, d) => `${d}.${m}.${pad(y % 100)}`],
+	])('%s', (_, spell) => {
+		expect(misread(spell)).toEqual(NOTHING);
+	});
+
+	test.each([
+		['D.M.YYYY HH:mm', (date) => `${date} 14:30`, 14, 30],
+		['a comma before the time (toLocaleString in German)', (date) => `${date}, 14:30:15`, 14, 30, 15],
+		['two spaces before the time', (date) => `${date}  14:30`, 14, 30],
+		['a trailing space after the time', (date) => `${date} 14:30 `, 14, 30],
+		['a 12-hour time', (date) => `${date} 02:30 PM`, 14, 30],
+		['milliseconds', (date) => `${date} 14:30:15.123`, 14, 30, 15, 123],
+	])('with %s', (_, withTime, ...time) => {
+		expect(misread((y, m, d) => withTime(`${d}.${m}.${y}`), ...time)).toEqual(NOTHING);
+		expect(misread((y, m, d) => withTime(`${pad(d)}.${pad(m)}.${y}`), ...time)).toEqual(NOTHING);
+		expect(misread((y, m, d) => withTime(`${pad(d)}-${pad(m)}-${pad(y % 100)}`), ...time)).toEqual(NOTHING);
+	});
+
+	test('with its own zone it stays an absolute instant', () => {
+		for (const [text, expected] of [
+			['04.01.2024 14:30 GMT', Date.UTC(2024, 0, 4, 14, 30)],
+			['4.1.2024 14:30+03:00', Date.UTC(2024, 0, 4, 11, 30)],
+			['4-1-2024 14:30 -0500', Date.UTC(2024, 0, 4, 19, 30)],
+		]) {
+			const date = new kk_date(text);
+			expect(`${text} ${date.toISOString()} ${date.detected_format}`).toBe(`${text} ${new Date(expected).toISOString()} RFC2822`);
+		}
+	});
+
+	test('the century of a 2-digit year: the engine rule, moment with a template', () => {
+		// the engine reads the same year in its own month/day/year order
+		for (const [y, detected, forced] of [
+			['00', 2000, 2000],
+			['24', 2024, 2024],
+			['49', 2049, 2049],
+			['50', 1950, 2050],
+			['65', 1965, 2065],
+			['68', 1968, 2068],
+			['69', 1969, 1969],
+			['99', 1999, 1999],
+		]) {
+			expect(new Date(`3/15/${y}`).getFullYear()).toBe(detected);
+			expect(moment(`15.03.${y}`, 'DD.MM.YY', true).year()).toBe(forced);
+			for (const text of [`15.03.${y}`, `15-03-${y}`, `15.3.${y}`, `15 Mar ${y}`, `15-Mar-${y}`, `15.03.${y} 14:30`]) {
+				expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${detected}-03-15`);
+			}
+			expect(new kk_date(`15.03.${y}`).detected_format).toBe('DD.MM.YYYY');
+			expect(new kk_date(`15.03.${y}`, 'DD.MM.YYYY').format('YYYY-MM-DD')).toBe(`${forced}-03-15`);
+		}
+	});
+
+	test('hours 24-29 still roll into the next day', () => {
+		expect(new kk_date('01-02-03 25:30').format('YYYY-MM-DD HH:mm')).toBe('2003-02-02 01:30');
+		expect(new kk_date('31.12.23 24:00').format('YYYY-MM-DD HH:mm')).toBe('2024-01-01 00:00');
+	});
+
+	test('slashes keep the engine order (month first), a year first is never swapped', () => {
+		for (const [text, expected] of [
+			['01/04/2024', '2024-01-04'],
+			['1/4/2024 14:30', '2024-01-04'],
+			['2024-1-4', '2024-01-04'],
+			['2024.1.4', '2024-01-04'],
+			['2024 01 04', '2024-01-04'],
+			['99-12-31', '1999-12-31'],
+		]) {
+			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	test('a date that can only be month first is still read, one that cannot exist throws', () => {
+		expect(new kk_date('12-25-2024').format('YYYY-MM-DD')).toBe('2024-12-25');
+		expect(new kk_date('12.25.2024').format('YYYY-MM-DD')).toBe('2024-12-25');
+		for (const text of ['12.30.2024 10:30', '12-30-2024 10:30', '12.30.2024 10:30:00', '12-30-2024 10:30:00', '12.30.2024  10:30']) {
+			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD HH:mm')}`).toBe(`${text} 2024-12-30 10:30`);
+		}
+		for (const text of [
+			'04-31-2024',
+			'4-31-2024',
+			'02-30-2024',
+			'4 31 2024',
+			'31.2.2024',
+			'30.2.2024',
+			'29.2.2023',
+			'31.4.2024',
+			'32.1.2024',
+			'13.13.2024',
+			'0.1.2024',
+			'1.0.2024',
+			'4.1.0050',
+		]) {
+			expect(() => new kk_date(text)).toThrow('Invalid Date');
+		}
+		// dots: rather a time than a date in month-day-year order
+		expect(() => new kk_date('12.30.45')).toThrow('Invalid Date');
+	});
+});
+
+test('one wrong character in a date with a 2-digit year never gives a date it does not name', () => {
+	// The rule, by hand: day.month.year; if that date does not exist, month-day-year (not with dots: rather a
+	// time) or, when the first number cannot be a day, year-month-day; if none of them exists, no date.
+	const DATE = /^(\d{1,2})([ .-]+)(\d{1,2})[ .-]+(\d{2}) +(\d{2}):(\d{2})(?::(\d{2}))?$/;
+	const instant = (year, month, day, hour, minute, second) => {
+		const y = year > 49 ? 1900 + year : 2000 + year;
+		const exists = month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(y, month, 0)).getUTCDate();
+		return exists ? new Date(y, month - 1, day, hour, minute, second).getTime() : null;
+	};
+	const expectedInstant = (text) => {
+		const match = DATE.exec(text.trim());
+		if (match === null) {
+			return null;
+		}
+		const separator = match[2];
+		const [a, b, c, hour, minute, second] = [1, 3, 4, 5, 6, 7].map((group) => Number(match[group] ?? 0));
+		if (hour > 29 || minute > 59 || second > 59) {
+			return null;
+		}
+		const dayFirst = instant(c, b, a, hour, minute, second);
+		if (dayFirst !== null || hour > 23) {
+			return dayFirst;
+		}
+		if (a > 31) {
+			return instant(a, b, c, hour, minute, second);
+		}
+		return separator.includes('.') ? null : instant(c, a, b, hour, minute, second);
+	};
+	const wrong = [];
+	let read = 0;
+	let rejected = 0;
+	for (const text of ['04.01.24 10:30', '04-01-24 10:30', '14.11.24 23:59:58', '14-11-24 23:59:58']) {
+		for (let i = 0; i < text.length; i++) {
+			for (const character of '0123456789 .-:aZ+') {
+				const changed = `${text.slice(0, i)}${character}${text.slice(i + 1)}`;
+				const expected = expectedInstant(changed);
+				let actual = null;
+				try {
+					actual = new kk_date(changed).getTime();
+				} catch (error) {
+					expect(error.message).toBe('Invalid Date');
+				}
+				if (actual === null) {
+					rejected++;
+				} else {
+					read++;
+				}
+				if (actual !== expected && !(expected === null && isOtherNotation(changed, actual))) {
+					wrong.push(
+						`"${changed}": ${actual && new Date(actual).toString().slice(0, 24)}, not ${expected && new Date(expected).toString().slice(0, 24)}`,
+					);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(read).toBeGreaterThan(200);
+	expect(rejected).toBeGreaterThan(200);
+});
+
+// The same day and time with something the engine reads as well: a sign in front ("-4.01.24"), a timezone
+// ("04.01.24 10:3Z"), one digit less ("04.01.24 1:30")
+function isOtherNotation(text, instant) {
+	const [, d, m, y, rest] = /^[ .:+-]*(\d{1,2})[ .-]+(\d{1,2})[ .-]+(\d{2})(?!\d)(.*)$/.exec(text) ?? [];
+	return d !== undefined && Date.parse(`${m}/${d}/${y}${rest}`) === instant;
+}
+
+test('years 100-999 are read when they are written with four digits', () => {
+	for (const [text, expected] of [
+		['1.2.0100', '0100-02-01'],
+		['1-2-0999', '0999-02-01'],
+		['01.02.0100', '0100-02-01'],
+		['1.2.1000', '1000-02-01'],
+	]) {
+		expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
+	}
+	expect(() => new kk_date('1.2.0099')).toThrow('Invalid Date'); // 1999 for the engine
+});
+
+test('a 2-digit year in front is only taken when the number cannot be a day', () => {
+	expect(new kk_date('99-12-31').format('YYYY-MM-DD')).toBe('1999-12-31');
+	expect(() => new kk_date('31-04-24')).toThrow('Invalid Date'); // April has 30 days
+	expect(() => new kk_date('31.04.24')).toThrow('Invalid Date');
+});
+
+describe('dates with a month name', () => {
+	test.each([
+		['D MMM YY', (y, m, d) => `${d} ${short(m)} ${pad(y % 100)}`],
+		['DD MMMM YY', (y, m, d) => `${pad(d)} ${MONTHS[m - 1]} ${pad(y % 100)}`],
+		['D MMMM YY in Turkish', (y, m, d) => `${d} ${TURKISH[m - 1]} ${pad(y % 100)}`],
+		['Do MMM YYYY with two spaces', (y, m, d) => `${ordinal(d)}  ${short(m)} ${y}`],
+		['Do MMM YYYY with tabs', (y, m, d) => `${ordinal(d)}\t${short(m)}\t${y}`],
+		['Do MMM YYYY with a space and a tab', (y, m, d) => `${ordinal(d)} ${short(m)}\t${y}`],
+		['Turkish with extra spaces', (y, m, d) => ` ${d}  ${TURKISH[m - 1]}   ${y} `],
+		['Turkish with no-break spaces', (y, m, d) => `${d}\u00a0${TURKISH[m - 1]}\u00a0${y}`],
+		['Turkish in capitals (İ, I)', (y, m, d) => `${d} ${TURKISH[m - 1].toLocaleUpperCase('tr')} ${y}`],
+		['Turkish in lower case', (y, m, d) => `${d} ${TURKISH[m - 1].toLocaleLowerCase('tr')} ${y}`],
+	])('%s', (_, spell) => {
+		expect(misread(spell)).toEqual(NOTHING);
+	});
+
+	test('with a 2-digit year and a time', () => {
+		expect(misread((y, m, d) => `${d} ${TURKISH[m - 1]} ${pad(y % 100)} 14:30`, 14, 30)).toEqual(NOTHING);
+		expect(misread((y, m, d) => `${d} ${short(m)} ${pad(y % 100)} 14:30:15`, 14, 30, 15)).toEqual(NOTHING);
+	});
+
+	test('capitals in weekday names', () => {
+		expect(new kk_date('PAZARTESİ, 15 OCAK 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+		expect(kk_date.isValid('SALI, 16 OCAK 2024', 'dddd, DD MMMM YYYY', true)).toBe(true);
+		expect(kk_date.isValid('SALI, 15 OCAK 2024', 'dddd, DD MMMM YYYY', true)).toBe(false); // a Monday
+	});
+});
+
+describe('surrounding and repeated white space does not change the date', () => {
+	test.each([
+		[' 2024-01-15', 'YYYY-MM-DD', '2024-01-15 00:00:00'],
+		['2024-01-15 14:30 ', 'YYYY-MM-DD HH:mm', '2024-01-15 14:30:00'],
+		['\t20240115\n', 'YYYYMMDD', '2024-01-15 00:00:00'],
+		['04.01.2024  14:30', 'DD.MM.YYYY HH:mm', '2024-01-04 14:30:00'],
+		['  15 January 2024  ', 'DD MMMM YYYY', '2024-01-15 00:00:00'],
+	])('%j', (text, detected, expected) => {
+		const date = new kk_date(text);
+		expect([date.detected_format, date.format('YYYY-MM-DD HH:mm:ss')]).toEqual([detected, expected]);
+	});
+
+	test('a time, a UTC string and a narrow no-break space before PM (Intl output)', () => {
+		expect(new kk_date(' 14:30 ').format('HH:mm')).toBe('14:30');
+		expect(new kk_date('10:30\u202fPM').format('HH:mm')).toBe('22:30');
+		expect(new kk_date('2024-01-15T10:00:00Z\n').toISOString()).toBe('2024-01-15T10:00:00.000Z');
+	});
+
+	test('a forced template still has to match the text exactly', () => {
+		expect(() => new kk_date('04.01.2024 ', 'DD.MM.YYYY')).toThrow('Invalid format ! DD.MM.YYYY !');
+	});
+
+	test('white space alone is no date, however long', () => {
+		for (const text of ['', ' ', '\n\t ', ' '.repeat(100000)]) {
+			expect(() => new kk_date(text)).toThrow('Invalid Date');
+		}
+	});
+});
+
+describe('a text that does not name a full date is not completed by the engine', () => {
+	test.each([
+		// a word that is no month name, and a year (was 1 January of that year)
+		'Subat 2024',
+		'Agustos 2024',
+		'Ocakk 2024',
+		'Blah 2024',
+		'Eylul 2024 10:00',
+		'Foo 2024 GMT',
+		'Monday 2024',
+		// a month and a day without a year (was the year 2001)
+		'04.01',
+		'4-1',
+		'1/15',
+		'12-25',
+		'12.30',
+		'01-24',
+		// one number (was a month of 2001 or a year of the 20th century)
+		'5',
+		'12',
+		'50',
+		'99',
+		'100',
+		// times that do not exist (their seconds were a year)
+		'12:30:60',
+		'12:60',
+		'12:30:90 PM',
+		// digits without separators and with a 2-digit year: YYMMDD, DDMMYY or a number
+		'010101',
+		'240115',
+		'010203040506',
+		// no day either: the engine takes it for a year (January 1, 2032 and 1999)
+		'32 January',
+		'January 32',
+		'99/05',
+		'5/99',
+		'Mon Jan 32',
+		'Jan 99',
+		'32 Ocak',
+		// three digits are no year
+		'202-10-11',
+		'1/4/202',
+		'Jan 15 202',
+		// the engine takes them for 2023 and 1950
+		'1/4/0023',
+		'Jan 15 0050',
+		// neither a usual spelling nor the order of the engine (month first)
+		'11Z10.2023',
+		'12Z10.2023',
+		'12Z12.2023',
+		// a closing parenthesis alone starts no comment
+		')Foo 2024',
+		// more numbers than a date has
+		'Jan 15 2024 12',
+		'Mart 04.01.2024',
+	])('%s', (text) => {
+		expect(() => new kk_date(text)).toThrow('Invalid Date');
+	});
+
+	test('a year alone, a year and a month, and full dates in other forms are kept', () => {
+		for (const [text, expected] of [
+			['2024', '2024-01-01 00:00'],
+			['2024/05', '2024-05-01 00:00'],
+			['2024.5', '2024-05-01 00:00'],
+			['May 2024', '2024-05-01 00:00'],
+			['May, 2024', '2024-05-01 00:00'],
+			['Wed May 2024', '2024-05-01 00:00'],
+			['2024 10:30', '2024-01-01 10:30'],
+			// the engine skips comments in parentheses, also nested ones
+			['(yearly) 2024', '2024-01-01 00:00'],
+			['2024 (a (b) c)', '2024-01-01 00:00'],
+			['Aug 23, 2024 10:30 PM', '2024-08-23 22:30'],
+			['Tuesday Jan 15 2024', '2024-01-15 00:00'],
+			['foo 2024/01/15', '2024-01-15 00:00'],
+			['15-Jan-24', '2024-01-15 00:00'],
+			['Mon Jan 15 2024 10:30:00', '2024-01-15 10:30'],
+		]) {
+			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD HH:mm')}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	test('a text with a T that ends with Z is only ISO 8601 when it is written like it', () => {
+		// "Tue" has the T. The engine reads these as 2001, May 1, January 4 and January 1
+		for (const text of ['T 5Z', 'Tue 5Z', 'Foo Tar 2024Z', 'Tue 12.30.45Z']) {
+			expect(new Date(text).getTime()).not.toBeNaN(); // the engine does accept it
+			expect(() => new kk_date(text)).toThrow('Invalid Date');
+		}
+		for (const [text, expected] of [
+			['Tue 1.4.2024 10:00Z', Date.UTC(2024, 3, 1, 10)],
+			['Thu, 04-01-2024 10:00 Z', Date.UTC(2024, 0, 4, 10)],
+			['Tue Jan 16 2024 10:00Z', Date.UTC(2024, 0, 16, 10)],
+			['2024-01-15T10:00Z', Date.UTC(2024, 0, 15, 10)],
+			['2024-01-15T10:00:00.123456Z', Date.UTC(2024, 0, 15, 10, 0, 0, 123)],
+			['+002024-01-15T10:00Z', Date.UTC(2024, 0, 15, 10)],
+			['2024-01T10:00Z', Date.UTC(2024, 0, 1, 10)],
+		]) {
+			for (const timezone of [SYSTEM_TIMEZONE, 'Asia/Tokyo']) {
+				kk_date.config({ timezone });
+				expect(`${text} ${new kk_date(text).getTime()}`).toBe(`${text} ${expected}`);
+				const year = +new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric' }).format(Date.now());
+				expect(new kk_date('Tue Jan 16 Z').getTime()).toBe(Date.UTC(year, 0, 16));
+			}
+		}
+	});
+
+	test('the notations of Date itself read back for every year', () => {
+		for (const year of [-271820, -1, 50, 1650, 1969, 2024, 9999, 12024, 275760]) {
+			const date = new Date(0);
+			date.setFullYear(year, 1, 3);
+			// toString() has no seconds of the offset (local mean time), and the engine cannot read its own
+			// text of a year below 100
+			for (const text of [year > 1972 ? date.toString() : null, year > 99 ? date.toUTCString() : null, date.toISOString()].filter(Boolean)) {
+				expect(`${text} ${new kk_date(text).getTime()}`).toBe(`${text} ${date.getTime()}`);
+			}
+		}
+	});
+
+	test('a month name and a day without a year are in the current year, in either order', () => {
+		// "now" is 2026-12-31 22:30 UTC: already 2027 in Istanbul, the global timezone
+		const texts = ['15 Jan', 'Jan 15', 'January 15', 'Mon Jan 15', 'Jan 15 14:30', '15 Ocak 14:30', 'Jan 15 02:30 PM'];
+		const read = runInZone(
+			'UTC',
+			`kk_date.setTimezone('Europe/Istanbul'); return ${JSON.stringify(texts)}.map((text) => new kk_date(text).format('YYYY-MM-DD HH:mm'));`,
+			Date.UTC(2026, 11, 31, 22, 30),
+		);
+		expect(read).toEqual([
+			'2027-01-15 00:00',
+			'2027-01-15 00:00',
+			'2027-01-15 00:00',
+			'2027-01-15 00:00',
+			'2027-01-15 14:30',
+			'2027-01-15 14:30',
+			'2027-01-15 14:30',
+		]);
+		const days = Array.from({ length: 31 }, (_, i) => `January ${i + 1}`);
+		const read31 = runInZone('UTC', `return ${JSON.stringify(days)}.map((text) => new kk_date(text).format('YYYY-MM-DD'));`, Date.UTC(2026, 5, 1));
+		expect(read31).toEqual(days.map((_, i) => `2026-01-${pad(i + 1)}`));
+		const absolute = runInZone('Asia/Tokyo', "return new kk_date('Jan 15 14:30 GMT+0300').toISOString();", Date.UTC(2026, 5, 1));
+		expect(absolute).toBe('2026-01-15T11:30:00.000Z');
+	});
+});
+
+describe('the parse cache and the global timezone see the same dates', () => {
+	const TEXTS = ['4.1.2024 14:30', '04.01.2024 ', '15 Jan 24', '1st  Jan 2024', 'Per 04.01.2024, 14:30', '15.03.12', '2-1-24 08:05'];
+	const EXPECTED = [
+		'2024-01-04 14:30',
+		'2024-01-04 00:00',
+		'2024-01-15 00:00',
+		'2024-01-01 00:00',
+		'2024-01-04 14:30',
+		'2012-03-15 00:00',
+		'2024-01-02 08:05',
+	];
+
+	afterEach(() => {
+		kk_date.caching({ status: false });
+	});
+
+	test.each([SYSTEM_TIMEZONE, 'Asia/Tokyo', 'America/Los_Angeles'])('global timezone %s', (timezone) => {
+		kk_date.config({ timezone });
+		const read = () => TEXTS.map((text) => new kk_date(text).format('YYYY-MM-DD HH:mm'));
+		expect(read()).toEqual(EXPECTED);
+		kk_date.caching({ status: true });
+		expect(read()).toEqual(EXPECTED); // stores
+		expect(read()).toEqual(EXPECTED); // hits
+		expect(kk_date.caching_status().totalHits).toBeGreaterThanOrEqual(TEXTS.length);
+	});
+
+	test('a time the system timezone skips is read in the global timezone', () => {
+		// New York has no 2024-03-10 02:30, Istanbul (UTC+3) has
+		const read = runInZone('America/New_York', "kk_date.setTimezone('Europe/Istanbul'); return new kk_date('10.3.2024, 02:30').toISOString();");
+		expect(read).toBe('2024-03-09T23:30:00.000Z');
+	});
+});

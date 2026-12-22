@@ -3,10 +3,14 @@ const { describe, test, expect } = require('@jest/globals');
 
 describe('Functions.js Coverage Tests', () => {
 	describe('isValidDayName via parsing', () => {
-		test('should parse date with day name format', () => {
-			// Parsing formats like "DD MMMM dddd" use isValidDayName internally
-			const date = new kk_date('15 January Monday');
-			expect(date.isValid()).toBe(true);
+		test('a year after the weekday requires a real weekday name', () => {
+			expect(new kk_date('15 January Monday 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+			expect(new kk_date('15 January Pazartesi 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
+			expect(() => new kk_date('15 January Foo 2024')).toThrow('Invalid Date');
+		});
+
+		test('a text date without a year is in the current year', () => {
+			expect(new kk_date('15 January Monday').format('YYYY-MM-DD')).toBe(`${new Date().getFullYear()}-01-15`);
 		});
 
 		test('should format day names correctly', () => {
@@ -24,7 +28,6 @@ describe('Functions.js Coverage Tests', () => {
 		test('should handle timezone offset with specific date', () => {
 			const date = new Date('2024-07-15T12:00:00Z');
 			const offset = kk_date.getTimezoneOffset('America/New_York', date);
-			expect(typeof offset).toBe('number');
 			// EDT is UTC-4 in summer = -4 * 60 * 60 * 1000 = -14400000
 			expect(offset).toBe(-14400000);
 		});
@@ -44,24 +47,7 @@ describe('Functions.js Coverage Tests', () => {
 		test('should convert between valid timezones', () => {
 			const date = new Date('2024-01-15T12:00:00Z');
 			const converted = kk_date.convertToTimezone(date, 'America/New_York', 'UTC');
-			expect(converted instanceof Date).toBe(true);
-		});
-	});
-
-	describe('getAvailableTimezones', () => {
-		test('should return array of timezones', () => {
-			const timezones = kk_date.getAvailableTimezones();
-			expect(Array.isArray(timezones)).toBe(true);
-			expect(timezones.length).toBeGreaterThan(0);
-			expect(timezones).toContain('UTC');
-		});
-
-		test('should filter invalid timezones', () => {
-			const timezones = kk_date.getAvailableTimezones();
-			// All returned timezones should be valid
-			timezones.slice(0, 10).forEach((tz) => {
-				expect(() => kk_date.checkTimezone(tz)).not.toThrow();
-			});
+			expect(converted).toEqual(new Date('2024-01-15T07:00:00Z')); // EST is UTC-5
 		});
 	});
 
@@ -101,7 +87,7 @@ describe('Functions.js Coverage Tests', () => {
 		test('should return correct abbreviation for valid timezone', () => {
 			const summerDate = new Date('2024-07-15T12:00:00Z');
 			const abbr = kk_date.getTimezoneAbbreviation('America/New_York', summerDate);
-			expect(['EDT', 'Eastern Daylight Time']).toContain(abbr);
+			expect(abbr).toBe('EDT');
 		});
 	});
 
@@ -147,7 +133,7 @@ describe('Functions.js Coverage Tests', () => {
 		});
 	});
 
-	describe('dateTimeFormat with locale and timezone', () => {
+	describe('names with locale and timezone', () => {
 		test('should format with custom locale', () => {
 			const date = new kk_date('2024-01-15');
 			date.config({ locale: 'tr' });
@@ -173,7 +159,7 @@ describe('Functions.js Coverage Tests', () => {
 			const date = new kk_date('2024-01-15'); // Monday
 			date.config({ locale: 'de' });
 			const formatted = date.format('ddd');
-			expect(['Mo', 'Mon']).toContain(formatted);
+			expect(formatted).toBe('Mo');
 		});
 
 		test('should format with timezone and locale combined', () => {
@@ -233,54 +219,60 @@ describe('Functions.js Coverage Tests', () => {
 		});
 	});
 
-	describe('converter cache limit', () => {
-		test('should handle many conversions without memory issues', () => {
-			// This tests the cache size limit logic (line 535-541)
-			for (let i = 0; i < 100; i++) {
-				const date = new kk_date(`2024-01-${String((i % 28) + 1).padStart(2, '0')}`);
-				date.config({ timezone: 'America/New_York' });
-				date.format('YYYY-MM-DD HH:mm:ss');
+	describe('converter (kept for kk-date/functions)', () => {
+		const { converter } = require('../functions');
+		const FIELDS = ['year', 'month', 'day', 'hours', 'minutes', 'seconds', 'milliseconds'];
+		const date = new Date(Date.UTC(2024, 0, 5, 3, 4, 6, 7));
+
+		test('gives the requested fields on the clock of the timezone, padded', () => {
+			const orj_this = new kk_date(date).tz('America/New_York'); // UTC-5: the evening before
+			expect(converter(date, FIELDS, { orj_this })).toEqual({
+				year: 2024,
+				month: '01',
+				day: '04',
+				hours: '22',
+				minutes: '04',
+				seconds: '06',
+				milliseconds: '007',
+			});
+			expect(converter(date, ['hours', 'year'], { orj_this })).toEqual({ hours: '22', year: 2024 });
+			expect(converter(date, [], { orj_this })).toEqual({});
+		});
+
+		test('or as numbers', () => {
+			const orj_this = new kk_date(date).tz('America/New_York');
+			expect(converter(date, FIELDS, { orj_this, pad: false })).toEqual({
+				year: 2024,
+				month: 1,
+				day: 4,
+				hours: 22,
+				minutes: 4,
+				seconds: 6,
+				milliseconds: 7,
+			});
+		});
+
+		test('without an instance: UTC, or the local time of the system', () => {
+			expect(converter(date, FIELDS, { isUTC: true, pad: false })).toEqual({
+				year: 2024,
+				month: 1,
+				day: 5,
+				hours: 3,
+				minutes: 4,
+				seconds: 6,
+				milliseconds: 7,
+			});
+			for (const local of [date, new Date(1950, 6, 1, 23, 59, 58, 999), new Date(2024, 6, 1)]) {
+				expect(converter(local, FIELDS, { pad: false })).toEqual({
+					year: local.getFullYear(),
+					month: local.getMonth() + 1,
+					day: local.getDate(),
+					hours: local.getHours(),
+					minutes: local.getMinutes(),
+					seconds: local.getSeconds(),
+					milliseconds: local.getMilliseconds(),
+				});
 			}
-			// If we get here without error, cache management is working
-			expect(true).toBe(true);
-		});
-	});
-
-	describe('converter with different field types', () => {
-		test('should convert year field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('YYYY')).toBe('2024');
-		});
-
-		test('should convert month field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('MM')).toBe('06');
-		});
-
-		test('should convert day field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('DD')).toBe('15');
-		});
-
-		test('should convert hours field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('HH')).toBe('14');
-		});
-
-		test('should convert minutes field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('mm')).toBe('30');
-		});
-
-		test('should convert seconds field', () => {
-			const date = new kk_date('2024-06-15T14:30:45.123');
-			expect(date.format('ss')).toBe('45');
-		});
-
-		test('should convert milliseconds field with padding', () => {
-			const date = new kk_date('2024-06-15T14:30:45.005');
-			const formatted = date.format('HH:mm:ss.SSS');
-			expect(formatted).toMatch(/14:30:45\.\d{3}/);
 		});
 	});
 
@@ -322,14 +314,14 @@ describe('Functions.js Coverage Tests', () => {
 			const date = new kk_date('2024-06-15T12:30:45.005Z');
 			date.config({ timezone: 'Europe/Istanbul' });
 			const formatted = date.format('HH:mm:ss.SSS');
-			expect(formatted).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3}/);
+			expect(formatted).toBe('15:30:45.005');
 		});
 
 		test('should format milliseconds with padding (< 100)', () => {
 			const date = new kk_date('2024-06-15T12:30:45.050Z');
 			date.config({ timezone: 'Europe/Istanbul' });
 			const formatted = date.format('HH:mm:ss.SSS');
-			expect(formatted).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3}/);
+			expect(formatted).toBe('15:30:45.050');
 		});
 
 		test('should use global timezone when no instance timezone', () => {
@@ -389,7 +381,18 @@ describe('Functions.js Coverage Tests', () => {
 		});
 	});
 
-	describe('dateTimeFormat default paths (no timezone)', () => {
+	describe('dateTimeFormat (kept for kk-date/functions)', () => {
+		test('gives the Intl formatter of a name token for the language and timezone of the instance', () => {
+			const { dateTimeFormat } = require('../functions');
+			// 04:30Z on 1 February is still 31 January in New York
+			const date = new kk_date(Date.UTC(2024, 1, 1, 4, 30)).config({ locale: 'de' }).tz('America/New_York');
+			expect(dateTimeFormat(date, 'MMMM').value.format(date.date)).toBe('Januar');
+			expect(dateTimeFormat(date, 'dddd').value.format(date.date)).toBe('Mittwoch');
+			expect(() => dateTimeFormat(date, 'YYYY')).toThrow('unkown template');
+		});
+	});
+
+	describe('names without a timezone', () => {
 		test('should use default dddd formatter without timezone', () => {
 			// Save original timezone
 			const originalTz = kk_date.getTimezone();

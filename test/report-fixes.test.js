@@ -1,4 +1,5 @@
-const { describe, test, expect } = require('@jest/globals');
+const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { format_types_regex } = require('../constants');
 const { format_validators } = require('../functions');
@@ -134,6 +135,145 @@ describe('validator parity with legacy regexes (default mode is bit-for-bit iden
 			}
 		}
 		expect(widened).toEqual([]);
+	});
+});
+
+describe('every character and every field of every hand-written validator', () => {
+	// Starts from accepted inputs of the template (4-digit year and, where the legacy regex allows it,
+	// 2-digit year) and changes one thing at a time: each character to every other relevant character,
+	// each 2-digit field to 00-99, each 4-digit year to the edges of the range, one character more or
+	// less. A single wrong comparison in a validator (a separator, a boundary) shows up here.
+	const SAMPLE = { YYYY: '2023', MM: '10', DD: '11', HH: '12', mm: '13', ss: '14', SSS: '156' };
+	const CHARACTERS = '0123456789-./: TxZ,'.split('');
+	const YEARS = ['0000', '1000', '1699', '1700', '1899', '1900', '2000', '2024', '2199', '2200', '9999'];
+
+	function variants(template) {
+		const inputs = new Set();
+		const tokens = template.match(/YYYY|MM|DD|HH|mm|SSS|ss|[^A-Za-z]|T/g);
+		const build = (index, value) => tokens.map((token, i) => (i === index ? value : (SAMPLE[token] ?? token))).join('');
+		const bases = [build(-1, '')];
+		if (template.includes('YYYY')) {
+			bases.push(build(tokens.indexOf('YYYY'), '23'));
+		}
+		for (const base of bases) {
+			inputs.add(base);
+			for (let i = 0; i <= base.length; i++) {
+				inputs.add(base.slice(0, i) + base.slice(i + 1));
+				for (const character of CHARACTERS) {
+					inputs.add(base.slice(0, i) + character + base.slice(i + 1));
+					inputs.add(base.slice(0, i) + character + base.slice(i));
+				}
+			}
+		}
+		tokens.forEach((token, index) => {
+			if (token === 'YYYY') {
+				for (const year of YEARS) {
+					inputs.add(build(index, year));
+					inputs.add(build(index, year).replace('10', '02').replace('11', '29'));
+				}
+				for (const year of ['00', '01', '68', '69', '99']) {
+					inputs.add(build(index, year));
+				}
+			} else if (SAMPLE[token] !== undefined && token !== 'SSS') {
+				for (let value = 0; value < 100; value++) {
+					inputs.add(build(index, String(value).padStart(2, '0')));
+				}
+			}
+		});
+		// month lengths and the 24:00 special case need two fields at once
+		if (template.includes('MM') && template.includes('DD')) {
+			for (let month = 1; month <= 12; month++) {
+				for (const day of ['28', '29', '30', '31']) {
+					inputs.add(tokens.map((t) => (t === 'MM' ? String(month).padStart(2, '0') : t === 'DD' ? day : (SAMPLE[t] ?? t))).join(''));
+				}
+			}
+		}
+		if (template.includes('HH')) {
+			for (const [mm, ss, SSS] of [
+				['00', '00', '000'],
+				['01', '00', '000'],
+				['00', '01', '000'],
+				['00', '00', '001'],
+			]) {
+				inputs.add(tokens.map((t) => ({ ...SAMPLE, HH: '24', mm, ss, SSS })[t] ?? t).join(''));
+			}
+		}
+		return [...inputs];
+	}
+
+	const templates = [...format_validators.keys()];
+
+	// moment reads a bare 'DD' in the CURRENT month, so it rejects '30' in February and '31' in April;
+	// kk-date validates the day on its own (1-31). Pin moment to a 31-day month.
+	const momentNow = moment.now;
+	beforeAll(() => {
+		moment.now = () => Date.UTC(2024, 0, 15, 12);
+	});
+	afterAll(() => {
+		moment.now = momentNow;
+	});
+
+	test.each(templates)('%s: default mode equals the legacy regex', (template) => {
+		const inputs = variants(template);
+		const accepted = inputs.filter((input) => format_types_regex[template].test(input));
+		// the corpus has to contain both answers, otherwise the comparison below proves nothing
+		expect(accepted.length).toBeGreaterThan(1);
+		expect(accepted.length).toBeLessThan(inputs.length);
+		expect(inputs.filter((input) => kk_date.isValid(input, template))).toEqual(accepted);
+	});
+
+	test.each(templates)('%s: strict mode accepts what the default mode and moment strict both accept', (template) => {
+		const inputs = variants(template);
+		const accepted = inputs.filter((input) => format_types_regex[template].test(input) && moment(input, template, true).isValid());
+		expect(accepted.length).toBeGreaterThan(0);
+		expect(inputs.filter((input) => kk_date.isValid(input, template, true))).toEqual(accepted);
+	});
+});
+
+describe('strict mode of text, unpadded and 12-hour templates equals moment strict', () => {
+	const pad = (n) => String(n).padStart(2, '0');
+	const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+	const MONTHS = ['January', 'Jan', 'February', 'Feb', 'May', 'September', 'Sep', 'Foo'];
+	const days = [...range(0, 32).map(String), ...range(0, 9).map(pad)];
+	const ordinals = range(0, 32).map((day) => moment.localeData('en').ordinal(day));
+	const clock = range(0, 14).flatMap((hour) => [String(hour), pad(hour)]);
+
+	const CASES = {
+		'D MMMM YYYY': days.flatMap((day) => MONTHS.map((month) => `${day} ${month} 2023`)),
+		'DD MMMM YYYY': days.flatMap((day) => MONTHS.map((month) => `${day} ${month} 2024`)),
+		'DD MMM YYYY': days.flatMap((day) => MONTHS.map((month) => `${day} ${month} 2024`)),
+		'Do MMMM YYYY': [...ordinals, ...days].flatMap((day) => MONTHS.map((month) => `${day} ${month} 2024`)),
+		'D/M/YYYY': days.flatMap((day) => ['0', '1', '2', '02', '4', '12', '13'].map((month) => `${day}/${month}/2023`)),
+		'dddd, DD MMMM YYYY': range(1, 31).flatMap((day) => ['Monday', 'Mon', 'Friday'].map((name) => `${name}, ${pad(day)} January 2024`)),
+		'h:mm A': clock.flatMap((hour) => ['AM', 'pm', 'XM', ''].map((meridiem) => `${hour}:30 ${meridiem}`)),
+		'hh:mm:ss A': clock.flatMap((hour) => ['30:15', '60:15', '30:60'].map((rest) => `${hour}:${rest} PM`)),
+		'H:mm': range(0, 30).flatMap((hour) => ['00', '01', '60'].flatMap((minute) => [`${hour}:${minute}`, `${pad(hour)}:${minute}`])),
+		'YYYY/MM/DD HH:mm:ss.SSS': ['23:59:59.999', '24:00:00.000', '24:00:00.001', '25:00:00.000', '12:60:00.000', '12:00:60.000', '12:00:00.00'].map(
+			(time) => `2024/02/29 ${time}`,
+		),
+	};
+
+	test.each(Object.keys(CASES))('%s', (template) => {
+		const inputs = CASES[template];
+		const accepted = inputs.filter((input) => moment(input, template, true).isValid());
+		expect(accepted.length).toBeGreaterThan(0);
+		expect(accepted.length).toBeLessThan(inputs.length);
+		expect(inputs.filter((input) => kk_date.isValid(input, template, true))).toEqual(accepted);
+	});
+});
+
+describe('day-of-year and week tokens in isValid templates', () => {
+	test.each([
+		['2024-000', false],
+		['2024-001', true],
+		['2024-060', true],
+		['2024-366', true],
+		['2024-367', false],
+		['2024-1', false],
+		['2024-01', false],
+	])('YYYY-DDDD: %s -> %s (moment strict agrees)', (input, expected) => {
+		expect(moment(input, 'YYYY-DDDD', true).isValid()).toBe(expected);
+		expect(kk_date.isValid(input, 'YYYY-DDDD')).toBe(expected);
 	});
 });
 

@@ -122,10 +122,10 @@ describe('Time Parsing Tests', () => {
 			const dateTime2 = new kk_date('2024-08-19T00:00:00');
 			const dateTime3 = new kk_date('2024-08-19T23:59:59');
 
-			// kk_date ISO formatında timezone offset'i farklı olabilir
-			expect(dateTime1.format('YYYY-MM-DDTHH:mm:ss')).toMatch(/^2024-08-19T\d{2}:\d{2}:\d{2}$/);
-			expect(dateTime2.format('YYYY-MM-DDTHH:mm:ss')).toMatch(/^2024-08-19T\d{2}:\d{2}:\d{2}$/);
-			expect(dateTime3.format('YYYY-MM-DDTHH:mm:ss')).toMatch(/^2024-08-19T\d{2}:\d{2}:\d{2}$/);
+			// without a zone they are wall clocks: the same in every timezone
+			expect(dateTime1.format('YYYY-MM-DDTHH:mm:ss')).toBe('2024-08-19T12:30:45');
+			expect(dateTime2.format('YYYY-MM-DDTHH:mm:ss')).toBe('2024-08-19T00:00:00');
+			expect(dateTime3.format('YYYY-MM-DDTHH:mm:ss')).toBe('2024-08-19T23:59:59');
 		});
 	});
 
@@ -159,30 +159,29 @@ describe('Time Parsing Tests', () => {
 		});
 
 		test('parse seconds overflow', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(new kk_date('12:30:60').format('HH:mm:ss')).toBe('12:30:00');
-			expect(new kk_date('12:30:120').format('HH:mm:ss')).toBe('12:30:00');
-			expect(new kk_date('23:59:60').format('HH:mm:ss')).toBe('23:59:00');
-			expect(new kk_date('12:30:90').format('HH:mm:ss')).toBe('12:30:00');
+			// These times do not exist. Up to 5.1.1 the engine took the seconds for a year: '12:30:60' was
+			// 12:30 on 1 January 1960, which these lines locked by looking at the time of day only.
+			for (const text of ['12:30:60', '12:30:120', '23:59:60', '12:30:90']) {
+				expect(() => new kk_date(text)).toThrow('Invalid Date');
+			}
 		});
 
 		test('parse complex overflow scenarios', () => {
 			// kk_date overflow değerleri için hata fırlatıyor
 			expect(() => new kk_date('25:60:60')).toThrow();
 			expect(() => new kk_date('48:120:3600')).toThrow();
-			expect(new kk_date('23:59:60').format('HH:mm:ss')).toBe('23:59:00');
+			expect(() => new kk_date('23:59:60')).toThrow('Invalid Date');
 		});
 	});
 
 	describe('Partial Time Parsing', () => {
 		test('parse partial time inputs', () => {
-			const time1 = new kk_date('12');
+			// '12' alone was December 1, 2001 (the engine reads a month)
+			expect(() => new kk_date('12')).toThrow('Invalid Date');
 			const time2 = new kk_date('12:30');
 			const time3 = new kk_date('12:30:45');
 			const time4 = new kk_date('12:30:45.123');
 
-			// kk_date sadece saat verildiğinde 00:00:00 döndürüyor
-			expect(time1.format('HH:mm:ss')).toBe('00:00:00');
 			expect(time2.format('HH:mm:ss')).toBe('12:30:00');
 			expect(time3.format('HH:mm:ss')).toBe('12:30:45');
 			expect(time4.format('HH:mm:ss.SSS')).toBe('12:30:45.123');
@@ -247,16 +246,6 @@ describe('Time Parsing Tests', () => {
 	});
 
 	describe('Time Parsing Validation', () => {
-		test('validate parsed time formats', () => {
-			const time1 = new kk_date('12:30:45');
-			const time2 = new kk_date('12:30:45.123');
-			const time3 = new kk_date('12:30');
-
-			expect(time1.isValid()).toBe(true);
-			expect(time2.isValid()).toBe(true);
-			expect(time3.isValid()).toBe(true);
-		});
-
 		test('validate detected formats', () => {
 			const time1 = new kk_date('12:30:45');
 			const time2 = new kk_date('12:30:45.123');
@@ -270,11 +259,17 @@ describe('Time Parsing Tests', () => {
 
 	describe('Time Parsing Performance', () => {
 		test('parse multiple time formats consistently', () => {
-			const times = ['00:00:00', '12:00:00', '23:59:59', '12:30:45', '12:30:45.123', '12:30'];
+			const times = {
+				'00:00:00': '00:00:00.000',
+				'12:00:00': '12:00:00.000',
+				'23:59:59': '23:59:59.000',
+				'12:30:45': '12:30:45.000',
+				'12:30:45.123': '12:30:45.123',
+				'12:30': '12:30:00.000',
+			};
 
-			for (const timeStr of times) {
-				const time = new kk_date(timeStr);
-				expect(time.isValid()).toBe(true);
+			for (const [input, expected] of Object.entries(times)) {
+				expect(new kk_date(input).format('HH:mm:ss.SSS')).toBe(expected);
 			}
 		});
 

@@ -1,4 +1,5 @@
 const { describe, test, expect, afterEach, beforeAll, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, getTimezoneAbbreviation, compileFormat } = require('../functions');
 const { format_part_types, format_derived_flags, timezone_long_name_cache } = require('../constants');
@@ -50,6 +51,17 @@ describe('weekday tokens', () => {
 		expect(new kk_date(test_datetime).format('d do E')).toBe('1 1st 1'); // Monday
 		expect(new kk_date('2024-08-18').format('d do E')).toBe('0 0th 7'); // Sunday
 		expect(new kk_date('2024-08-24').format('d E')).toBe('6 6'); // Saturday
+	});
+
+	test('a Sunday start of the instance wins over a Monday start of the global setting in every week token', () => {
+		// Sunday 2024-08-18 begins week 34 when weeks start on Sunday, and ends week 33 when on Monday
+		kk_date.config({ weekStartDay: 1 });
+		try {
+			expect(new kk_date('2024-08-18').format('w ww wo e')).toBe('33 33 33rd 6');
+			expect(new kk_date('2024-08-18').config({ weekStartDay: 0 }).format('w ww wo e')).toBe('34 34 34th 0');
+		} finally {
+			kk_date.config({ weekStartDay: 0 });
+		}
 	});
 
 	test('e renders the locale weekday index relative to weekStartDay', () => {
@@ -264,21 +276,16 @@ describe('compileFormat token precedence and metadata', () => {
 		]);
 	});
 
-	test('fields and derived bits are collected per token', () => {
-		expect(compileFormat('w').fields).toEqual(['year', 'month', 'day']);
-		expect(compileFormat('Z').fields).toEqual([]);
-		expect(compileFormat('X [and] x').fields).toEqual([]);
-		expect(compileFormat('w').derived).toBe(format_derived_flags.YMD | format_derived_flags.LOCALE_WEEK);
-		expect(compileFormat('E').derived).toBe(format_derived_flags.YMD | format_derived_flags.DOW);
-		expect(compileFormat('DDD').derived).toBe(format_derived_flags.YMD | format_derived_flags.DOY);
-		expect(compileFormat('W').derived).toBe(format_derived_flags.YMD | format_derived_flags.ISO_WEEK);
-		expect(compileFormat('Z').derived).toBe(format_derived_flags.OFFSET);
-		expect(compileFormat('YYYY-MM-DD').derived).toBe(0);
+	test('only the tokens of weeks and days of the year ask for derived values', () => {
+		expect(compileFormat('w').derived).toBe(format_derived_flags.LOCALE_WEEK);
+		expect(compileFormat('DDD').derived).toBe(format_derived_flags.DOY);
+		expect(compileFormat('W DDDD').derived).toBe(format_derived_flags.ISO_WEEK | format_derived_flags.DOY);
+		expect(compileFormat('YYYY-MM-DD dddd E Z X').derived).toBe(0);
 	});
 
 	test('h sets the 12-hour flags like hh', () => {
-		expect(compileFormat('h')).toMatchObject({ has12h: true, appendMeridiem: true });
-		expect(compileFormat('h A')).toMatchObject({ has12h: true, appendMeridiem: false });
+		expect(compileFormat('h').appendMeridiem).toBe(true);
+		expect(compileFormat('h A').appendMeridiem).toBe(false);
 	});
 });
 
@@ -334,5 +341,24 @@ describe('zzz fallback when Intl lacks long timezone names', () => {
 		// Fresh timestamp so no earlier formatter_cache entry can serve this call.
 		const date = new kk_date('2019-05-05 09:00:00');
 		expect(date.format('zzz')).toBe(getTimezoneAbbreviation('UTC', date.date));
+	});
+});
+
+describe('fractional seconds keep three digits on every path (moment)', () => {
+	const template = 'HH:mm:ss.SSS S SS SSSSSS';
+	const MILLISECONDS = [0, 1, 9, 10, 99, 100, 101, 999];
+
+	// a Date, a timestamp and a UTC string reach the formatter through different branches
+	test.each([
+		['Date', (ms) => new Date(ms)],
+		['timestamp', (ms) => ms],
+		['UTC string', (ms) => new Date(ms).toISOString()],
+	])('%s', (_, input) => {
+		for (const base of [Date.UTC(2024, 6, 15, 1, 2, 3), Date.UTC(1931, 6, 15, 1, 2, 3)]) {
+			for (const zone of ['UTC', 'America/New_York', 'Asia/Kolkata']) {
+				const expected = MILLISECONDS.map((n) => moment.tz(base + n, zone).format(template));
+				expect(MILLISECONDS.map((n) => new kk_date(input(base + n)).tz(zone).format(template))).toEqual(expected);
+			}
+		}
 	});
 });

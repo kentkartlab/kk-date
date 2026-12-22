@@ -31,11 +31,16 @@ describe('kk_date valid / invalid', () => {
 	});
 
 	test('is valid', () => {
-		expect(new kk_date(`${test_date} ${test_time}`).isValid()).toBe(true);
-		expect(new kk_date('Jan 2024').isValid()).toBe(true);
-		expect(new kk_date('19 Aug 2024').isValid()).toBe(true);
-		expect(new kk_date('19 Aug').isValid()).toBe(true);
-		expect(new kk_date('19 Aug 2024 14:30').isValid()).toBe(true);
+		const parsed = (input) => {
+			const date = new kk_date(input);
+			expect(date.isValid()).toBe(true);
+			return date.format('YYYY-MM-DD HH:mm:ss');
+		};
+		expect(parsed(`${test_date} ${test_time}`)).toBe('2024-08-19 23:50:59');
+		expect(parsed('Jan 2024')).toBe('2024-01-01 00:00:00');
+		expect(parsed('19 Aug 2024')).toBe('2024-08-19 00:00:00');
+		expect(parsed('19 Aug')).toBe(`${new Date().getFullYear()}-08-19 00:00:00`);
+		expect(parsed('19 Aug 2024 14:30')).toBe('2024-08-19 14:30:00');
 	});
 
 	test('duration invalid time', () => {
@@ -59,15 +64,9 @@ describe('kk_date valid / invalid', () => {
 		expect(() => date.duration('not a number')).toThrow('Invalid time');
 	});
 
-	test('not valid', () => {
-		expect(() => {
-			new kk_date('2025-01-31', 'HH:mm:ss');
-		}).toThrow();
-		expect(() => {
-			new kk_date('2025-01-31', 'HH:mm');
-		}).toThrow();
-		expect(() => {
-			new kk_date('2025-01-31', 'YYYY/MM/DD');
-		}).toThrow();
+	test('a value that does not match the given template is rejected', () => {
+		expect(() => new kk_date('2025-01-31', 'HH:mm:ss')).toThrow('Invalid format ! HH:mm:ss !');
+		expect(() => new kk_date('2025-01-31', 'HH:mm')).toThrow('Invalid format ! HH:mm !');
+		expect(() => new kk_date('2025-01-31', 'YYYY/MM/DD')).toThrow();
 	});
 });
