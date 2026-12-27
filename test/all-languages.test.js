@@ -73,9 +73,6 @@ test('what format() prints in the global language is read back and valid, in eve
 				['DD MMM YYYY', `${day} ${monthInDate(language, date, 'short')} ${year}`],
 				['dddd, DD MMMM YYYY', `${weekday.format(date)}, ${day} ${monthInDate(language, date, 'long')} ${year}`],
 			]) {
-				if (!HAS_LETTER.test(text)) {
-					continue; // (a language that prints the month as a number)
-				}
 				compared++;
 				const expected = `${year}-${pad(date.getMonth() + 1)}-${day}`;
 				const results = [

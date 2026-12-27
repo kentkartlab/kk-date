@@ -69,6 +69,8 @@ src/
 - Texts are never given to `Date`: apart from the ISO format, each engine reads them in its own way.
   `src/parse/date-text.js` reads what no template claims, like V8 does, and `src/parse/text-rules.js` rejects what does not
   really name a date.
+- `src/locale/min-weekdays.js` (the names of `dd` that `Intl` does not have) is generated from CLDR by
+  `scripts/generate-min-weekdays.js`. Run it again for a new version of CLDR.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns.
 

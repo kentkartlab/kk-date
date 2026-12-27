@@ -59,7 +59,7 @@ The examples are those of Friday, 23 August 2024, 09:05:07.045 in New York.
 | `DDDo` | Day of the year, ordinal | `236th` |
 | `dddd` | Weekday, full name | `Friday` |
 | `ddd` | Weekday, short name | `Fri` |
-| `dd` | Weekday, first two letters of the short name | `Fr` |
+| `dd` | Weekday, two letters, or more where the [language](#languages) needs them | `Fr` |
 | `d` | Weekday, 0 (Sunday) to 6 | `5` |
 | `do` | Weekday, ordinal | `5th` |
 | `e` | Weekday, 0 (first day of the week) to 6 | `5` |
@@ -136,14 +136,31 @@ new kk_date('23 Ağustos 2024', 'DD MMMM YYYY').format('MM-DD'); // '08-23'
 ## Languages
 
 `MMMM`, `MMM`, `dddd`, `ddd`, `dd` and `zzz` print the names of the engine (`Intl`) in the language of the instance, or else
-the global one. Months are always those of the Gregorian calendar, and directly behind a day they have the form they have
-in a date: `январь 2024`, but `15 января 2024`. AM and PM, ordinals and `z` are the same in every
+the global one. Months are always those of the Gregorian calendar. AM and PM, ordinals and `z` are the same in every
 language.
+
+In some languages a name depends on its place:
+
+- **The full name of a month has another form in a date** in languages like Russian, Polish, Czech, Finnish, Greek or
+  Lithuanian: `январь 2024`, but `15 января 2024`. `MMMM` has it directly behind a day (`D MMMM`, whatever text is between
+  them). In front of a day (`MMMM D`) it has it in the languages that write their own dates in this order
+  (`2024 m. sausio 15 d.` in Lithuanian) and in Greek. Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.
+- **An abbreviation is the same everywhere**: `15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`. `MMM` only has the form
+  of a date when the short name is the full one (`май 2024`, but `15 мая 2024`).
+- **A preposition is part of the template**: `D [de] MMMM` for `15 de gener` in Catalan.
+- **`dd`** is the first two letters of the short name (`ddd`). Where two days would be the same, a letter would be cut
+  apart, or nobody would write the day that way, it is the shortest name [CLDR](https://cldr.unicode.org) has: `Pt` for
+  Monday in Turkish (`Pz` is Sunday to many), `T2` in Vietnamese, `seg.` in Portuguese.
+- **`MMM` in Bulgarian and Lithuanian** is the abbreviation of CLDR (`авг`, `rugp.`): `Intl` only has the number of the month.
 
 ```javascript
 const date = new kk_date('2024-08-23');
 date.config({ locale: 'tr' }).format('dddd, DD MMMM YYYY'); // 'Cuma, 23 Ağustos 2024'
 date.config({ locale: 'fr' }).format('dddd, DD MMMM YYYY'); // 'vendredi, 23 août 2024'
+date.config({ locale: 'el' }).format('MMMM YYYY');          // 'Αύγουστος 2024'
+date.config({ locale: 'el' }).format('D MMMM YYYY');        // '23 Αυγούστου 2024'
+date.config({ locale: 'lt' }).format('YYYY [m.] MMMM D [d.]'); // '2024 m. rugpjūčio 23 d.'
+date.config({ locale: 'de' }).format('dd, DD MMM YYYY');    // 'Fr, 23 Aug 2024'
 ```
 
 For the order and the punctuation a language uses, take

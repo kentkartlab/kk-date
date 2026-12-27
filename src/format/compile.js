@@ -82,6 +82,7 @@ function pushLiteral(parts, text) {
 }
 
 const DAY_PARTS = new Set([format_part_types.DAY, format_part_types.DAY_UNPADDED, format_part_types.DAY_ORDINAL]);
+const MONTH_NUMBER_PARTS = new Set([format_part_types.MONTH, format_part_types.MONTH_UNPADDED, format_part_types.MONTH_ORDINAL]);
 
 /**
  * Whether the last token is the day of the month. A month behind it has another form in many languages:
@@ -96,6 +97,33 @@ function followsDay(parts) {
 		i--;
 	}
 	return i >= 0 && DAY_PARTS.has(parts[i].t);
+}
+
+/**
+ * Marks the months in front of a day: in some languages they have the form of a date there, too ("2024 m. sausio 15 d."). In a
+ * template with the number of the month as well ("MMMM, DD.MM.YYYY"), the name is no part of the date.
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markMonthsBeforeDay(parts) {
+	const months = [];
+	let last = null; // the token in front
+	for (let i = 0; i < parts.length; i++) {
+		const part = parts[i];
+		if (part.t === format_part_types.LITERAL) {
+			continue;
+		}
+		if (MONTH_NUMBER_PARTS.has(part.t)) {
+			return;
+		}
+		if (last !== null && (last.v === 'MMMM' || last.v === 'MMM') && DAY_PARTS.has(part.t)) {
+			months.push(last);
+		}
+		last = part;
+	}
+	for (const month of months) {
+		month.v += ' before day';
+	}
 }
 
 // Every compiled template has a number of its own, also one that is compiled again
@@ -168,6 +196,7 @@ function compileFormat(template) {
 	if (tokenCount === 0) {
 		throw new Error('template is not right');
 	}
+	markMonthsBeforeDay(parts);
 	return Object.freeze({
 		id: next_template_id++,
 		parts,

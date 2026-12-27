@@ -3,7 +3,8 @@
 const { asString } = require('../core/digits');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
-const { irregularNamesIn, isNameOfForm, getWeekdayIndex, getMonthNumber, getMinWeekdayIndex } = require('../locale/names');
+const { irregularNamesIn, isNameOfForm, getWeekdayIndex, getMonthNumber, isMinWeekday } = require('../locale/names');
+const { irregularMinWeekdays } = require('../locale/printed-names');
 const { checkHour } = require('./numeric');
 const { format_token_regex } = require('../format/compile');
 const { global_config } = require('../../constants');
@@ -126,6 +127,8 @@ function* knownNameSources(text) {
 }
 
 const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
+// the same for dd, with its own names of other characters ("T2")
+const minNameSource = (name_src) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${name_src.slice(1)}`;
 
 /**
  * Compiles a display-token template into an anchored validation RegExp plus
@@ -167,7 +170,7 @@ function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 			const spec = validator_token_map[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
 			if (spec.src === NAME_TOKEN_SRC) {
 				names = true;
-				src += name_src;
+				src += token === 'dd' ? minNameSource(name_src) : name_src;
 			} else {
 				src += spec.src;
 			}
@@ -394,7 +397,7 @@ function validateDynamicTemplate(template, input, is_strict) {
 
 /**
  * Strict weekday check: a real weekday name of the token's form (dddd long, ddd short, dd
- * two letters; any language) that, when the full date is known, names that date's weekday
+ * shorter still; any language) that, when the full date is known, names that date's weekday
  * (moment rejects "Thursday, 09 February 2024").
  *
  * @param {string} name
@@ -411,7 +414,10 @@ function isWeekdayConsistent(name, token, year, month, day) {
 	if (year === -1 || month === -1 || day === -1) {
 		return true;
 	}
-	const index = token === 'dd' ? getMinWeekdayIndex(name) : getWeekdayIndex(name);
+	if (token === 'dd') {
+		return isMinWeekday(name, getDayOfWeek(year, month, day));
+	}
+	const index = getWeekdayIndex(name);
 	return index === -1 || index === getDayOfWeek(year, month, day);
 }
 

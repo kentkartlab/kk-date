@@ -91,9 +91,6 @@ test('what is printed is read back and valid', () => {
 		for (const date of DATES) {
 			for (const template of ['DD MMMM YYYY', 'DD MMM YYYY', 'dddd, DD MMMM YYYY']) {
 				const text = show(date, locale, template);
-				if (!/\p{L}/u.test(text)) {
-					continue; // (cs, fi, lt and sk print the short month as a number)
-				}
 				kk_date.config({ locale });
 				expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${date.toISOString().slice(0, 10)}`);
 				expect(`${text} ${kk_date.isValid(text, template, true)}`).toBe(`${text} true`);

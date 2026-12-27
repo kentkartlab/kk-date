@@ -170,6 +170,16 @@ describe('names', () => {
 		expect(() => new kk_date('15 января 2024')).toThrow('Invalid Date');
 	});
 
+	test('without formatToParts(), Greek and Lithuanian have the names Intl prints alone', () => {
+		const january = (locale) => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(0);
+		Intl.DateTimeFormat.prototype.formatToParts = undefined;
+		const kk_date = load();
+		for (const locale of ['el', 'lt']) {
+			expect(new kk_date('2024-01-15').config({ locale }).format('MMMM YYYY')).toBe(`${january(locale)} 2024`);
+			expect(new kk_date('2024-01-15').config({ locale }).format('YYYY MMMM DD')).toBe(`2024 ${january(locale)} 15`);
+		}
+	});
+
 	test('when the parts have no month, the name alone is read', () => {
 		const { formatToParts } = Intl.DateTimeFormat.prototype;
 		Intl.DateTimeFormat.prototype.formatToParts = function (date) {

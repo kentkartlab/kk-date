@@ -28397,7 +28397,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",
@@ -28477,7 +28477,7 @@
 			"value": 1724111459
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",
@@ -28487,7 +28487,7 @@
 			"value": 1724111459345
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",

@@ -1,6 +1,7 @@
 // Month and weekday names in every language Intl has, for parsing and strict validation.
 
 const { boundedSet } = require('../core/bounded-set');
+const { nameFormatter, monthNames, minWeekdayNames } = require('./printed-names');
 const { iso6391_languages, other_languages, global_config, month_numbers, day_numbers } = require('../../constants');
 
 const REGULAR_NAME_REGEX = /^[\p{L}\p{M}.]+$/u;
@@ -33,35 +34,25 @@ function foldName(name) {
 }
 
 /**
- * A formatter for the names kk-date prints and reads. Dates are always Gregorian here, so the month
- * has to be, too: some locales default to another calendar ("fa": 15 January is in the month of Dey).
- *
- * @param {string} locale
- * @param {Intl.DateTimeFormatOptions} options
- * @returns {Intl.DateTimeFormat}
- */
-function nameFormatter(locale, options) {
-	return new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory' });
-}
-
-/**
  * Names by their folded form. Asking Intl for them costs about a tenth of a millisecond for each kind of
  * name, so nothing is asked for before a text needs it.
  *
  * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekday_sets: Map<string, number>,
- * forms: Object<string, Set<string>>, irregular: Map<string, Set<string>>}} months: 1-12, or 0 for a name that is a
- * different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekday_sets: the days a name stands
- * for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in Czech;
- * forms: the names format() prints for a token, for strict validation (like moment: MMMM and dddd long, MMM
- * and ddd short, dd the first two letters); irregular: names of more than one word of letters, as printed
- * ("tháng 1", "segunda-feira", "1月"), by the first two characters of their folded form
+ * min_weekday_sets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Set<string>>}} months:
+ * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekday_sets:
+ * the days a name stands for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in
+ * Czech; min_weekday_sets: the same for the names of dd, which only a template with dd reads; forms: the names format()
+ * prints for a token, for strict validation (like moment: MMMM and dddd long, MMM and ddd short); irregular: names of
+ * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), by the first two characters of their
+ * folded form
  */
 function emptyTable() {
 	return {
 		months: new Map(),
 		weekdays: new Map(),
 		weekday_sets: new Map(),
-		forms: { MMMM: new Set(), MMM: new Set(), dddd: new Set(), ddd: new Set(), dd: new Set() },
+		min_weekday_sets: new Map(),
+		forms: { MMMM: new Set(), MMM: new Set(), dddd: new Set(), ddd: new Set() },
 		irregular: new Map(),
 	};
 }
@@ -84,12 +75,11 @@ function isSupported(language) {
  * @param {(name: string, month: number, token: string) => void} add
  */
 function eachMonthName(language, add) {
-	const long = nameFormatter(language, { month: 'long' });
-	const short = nameFormatter(language, { month: 'short' });
+	const long = monthNames(language, 'MMMM');
+	const short = monthNames(language, 'MMM');
 	for (let month = 1; month < 13; month++) {
-		const date = new Date(2021, month, 0);
-		add(long.format(date), month, 'MMMM');
-		add(short.format(date), month, 'MMM');
+		add(long[month - 1], month, 'MMMM');
+		add(short[month - 1], month, 'MMM');
 	}
 }
 
@@ -121,16 +111,29 @@ function eachMonthNameInDate(language, add) {
  * Hands every weekday name of a language to `add`.
  *
  * @param {string} language
- * @param {(name: string, weekday: number, token: string) => void} add - weekday: 1 (Monday) - 7
+ * @param {(name: string, weekday: number, token: string, short?: string) => void} add - weekday: 1 (Monday) - 7; short: the
+ * short name of the day, for the token dd
  */
 function eachWeekdayName(language, add) {
 	const long = nameFormatter(language, { weekday: 'long' });
 	const short = nameFormatter(language, { weekday: 'short' });
+	const short_names = [];
 	for (let weekday = 1; weekday < 8; weekday++) {
 		const date = new Date(2021, 1, weekday); // 1 February 2021 was a Monday
 		add(long.format(date), weekday, 'dddd');
 		add(short.format(date), weekday, 'ddd');
+		short_names[weekday % 7] = short.format(date);
 	}
+	// Up to 5.2.0, dd was the first two letters in every language. They are still read ("Pz", Monday in Turkish), unless
+	// they are another day now ("B." is Sunday in Azeri, "B.E." Monday).
+	const min_names = minWeekdayNames(short.resolvedOptions().locale, short_names);
+	short_names.forEach((name, i) => {
+		const letters = name.slice(0, 2);
+		add(min_names[i], i || 7, 'dd', name);
+		if (!min_names.includes(letters)) {
+			add(letters, i || 7, 'dd', name);
+		}
+	});
 }
 
 /**
@@ -151,11 +154,11 @@ function addForm(table, name, folded, token) {
 
 function addWeekday(table, name, weekday, token) {
 	const folded = foldName(name);
-	table.weekdays.set(folded, weekday);
-	table.weekday_sets.set(folded, (table.weekday_sets.get(folded) ?? 0) | (1 << (weekday % 7)));
-	addForm(table, name, folded, token);
-	if (token === 'ddd') {
-		addForm(table, name.slice(0, 2), foldName(name.slice(0, 2)), 'dd');
+	const sets = token === 'dd' ? table.min_weekday_sets : table.weekday_sets;
+	sets.set(folded, (sets.get(folded) ?? 0) | (1 << (weekday % 7)));
+	if (token !== 'dd') {
+		table.weekdays.set(folded, weekday);
+		addForm(table, name, folded, token);
 	}
 }
 
@@ -254,8 +257,8 @@ function* tableOfOthers() {
 			addMonth(table, name, known === undefined || known === number ? number : 0, token);
 		}
 	};
-	const weekday = (name, number, token) => {
-		if (!SHORT_WORD_REGEX.test(foldName(name))) {
+	const weekday = (name, number, token, short = name) => {
+		if (!SHORT_WORD_REGEX.test(foldName(short))) {
 			addWeekday(table, name, number, token);
 		}
 	};
@@ -391,6 +394,9 @@ function isCommonMonth(monthName) {
  */
 function isNameOfForm(name, token) {
 	const folded = foldName(name);
+	if (token === 'dd') {
+		return minWeekdays(folded) !== 0;
+	}
 	return languageTable(configuredLanguage()).forms[token].has(folded) || sharedTable(folded).forms[token].has(folded);
 }
 
@@ -489,40 +495,26 @@ function takeLocaleNamesUsed() {
 }
 
 /**
- * Two-letter weekday form ("Fr") to its day number via the short names it abbreviates; the
- * configured locale's language first (across languages "Th" is Thursday in English but the
- * Vietnamese "Th 2".."Th 7" are Monday..Saturday).
+ * The days a name of dd ("Fr") stands for: in the language of the configured locale, else in any other (across
+ * languages "Th" is Thursday in English, but up to 5.2.0 it was Monday to Saturday in Vietnamese).
  *
- * @param {string} name
- * @returns {number} 0-6, or -1 when ambiguous/unknown
+ * @param {string} folded
+ * @returns {number} as bits (Sunday = 1 << 0), 0 when it is none
  */
-function getMinWeekdayIndex(name) {
-	const start = foldName(name);
-	const common = common_table.get();
-	const table = common.forms.dd.has(start) ? common : other_table.get();
-	const own = dayStartingWith(languageTable(configuredLanguage()), start);
-	return own === -1 ? dayStartingWith(table, start) : own;
+function minWeekdays(folded) {
+	const own = languageTable(configuredLanguage()).min_weekday_sets.get(folded);
+	return own ?? common_table.get().min_weekday_sets.get(folded) ?? other_table.get().min_weekday_sets.get(folded) ?? 0;
 }
 
 /**
- * The day all short weekday names that start with a text stand for.
+ * Whether a name of dd stands for a weekday.
  *
- * @param {Object} table
- * @param {string} start - folded
- * @returns {number} 0-6, or -1 when there is none or more than one
+ * @param {string} name
+ * @param {number} weekday - 0-6, Sunday = 0
+ * @returns {boolean}
  */
-function dayStartingWith(table, start) {
-	let found = -1;
-	for (const short of table.forms.ddd) {
-		if (short.slice(0, 2) === start) {
-			const index = getWeekdayIndex(short);
-			if (found !== -1 && found !== index) {
-				return -1;
-			}
-			found = index;
-		}
-	}
-	return found;
+function isMinWeekday(name, weekday) {
+	return (minWeekdays(foldName(name)) & (1 << weekday)) !== 0;
 }
 
 module.exports = {
@@ -539,5 +531,5 @@ module.exports = {
 	isValidDayName,
 	namesOtherWeekday,
 	takeLocaleNamesUsed,
-	getMinWeekdayIndex,
+	isMinWeekday,
 };

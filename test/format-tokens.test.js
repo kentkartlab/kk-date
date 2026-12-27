@@ -78,10 +78,11 @@ describe('weekday tokens', () => {
 	});
 
 	test('dd is locale-aware and consistent with ddd', () => {
-		const date = new kk_date(test_datetime).config({ locale: 'tr-tr' });
-		// Exact spelling is ICU data — pin only the derivation from the short name.
+		const date = new kk_date(test_datetime).config({ locale: 'de' });
 		expect(date.format('dd')).toBe(date.format('ddd').slice(0, 2));
 		expect(date.format('dd')).toHaveLength(2);
+		// ("Pz" of "Pzt", Monday, would be Sunday to many readers: see printed-names.test.js)
+		expect(date.config({ locale: 'tr-tr' }).format('ddd dd')).toBe('Pzt Pt');
 	});
 });
 

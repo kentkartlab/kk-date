@@ -1,12 +1,12 @@
-// Intl name formatters (dddd, MMMM, ...) and the locale/options of the toLocale*() methods.
+// The names format() prints (dddd, MMMM, ...) and the locale/options of the toLocale*() methods.
 
 const { boundedSet } = require('../core/bounded-set');
 const { effectiveTimezone } = require('../core/instance');
-const { nameFormatter } = require('./names');
+const { GREEK_REGEX, nameFormatter, monthNames, monthsAmong, weekdayNames } = require('./printed-names');
 const { displayed_names, global_config } = require('../../constants');
 
 // Intl options per locale-aware name token. dd is a formatting-only token (never in
-// format_types): the short weekday name, sliced to 2 chars by displayedName.
+// format_types), made of the short weekday name (see weekdayNames()).
 const name_token_options = {
 	dddd: { weekday: 'long' },
 	ddd: { weekday: 'short' },
@@ -15,13 +15,13 @@ const name_token_options = {
 	MMM: { month: 'short' },
 };
 const LETTER_REGEX = /\p{L}/u;
-// The same behind a day ("15 января"), see compileFormat()
+// A month next to a day, see compileFormat()
 const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM' };
-const displayed_tokens = [...Object.keys(name_token_options), ...Object.keys(IN_DATE)];
+const BEFORE_DAY = { 'MMMM before day': 'MMMM', 'MMM before day': 'MMM' };
+const displayed_tokens = [...Object.keys(name_token_options), ...Object.keys(IN_DATE), ...Object.keys(BEFORE_DAY)];
 
 /**
- * The name of a month or a weekday as format() prints it. It depends on nothing but the language: Intl is
- * asked once, for all names of the token.
+ * The name of a month or a weekday as format() prints it.
  *
  * @param {string} locale
  * @param {string} token - one of displayed_tokens
@@ -29,34 +29,43 @@ const displayed_tokens = [...Object.keys(name_token_options), ...Object.keys(IN_
  * @returns {string}
  */
 function displayedName(locale, token, index) {
+	return displayedNames(locale, token)[index];
+}
+
+/**
+ * All names of a token. They depend on nothing but the language: Intl is asked once.
+ *
+ * @param {string} locale
+ * @param {string} token - one of displayed_tokens
+ * @returns {string[]}
+ */
+function displayedNames(locale, token) {
 	let tables = displayed_names.get(locale);
 	if (tables === undefined) {
 		tables = {};
 		boundedSet(displayed_names, locale, tables);
 	}
 	let names = tables[token];
-	if (names === undefined && IN_DATE[token] !== undefined) {
-		names = monthsInDate(locale, IN_DATE[token]);
-		tables[token] = names;
-	}
 	if (names === undefined) {
-		const formatter = nameFormatter(locale, { ...name_token_options[token], timeZone: 'UTC' });
-		names = [];
-		for (let i = 0; i < (token[0] === 'M' ? 12 : 7); i++) {
-			// 2024-01-07 is a Sunday
-			const name = formatter.format(token[0] === 'M' ? Date.UTC(2024, i, 15) : Date.UTC(2024, 0, 7 + i));
-			names.push(token === 'dd' ? name.slice(0, 2) : name); // (the closest to moment's "min" weekday names)
+		if (IN_DATE[token] !== undefined) {
+			names = monthsInDate(locale, IN_DATE[token]);
+		} else if (BEFORE_DAY[token] !== undefined) {
+			tables.isInflected = tables.isInflected ?? isInflectedBeforeDay(locale);
+			names = displayedNames(locale, tables.isInflected ? `${BEFORE_DAY[token]} in date` : BEFORE_DAY[token]);
+		} else {
+			names = token[0] === 'M' ? monthNames(locale, token) : weekdayNames(locale, token);
 		}
 		tables[token] = names;
 	}
-	return names[index];
+	return names;
 }
 
 /**
- * The months as they are written behind a day. Most languages have no other form for that. The one Intl
+ * The months as they are written in a date. Most languages have no other form for that. The one Intl
  * prints is not taken when it is only a number ("1", with a separate "月"), nor when it only has a preposition
- * in front (Catalan "de gener", "d’abril": it belongs to the template). Neither has an abbreviation another form: a short
- * name is only inflected when it is the full one ("май", "15 мая").
+ * in front (Catalan "de gener", "d’abril": it belongs to the template). An abbreviation is the same everywhere, also
+ * where Intl writes another one in a date ("15. Jan." in German, "Jan" alone): of the short names, only those that are
+ * the full ones take the form of a date ("май", "15 мая").
  *
  * @param {string} locale
  * @param {string} token - MMMM or MMM
@@ -64,18 +73,39 @@ function displayedName(locale, token, index) {
  */
 function monthsInDate(locale, token) {
 	const formatter = nameFormatter(locale, { ...name_token_options[token], day: 'numeric', timeZone: 'UTC' });
-	return Array.from({ length: 12 }, (_, month) => {
-		const alone = displayedName(locale, token, month);
-		if (typeof formatter.formatToParts !== 'function' || alone !== displayedName(locale, 'MMMM', month)) {
+	const names = displayedNames(locale, token);
+	if (typeof formatter.formatToParts !== 'function') {
+		return names;
+	}
+	const full_names = displayedNames(locale, 'MMMM');
+	return monthsAmong(formatter).map(({ name, behind }, month) => {
+		const alone = names[month];
+		if (alone !== full_names[month] || !LETTER_REGEX.test(name)) {
 			return alone;
 		}
-		const inDate = formatter.formatToParts(Date.UTC(2024, month, 15)).find(({ type }) => type === 'month')?.value;
-		if (inDate === undefined || !LETTER_REGEX.test(inDate)) {
-			return alone;
-		}
-		const hasPreposition = inDate.endsWith(alone) && /[\s'’]$/.test(inDate.slice(0, -alone.length));
-		return hasPreposition ? alone : inDate;
+		// (Japanese numbers can be letters, too: "八", with a separate "月")
+		const isNumber = alone === name + behind.slice(0, Math.max(alone.length - name.length, 0));
+		const hasPreposition = name.endsWith(alone) && /[\s'’]$/.test(name.slice(0, -alone.length));
+		return isNumber || hasPreposition ? alone : name;
 	});
+}
+
+/**
+ * Whether a month has the form of a date in front of a day as well. It has in the languages whose own dates are
+ * written that way ("2024 m. sausio 15 d." in Lithuanian), and in Greek, where Intl has that form everywhere but in
+ * front of a year. In all others "январь 15" is no date of the language, and the month is printed as it stands
+ * alone, like in moment.
+ *
+ * @param {string} locale
+ * @returns {boolean}
+ */
+function isInflectedBeforeDay(locale) {
+	const date = nameFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+	if (typeof date.formatToParts !== 'function') {
+		return false;
+	}
+	const order = date.formatToParts(0).map(({ type }) => type);
+	return order.indexOf('month') < order.indexOf('day') || GREEK_REGEX.test(displayedNames(locale, 'MMMM')[0]);
 }
 
 /**
