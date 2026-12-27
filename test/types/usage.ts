@@ -40,7 +40,7 @@ const chained: kk_date = date
 	.add(5, 'milliseconds')
 	.set('hours', 0)
 	.set('quarters', 4)
-	.set('milliseconds', 5)
+	.set('milliseconds', '5')
 	.startOf('weeks')
 	.startOf('quarters')
 	.endOf('days')
@@ -62,6 +62,10 @@ const localized: string = date.toLocaleDateString({ dateStyle: 'long' });
 date.add(1, 'day');
 // @ts-expect-error
 date.set('weeks', 1);
+// @ts-expect-error
+date.set('hours', null);
+// @ts-expect-error
+date.set('hours', true);
 // @ts-expect-error
 date.get('weeks');
 // @ts-expect-error

@@ -267,11 +267,15 @@ Sets one [field](#units). Setting the year, the quarter or the month keeps the d
 month; other values out of range roll over. Another quarter keeps the place of the month: August, the second month of
 its quarter, becomes November in quarter 4.
 
+The integer part of `value` counts. A text has to be a plain decimal number (`'5'`, from a form); every other value that is
+no finite number throws `'Invalid Date'`.
+
 ```javascript
 new kk_date('2024-08-23 10:30').set('hours', 0).format('YYYY-MM-DD HH:mm'); // '2024-08-23 00:30'
 new kk_date('2024-01-31').set('months', 1).format('YYYY-MM-DD');            // '2024-02-29'
 new kk_date('2024-08-31').set('quarters', 4).format('YYYY-MM-DD');          // '2024-11-30'
 new kk_date('2024-08-23').set('days', 32).format('YYYY-MM-DD');             // '2024-09-01'
+new kk_date('2024-08-23').set('hours', null);                               // throws 'Invalid Date'
 ```
 
 #### `get(unit)`
@@ -672,7 +676,7 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 
 | Message | Reason |
 |---------|--------|
-| `Invalid Date` | The input is no date, or a result is outside the range of `Date` (the years -271821 to 275760) |
+| `Invalid Date` | The input is no date, the value for `set()` is no number, or a result is outside the range of `Date` (the years -271821 to 275760) |
 | `Invalid Date: … occurs twice in …`, `… does not exist in …` | `disambiguation: 'reject'` |
 | `Invalid format ! … !` | The text does not match the format |
 | `Unsupported Format! … !` | The format is not a predefined one |

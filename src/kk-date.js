@@ -1,6 +1,6 @@
 // The KkDate class, the global configuration and the static API.
 
-const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound } = require('./core/numbers');
+const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, decimalNumber } = require('./core/numbers');
 const {
 	EMPTY_TEMP_CONFIG,
 	ownTempConfig,
@@ -608,11 +608,15 @@ class KkDate {
 	 * set method of Date instances changes
 	 *
 	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'months'|'quarters'|'years'} type - The unit of time type
-	 * @param {number} value
+	 * @param {number|string} value - its integer part counts; a text has to be a plain decimal number ('5')
 	 * @returns {KkDate}
 	 */
 	set(type, value) {
 		isInvalid(this.date);
+		if (typeof value !== 'number') {
+			// the setters of Date would take null, '', true and [] for numbers; NaN ends as 'Invalid Date' in moveTo()
+			value = decimalNumber(value);
+		}
 		// The wall clock in this instance's timezone is edited, then resolved back to an instant at
 		// the new date's own offset (a DST change between the two dates keeps the wall-clock time).
 		const timezone = effectiveTimezone(this);
@@ -626,23 +630,23 @@ class KkDate {
 			let wallDelta;
 			switch (type) {
 				case 'milliseconds':
-					wallDelta = Math.trunc(+value) - original.getMilliseconds();
+					wallDelta = Math.trunc(value) - original.getMilliseconds();
 					local.setMilliseconds(value);
 					break;
 				case 'seconds':
-					wallDelta = (Math.trunc(+value) - original.getSeconds()) * 1000;
+					wallDelta = (Math.trunc(value) - original.getSeconds()) * 1000;
 					local.setSeconds(value);
 					break;
 				case 'minutes':
-					wallDelta = (Math.trunc(+value) - original.getMinutes()) * 60000;
+					wallDelta = (Math.trunc(value) - original.getMinutes()) * 60000;
 					local.setMinutes(value);
 					break;
 				case 'hours':
-					wallDelta = (Math.trunc(+value) - original.getHours()) * HOUR_MS;
+					wallDelta = (Math.trunc(value) - original.getHours()) * HOUR_MS;
 					local.setHours(value);
 					break;
 				case 'days':
-					wallDelta = (Math.trunc(+value) - original.getDate()) * DAY_MS;
+					wallDelta = (Math.trunc(value) - original.getDate()) * DAY_MS;
 					local.setDate(value);
 					break;
 				case 'months':
@@ -654,11 +658,11 @@ class KkDate {
 					const day = original.getDate();
 					let target = month;
 					if (type === 'months') {
-						target = Math.trunc(+value);
+						target = Math.trunc(value);
 					} else if (type === 'quarters') {
 						target = monthInQuarter(value, month);
 					} else {
-						target += (Math.trunc(+value) - year) * 12;
+						target += (Math.trunc(value) - year) * 12;
 					}
 					// normalized target month (12 -> January of the next year), day clamped like moment
 					const targetYear = year + Math.floor(target / 12);

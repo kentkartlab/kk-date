@@ -36,6 +36,21 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		}
 	});
 
+	// The setters of Date make a number of everything: null, '' and [] are 0 there, true and [1] are 1. set('years', null)
+	// was the year 0, set('days', '') the last day of the month before.
+	test.each(UNITS)("set('%s') with a value that only Date takes for a number", (unit) => {
+		const values = [null, '', ' ', '\t', true, false, [], [5], ['5'], new Date(5), new Number(5), Symbol('5'), 5n, () => 5, { valueOf: () => 5 }];
+		for (const value of values) {
+			expectRejected((date) => date.set(unit, value), 'Invalid Date');
+		}
+	});
+
+	test.each(UNITS)("set('%s') with a text that is no plain decimal number", (unit) => {
+		for (const value of ['5 hours', '0x10', '1e1', 'Infinity', 'NaN', '1,5', '1.', '.5', '--5', '5n', '\u0665', '9'.repeat(400)]) {
+			expectRejected((date) => date.set(unit, value), 'Invalid Date');
+		}
+	});
+
 	test.each([...UNITS, 'weeks'])("add('%s') past the last representable instant", (unit) => {
 		for (const amount of [1e20, -1e20, Number.MAX_VALUE]) {
 			expectRejected((date) => date.add(amount, unit), 'Invalid Date');
@@ -79,12 +94,21 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		}
 	});
 
-	test('set() keeps converting numeric values like the Date setters', () => {
+	test('set() reads a plain decimal number in a text, and takes the integer part of a fraction', () => {
 		const date = (type, value) => new kk_date('2024-01-31 10:20:30').set(type, value).format('YYYY-MM-DD HH:mm:ss');
 		expect(date('hours', '5')).toBe('2024-01-31 05:20:30');
-		expect(date('hours', null)).toBe('2024-01-31 00:20:30');
+		expect(date('hours', '05')).toBe('2024-01-31 05:20:30');
+		expect(date('hours', '+5')).toBe('2024-01-31 05:20:30');
+		expect(date('hours', '-1')).toBe('2024-01-30 23:20:30');
+		expect(date('hours', '5.9')).toBe('2024-01-31 05:20:30');
+		expect(date('hours', 5.9)).toBe('2024-01-31 05:20:30');
+		expect(date('hours', -0.5)).toBe('2024-01-31 00:20:30');
 		expect(date('days', 0)).toBe('2023-12-31 10:20:30');
 		expect(date('months', '1')).toBe('2024-02-29 10:20:30');
+		expect(date('quarters', '2')).toBe('2024-04-30 10:20:30');
+		expect(date('quarters', 2.9)).toBe('2024-04-30 10:20:30');
+		expect(date('years', '2025')).toBe('2025-01-31 10:20:30');
+		expect(new kk_date('2024-01-31 10:20:30').set('milliseconds', '45').format('ss.SSS')).toBe('30.045');
 	});
 });
 
@@ -105,6 +129,7 @@ describe('names every object inherits are not units', () => {
 
 	test('a wrong unit is reported before a wrong value', () => {
 		expect(() => new kk_date('2024-01-31').set('bogus', Number.NaN)).toThrow('type wrong');
+		expect(() => new kk_date('2024-01-31').set('bogus', null)).toThrow('type wrong');
 		expect(() => new kk_date('2024-01-31').add(1e20, 'bogus')).toThrow('type is wrong');
 	});
 });

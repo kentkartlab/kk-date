@@ -198,12 +198,12 @@ declare class KkDate {
 	 * instance). Months are 0-based, quarters 1-based (the month moves by the difference of the quarters);
 	 * setting months, quarters or years clamps the day to the target month like moment (Jan 31 → set
 	 * February → Feb 28/29); other units overflow like Date. Throws `'Invalid Date'`, leaving the instance
-	 * unchanged, when the value is not a number or the result is outside the range of `Date`.
+	 * unchanged, when the value is not a finite number or the result is outside the range of `Date`.
 	 * @param type - Unit to set
-	 * @param value - Value to set
+	 * @param value - Value to set, of which the integer part counts. A string has to be a plain decimal number ('5')
 	 * @returns This instance for chaining
 	 */
-	set(type: KkDate.TimeUnit, value: number): this;
+	set(type: KkDate.TimeUnit, value: number | string): this;
 
 	/**
 	 * Gets a specific unit of the date (months 0-11, quarters 1-4, days: day of the month)
