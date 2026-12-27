@@ -45,20 +45,20 @@ describe('kk_date valid / invalid', () => {
 
 	test('duration invalid time', () => {
 		expect(() => kk_date.duration('')).toThrow('Invalid time');
-		expect(() => kk_date.duration(0)).toThrow('Invalid time');
-		expect(() => kk_date.duration(-3)).toThrow('Invalid time');
+		expect(() => kk_date.duration(0.5)).toThrow('Invalid time');
+		expect(() => kk_date.duration(Number.NaN)).toThrow('Invalid time');
 	});
 
 	test('duration invalid type', () => {
 		expect(() => kk_date.duration(10, 'day')).toThrow('Invalid type');
 		expect(() => kk_date.duration(10, '')).toThrow('Invalid type');
 		expect(() => kk_date.duration(10)).toThrow('Invalid type');
+		expect(() => kk_date.duration(0)).toThrow('Invalid type');
+		expect(() => kk_date.duration(-3)).toThrow('Invalid type');
 	});
 
 	test('duration with invalid inputs', () => {
 		const date = new kk_date();
-		expect(() => date.duration(-1)).toThrow('Invalid time');
-		expect(() => date.duration(0)).toThrow('Invalid time');
 		expect(() => date.duration(null)).toThrow('Invalid time');
 		expect(() => date.duration(undefined)).toThrow('Invalid time');
 		expect(() => date.duration('not a number')).toThrow('Invalid time');

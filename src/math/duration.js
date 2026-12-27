@@ -1,12 +1,13 @@
 // kk_date.duration().
 
+const { DAY_MS } = require('../core/numbers');
 const { timeInMilliseconds } = require('../../constants');
 
 /**
- * @description It divides the date string into parts and returns an object.
- * @param {string} time
- * @param {"years" | "months" | "weeks" | "days" | "hours" | "minutes" | "seconds"} type
- * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asYears: function(): number}}
+ * @description A length of time, divided into parts. Every part has the sign of the whole.
+ * @param {number} time - a whole number, also zero or negative
+ * @param {"years" | "quarters" | "months" | "weeks" | "days" | "hours" | "minutes" | "seconds" | "milliseconds"} type
+ * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asQuarters: function(): number, asYears: function(): number}}
  * @example
  * // Example usage:
  * const result = duration(1234, 'minutes');
@@ -17,18 +18,47 @@ function duration(time, type) {
 	if (!Number.isInteger(time)) {
 		throw new Error('Invalid time');
 	}
-	const _milliseconds = time * timeInMilliseconds[type];
+	const length = timeInMilliseconds[type];
+	if (typeof length !== 'number') {
+		throw new Error('Invalid type');
+	}
+	// (|| 0: a zero has no sign)
+	const _milliseconds = time * length || 0;
+	const sign = time < 0 ? -1 : 1;
+	const signed = (count) => sign * count || 0;
 
-	const response = {
-		years: 0,
-		months: 0,
-		weeks: 0,
-		days: 0,
-		hours: 0,
-		minutes: 0,
-		seconds: 0,
-		milliseconds: 0,
-		$kk_date: { milliseconds: 0 },
+	// The milliseconds of a long duration are no exact number any more, so the years are counted in the unit itself:
+	// after `cycle` units a whole number of years is over (365 weeks are 7 years), and less than that is exact.
+	const amount = Math.abs(time);
+	const cycle = length < DAY_MS ? timeInMilliseconds.years / length : 365;
+	let rest = (amount % cycle) * length;
+	let years = Math.floor(rest / timeInMilliseconds.years);
+	rest -= years * timeInMilliseconds.years;
+	if (amount >= cycle) {
+		years += Math.floor(amount / cycle) * ((cycle * length) / timeInMilliseconds.years);
+	}
+	const months = Math.floor(rest / timeInMilliseconds.months);
+	rest -= months * timeInMilliseconds.months;
+	const weeks = Math.floor(rest / timeInMilliseconds.weeks);
+	rest -= weeks * timeInMilliseconds.weeks;
+	const days = Math.floor(rest / timeInMilliseconds.days);
+	rest -= days * timeInMilliseconds.days;
+	const hours = Math.floor(rest / timeInMilliseconds.hours);
+	rest -= hours * timeInMilliseconds.hours;
+	const minutes = Math.floor(rest / timeInMilliseconds.minutes);
+	rest -= minutes * timeInMilliseconds.minutes;
+	const seconds = Math.floor(rest / timeInMilliseconds.seconds);
+
+	return {
+		years: signed(years),
+		months: signed(months),
+		weeks: signed(weeks),
+		days: signed(days),
+		hours: signed(hours),
+		minutes: signed(minutes),
+		seconds: signed(seconds),
+		milliseconds: signed(rest - seconds * timeInMilliseconds.seconds),
+		$kk_date: { milliseconds: _milliseconds },
 		asMilliseconds: () => _milliseconds,
 		asSeconds: () => _milliseconds / timeInMilliseconds.seconds,
 		asMinutes: () => _milliseconds / timeInMilliseconds.minutes,
@@ -36,36 +66,9 @@ function duration(time, type) {
 		asDays: () => _milliseconds / timeInMilliseconds.days,
 		asWeeks: () => _milliseconds / timeInMilliseconds.weeks,
 		asMonths: () => _milliseconds / timeInMilliseconds.months,
+		asQuarters: () => _milliseconds / timeInMilliseconds.quarters,
 		asYears: () => _milliseconds / timeInMilliseconds.years,
 	};
-
-	if (!time || typeof time !== 'number' || time < 0) {
-		throw new Error('Invalid time');
-	}
-
-	if (typeof timeInMilliseconds[type] !== 'number') {
-		throw new Error('Invalid type');
-	}
-
-	response.$kk_date.milliseconds = _milliseconds;
-	let milliseconds = _milliseconds;
-	response.years = Math.floor(milliseconds / timeInMilliseconds.years);
-	milliseconds = milliseconds % timeInMilliseconds.years;
-	response.months = Math.floor(milliseconds / timeInMilliseconds.months);
-	milliseconds = milliseconds % timeInMilliseconds.months;
-	response.weeks = Math.floor(milliseconds / timeInMilliseconds.weeks);
-	milliseconds = milliseconds % timeInMilliseconds.weeks;
-	response.days = Math.floor(milliseconds / timeInMilliseconds.days);
-	milliseconds = milliseconds % timeInMilliseconds.days;
-	response.hours = Math.floor(milliseconds / timeInMilliseconds.hours);
-	milliseconds = milliseconds % timeInMilliseconds.hours;
-	response.minutes = Math.floor(milliseconds / timeInMilliseconds.minutes);
-	milliseconds = milliseconds % timeInMilliseconds.minutes;
-	response.seconds = Math.floor(milliseconds / timeInMilliseconds.seconds);
-	milliseconds = milliseconds % timeInMilliseconds.seconds;
-	response.milliseconds = milliseconds;
-
-	return response;
 }
 
 module.exports = { duration };

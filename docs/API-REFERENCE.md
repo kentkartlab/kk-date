@@ -526,16 +526,18 @@ kk_date.isValid('Monday, 23 August 2024', 'dddd, DD MMMM YYYY', true); // false 
 #### `duration(time, unit)`
 
 A length of time, split into `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` and `milliseconds`. `time` is a
-positive whole number of a [unit](#units). Without a date to count from, a month has 31 days, a
+whole number of a [unit](#units); when it is negative, so are all parts. Without a date to count from, a month has 31 days, a
 quarter three such months and a year 365 days; for the months between two dates use [`diff()`](#diffdate-unit-is_decimal).
 
 The methods `asMilliseconds()`, `asSeconds()`, `asMinutes()`, `asHours()`, `asDays()`, `asWeeks()`, `asMonths()`,
-and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration.
+`asQuarters()` and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration.
 
 ```javascript
 const flight = kk_date.duration(1530, 'minutes');
 [flight.days, flight.hours, flight.minutes]; // [1, 1, 30]
 flight.asHours();                            // 25.5
+const early = kk_date.duration(-90, 'minutes');
+[early.hours, early.minutes];                // [-1, -30]
 kk_date.duration(1.5, 'hours');              // throws 'Invalid time'
 ```
 

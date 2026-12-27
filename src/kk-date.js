@@ -849,7 +849,7 @@ class KkDate {
 
 	/**
 	 * @description It divides the date string into parts and returns an object.
-	 * @param {number} time - Duration in seconds
+	 * @param {number} time - Duration in seconds, a whole number (also zero or negative)
 	 * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number}}
 	 */
 	duration(time) {

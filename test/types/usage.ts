@@ -47,7 +47,8 @@ const chained: kk_date = date
 	.tz('UTC')
 	.config({ locale: 'tr' });
 date.add(kk_date.duration(90, 'minutes'));
-const quarter: number = date.get('quarters');
+date.add(kk_date.duration(-1500, 'milliseconds'));
+const quarter: number = date.get('quarters') + kk_date.duration(2, 'quarters').asQuarters();
 const everyQuarter: string[] = date.diff_range('2025-08-23', 'quarters');
 const unit: kk_date.TimeUnit = 'milliseconds';
 const period: kk_date.PeriodUnit = unit;

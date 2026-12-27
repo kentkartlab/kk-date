@@ -259,7 +259,7 @@ declare class KkDate {
 
 	/**
 	 * Creates a duration object from time value (in seconds)
-	 * @param time - Time value in seconds
+	 * @param time - Time value in seconds: a whole number, also zero or negative
 	 */
 	duration(time: number): KkDate.DurationResult;
 
@@ -640,7 +640,7 @@ declare namespace KkDate {
 	}
 
 	/**
-	 * Duration result object
+	 * Duration result object. Every part, and the result of every method, has the sign of the whole
 	 */
 	interface DurationResult {
 		years: number;
@@ -659,6 +659,7 @@ declare namespace KkDate {
 		asDays(): number;
 		asWeeks(): number;
 		asMonths(): number;
+		asQuarters(): number;
 		asYears(): number;
 	}
 
@@ -689,9 +690,9 @@ declare namespace KkDate {
 
 	/**
 	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
-	 * @param time - A positive whole number
+	 * @param time - A whole number, also zero or negative
 	 * @param type - Time unit
-	 * @throws Error('Invalid time') for what is no positive whole number
+	 * @throws Error('Invalid time') for a fraction or what is no number
 	 */
 	function duration(time: number, type: PeriodUnit): DurationResult;
 
