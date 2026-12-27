@@ -1,6 +1,6 @@
 // The KkDate class, the global configuration and the static API.
 
-const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, decimalNumber } = require('./core/numbers');
+const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, numberInText } = require('./core/numbers');
 const {
 	EMPTY_TEMP_CONFIG,
 	ownTempConfig,
@@ -608,14 +608,14 @@ class KkDate {
 	 * set method of Date instances changes
 	 *
 	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'months'|'quarters'|'years'} type - The unit of time type
-	 * @param {number|string} value - its integer part counts; a text has to be a plain decimal number ('5')
+	 * @param {number|string} value - its integer part counts; a text has to be a number ('5')
 	 * @returns {KkDate}
 	 */
 	set(type, value) {
 		isInvalid(this.date);
 		if (typeof value !== 'number') {
 			// the setters of Date would take null, '', true and [] for numbers; NaN ends as 'Invalid Date' in moveTo()
-			value = decimalNumber(value);
+			value = numberInText(value);
 		}
 		// The wall clock in this instance's timezone is edited, then resolved back to an instant at
 		// the new date's own offset (a DST change between the two dates keeps the wall-clock time).

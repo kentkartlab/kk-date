@@ -267,7 +267,7 @@ Sets one [field](#units). Setting the year, the quarter or the month keeps the d
 month; other values out of range roll over. Another quarter keeps the place of the month: August, the second month of
 its quarter, becomes November in quarter 4.
 
-The integer part of `value` counts. A text has to be a plain decimal number (`'5'`, from a form); every other value that is
+The integer part of `value` counts. A text has to be a number (`'5'`, from a form); every other value that is
 no finite number throws `'Invalid Date'`.
 
 ```javascript

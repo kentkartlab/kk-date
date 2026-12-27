@@ -45,8 +45,8 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		}
 	});
 
-	test.each(UNITS)("set('%s') with a text that is no plain decimal number", (unit) => {
-		for (const value of ['5 hours', '0x10', '1e1', 'Infinity', 'NaN', '1,5', '1.', '.5', '--5', '5n', '\u0665', '9'.repeat(400)]) {
+	test.each(UNITS)("set('%s') with a text that is no number", (unit) => {
+		for (const value of ['5 hours', 'Infinity', 'NaN', '1,5', '--5', '5n', '\u0665', '\u00a0', '9'.repeat(400)]) {
 			expectRejected((date) => date.set(unit, value), 'Invalid Date');
 		}
 	});
@@ -94,10 +94,15 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		}
 	});
 
-	test('set() reads a plain decimal number in a text, and takes the integer part of a fraction', () => {
+	test('set() reads the number in a text, and takes the integer part of a fraction', () => {
 		const date = (type, value) => new kk_date('2024-01-31 10:20:30').set(type, value).format('YYYY-MM-DD HH:mm:ss');
 		expect(date('hours', '5')).toBe('2024-01-31 05:20:30');
 		expect(date('hours', '05')).toBe('2024-01-31 05:20:30');
+		// all that Number() reads, as up to 5.2.0
+		expect(date('hours', ' 5 ')).toBe('2024-01-31 05:20:30');
+		expect(date('hours', '1e1')).toBe('2024-01-31 10:20:30');
+		expect(date('hours', '0x10')).toBe('2024-01-31 16:20:30');
+		expect(date('hours', '.5')).toBe('2024-01-31 00:20:30');
 		expect(date('hours', '+5')).toBe('2024-01-31 05:20:30');
 		expect(date('hours', '-1')).toBe('2024-01-30 23:20:30');
 		expect(date('hours', '5.9')).toBe('2024-01-31 05:20:30');

@@ -200,7 +200,7 @@ declare class KkDate {
 	 * February → Feb 28/29); other units overflow like Date. Throws `'Invalid Date'`, leaving the instance
 	 * unchanged, when the value is not a finite number or the result is outside the range of `Date`.
 	 * @param type - Unit to set
-	 * @param value - Value to set, of which the integer part counts. A string has to be a plain decimal number ('5')
+	 * @param value - Value to set, of which the integer part counts. A string has to be a number ('5')
 	 * @returns This instance for chaining
 	 */
 	set(type: KkDate.TimeUnit, value: number | string): this;

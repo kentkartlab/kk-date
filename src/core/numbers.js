@@ -41,14 +41,14 @@ function absRound(number) {
 }
 
 /**
- * The number a text is, when it is a plain decimal number and nothing else ('5', '-1', '07', '5.5'). Number() makes
- * one of everything: '' and null are 0, true and [1] are 1.
+ * The number a text is ('5', ' 07 ', '-1.5'). Number() alone makes one of everything: '', ' ' and null are 0, true and
+ * [1] are 1.
  *
  * @param {*} value
  * @returns {number} NaN for every other text, and for what is no text
  */
-function decimalNumber(value) {
-	return typeof value === 'string' && /^[+-]?\d+(\.\d+)?$/.test(value) ? Number(value) : Number.NaN;
+function numberInText(value) {
+	return typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
 }
 
-module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, padZero, absRound, decimalNumber };
+module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, padZero, absRound, numberInText };
