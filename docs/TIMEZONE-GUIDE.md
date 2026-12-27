@@ -49,8 +49,8 @@ new kk_date('2024-08-23T10:00:00+03:00').format('YYYY-MM-DD HH:mm Z'); // '2024-
 
 ## Calculations
 
-Days, weeks, months and years are units of the calendar: adding them keeps the time of day, also when the clocks change
-in between. Hours, minutes, seconds and milliseconds are elapsed time. `set()`, `startOf()` and `endOf()` work on the
+Days, weeks, months, quarters and years are units of the calendar: adding them keeps the time of day, also when the clocks
+change in between. Hours, minutes, seconds and milliseconds are elapsed time. `set()`, `startOf()` and `endOf()` work on the
 calendar.
 
 ```javascript

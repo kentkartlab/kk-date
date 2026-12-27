@@ -297,10 +297,11 @@ describe('diff_range()', () => {
 		'2000-01-31',
 		'2023-10-31',
 		'2099-12-31',
-	])('system-timezone months and years from %s (moment as the reference)', (start) => {
+	])('system-timezone months, quarters and years from %s (moment as the reference)', (start) => {
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 		for (const [unit, steps] of [
 			['months', 27],
+			['quarters', 19],
 			['years', 9],
 		]) {
 			const expected = [];
@@ -338,7 +339,7 @@ describe('diff_range()', () => {
 			'2024-01-31',
 			'2024-03-30',
 		];
-		const spans = { days: 45, weeks: 200, months: 900, years: 3000 };
+		const spans = { days: 45, weeks: 200, months: 900, quarters: 1800, years: 3000 };
 		let seed = 20261019;
 		const random = () => {
 			seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -371,8 +372,8 @@ describe('diff_range()', () => {
 				out.push(step.toFormat(LUXON_FORMAT));
 			}
 		};
-		for (let index = 0; index < 250; index++) {
-			const unit = pick(['days', 'weeks', 'months', 'years']);
+		for (let index = 0; index < 300; index++) {
+			const unit = pick(['days', 'weeks', 'months', 'quarters', 'years']);
 			const base = pick(anchors);
 			const start = text(base, Math.floor(random() * 9) - 4);
 			const end = text(base, Math.floor(random() * spans[unit]) - 3);

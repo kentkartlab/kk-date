@@ -60,6 +60,18 @@ function setYearMonthClamped(wall, year, month) {
 }
 
 /**
+ * The month (0-11, or beyond the year) at the same place in another quarter, like moment's quarter(n): August,
+ * the second month of its quarter, is February in quarter 1 and November in quarter 4.
+ *
+ * @param {number} quarter - 1-4; others are in the years before and after, a fraction counts as its integer part
+ * @param {number} month - 0-11
+ * @returns {number}
+ */
+function monthInQuarter(quarter, month) {
+	return (Math.trunc(quarter) - 1) * 3 + (month % 3);
+}
+
+/**
  * Instant (ms) of `ms` plus whole calendar months in `timezone` (wall-clock, month-end clamped).
  *
  * @param {number} ms
@@ -175,4 +187,4 @@ function durationMonths(aMs, bMs, timezone) {
 	return months + ((later - anchor) / 86400000) * (4800 / 146097);
 }
 
-module.exports = { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthDiff, durationMonths };
+module.exports = { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths };

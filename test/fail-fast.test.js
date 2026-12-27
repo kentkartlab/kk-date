@@ -4,7 +4,8 @@ const kk_date = require('../index');
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 // the system timezone takes the local-Date fast paths, any other zone the generic wall-clock path
 const ZONES = [SYSTEM_TIMEZONE, 'Pacific/Chatham'];
-const UNITS = ['seconds', 'minutes', 'hours', 'days', 'months', 'years'];
+// the units of set(); 'weeks' is one of the others only
+const UNITS = ['milliseconds', 'seconds', 'minutes', 'hours', 'days', 'months', 'quarters', 'years'];
 const DAY = 86400000;
 const MAX_MS = 8.64e15; // the last instant a Date can hold
 
@@ -45,13 +46,13 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		expectRejected((date) => date.add(kk_date.duration(300000, 'years')), 'Invalid Date');
 	});
 
-	// the last instant is 00:00:00.000 UTC, so every period containing it ends after it
-	test.each([...UNITS, 'weeks'])('endOf %s past the last instant', (unit) => {
+	// the last instant is 00:00:00.000 UTC, so every period containing it ends after it (a millisecond is its own period)
+	test.each([...UNITS.filter((unit) => unit !== 'milliseconds'), 'weeks'])('endOf %s past the last instant', (unit) => {
 		expectRejected((date) => date.endOf(unit), 'Invalid Date', MAX_MS);
 	});
 
 	// not 'days': the range starts exactly at the start of a UTC day
-	test.each(['weeks', 'months', 'years'])('startOf %s before the first instant', (unit) => {
+	test.each(['weeks', 'months', 'quarters', 'years'])('startOf %s before the first instant', (unit) => {
 		expectRejected((date) => date.startOf(unit), 'Invalid Date', -MAX_MS);
 	});
 

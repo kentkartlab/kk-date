@@ -39,11 +39,18 @@ const chained: kk_date = date
 	.add(1, 'weeks')
 	.add(5, 'milliseconds')
 	.set('hours', 0)
+	.set('quarters', 4)
+	.set('milliseconds', 5)
 	.startOf('weeks')
+	.startOf('quarters')
 	.endOf('days')
 	.tz('UTC')
 	.config({ locale: 'tr' });
 date.add(kk_date.duration(90, 'minutes'));
+const quarter: number = date.get('quarters');
+const everyQuarter: string[] = date.diff_range('2025-08-23', 'quarters');
+const unit: kk_date.TimeUnit = 'milliseconds';
+const period: kk_date.PeriodUnit = unit;
 const difference: number = date.diff('2024-08-25', 'days', true);
 const range: string[] = date.diff_range(new Date(), 'weeks', 'DD.MM.');
 const between: boolean = date.isBetween('2024-08-20', Temporal.PlainDate.from('2024-08-25'), 'weeks');
@@ -54,6 +61,8 @@ const localized: string = date.toLocaleDateString({ dateStyle: 'long' });
 date.add(1, 'day');
 // @ts-expect-error
 date.set('weeks', 1);
+// @ts-expect-error
+date.get('weeks');
 // @ts-expect-error
 date.add('1', 'days');
 // @ts-expect-error
@@ -83,4 +92,22 @@ kk_date.prepare({ timezones: 'Asia/Tokyo' });
 // @ts-expect-error
 kk_date.duration(5, 'fortnights');
 
-export { text, seconds, chained, difference, range, between, milliseconds, info, localized, notANumber, immutable, hits, offset, converted };
+export {
+	quarter,
+	everyQuarter,
+	period,
+	text,
+	seconds,
+	chained,
+	difference,
+	range,
+	between,
+	milliseconds,
+	info,
+	localized,
+	notANumber,
+	immutable,
+	hits,
+	offset,
+	converted,
+};

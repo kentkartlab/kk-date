@@ -48,6 +48,47 @@ describe('the types have what the code has, and nothing else', () => {
 		expect(declared.filter((name) => name !== 'prototype')).toEqual(Object.keys(kk_date).sort());
 	});
 
+	// Every method is asked for every unit of the table and for others; its parameter has to name exactly those it takes.
+	test('the units each method takes', () => {
+		const { timeInMilliseconds } = require('../constants');
+		const asked = [...Object.keys(timeInMilliseconds), 'day', 'month', 'quarter', 'isoWeeks', 'weekdays', 'decades', 'microseconds'];
+		const calls = {
+			add: (date, unit) => date.add(1, unit),
+			diff: (date, unit) => date.diff('2024-08-24', unit),
+			diff_range: (date, unit) => date.diff_range('2024-08-23', unit),
+			isBetween: (date, unit) => date.isBetween('2024-08-20', '2024-08-24', unit),
+			startOf: (date, unit) => date.startOf(unit),
+			endOf: (date, unit) => date.endOf(unit),
+			set: (date, unit) => date.set(unit, 1),
+			get: (date, unit) => date.get(unit),
+			duration: (_, unit) => kk_date.duration(1, unit),
+		};
+		const instance = checker.getDeclaredTypeOfSymbol(symbol);
+		const declaredFor = (name) => {
+			const member = name === 'duration' ? checker.getExportsOfModule(symbol).find((one) => one.getName() === name) : instance.getProperty(name);
+			const parameters = checker.getTypeOfSymbolAtLocation(member, file).getCallSignatures()[0].getParameters();
+			const unit = parameters.find((parameter) => ['type', 'unit'].includes(parameter.getName()));
+			return checker
+				.getNonNullableType(checker.getTypeOfSymbolAtLocation(unit, file))
+				.types.map(({ value }) => value)
+				.sort();
+		};
+		const taken = (call) =>
+			asked.filter((unit) => {
+				try {
+					call(new kk_date('2024-08-23 10:30'), unit);
+					return true;
+				} catch {
+					return false;
+				}
+			});
+		const names = Object.keys(calls);
+		expect(Object.fromEntries(names.map((name) => [name, declaredFor(name)]))).toEqual(
+			Object.fromEntries(names.map((name) => [name, taken(calls[name]).sort()])),
+		);
+		expect(declaredFor('add')).toEqual(Object.keys(timeInMilliseconds).sort());
+	});
+
 	test('the formats the constructor takes', () => {
 		const alias = checker.getExportsOfModule(symbol).find((member) => member.getName() === 'ParseFormatType');
 		const declared = checker.getDeclaredTypeOfSymbol(alias).types.map(({ value }) => value);

@@ -154,6 +154,25 @@ departure.format('YYYY-MM-DD HH:mm');            // '2024-08-23 10:00'
 
 Calendar units and fields are those of the wall clock in the timezone of the instance, or else the global one.
 
+### Units
+
+Every method with a unit takes all of them, except that `set()` and `get()` have no `'weeks'`.
+
+| Unit | Adding it | Field of `set()` and `get()`, here of 23 August 2024, 10:30:20.045 |
+|------|-----------|------|
+| `'milliseconds'` | adds elapsed time | 0 to 999: `45` |
+| `'seconds'` | adds elapsed time | 0 to 59: `20` |
+| `'minutes'` | adds elapsed time | 0 to 59: `30` |
+| `'hours'` | adds elapsed time | 0 to 23: `10` |
+| `'days'` | keeps the time of day | the day of the month: `23` |
+| `'weeks'` | is adding 7 days | none |
+| `'months'` | keeps the day, or takes the last one of the month | 0 to 11: `7` |
+| `'quarters'` | is adding 3 months | 1 to 4: `3` |
+| `'years'` | is adding 12 months | the year: `2024` |
+
+A week has two numbers, by [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start) and by ISO 8601, and around New Year it can
+belong to another year than the date. The [tokens](FORMATTING-GUIDE.md#tokens) `w`, `gggg`, `W` and `GGGG` say which one is meant.
+
 ### Display
 
 #### `format(template?)`
@@ -227,9 +246,8 @@ new kk_date('2024-08-23T10:30:00Z').toUTCString(); // 'Fri, 23 Aug 2024 10:30:00
 
 #### `add(amount, unit)`
 
-Adds an amount, negative to subtract. Units: `'milliseconds'`, `'seconds'`, `'minutes'`, `'hours'`, `'days'`,
-`'weeks'`, `'months'`, `'years'`. A [duration](#durationtime-unit) can be given instead of both arguments; it
-is added as elapsed time, with 31 days for a month.
+Adds an amount of a [unit](#units), negative to subtract. A [duration](#durationtime-unit) can be given instead of
+both arguments; it is added as elapsed time, with 31 days for a month.
 
 - Milliseconds to hours are elapsed time: fractions are exact, and an hour is an hour when the clocks change.
 - Days to years keep the time of day. Fractions are rounded to whole days or months, and a day the month does not
@@ -239,41 +257,46 @@ is added as elapsed time, with 31 days for a month.
 new kk_date('2024-08-23 10:30').add(-2, 'hours').format('YYYY-MM-DD HH:mm');  // '2024-08-23 08:30'
 new kk_date('2024-08-23 10:30').add(1.5, 'hours').format('YYYY-MM-DD HH:mm'); // '2024-08-23 12:00'
 new kk_date('2024-01-31').add(1, 'months').format('YYYY-MM-DD');              // '2024-02-29'
+new kk_date('2024-01-31').add(1, 'quarters').format('YYYY-MM-DD');            // '2024-04-30'
 new kk_date('2024-08-23 10:30').add(kk_date.duration(90, 'minutes')).format('HH:mm'); // '12:00'
 ```
 
 #### `set(unit, value)`
 
-Sets one field: `'years'`, `'months'` (0-11), `'days'` (of the month), `'hours'`, `'minutes'`, `'seconds'`. Setting the
-year or the month keeps the day, or takes the last one of the month; other values out of range roll over.
+Sets one [field](#units). Setting the year, the quarter or the month keeps the day, or takes the last one of the
+month; other values out of range roll over. Another quarter keeps the place of the month: August, the second month of
+its quarter, becomes November in quarter 4.
 
 ```javascript
 new kk_date('2024-08-23 10:30').set('hours', 0).format('YYYY-MM-DD HH:mm'); // '2024-08-23 00:30'
 new kk_date('2024-01-31').set('months', 1).format('YYYY-MM-DD');            // '2024-02-29'
+new kk_date('2024-08-31').set('quarters', 4).format('YYYY-MM-DD');          // '2024-11-30'
 new kk_date('2024-08-23').set('days', 32).format('YYYY-MM-DD');             // '2024-09-01'
 ```
 
 #### `get(unit)`
 
-One field, with the units of `set()`.
+One [field](#units).
 
 ```javascript
 const date = new kk_date('2024-08-23 10:30');
-date.get('months'); // 7 (August)
-date.get('days');   // 23
+date.get('months');   // 7 (August)
+date.get('quarters'); // 3
+date.get('days');     // 23
 ```
 
 #### `startOf(unit)`
 
 #### `endOf(unit)`
 
-The first and the last millisecond of the second, minute, hour, day, week, month or year (`'seconds'` to `'years'`).
+The first and the last millisecond of the [unit](#units) the date is in: of its hour, its day, its quarter.
 Weeks start on [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start), by default on Sunday.
 
 ```javascript
 const at = () => new kk_date('2024-08-23 10:30:45');
 at().startOf('months').format('YYYY-MM-DD HH:mm:ss.SSS'); // '2024-08-01 00:00:00.000'
 at().endOf('months').format('YYYY-MM-DD HH:mm:ss.SSS');   // '2024-08-31 23:59:59.999'
+at().endOf('quarters').format('YYYY-MM-DD');              // '2024-09-30'
 at().startOf('weeks').format('YYYY-MM-DD');               // '2024-08-18'
 at().config({ weekStartDay: 1 }).startOf('weeks').format('YYYY-MM-DD'); // '2024-08-19'
 ```
@@ -312,7 +335,7 @@ date.isSameOrAfter('2024-08-24');          // false
 
 #### `isBetween(start, end, unit?)`
 
-Both ends count. With a unit (`'seconds'` to `'years'`), whole calendar periods are compared.
+Both ends count. With a [unit](#units), whole periods are compared: hours, days, quarters.
 
 ```javascript
 const afternoon = new kk_date('2024-08-25 15:00');
@@ -325,8 +348,8 @@ afternoon.isBetween('2024-08-20', '2024-08-25', 'days'); // true
 How far the other date is from this one: **positive when it is later** (moment and Day.js count the other way
 round). Units are those of `add()`. The result is cut off to a whole number unless `is_decimal` is `true`.
 
-Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks, months and
-years whole calendar months; the time of day counts.
+Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks, months,
+quarters and years whole calendar months; the time of day counts.
 
 ```javascript
 const date = new kk_date('2024-08-23');
@@ -346,8 +369,8 @@ Math.round(a.clone().startOf('days').diff(b.clone().startOf('days'), 'days', tru
 
 #### `diff_range(end, unit, template?)`
 
-The formatted dates (default `'YYYY-MM-DD'`) from this one to `end`, one for each unit. For days, weeks, months and
-years the time of day of `end` does not matter; an `end` before this date gives this date only.
+The formatted dates (default `'YYYY-MM-DD'`) from this one to `end`, one for each unit. For days, weeks, months, quarters
+and years the time of day of `end` does not matter; an `end` before this date gives this date only.
 
 ```javascript
 new kk_date('2024-08-20').diff_range('2024-08-23', 'days');            // ['2024-08-20', '2024-08-21', '2024-08-22', '2024-08-23']
@@ -502,12 +525,12 @@ kk_date.isValid('Monday, 23 August 2024', 'dddd, DD MMMM YYYY', true); // false 
 
 #### `duration(time, unit)`
 
-A length of time, split into years to milliseconds. `time` is a positive whole number, `unit` one of `'seconds'`,
-`'minutes'`, `'hours'`, `'days'`, `'weeks'`, `'months'`, `'years'`. Without a date to count from, a month has 31 days and a
-year 365; for the months between two dates use [`diff()`](#diffdate-unit-is_decimal).
+A length of time, split into `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` and `milliseconds`. `time` is a
+positive whole number of a [unit](#units). Without a date to count from, a month has 31 days, a
+quarter three such months and a year 365 days; for the months between two dates use [`diff()`](#diffdate-unit-is_decimal).
 
-The methods `asMilliseconds()`, `asSeconds()`, `asMinutes()`, `asHours()`, `asDays()`, `asWeeks()`, `asMonths()` and
-`asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration.
+The methods `asMilliseconds()`, `asSeconds()`, `asMinutes()`, `asHours()`, `asDays()`, `asWeeks()`, `asMonths()`,
+and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration.
 
 ```javascript
 const flight = kk_date.duration(1530, 'minutes');

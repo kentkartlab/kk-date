@@ -1,11 +1,16 @@
+// Every unit there is, longest first: a method that takes a unit takes all of them (set() and get() all but weeks).
+// The lengths are those of duration(), which has no date to count from; what is calculated with a date only uses the ones
+// that are always the same (ELAPSED_UNIT_MS in src/math/periods.js).
 const timeInMilliseconds = {
 	years: 365 * 24 * 60 * 60 * 1000, // 1 year (365 days)
+	quarters: 3 * 31 * 24 * 60 * 60 * 1000, // 1 quarter (3 months)
 	months: 31 * 24 * 60 * 60 * 1000, // 1 month (31 days)
 	weeks: 7 * 24 * 60 * 60 * 1000, // 1 week (7 days)
 	days: 24 * 60 * 60 * 1000, // 1 day (24 hours)
 	hours: 60 * 60 * 1000, // 1 hour
 	minutes: 60 * 1000, // 1 minute
 	seconds: 1000, // 1 second
+	milliseconds: 1,
 };
 
 const ordinal_suffix = ['th', 'st', 'nd', 'rd'];

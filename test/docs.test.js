@@ -2,7 +2,7 @@ const { describe, test, expect, afterAll } = require('@jest/globals');
 const fs = require('node:fs');
 const path = require('node:path');
 const kk_date = require('../index');
-const { format_types } = require('../constants');
+const { format_types, timeInMilliseconds } = require('../constants');
 const { format_token_regex } = require('../src/format/compile');
 const { implementations } = require('./helpers/temporal');
 
@@ -196,6 +196,23 @@ describe('the reference is complete', () => {
 	test('every static function, and no other', () => {
 		const functions = Object.keys(kk_date).filter((name) => name !== 'immutable');
 		expect([...documented('Static Functions')].sort()).toEqual(functions.sort());
+	});
+
+	test('every unit, shortest first, and the fields of set() and get()', () => {
+		const [, table] = reference.split('\n### Units\n');
+		const rows = [...table.split('\n### ')[0].matchAll(/^\| `'(\w+)'` \| ([^|]+) \| ([^|]+) \|$/gm)];
+		expect(rows.map(([, unit]) => unit)).toEqual(Object.keys(timeInMilliseconds).reverse());
+		// what the table says about 23 August 2024, 10:30:20.045, or that there is no such field
+		reset('UTC');
+		const date = new kk_date('2024-08-23T10:30:20.045Z');
+		const example = (unit) => {
+			try {
+				return `\`${date.get(unit)}\``;
+			} catch {
+				return 'none';
+			}
+		};
+		expect(rows.map(([, unit, , field]) => `${unit}: ${field.split(' ').pop()}`)).toEqual(rows.map(([, unit]) => `${unit}: ${example(unit)}`));
 	});
 
 	test('every token, and no other', () => {

@@ -2,16 +2,19 @@
 
 const { offsetAt, isSystemZone } = require('../timezone/offset');
 const { toWallClock, wallClockToInstant, transitionInstant } = require('../timezone/wall-clock');
+const { timeInMilliseconds } = require('../../constants');
 
 // Elapsed-time units: fixed lengths, so arithmetic on them is absolute (DST-independent).
-const ELAPSED_UNIT_MS = { seconds: 1000, minutes: 60000, hours: 3600000 };
+const { milliseconds, seconds, minutes, hours } = timeInMilliseconds;
+const ELAPSED_UNIT_MS = { milliseconds, seconds, minutes, hours };
 
 /**
- * Start of the period (unit) containing instant `ms` in `timezone`. Seconds/minutes/hours take the
+ * Start of the period (unit) containing instant `ms` in `timezone`. A millisecond is a period of its own
+ * (moment, Luxon). Seconds/minutes/hours take the
  * wall-clock unit start under the instant's own offset (moment), so an hour inside a fall-back
  * repeat starts within that same repeat; when a transition falls inside the unit (30-minute DST
  * shifts, 45-minute offsets) the period starts at that transition — periods never straddle an offset
- * change. Days/weeks/months/years take the wall-clock start and resolve it to an instant; a midnight
+ * change. Days/weeks/months/quarters/years take the wall-clock start and resolve it to an instant; a midnight
  * skipped by DST resolves forward to the first instant of the day.
  *
  * @param {number} ms
@@ -43,6 +46,8 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 					return new Date(year, local.getMonth(), local.getDate() - ((local.getDay() - weekStartDay + 7) % 7)).getTime();
 				case 'months':
 					return new Date(year, local.getMonth(), 1).getTime();
+				case 'quarters':
+					return new Date(year, local.getMonth() - (local.getMonth() % 3), 1).getTime();
 				case 'years':
 					return new Date(year, 0, 1).getTime();
 				default:
@@ -59,6 +64,9 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 			break;
 		case 'months':
 			wall.setUTCDate(1);
+			break;
+		case 'quarters':
+			wall.setUTCMonth(wall.getUTCMonth() - (wall.getUTCMonth() % 3), 1);
 			break;
 		case 'years':
 			wall.setUTCMonth(0, 1);
@@ -105,6 +113,8 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 					return new Date(year, local.getMonth(), local.getDate() - ((local.getDay() - weekStartDay + 7) % 7) + 7).getTime() - 1;
 				case 'months':
 					return new Date(year, local.getMonth() + 1, 1).getTime() - 1;
+				case 'quarters':
+					return new Date(year, local.getMonth() - (local.getMonth() % 3) + 3, 1).getTime() - 1;
 				case 'years':
 					return new Date(year + 1, 0, 1).getTime() - 1;
 				default:
@@ -122,6 +132,9 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 			break;
 		case 'months':
 			wall.setUTCMonth(wall.getUTCMonth() + 1, 1);
+			break;
+		case 'quarters':
+			wall.setUTCMonth(wall.getUTCMonth() - (wall.getUTCMonth() % 3) + 3, 1);
 			break;
 		case 'years':
 			wall.setUTCFullYear(wall.getUTCFullYear() + 1, 0, 1);

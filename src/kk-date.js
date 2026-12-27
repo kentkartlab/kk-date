@@ -19,7 +19,7 @@ const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, isSystemZone } = 
 const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
-const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthDiff, durationMonths } = require('./math/months');
+const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths } = require('./math/months');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
@@ -272,7 +272,7 @@ class KkDate {
 	 *
 	 * @param {string|Date|KkDate} start - start date/datetime/time
 	 * @param {string|Date|KkDate} end - end date/datetime/time
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} [unit='milliseconds']
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean|Error}
 	 */
 	isBetween(start, end, unit = 'milliseconds') {
@@ -286,7 +286,7 @@ class KkDate {
 		}
 
 		if (typeof timeInMilliseconds[unit] !== 'number') {
-			throw new Error('Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, years');
+			throw new Error(`Invalid unit type. Must be one of: ${Object.keys(timeInMilliseconds).reverse().join(', ')}`);
 		}
 
 		// Calendar periods in this instance's timezone (moment's isBetween with a unit and '[]'): the
@@ -434,7 +434,7 @@ class KkDate {
 	 * This is a pretty robust function for adding and subtracting time to an existing moment. To add time, specify the key of the time unit you want to add and the amount you want to add. Similarly, to subtract time, use the same key to subtract the amount of time.
 	 *
 	 * @param {number} amount
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type - The unit of time type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type - The unit of time type
 	 * @returns {KkDate}
 	 */
 	add(amount, type) {
@@ -451,14 +451,14 @@ class KkDate {
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
 			throw new Error('amount is wrong');
 		}
-		if (typeof timeInMilliseconds[type] !== 'number' && type !== 'milliseconds') {
+		if (typeof timeInMilliseconds[type] !== 'number') {
 			throw new Error('type is wrong');
 		}
 		if (amount === 0) {
 			return this;
 		}
 
-		const elapsed = type === 'milliseconds' ? 1 : ELAPSED_UNIT_MS[type];
+		const elapsed = ELAPSED_UNIT_MS[type];
 		if (elapsed !== undefined) {
 			// Elapsed-time units are absolute durations, like moment: one hour is 3,600,000 ms even
 			// across a DST transition, and fractional amounts are exact (1.5 hours = 90 minutes).
@@ -466,10 +466,10 @@ class KkDate {
 		}
 
 		// Calendar units move the wall clock in this instance's timezone; like moment, fractional
-		// amounts are rounded (weeks and years first become days and months).
+		// amounts are rounded (weeks first become days, quarters and years months).
 		const timezone = effectiveTimezone(this);
 		const days = type === 'days' || type === 'weeks' ? absRound(type === 'weeks' ? amount * 7 : amount) : 0;
-		const months = days === 0 ? absRound(type === 'years' ? amount * 12 : amount) : 0;
+		const months = days === 0 ? absRound(type === 'years' ? amount * 12 : type === 'quarters' ? amount * 3 : amount) : 0;
 		if (days === 0 && months === 0) {
 			// a fraction that rounds to nothing (add(0.4, 'days')) leaves the date alone, like add(0)
 			return this;
@@ -492,7 +492,7 @@ class KkDate {
 		if (days !== 0) {
 			wall.setUTCDate(wall.getUTCDate() + days);
 		} else {
-			// months and years share the end-of-month clamp (Feb 29 + 1 year = Feb 28, Jan 31 + 1 month = Feb 29)
+			// months, quarters and years share the end-of-month clamp (Feb 29 + 1 year = Feb 28, Jan 31 + 1 month = Feb 29)
 			addMonthsToWall(wall, months);
 		}
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
@@ -502,7 +502,7 @@ class KkDate {
 	/**
 	 * Calculates the difference between this date (start) and the given end date.
 	 * @param {string|Date|KkDate|number} end
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type
 	 * @param {boolean} [is_decimal=false]
 	 * @returns {number}
 	 */
@@ -515,13 +515,13 @@ class KkDate {
 	 * Returns an array of formatted date strings between this date (start) and the given end date,
 	 * stepping by the given unit.
 	 * @param {string|Date|KkDate|number} end
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type
 	 * @param {string} [template='YYYY-MM-DD']
 	 * @returns {string[]}
 	 */
 	diff_range(end, type, template = format_types['YYYY-MM-DD']) {
 		const endKk = isKkDate(end) ? end : new KkDate(end);
-		if (type !== 'days' && type !== 'weeks' && type !== 'months' && type !== 'years') {
+		if (type !== 'days' && type !== 'weeks' && type !== 'months' && type !== 'quarters' && type !== 'years') {
 			// time units: this date + n units, up to the end instant
 			const steps = absFloor(diffValue(this, endKk, type));
 			const rangeDates = [formatter(this, template)];
@@ -546,6 +546,7 @@ class KkDate {
 		const year = startDate.getUTCFullYear();
 		const month = startDate.getUTCMonth();
 		const dayOfMonth = startDate.getUTCDate();
+		const monthsPerStep = type === 'years' ? 12 : type === 'quarters' ? 3 : 1;
 		// a fixed UTC offset never moves a wall clock to another date: no check needed
 		const fixedOffset = isUtcZone(timezone);
 		const system = isSystemZone(timezone);
@@ -557,7 +558,7 @@ class KkDate {
 			} else if (type === 'weeks') {
 				day = startDay + 7 * index;
 			} else {
-				const months = month + (type === 'months' ? index : 12 * index);
+				const months = month + monthsPerStep * index;
 				const targetYear = year + Math.floor(months / 12);
 				const targetMonth = months % 12;
 				day = daysFromCivil(targetYear, targetMonth, Math.min(dayOfMonth, daysInMonth(targetYear, targetMonth)));
@@ -595,7 +596,7 @@ class KkDate {
 						// the date itself does not exist in this timezone (Pacific/Apia skipped 2011-12-30)
 						continue;
 					}
-					// otherwise a week/month/year keeps add()'s next existing date
+					// otherwise a week/month/quarter/year keeps add()'s next existing date
 				}
 			}
 			rangeDates.push(formatter(step, template));
@@ -606,7 +607,7 @@ class KkDate {
 	/**
 	 * set method of Date instances changes
 	 *
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'months'|'years'} type - The unit of time type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'months'|'quarters'|'years'} type - The unit of time type
 	 * @param {number} value
 	 * @returns {KkDate}
 	 */
@@ -624,6 +625,10 @@ class KkDate {
 			const local = new Date(time);
 			let wallDelta;
 			switch (type) {
+				case 'milliseconds':
+					wallDelta = Math.trunc(+value) - original.getMilliseconds();
+					local.setMilliseconds(value);
+					break;
 				case 'seconds':
 					wallDelta = (Math.trunc(+value) - original.getSeconds()) * 1000;
 					local.setSeconds(value);
@@ -641,12 +646,20 @@ class KkDate {
 					local.setDate(value);
 					break;
 				case 'months':
+				case 'quarters':
 				case 'years': {
 					// integer parts like the native setters (and the generic path): -0.5 is month 0
 					const year = original.getFullYear();
 					const month = original.getMonth();
 					const day = original.getDate();
-					const target = (type === 'years' ? Math.trunc(+value) - year : 0) * 12 + (type === 'months' ? Math.trunc(+value) : month);
+					let target = month;
+					if (type === 'months') {
+						target = Math.trunc(+value);
+					} else if (type === 'quarters') {
+						target = monthInQuarter(value, month);
+					} else {
+						target += (Math.trunc(+value) - year) * 12;
+					}
 					// normalized target month (12 -> January of the next year), day clamped like moment
 					const targetYear = year + Math.floor(target / 12);
 					const targetMonth = ((target % 12) + 12) % 12;
@@ -664,6 +677,9 @@ class KkDate {
 		const offset = offsetAt(timezone, time);
 		const wall = new Date(time + offset);
 		switch (type) {
+			case 'milliseconds':
+				wall.setUTCMilliseconds(value);
+				break;
 			case 'seconds':
 				wall.setUTCSeconds(value);
 				break;
@@ -679,6 +695,9 @@ class KkDate {
 			case 'months':
 				setYearMonthClamped(wall, wall.getUTCFullYear(), value);
 				break;
+			case 'quarters':
+				setYearMonthClamped(wall, wall.getUTCFullYear(), monthInQuarter(value, wall.getUTCMonth()));
+				break;
 			case 'years':
 				setYearMonthClamped(wall, value, wall.getUTCMonth());
 				break;
@@ -692,12 +711,14 @@ class KkDate {
 	/**
 	 * get method of Date instances
 	 *
-	 * @param {'seconds'|'minutes'|'hours'|'days'|'months'|'years'} type - The unit of time type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'months'|'quarters'|'years'} type - The unit of time type
 	 * @returns {number}
 	 */
 	get(type) {
 		const wall = new Date(toWallClock(effectiveTimezone(this), this.date.getTime()));
 		switch (type) {
+			case 'milliseconds':
+				return wall.getUTCMilliseconds();
 			case 'seconds':
 				return wall.getUTCSeconds();
 			case 'minutes':
@@ -708,6 +729,8 @@ class KkDate {
 				return wall.getUTCDate();
 			case 'months':
 				return wall.getUTCMonth();
+			case 'quarters':
+				return Math.floor(wall.getUTCMonth() / 3) + 1;
 			case 'years':
 				return wall.getUTCFullYear();
 			default:
@@ -877,7 +900,7 @@ class KkDate {
 
 	/**
 	 * @description Returns startOf date of the unit of time.
-	 * @param {'years'|'months'|'weeks'|'days'|'hours'|'minutes'|'seconds'} unit
+	 * @param {'years'|'quarters'|'months'|'weeks'|'days'|'hours'|'minutes'|'seconds'|'milliseconds'} unit
 	 * @returns {KkDate}
 	 */
 	startOf(unit) {
@@ -887,7 +910,7 @@ class KkDate {
 
 	/**
 	 * @description returns endOf date of the unit of time.
-	 * @param {'years'|'months'|'weeks'|'days'|'hours'|'minutes'|'seconds'} unit
+	 * @param {'years'|'quarters'|'months'|'weeks'|'days'|'hours'|'minutes'|'seconds'|'milliseconds'} unit
 	 * @returns {KkDate}
 	 */
 	endOf(unit) {
@@ -962,11 +985,11 @@ function isKkDate(value) {
 /**
  * Difference from `start` to `end` in `type` units (positive when end is later). Seconds, minutes
  * and hours are elapsed time; days and weeks compare wall clocks in the start's timezone (a 23- or
- * 25-hour DST day still counts as one day, like moment); months and years are calendar-aware.
+ * 25-hour DST day still counts as one day, like moment); months, quarters and years are calendar-aware.
  *
  * @param {KkDate} start
  * @param {string|Date|KkDate|number} end
- * @param {'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'years'} type
+ * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type
  * @returns {number} fractional value
  */
 function diffValue(start, end, type) {
@@ -990,6 +1013,8 @@ function diffValue(start, end, type) {
 		}
 		case 'months':
 			return monthDiff(start.date, endKk.date, effectiveTimezone(start));
+		case 'quarters':
+			return monthDiff(start.date, endKk.date, effectiveTimezone(start)) / 3;
 		case 'years':
 			return monthDiff(start.date, endKk.date, effectiveTimezone(start)) / 12;
 		default:

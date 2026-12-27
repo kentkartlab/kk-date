@@ -68,7 +68,7 @@ describe('isBetween invalid unit message lists weeks', () => {
 	// Pre-fix: the message omitted 'weeks' even though the unit is supported.
 	test('error message enumerates every supported unit', () => {
 		expect(() => new kk_date('2024-01-01').isBetween('2024-01-01', '2024-01-02', 'bogus')).toThrow(
-			'Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, years',
+			'Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, quarters, years',
 		);
 	});
 });

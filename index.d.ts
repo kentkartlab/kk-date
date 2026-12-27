@@ -89,7 +89,7 @@ declare class KkDate {
 	 * @param unit - Unit for comparison (default: 'milliseconds')
 	 * @throws Error('Invalid Date') on an invalid instance
 	 */
-	isBetween(start: KkDate.DateInput, end: KkDate.DateInput, unit?: KkDate.TimeUnit | 'weeks' | 'milliseconds'): boolean;
+	isBetween(start: KkDate.DateInput, end: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
 	 * Returns string representation of the date
@@ -151,8 +151,8 @@ declare class KkDate {
 	valueOfLocal(check_error?: boolean): number;
 
 	/**
-	 * Adds time to the date (mutates and returns this instance). Seconds/minutes/hours are absolute
-	 * durations (fractions exact, DST-independent); days/weeks/months/years move the wall clock in this
+	 * Adds time to the date (mutates and returns this instance). Milliseconds/seconds/minutes/hours are absolute
+	 * durations (fractions exact, DST-independent); days/weeks/months/quarters/years move the wall clock in this
 	 * instance's timezone (fractions rounded half away from zero, month ends clamped). A wall-clock
 	 * result skipped by a DST gap moves forward; a repeated one stays on the side of the change this
 	 * date was on (moment-timezone, Luxon) when that reading exists, else it is the earlier instant.
@@ -162,7 +162,7 @@ declare class KkDate {
 	 * @param type - Unit of time
 	 * @returns This instance for chaining
 	 */
-	add(amount: number, type: KkDate.TimeUnit | 'weeks' | 'milliseconds'): this;
+	add(amount: number, type: KkDate.PeriodUnit): this;
 	/**
 	 * Adds a duration created with `KkDate.duration()` (its exact length in milliseconds).
 	 */
@@ -170,35 +170,35 @@ declare class KkDate {
 
 	/**
 	 * Calculates the difference from this date to `end` (positive when `end` is later — the
-	 * opposite sign of moment). Seconds/minutes/hours are elapsed time; days/weeks are whole days between
+	 * opposite sign of moment). Milliseconds/seconds/minutes/hours are elapsed time; days/weeks are whole days between
 	 * the wall-clock times in this instance's timezone (a 23- or 25-hour DST day counts as one, like
 	 * moment; for date-only values Math.round(diff(end, 'days', true)) counts calendar days);
-	 * months/years are calendar-aware (moment's anchor arithmetic:
+	 * months/quarters/years are calendar-aware (moment's anchor arithmetic, a quarter is three months:
 	 * `a.diff(b, unit, true) === -moment(a).diff(b, unit, true)`).
 	 * @param end - End date
 	 * @param type - Unit for the result
 	 * @param is_decimal - Whether to return the fractional value (default: truncated toward zero)
 	 */
-	diff(end: KkDate.DateInput, type: KkDate.TimeUnit | 'weeks' | 'milliseconds', is_decimal?: boolean): number;
+	diff(end: KkDate.DateInput, type: KkDate.PeriodUnit, is_decimal?: boolean): number;
 
 	/**
 	 * Returns this date and every date `n` units after it (anchored on this date, so month ends clamp
-	 * like add()), formatted with `template`. Days/weeks/months/years: every step whose date is on or
+	 * like add()), formatted with `template`. Days/weeks/months/quarters/years: every step whose date is on or
 	 * before `end`'s date in this instance's timezone; the time of day does not matter and each step
 	 * stays on its own date (a time a DST gap would carry into the next date moves back by the gap; a
-	 * date the timezone skipped is not listed by days). Hours/minutes/seconds: every step up to `end`.
+	 * date the timezone skipped is not listed by days). Hours/minutes/seconds/milliseconds: every step up to `end`.
 	 * @param end - End date
 	 * @param type - Unit for stepping
 	 * @param template - Format template for output (default 'YYYY-MM-DD')
 	 */
-	diff_range(end: KkDate.DateInput, type: KkDate.TimeUnit | 'weeks' | 'milliseconds', template?: KkDate.FormatType | (string & {})): string[];
+	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: KkDate.FormatType | (string & {})): string[];
 
 	/**
 	 * Sets a unit of the date on the wall clock of this instance's timezone (mutates and returns this
-	 * instance). Months are 0-based; setting months or years clamps the day to the target month like
-	 * moment (Jan 31 → set February → Feb 28/29); other units overflow like Date. Throws
-	 * `'Invalid Date'`, leaving the instance unchanged, when the value is not a number or the result is
-	 * outside the range of `Date`.
+	 * instance). Months are 0-based, quarters 1-based (the month moves by the difference of the quarters);
+	 * setting months, quarters or years clamps the day to the target month like moment (Jan 31 → set
+	 * February → Feb 28/29); other units overflow like Date. Throws `'Invalid Date'`, leaving the instance
+	 * unchanged, when the value is not a number or the result is outside the range of `Date`.
 	 * @param type - Unit to set
 	 * @param value - Value to set
 	 * @returns This instance for chaining
@@ -206,7 +206,7 @@ declare class KkDate {
 	set(type: KkDate.TimeUnit, value: number): this;
 
 	/**
-	 * Gets a specific unit of the date
+	 * Gets a specific unit of the date (months 0-11, quarters 1-4, days: day of the month)
 	 * @param type - Unit to get
 	 */
 	get(type: KkDate.TimeUnit): number;
@@ -291,7 +291,7 @@ declare class KkDate {
 	/**
 	 * Sets the date to the start of the given unit in this instance's timezone. A day starts at its
 	 * first instant (a midnight skipped by DST resolves forward); seconds/minutes/hours periods never
-	 * straddle an offset change.
+	 * straddle an offset change, and a millisecond is a period of its own.
 	 * @param unit - Time unit
 	 * @returns This instance for chaining
 	 */
@@ -365,14 +365,14 @@ declare namespace KkDate {
 	const immutable: typeof KkDate;
 
 	/**
-	 * Time units for manipulation and comparison
+	 * The units set() and get() take: the fields of a date
 	 */
-	type TimeUnit = 'seconds' | 'minutes' | 'hours' | 'days' | 'months' | 'years';
+	type TimeUnit = 'milliseconds' | 'seconds' | 'minutes' | 'hours' | 'days' | 'months' | 'quarters' | 'years';
 
 	/**
-	 * Period units for startOf/endOf
+	 * Every unit: those that add(), diff(), diff_range(), isBetween(), startOf(), endOf() and duration() take
 	 */
-	type PeriodUnit = 'seconds' | 'minutes' | 'hours' | 'days' | 'weeks' | 'months' | 'years';
+	type PeriodUnit = TimeUnit | 'weeks';
 
 	/**
 	 * The formats the constructor takes
@@ -688,11 +688,12 @@ declare namespace KkDate {
 	function config(options: GlobalConfigOptions): boolean;
 
 	/**
-	 * Creates a duration object
-	 * @param time - Time value
-	 * @param type - Time unit (includes 'weeks')
+	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
+	 * @param time - A positive whole number
+	 * @param type - Time unit
+	 * @throws Error('Invalid time') for what is no positive whole number
 	 */
-	function duration(time: number, type: TimeUnit | 'weeks'): DurationResult;
+	function duration(time: number, type: PeriodUnit): DurationResult;
 
 	/**
 	 * Asks Intl at once for what the first calls would ask for: the names of months and weekdays in every
