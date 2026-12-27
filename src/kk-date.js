@@ -27,7 +27,7 @@ const { setWallCapture, captureWallForParse, takeParsedWall, takeParsedToday, ha
 const { timestampToMs, parseTimestampNumber } = require('./parse/numeric');
 const { parseStringInput } = require('./parse/detect');
 const { parseForcedTemplate } = require('./parse/forced-template');
-const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput } = require('./parse/cache');
+const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput, readCachingOptions } = require('./parse/cache');
 const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
 const { parseTemporal } = require('./parse/temporal');
 const { checkParseOptions, readParseOptions } = require('./parse/options');
@@ -100,6 +100,7 @@ class KkDate {
 				cache_key = template === null ? date : `${template}\u0001${date}`;
 				cached = nopeRedis.getItem(cache_key);
 				if (cached && !isCachedParseCurrent(cached, template, strict)) {
+					nopeRedis.countAsMiss(cache_key);
 					cached = null;
 				}
 			}
@@ -1072,33 +1073,32 @@ function config(options = {}) {
 }
 
 /**
- * caching config
+ * Turns the cache of parsed texts on or off, and sets its time to live. A setting that is not given (or null) stays
+ * as it is. Without any argument it turns the cache off.
  *
- * @param {object} options
- * @param {boolean} options.status
- * @param {number|null} options.defaultTtl
+ * @param {object} [options]
+ * @param {boolean|null} [options.status]
+ * @param {number|null} [options.defaultTtl] - whole seconds, at least 1 (Infinity: entries never expire)
  * @returns {boolean}
+ * @throws {Error} when a setting is wrong; nothing changes then
  */
-function caching(options = { status: false, defaultTtl: null }) {
-	if (typeof options.status === 'boolean') {
-		if (options.status) {
-			nopeRedis.SERVICE_START();
-			cachingEnabled = true;
-		} else {
-			nopeRedis.SERVICE_KILL_SYNC();
-			cachingEnabled = false;
-		}
+function caching(options = { status: false }) {
+	const { status, defaultTtl } = readCachingOptions(options);
+	if (status === true) {
+		nopeRedis.SERVICE_START();
+		cachingEnabled = true;
+	} else if (status === false) {
+		nopeRedis.SERVICE_KILL_SYNC();
+		cachingEnabled = false;
 	}
-	if (typeof options.defaultTtl === 'number') {
-		nopeRedis.config({ defaultTtl: options.defaultTtl });
-	}
+	nopeRedis.config({ defaultTtl });
 	return true;
 }
 
 /**
- * caching config
+ * The state of the cache of parsed texts.
  *
- * @param {boolean} status
+ * @returns {object}
  */
 function caching_status() {
 	return nopeRedis.stats({ showKeys: false, showTotal: true, showSize: true });

@@ -321,7 +321,7 @@ describe('nope-redis', () => {
 		const shared = { a: 'xy', b: true };
 		nopeRedis.setItemSync('one', shared);
 		nopeRedis.setItemSync('two', shared);
-		// 2 entries with hit and expires_at (8 bytes each), the shared object once: 2 * 2 + 4
-		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${2 * 16 + 8} bytes`);
+		// 2 entries with a key of 3 characters, hit and expires_at (8 bytes each), the shared object once: 2 * 2 + 4
+		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${2 * (6 + 16) + 8} bytes`);
 	});
 });

@@ -142,8 +142,15 @@ const { totalHits, totalMisses } = kk_date.caching_status();
 totalHits / (totalHits + totalMisses); // 0.9
 ```
 
-The share of hits tells whether it is worth it. Times, and `YYYY-MM-DD` without a format, are never
-stored: reading them is faster.
+The share of hits tells whether it is worth it. Only results that could be used are hits: the same text read with another
+`strict`, in another language, or on another day when it has no year (`'15 March'`), is a miss. Times, and `YYYY-MM-DD`
+without a format, are never stored: reading them is faster.
+
+**It stays small.** There are at most 10,000 entries (when it is full, the 2,000 go that were not used for the longest
+time), and texts of more than 128 characters are not stored. That takes about 3 MB of memory with ordinary texts, and
+never more than about 6 MB. An entry is not used any longer than its time to live, and a timer removes what has expired
+every 5 seconds. The timer does not keep a program running, and where timers are not allowed, as in Cloudflare Workers
+outside of a request, the cache works without it.
 
 ## Recommendations
 

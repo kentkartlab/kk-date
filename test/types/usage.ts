@@ -81,6 +81,8 @@ kk_date.config({ timezone: 'UTC', locale: 'tr', weekStartDay: 1, strict: true, d
 kk_date.isValid('2024-08-23', 'YYYY-MM-DD', true);
 kk_date.isValid(2024, 'YYYY');
 kk_date.caching({ status: true, defaultTtl: 60 });
+kk_date.caching({ status: null, defaultTtl: Number.POSITIVE_INFINITY });
+kk_date.caching();
 const hits: number = kk_date.caching_status().totalHits;
 const offset: number = kk_date.getTimezoneOffset('UTC', '2024-08-23');
 const converted: Date = kk_date.convertToTimezone('2024-08-23', 'Asia/Tokyo', 'UTC');

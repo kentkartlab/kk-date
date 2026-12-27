@@ -611,11 +611,12 @@ declare namespace KkDate {
 	 */
 	interface CachingOptions {
 		/**
-		 * Enable or disable caching
+		 * Enable or disable caching. Left out (or null), it stays as it is
 		 */
-		status?: boolean;
+		status?: boolean | null;
 		/**
-		 * Default TTL in seconds for cached items
+		 * Time to live in whole seconds, above 0 (Infinity: entries never expire). Left out (or null), it
+		 * stays as it is
 		 */
 		defaultTtl?: number | null;
 	}
@@ -626,16 +627,20 @@ declare namespace KkDate {
 	interface CacheStatus {
 		status: boolean;
 		killerIsFinished: boolean;
+		/** when expired entries were last removed, in Unix seconds (0: not yet) */
 		lastKiller: number;
+		/** when the timer removes them the next time, in Unix seconds (0: it has not run yet, or there is no timer) */
 		nextKiller: number;
 		criticalError: number;
 		defaultTtl: number;
+		/** parses that used a cached result */
 		totalHits: number;
-		/** lookups that found no (unexpired) entry; hit rate = totalHits / (totalHits + totalMisses) */
+		/** lookups that found no result to use; hit rate = totalHits / (totalHits + totalMisses) */
 		totalMisses: number;
 		cacheSize: number;
 		maxCacheSize: number;
 		total: number;
+		/** the texts and numbers in the cache, e.g. '1.03 MB' */
 		size: string;
 	}
 
@@ -706,8 +711,9 @@ declare namespace KkDate {
 	function prepare(options?: { timezones?: string[]; locales?: string[] }): boolean;
 
 	/**
-	 * Turns the cache of parsed texts on or off, and sets its time to live
+	 * Turns the cache of parsed texts on or off, and sets its time to live. Without options it turns it off
 	 * @param options - Caching options
+	 * @throws Error if an option is wrong or misspelt; nothing changes then
 	 */
 	function caching(options?: CachingOptions): boolean;
 

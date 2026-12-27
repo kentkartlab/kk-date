@@ -640,12 +640,14 @@ The optional cache of parsed texts, see the [Performance Guide](PERFORMANCE.md#t
 
 #### `caching(options)`
 
-`status` (boolean) turns it on or off, and `defaultTtl` is the time to live in seconds (default 1300). What is not given
-stays as it is.
+`status` (boolean) turns it on or off, and `defaultTtl` is the time to live in whole seconds (default 1300, `Infinity` for
+no end). What is not given stays as it is. A wrong value or a misspelt name throws, and then nothing changes. `caching()`
+without any argument turns the cache off.
 
 #### `caching_status()`
 
-Its state: among others `status`, `totalHits`, `totalMisses`, `cacheSize` and `maxCacheSize`.
+Its state: among others `status`, `totalHits` (results that were used), `totalMisses`, `cacheSize` (entries),
+`maxCacheSize` and `size` (of the texts and numbers in it, a text such as `'1.03 MB'`).
 
 #### `caching_flush()`
 
@@ -657,6 +659,7 @@ new kk_date('23 August 2024');
 new kk_date('23 August 2024');
 kk_date.caching_status().totalHits; // 1
 kk_date.caching_flush();            // true
+kk_date.caching({ status: 'on' });  // throws 'status must be a boolean'
 ```
 
 ## Instance Properties
@@ -686,6 +689,7 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `amount is wrong`, `type is wrong`, `type wrong`, `Invalid unit …`, `invalid type for diff` | An amount that is no number, or an unknown unit |
 | `Invalid time`, `Invalid type` | The arguments of `duration()` |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
+| `caching() takes …`, `status must be …`, `defaultTtl must be …` | A setting of `caching()` |
 | `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …` (or the error of `Intl`) | A setting |
 
 A method that throws leaves the instance as it was.

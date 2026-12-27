@@ -123,9 +123,11 @@ describe('constructor parse cache', () => {
 				expect(new kk_date('15 listopad 2024').format('YYYY-MM-DD')).toBe(`2024-${month}-15`);
 				expect(new kk_date('15 listopad 2024', 'DD MMMM YYYY').format('YYYY-MM-DD')).toBe(`2024-${month}-15`);
 			}
-			// a region change keeps the language: the entry is reused
+			// another region can have other names ("Jänner" in de-AT): read again once, then reused
 			kk_date.config({ locale: 'hr-HR' });
 			const hits = kk_date.caching_status().totalHits;
+			expect(new kk_date('15 listopad 2024').format('YYYY-MM-DD')).toBe('2024-10-15');
+			expect(kk_date.caching_status().totalHits - hits).toBe(0);
 			expect(new kk_date('15 listopad 2024').format('YYYY-MM-DD')).toBe('2024-10-15');
 			expect(kk_date.caching_status().totalHits - hits).toBe(1);
 		} finally {
