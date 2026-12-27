@@ -22,6 +22,9 @@ for timezones and daylight saving time the [Timezone Guide](TIMEZONE-GUIDE.md).
   match. Without it, the format is detected.
 - `options`: how a text is read, see [Options](#options). They can also be the second argument.
 
+Anything else in place of the options throws, also the order of moment, `(text, format, language, strict)`: names are
+read in every language.
+
 #### Inputs
 
 ```javascript
@@ -127,10 +130,15 @@ new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsuppo
   wall clock stands for when the clocks change, see the
   [Timezone Guide](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never).
 
+`undefined` and `null` stand for the global setting. An option that would be ignored throws: one that is spelt otherwise,
+and the settings of `config()` that say nothing about how a text is read (`locale`, `weekStartDay`). Names that are none of
+kk-date's have no effect.
+
 ```javascript
 new kk_date('2024-08-23 14:00', { timezone: 'America/New_York' }).toISOString(); // '2024-08-23T18:00:00.000Z'
 new kk_date('Monday, 23 August 2024', { strict: true }); // throws 'Invalid Date' (it was a Friday)
 new kk_date('Friday, 23 August 2024', { strict: true }).format('YYYY-MM-DD'); // '2024-08-23'
+new kk_date('2024-08-23 14:00', { timeZone: 'Asia/Tokyo' }); // throws 'Unknown option 'timeZone': did you mean 'timezone'?'
 ```
 
 ### `kk_date.immutable`
@@ -204,15 +212,18 @@ minutes, days from 22 hours, months from 26 days, years from 11 months). A word 
 some languages, "the day before yesterday" is only used when it is true in the calendar of the instance's timezone.
 Otherwise the text counts: on Wednesday at 10:00, Monday at 23:00 is `'1 day ago'` (35 hours), not `'yesterday'`.
 
-#### `toLocaleDateString(options?)`
+#### `toLocaleDateString(locales?, options?)`
 
-#### `toLocaleTimeString(options?)`
+#### `toLocaleTimeString(locales?, options?)`
 
-#### `toLocaleString(options?)`
+#### `toLocaleString(locales?, options?)`
 
-The methods of `Date`, in the language and the timezone of the instance, or else the global ones. The global
-language only counts once `kk_date.config({ locale })` has been called; before, it is that of the system. `options`
-are those of `Intl.DateTimeFormat`.
+The methods of `Date`, with the same arguments: `locales` is a language or a list of them, `options` are those of
+`Intl.DateTimeFormat` and can also be the only argument. The timezone is that of the instance, or else the global one,
+unless `options` has a `timeZone`.
+
+Without `locales` (also `undefined` and `[]`), the language is that of the instance, or else the global one. The global
+language only counts once `kk_date.config({ locale })` has been called; before, it is that of the system.
 
 ```javascript
 kk_date.config({ locale: 'de' });
@@ -221,6 +232,7 @@ date.toLocaleDateString();                          // '23.8.2024'
 date.toLocaleTimeString();                          // '06:00:00'
 date.toLocaleString({ dateStyle: 'long' });         // '23. August 2024'
 date.toLocaleTimeString({ timeZone: 'Asia/Tokyo' }); // '19:00:00'
+date.toLocaleDateString('fr', { dateStyle: 'long' }); // '23 août 2024'
 ```
 
 #### `toISOString()`
@@ -490,7 +502,7 @@ older code; it is `valueOf()` when both timezones are the same.
 #### `config(options)`
 
 Settings of this instance: `timezone` (like `tz()`), `locale` and `weekStartDay`. See the
-[Configuration Guide](CONFIGURATION-GUIDE.md).
+[Configuration Guide](CONFIGURATION-GUIDE.md#global-and-instance-settings), also for what throws.
 
 ```javascript
 const date = new kk_date('2024-08-23 10:00').config({ timezone: 'Europe/Berlin', locale: 'de' });
@@ -697,5 +709,10 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
 | `caching() takes …`, `status must be …`, `defaultTtl must be …` | A setting of `caching()` |
 | `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …` (or the error of `Intl`) | A setting |
+| `Unknown option '…': did you mean '…'?` | A setting that is spelt otherwise, like `timeZone` or `weekstartday` |
+| `Option '…' belongs to …` | A setting that has no effect there: `locale` or `weekStartDay` in the constructor, `strict` or `disambiguation` in `config()` of an instance |
+| `config() takes an object of settings, …` | The argument of `config()` is none |
+| `Invalid arguments: the order is …` | The third argument of the constructor is no option, there are options twice, a list of formats, or a fourth argument |
+| The error of `Intl` (`Incorrect locale information provided`, …) | A language or an option of `toLocale…String()` that does not exist, as for `Date` |
 
 A method that throws leaves the instance as it was.

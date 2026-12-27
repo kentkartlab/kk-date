@@ -30,7 +30,7 @@ const { parseForcedTemplate } = require('./parse/forced-template');
 const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput, readCachingOptions } = require('./parse/cache');
 const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
 const { parseTemporal } = require('./parse/temporal');
-const { checkParseOptions, readParseOptions } = require('./parse/options');
+const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
 const nopeRedis = require('../nope-redis');
 const { global_config, systemTimezone, dateTimezone, format_types, timeInMilliseconds } = require('../constants');
@@ -355,36 +355,39 @@ class KkDate {
 	 * The locale and options parameters customize the behavior of the function and let applications specify the language whose formatting conventions should be used.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleDateString
 	 *
-	 * @param {object} options
+	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
+	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
 	 * @returns {string|Error}
 	 */
-	toLocaleDateString(options) {
+	toLocaleDateString(locales, options) {
 		isInvalid(this.date);
-		return localeText(this, 'toLocaleDateString', options);
+		return localeText(this, 'toLocaleDateString', locales, options);
 	}
 
 	/**
 	 * The toLocaleString() method of Date instances returns a string with a language-sensitive representation of this date in the local timezone. In implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleString
 	 *
-	 * @param {object} options
+	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
+	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
 	 * @returns {string|Error}
 	 */
-	toLocaleString(options) {
+	toLocaleString(locales, options) {
 		isInvalid(this.date);
-		return localeText(this, 'toLocaleString', options);
+		return localeText(this, 'toLocaleString', locales, options);
 	}
 
 	/**
 	 * The toLocaleTimeString() method of Date instances returns a string with a language-sensitive representation of the time portion of this date in the local timezone. In implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleTimeString
 	 *
-	 * @param {object} options
+	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
+	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
 	 * @returns {string|Error}
 	 */
-	toLocaleTimeString(options) {
+	toLocaleTimeString(locales, options) {
 		isInvalid(this.date);
-		return localeText(this, 'toLocaleTimeString', options);
+		return localeText(this, 'toLocaleTimeString', locales, options);
 	}
 
 	/**
@@ -775,29 +778,31 @@ class KkDate {
 	 */
 	config(options = {}) {
 		// Validate every option before touching the instance, so a failing call changes nothing.
-		if (options.timezone) {
-			checkTimezone(options.timezone);
+		checkSettings(options, isInstanceSetting);
+		const { timezone, locale, weekStartDay } = options;
+		if (isGiven(timezone)) {
+			checkTimezone(timezone);
 		}
-		const has_week_start = hasWeekStartDay(options);
-		if (options.locale) {
+		const has_week_start = hasWeekStartDay(weekStartDay);
+		if (isGiven(locale)) {
 			try {
-				relativeFormatter(options.locale);
+				checkLocale(locale);
 			} catch {
 				throw new Error('locale not valid for BCP 47, config error !');
 			}
 		}
 		const temp_config = ownTempConfig(this);
-		if (options.timezone) {
-			temp_config.timezone = options.timezone;
+		if (timezone) {
+			temp_config.timezone = timezone;
 			this._fmt_sig = -1;
 		}
 		if (has_week_start) {
-			temp_config.weekStartDay = options.weekStartDay;
+			temp_config.weekStartDay = weekStartDay;
 			// week tokens (w/ww/wo/gg/gggg/e) depend on the week start
 			this._fmt_sig = -1;
 		}
-		if (options.locale) {
-			temp_config.locale = options.locale;
+		if (locale) {
+			temp_config.locale = locale;
 			this._fmt_sig = -1;
 		}
 		return this;
@@ -1057,6 +1062,20 @@ function diffValue(start, end, type) {
 }
 
 /**
+ * Throws the error of Intl for a locale it rejects.
+ *
+ * @param {string|Intl.Locale} locale
+ */
+function checkLocale(locale) {
+	// (Intl.DateTimeFormat takes 0 and false for no locale: only Intl.Locale rejects them, which Hermes does not have.
+	// The error of Intl.Locale for '' says nothing about a locale.)
+	if (locale === '' || (typeof locale !== 'string' && typeof locale !== 'object')) {
+		throw new RangeError('Incorrect locale information provided');
+	}
+	relativeFormatter(locale);
+}
+
+/**
  * @description It configures the global config.
  * @param {Object} options
  * @param {string} options.locale
@@ -1069,31 +1088,33 @@ function diffValue(start, end, type) {
 function config(options = {}) {
 	// Validate every option before applying any: a call that throws (e.g. a valid locale with an
 	// invalid timezone) must leave the global configuration — and every cached format — untouched.
-	if (options.locale) {
-		relativeFormatter(options.locale); // throws for a tag Intl rejects
+	checkSettings(options, isGlobalSetting);
+	const { timezone, locale, weekStartDay, strict, disambiguation } = options;
+	if (isGiven(locale)) {
+		checkLocale(locale); // throws for a tag Intl rejects
 	}
-	const has_week_start = hasWeekStartDay(options);
-	checkParseOptions(options);
-	const timezoneChanges = !!options.timezone && global_config.timezone !== options.timezone;
+	const has_week_start = hasWeekStartDay(weekStartDay);
+	checkParseOptions(strict, disambiguation);
+	const timezoneChanges = isGiven(timezone) && global_config.timezone !== timezone;
 	if (timezoneChanges) {
-		checkTimezone(options.timezone);
+		checkTimezone(timezone);
 	}
 
-	if (options.locale) {
-		global_config.locale = options.locale;
+	if (locale) {
+		global_config.locale = locale;
 		global_config.localeConfigured = true;
 	}
 	if (has_week_start) {
-		global_config.weekStartDay = options.weekStartDay;
+		global_config.weekStartDay = weekStartDay;
 	}
-	global_config.strict = options.strict ?? global_config.strict;
-	global_config.disambiguation = options.disambiguation ?? global_config.disambiguation;
+	global_config.strict = strict ?? global_config.strict;
+	global_config.disambiguation = disambiguation ?? global_config.disambiguation;
 	if (timezoneChanges) {
-		global_config.timezone = options.timezone;
+		global_config.timezone = timezone;
 		timezone_shift_enabled = global_config.timezone !== dateTimezone;
 		updateWallCapture();
 	}
-	if (options.locale || options.timezone || has_week_start) {
+	if (locale || timezone || has_week_start) {
 		// Existing instances may have cached a config signature that resolved
 		// through the old global timezone/locale/weekStartDay — force recomputation.
 		invalidateFormatSignatures();

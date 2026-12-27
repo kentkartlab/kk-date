@@ -286,7 +286,7 @@ describe('how strict is turned on', () => {
 	});
 
 	test('anything but a boolean is an error', () => {
-		for (const strict of ['true', 1, null]) {
+		for (const strict of ['true', '', 1, 0]) {
 			expect(() => kk_date.config({ strict })).toThrow('strict must be a boolean');
 			expect(() => new kk_date('2026-02-28', undefined, { strict })).toThrow('strict must be a boolean');
 		}

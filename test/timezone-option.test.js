@@ -129,7 +129,7 @@ describe('new kk_date(text, { timezone }) reads the text in that timezone', () =
 	});
 
 	test('an unknown timezone is an error', () => {
-		for (const timezone of ['Mars/Olympus', '', null, 3]) {
+		for (const timezone of ['Mars/Olympus', '', 0, false, 3]) {
 			expect(() => new kk_date('2024-08-23', { timezone })).toThrow('Invalid timezone');
 		}
 	});

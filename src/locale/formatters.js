@@ -203,8 +203,75 @@ const LOCALE_METHODS = {
 	toLocaleDateString: { fields: DATE_FIELDS, defaults: DATE_DEFAULTS, not: 'timeStyle' },
 	toLocaleTimeString: { fields: TIME_FIELDS, defaults: TIME_DEFAULTS, not: 'dateStyle' },
 };
+// What Intl.DateTimeFormat reads of its options, in the same order. Nothing else in them counts.
+const INTL_OPTIONS = [
+	'localeMatcher',
+	'calendar',
+	'numberingSystem',
+	'hour12',
+	'hourCycle',
+	'timeZone',
+	'weekday',
+	'era',
+	'year',
+	'month',
+	'day',
+	'dayPeriod',
+	'hour',
+	'minute',
+	'second',
+	'fractionalSecondDigits',
+	'timeZoneName',
+	'formatMatcher',
+	'dateStyle',
+	'timeStyle',
+];
+const TIMEZONE = INTL_OPTIONS.indexOf('timeZone');
+const NO_OPTIONS = {};
 // method, locale and options -> formatter (bounded)
 const locale_formatters = new Map();
+
+/**
+ * Whether the only argument of a toLocale*() method is the language: options are neither a text nor a list.
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
+function isLanguage(value) {
+	return typeof value === 'string' || Array.isArray(value) || (typeof Intl.Locale === 'function' && value instanceof Intl.Locale);
+}
+
+/**
+ * The values of INTL_OPTIONS in an object, each read once. (Written out: looking the names up from the list, or
+ * making an object of them, would make a call a fifth slower.)
+ *
+ * @param {Intl.DateTimeFormatOptions} options
+ * @returns {Array<*>}
+ */
+function intlOptionValues(options) {
+	return [
+		options.localeMatcher,
+		options.calendar,
+		options.numberingSystem,
+		options.hour12,
+		options.hourCycle,
+		options.timeZone,
+		options.weekday,
+		options.era,
+		options.year,
+		options.month,
+		options.day,
+		options.dayPeriod,
+		options.hour,
+		options.minute,
+		options.second,
+		options.fractionalSecondDigits,
+		options.timeZoneName,
+		options.formatMatcher,
+		options.dateStyle,
+		options.timeStyle,
+	];
+}
 
 /**
  * The text of a toLocale*() method of Date. Date creates a formatter for each call, which takes a hundred
@@ -212,22 +279,44 @@ const locale_formatters = new Map();
  *
  * @param {KkDate} kk
  * @param {'toLocaleString'|'toLocaleDateString'|'toLocaleTimeString'} method
- * @param {Intl.DateTimeFormatOptions|undefined} options - the timezone is that of the instance unless they
- * have one
+ * @param {string|string[]|Intl.Locale|Intl.DateTimeFormatOptions|null} [locales] - the language, or the options
+ * when they are the only argument. Without a language, also in an empty list, it is that of the instance
+ * @param {Intl.DateTimeFormatOptions|null} [options] - the timezone is that of the instance unless they have one
  * @returns {string}
  */
-function localeText(kk, method, options) {
-	const locale = displayLocale(kk);
-	const given = {};
-	for (const name in options) {
-		if (options[name] !== undefined) {
-			given[name] = options[name];
+function localeText(kk, method, locales, options = null) {
+	const isOnlyOptions = options === null && !isLanguage(locales);
+	let locale = isOnlyOptions ? null : (locales ?? null);
+	if (locale !== null && typeof locale !== 'string') {
+		const tags = Intl.getCanonicalLocales(locale);
+		locale = tags.length === 0 ? null : tags;
+	}
+	locale = locale ?? displayLocale(kk);
+	const values = intlOptionValues((isOnlyOptions ? locales : options) ?? NO_OPTIONS);
+	values[TIMEZONE] = values[TIMEZONE] ?? effectiveTimezone(kk);
+
+	// Texts are written with their length, so that no other language and options have the same key
+	let key = typeof locale === 'string' ? `${method} ${locale.length} ${locale}` : `${method} [${locale}]`;
+	let isKept = true;
+	for (let i = 0; i < values.length; i++) {
+		const value = values[i];
+		if (value === undefined) {
+			continue;
+		}
+		if (typeof value === 'string') {
+			key += ` ${i} "${value.length} ${value}`;
+		} else if (typeof value === 'number' || typeof value === 'boolean' || value === null) {
+			key += ` ${i} ${value}`;
+		} else {
+			isKept = false; // an object: Intl asks it for its text, which can be another one each time
 		}
 	}
-	given.timeZone = given.timeZone ?? effectiveTimezone(kk);
-	const key = `${method} ${locale} ${JSON.stringify(given)}`;
-	let formatter = locale_formatters.get(key);
+	let formatter = isKept ? locale_formatters.get(key) : undefined;
 	if (formatter === undefined) {
+		const given = {};
+		INTL_OPTIONS.forEach((name, i) => {
+			given[name] = values[i];
+		});
 		const { fields, defaults, not } = LOCALE_METHODS[method];
 		const isComplete = given.dateStyle !== undefined || given.timeStyle !== undefined || fields.some((name) => given[name] !== undefined);
 		try {
@@ -238,7 +327,9 @@ function localeText(kk, method, options) {
 		if (formatter === null) {
 			return kk.date[method](locale, given); // throws the error of Date
 		}
-		boundedSet(locale_formatters, key, formatter);
+		if (isKept) {
+			boundedSet(locale_formatters, key, formatter);
+		}
 	}
 	return formatter.format(kk.date);
 }

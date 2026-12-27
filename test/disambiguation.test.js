@@ -139,7 +139,7 @@ describe('which inputs it applies to', () => {
 	});
 
 	test('an unknown choice is an error and changes nothing', () => {
-		for (const disambiguation of ['first', '', null, 1, 'toString']) {
+		for (const disambiguation of ['first', '', 0, false, 1, 'toString']) {
 			expect(() => kk_date.config({ disambiguation, timezone: 'Asia/Tokyo' })).toThrow('disambiguation must be');
 			expect(() => new kk_date('2026-10-25 01:30', undefined, { disambiguation })).toThrow('disambiguation must be');
 		}

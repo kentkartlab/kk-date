@@ -81,13 +81,13 @@ function effectiveWeekStartDay(kk) {
 }
 
 /**
- * Whether options have a weekStartDay. (undefined and null leave the setting as it is.)
+ * Whether a weekStartDay is given. (undefined and null leave the setting as it is.)
  *
- * @param {{weekStartDay?: number}} options
+ * @param {number|null|undefined} weekStartDay
  * @returns {boolean}
  * @throws {Error} when it is no number from 0 to 6
  */
-function hasWeekStartDay({ weekStartDay }) {
+function hasWeekStartDay(weekStartDay) {
 	return weekStartDay !== undefined && weekStartDay !== null && isValidWeekStartDay(weekStartDay);
 }
 

@@ -34,8 +34,10 @@ date.config({ timezone: 'America/New_York', locale: 'tr' }).format('dddd HH:mm')
 ```
 
 - Settings that are not given stay as they are.
-- All of them are checked first: when one is invalid, the call throws and changes nothing. `undefined` counts as
-  not given, for `timezone`, `locale` and `weekStartDay` also `null`.
+- All of them are checked first: when one is invalid, the call throws and changes nothing. `undefined` and `null` count
+  as not given; every other value has to be a valid one (`''`, `0` and `false` are no timezone).
+- A setting that would be ignored throws, too: one that is spelt otherwise (`timeZone` without `timezone`), and `strict` or
+  `disambiguation` for an instance. Names that are none of kk-date's have no effect, so an object can have more in it.
 - A change of a global setting also applies to existing instances without a setting of their own.
 - Set the global ones once, when the application starts; for the users of a server see
   [Advanced Usage](ADVANCED-USAGE.md#timezone-of-the-user-in-a-server). A library should not change them at all.
@@ -45,6 +47,7 @@ kk_date.config({ locale: 'de', timezone: 'Mars/Olympus' }); // throws 'Invalid t
 new kk_date('2024-08-23').format('MMMM');                   // 'August'
 kk_date.config({ weekStartDay: 7 });                        // throws 'weekStartDay must be between 0 and 6'
 kk_date.config({ weekStartDay: '1' });                      // throws 'weekStartDay must be an integer'
+kk_date.config({ timeZone: 'Asia/Tokyo' });                 // throws 'Unknown option 'timeZone': did you mean 'timezone'?'
 ```
 
 ## Timezone

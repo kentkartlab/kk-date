@@ -45,6 +45,8 @@ describe('no formatter is created twice', () => {
 		['toLocaleDateString()', 'new kk_date(i * 1e9).toLocaleDateString()'],
 		['toLocaleTimeString()', "new kk_date(i * 1e9).tz('Asia/Tokyo').toLocaleTimeString()"],
 		['toLocaleString(options)', "new kk_date(i * 1e9).config({ locale: 'de' }).toLocaleString({ dateStyle: 'long' })"],
+		['toLocaleDateString(locale, options)', "new kk_date(i * 1e9).toLocaleDateString('de-DE', { month: 'long', day: 'numeric' })"],
+		['toLocaleTimeString(locales)', "new kk_date(i * 1e9).toLocaleTimeString(['xx-invented', 'fr'], { timeStyle: 'short' })"],
 		['getTimezoneInfo()', "new kk_date(i * 1e9).getTimezoneInfo('America/New_York')"],
 	])('%s', (_name, code) => {
 		const [first, later] = counted(

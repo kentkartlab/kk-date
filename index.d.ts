@@ -117,21 +117,26 @@ declare class KkDate {
 	toUTCString(): string;
 
 	/**
-	 * Returns locale-specific date string. Locale: the instance's `.config({ locale })`, else the
-	 * global `KkDate.config({ locale })` once set, else the runtime default. Time zone: the
-	 * instance's `.tz()`/`.config({ timezone })`, else the global timezone, unless `options.timeZone` is given.
+	 * Returns locale-specific date string, like the method of Date. Locale without `locales`: the instance's
+	 * `.config({ locale })`, else the global `KkDate.config({ locale })` once set, else the runtime default.
+	 * Time zone: the instance's `.tz()`/`.config({ timezone })`, else the global timezone, unless
+	 * `options.timeZone` is given.
+	 * @throws RangeError of Intl for an invalid locale or option
 	 */
 	toLocaleDateString(options?: Intl.DateTimeFormatOptions): string;
+	toLocaleDateString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns locale-specific date and time string (locale and time zone as for toLocaleDateString).
 	 */
 	toLocaleString(options?: Intl.DateTimeFormatOptions): string;
+	toLocaleString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns locale-specific time string (locale and time zone as for toLocaleDateString).
 	 */
 	toLocaleTimeString(options?: Intl.DateTimeFormatOptions): string;
+	toLocaleTimeString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns time string (time portion only)
@@ -337,12 +342,12 @@ declare namespace KkDate {
 	/** What the constructor and every function with a date argument take */
 	type DateInput = string | Date | KkDate | number | TemporalInput;
 
-	/** The options of the constructor */
+	/** The options of the constructor. undefined and null stand for the global setting */
 	interface ConstructorOptions extends ParseOptions {
 		/**
 		 * The timezone the text is read in, instead of the global one, and the instance is displayed in
 		 */
-		timezone?: string;
+		timezone?: string | null;
 	}
 
 	/** How texts are read, for one text or (config()) for all */
@@ -352,12 +357,12 @@ declare namespace KkDate {
 		 * rolled over, a weekday has to be that of the date, and a format is matched like
 		 * isValid(text, format, true) does. Default: false.
 		 */
-		strict?: boolean;
+		strict?: boolean | null;
 		/**
 		 * Which instant a wall clock stands for that occurs twice or never because the clocks change, as in
 		 * Temporal. Default: 'compatible' (the first one; moved forward by the gap).
 		 */
-		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject';
+		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | null;
 	}
 
 	/**
@@ -564,39 +569,39 @@ declare namespace KkDate {
 	type WeekStartDay = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 	/**
-	 * Global configuration options
+	 * Global configuration options. undefined and null leave a setting as it is
 	 */
 	interface GlobalConfigOptions extends ParseOptions {
 		/**
 		 * BCP 47 language tag for locale
 		 */
-		locale?: string;
+		locale?: string | null;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string;
+		timezone?: string | null;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay;
+		weekStartDay?: WeekStartDay | null;
 	}
 
 	/**
-	 * Instance configuration options
+	 * Instance configuration options. undefined and null leave a setting as it is
 	 */
 	interface InstanceConfigOptions {
 		/**
 		 * BCP 47 language tag for locale
 		 */
-		locale?: string;
+		locale?: string | null;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string;
+		timezone?: string | null;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay;
+		weekStartDay?: WeekStartDay | null;
 	}
 
 	/**

@@ -117,6 +117,7 @@ test('shows how long ago a trip has left', () => {
 |---|--------|--------|-------|---------|
 | Now | `moment()` | `dayjs()` | `DateTime.now()` | `new kk_date()` |
 | Text with a format | `moment(text, 'DD.MM.YYYY')` | `dayjs(text, 'DD.MM.YYYY')` | `DateTime.fromFormat(text, 'dd.MM.yyyy')` | `new kk_date(text, 'DD.MM.YYYY')` |
+| Only dates that exist | `moment(text, format, true)` | `dayjs(text, format, true)` | always | `new kk_date(text, format, true)` |
 | Invalid text | an invalid object | an invalid object | an invalid object | throws |
 | Add | `.add(1, 'day')` | `.add(1, 'day')` | `.plus({ days: 1 })` | `.add(1, 'days')` |
 | Subtract | `.subtract(1, 'day')` | `.subtract(1, 'day')` | `.minus({ days: 1 })` | `.add(-1, 'days')` |
@@ -132,6 +133,8 @@ What to look for:
 - **Units are written in the plural**: `'days'`, not `'day'`.
 - **`diff()` counts the other way round**: from the instance to the argument.
 - **`isBetween()` includes both ends**; moment and Day.js exclude them.
+- **The constructor takes no language**: names are read in every one. `moment(text, format, 'tr', true)` is
+  `new kk_date(text, format, true)`.
 - **The language does not set the start of the week**: it is Sunday unless `weekStartDay` says otherwise.
 - **`get('days')` and `set('days')` are the day of the month**, not the weekday as in moment.
 - **`hh` without `A` adds AM or PM**, and the localized formats (`L`, `LT`) do not exist.

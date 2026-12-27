@@ -28,6 +28,13 @@ new kk_date('2024-08-23', 5);
 new kk_date('2024-08-23', { disambiguation: 'first' });
 // @ts-expect-error
 new kk_date('2024-08-23', { timezone: 5 });
+new kk_date('2024-08-23', { timezone: null, strict: null, disambiguation: null });
+// @ts-expect-error (the spelling of Intl)
+new kk_date('2024-08-23', { timeZone: 'UTC' });
+// @ts-expect-error (no option of a parse)
+new kk_date('2024-08-23', { locale: 'tr' });
+// @ts-expect-error (the order of moment)
+new kk_date('2024-08-23', 'YYYY-MM-DD', 'tr', true);
 // @ts-expect-error (a day of a month has no year)
 new kk_date(Temporal.PlainMonthDay.from('08-23'));
 
@@ -58,6 +65,16 @@ const between: boolean = date.isBetween('2024-08-20', Temporal.PlainDate.from('2
 const milliseconds: number = date.toTemporalInstant().epochMilliseconds;
 const info: kk_date.TimezoneInfo = date.getTimezoneInfo('Europe/Istanbul');
 const localized: string = date.toLocaleDateString({ dateStyle: 'long' });
+date.toLocaleString('de-DE');
+date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+date.toLocaleTimeString([], { timeStyle: 'short' });
+date.toLocaleDateString(['tr', 'en'] as const, { dateStyle: 'long' });
+date.toLocaleDateString(undefined, { dateStyle: 'long' });
+// @ts-expect-error (the language is first)
+date.toLocaleDateString({ dateStyle: 'long' }, 'de-DE');
+date.config({ timezone: null, locale: null, weekStartDay: null });
+// @ts-expect-error
+date.config({ timeZone: 'UTC' });
 // @ts-expect-error (units are plural)
 date.add(1, 'day');
 // @ts-expect-error
@@ -78,6 +95,9 @@ const notANumber: number = date.format('DD');
 // Static functions
 const immutable: kk_date = new kk_date.immutable('2024-08-23').add(1, 'days').clone();
 kk_date.config({ timezone: 'UTC', locale: 'tr', weekStartDay: 1, strict: true, disambiguation: 'later' });
+kk_date.config({ timezone: null, locale: undefined, weekStartDay: null, strict: null, disambiguation: null });
+// @ts-expect-error (the spelling of Intl)
+kk_date.config({ timeZone: 'UTC' });
 kk_date.isValid('2024-08-23', 'YYYY-MM-DD', true);
 kk_date.isValid(2024, 'YYYY');
 kk_date.caching({ status: true, defaultTtl: 60 });

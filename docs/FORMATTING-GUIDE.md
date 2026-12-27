@@ -164,7 +164,7 @@ date.config({ locale: 'de' }).format('dd, DD MMM YYYY');    // 'Fr, 23 Aug 2024'
 ```
 
 For the order and the punctuation a language uses, take
-[`toLocaleDateString()`](API-REFERENCE.md#tolocaledatestringoptions).
+[`toLocaleDateString()`](API-REFERENCE.md#tolocaledatestringlocales-options).
 
 Names are read in every language the engine knows (about 250 in Node.js), whatever language is set: as `format()` prints
 them, in the form they have in a date (`15 января 2024`), and in capitals. A word that is a month in one language and
