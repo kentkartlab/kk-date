@@ -21,32 +21,30 @@ const TIMEZONES = ['America/New_York', 'UTC', 'America/Recife'];
 const THRESHOLDS = { statements: 99, branches: 98.5, functions: 100, lines: 99 };
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-coverage-'));
+// (not in a `finally`, which process.exit() does not run)
+process.on('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
 const coverage = createCoverageMap({});
 let tests = 0;
-try {
-	for (const timezone of TIMEZONES) {
-		const results = path.join(directory, 'results.json');
-		const { status } = spawnSync(
-			process.execPath,
-			[
-				path.join(ROOT, 'node_modules', 'jest', 'bin', 'jest.js'),
-				'--coverage',
-				'--coverageReporters=json',
-				`--coverageDirectory=${directory}`,
-				'--json',
-				`--outputFile=${results}`,
-			],
-			{ cwd: ROOT, env: { ...process.env, TZ: timezone }, stdio: ['ignore', 'ignore', 'inherit'] },
-		);
-		if (status !== 0) {
-			console.error(`Tests failed with the system timezone ${timezone}.`);
-			process.exit(1);
-		}
-		tests = JSON.parse(fs.readFileSync(results, 'utf8')).numPassedTests;
-		coverage.merge(JSON.parse(fs.readFileSync(path.join(directory, 'coverage-final.json'), 'utf8')));
+for (const timezone of TIMEZONES) {
+	const results = path.join(directory, 'results.json');
+	const { status } = spawnSync(
+		process.execPath,
+		[
+			path.join(ROOT, 'node_modules', 'jest', 'bin', 'jest.js'),
+			'--coverage',
+			'--coverageReporters=json',
+			`--coverageDirectory=${directory}`,
+			'--json',
+			`--outputFile=${results}`,
+		],
+		{ cwd: ROOT, env: { ...process.env, TZ: timezone }, stdio: ['ignore', 'ignore', 'inherit'] },
+	);
+	if (status !== 0) {
+		console.error(`Tests failed with the system timezone ${timezone}.`);
+		process.exit(1);
 	}
-} finally {
-	fs.rmSync(directory, { recursive: true, force: true });
+	tests = JSON.parse(fs.readFileSync(results, 'utf8')).numPassedTests;
+	coverage.merge(JSON.parse(fs.readFileSync(path.join(directory, 'coverage-final.json'), 'utf8')));
 }
 
 for (const file of coverage.files()) {

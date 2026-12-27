@@ -9,6 +9,8 @@ on:
       - dev
       - main
 
+permissions: {}
+
 concurrency:
   group: version-reminder-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -23,7 +25,7 @@ jobs:
       issues: write
     steps:
       - name: Comment version status
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
             const marker = '<!-- version-reminder -->';
@@ -47,20 +49,27 @@ jobs:
             const defaultBranch = context.payload.repository.default_branch;
             const docsUrl = `${context.payload.repository.html_url}/blob/${defaultBranch}/docs/VERSIONING.md`;
 
-            // Precompute the three bump results from the base version, for copy-paste
+            // Precompute the three bump results from the base version, for copy-paste. Like npm does it:
+            // after a prerelease comes the version it was made for (5.3.0-beta.1 -> 5.3.0).
             const bumps = (v) => {
-              const [a, b, c] = v.split('.').map(Number);
-              return { patch: `${a}.${b}.${c + 1}`, minor: `${a}.${b + 1}.0`, major: `${a + 1}.0.0` };
+              const [numbers, prerelease] = v.split('+')[0].split(/-(.*)/);
+              const [a, b, c] = numbers.split('.').map(Number);
+              return {
+                patch: `${a}.${b}.${prerelease ? c : c + 1}`,
+                minor: `${a}.${prerelease && c === 0 ? b : b + 1}.0`,
+                major: `${prerelease && b === 0 && c === 0 ? a : a + 1}.0.0`,
+              };
             };
 
             let body;
             if (baseVersion && headVersion && headVersion !== baseVersion) {
+              const isPrerelease = headVersion.split('+')[0].includes('-');
               body = [
                 marker,
                 '## Version preview',
                 '',
                 'This PR bumps the version `' + baseVersion + '` -> `' + headVersion + '`.',
-                'On merge to `main` it will be published to npm, tagged `v' + headVersion + '`, and a GitHub Release will be created.',
+                'On merge to `main` it will be published to npm' + (isPrerelease ? ' as a prerelease (npm tag `next`, not `latest`)' : '') + ', tagged `v' + headVersion + '`, and a GitHub Release will be created.',
                 '',
                 '> Optional: add a `## Release Notes` section to this PR description to set custom release notes (otherwise notes are generated from PR titles).',
                 '',

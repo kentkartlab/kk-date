@@ -18,53 +18,20 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const README = path.join(ROOT, 'README.md');
 const PERF = path.join(ROOT, 'docs', 'PERFORMANCE.md');
 
-// Each library loaded the way benchmark.js loads it (Day.js with the plugins it extends Day.js with).
-const LOADERS = {
-	'kk-date': () => require(path.join(ROOT, 'index.js')),
-	'Moment.js': () => require('moment-timezone'),
-	'Day.js': () => {
-		require('dayjs');
-		require('dayjs/plugin/utc');
-		require('dayjs/plugin/timezone');
-		require('dayjs/plugin/customParseFormat');
-	},
-	Luxon: () => require('luxon'),
-};
-
-/**
- * Size of a library measured the same way for all of them when the docs are generated: the sum of
- * the gzipped (zlib) sizes of every file Node.js loads for it through require() — code and bundled
- * data, minified or not, exactly as published.
- *
- * @param {string} lib - key of LOADERS
- * @returns {string} e.g. '58 KB', or 'n/a' when the library is not installed
- */
-function loadedSize(lib) {
-	const before = new Set(Object.keys(require.cache));
-	try {
-		LOADERS[lib]();
-	} catch {
-		return 'n/a';
-	}
-	const bytes = Object.keys(require.cache)
-		.filter((file) => !before.has(file))
-		.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0);
-	return `${Math.round(bytes / 1024)} KB`;
-}
-
 const SEQ_ORDER = ['Date Creation & Formatting', 'Time Operations', 'Timezone Conversions', 'Complex Operations'];
 const LIBS = ['kk-date', 'Moment', 'Day.js', 'Luxon'];
 const COMPETS = ['Moment', 'Day.js', 'Luxon'];
 
-const round = (v) => Math.round(v);
-const secs = (ms) => `${(ms / 1000).toFixed(2)}s`;
+// (null: the library is left out)
+const millis = (ms) => (ms === null ? '–' : `${Math.round(ms)}ms`);
+const secs = (ms) => (ms === null ? '–' : `${(ms / 1000).toFixed(2)}s`);
+const least = (values) => Math.min(...values.filter((value) => value !== null));
 
 function loadInputs() {
 	const args = process.argv.slice(2);
@@ -93,9 +60,12 @@ function loadInputs() {
 const display = (lib) => (lib === 'Moment' ? 'Moment.js' : lib);
 const times = (ratio) => `${ratio.toFixed(1)}x`;
 
-/** "3.0x faster than Day.js": kk-date against the fastest of the others (below 5% is noise). */
+/**
+ * "3.0x faster than Day.js": kk-date against the fastest of the others (below 5% is noise). A library that is left out
+ * has null.
+ */
 function vsFastestOther(ms) {
-	const other = COMPETS.reduce((best, lib) => (ms[lib] < ms[best] ? lib : best));
+	const other = COMPETS.filter((lib) => ms[lib] !== null).reduce((best, lib) => (ms[lib] < ms[best] ? lib : best));
 	const ratio = ms[other] / ms['kk-date'];
 	if (ratio > 0.95 && ratio < 1.05) {
 		return `as fast as ${display(other)}`;
@@ -106,8 +76,8 @@ function vsFastestOther(ms) {
 function seqTable(seq) {
 	const rows = SEQ_ORDER.map((name) => {
 		const ms = seq.scenarios[name];
-		const min = Math.min(...LIBS.map((lib) => ms[lib]));
-		const cells = LIBS.map((lib) => (ms[lib] === min ? `**${round(ms[lib])}ms**` : `${round(ms[lib])}ms`));
+		const min = least(LIBS.map((lib) => ms[lib]));
+		const cells = LIBS.map((lib) => (ms[lib] === min ? `**${millis(ms[lib])}**` : millis(ms[lib])));
 		return `| **${name}** | ${cells.join(' | ')} | ${vsFastestOther(ms)} |`;
 	});
 	return [
@@ -126,8 +96,7 @@ const microseconds = (us) => (us === null ? '–' : us < 10 ? us.toFixed(2) : us
 
 function testsTable(comp) {
 	const rows = comp.tests.map(({ group, name, us }) => {
-		const measured = Object.fromEntries(LIBS.map((lib) => [lib, us[lib] ?? Number.POSITIVE_INFINITY]));
-		return `| ${group} | \`${name}\` | ${LIBS.map((lib) => microseconds(us[lib])).join(' | ')} | ${vsFastestOther(measured)} |`;
+		return `| ${group} | \`${name}\` | ${LIBS.map((lib) => microseconds(us[lib])).join(' | ')} | ${vsFastestOther(us)} |`;
 	});
 	return [
 		'| Group | Test | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |',
@@ -136,17 +105,29 @@ function testsTable(comp) {
 	].join('\n');
 }
 
+/** "| name | 1.23 | **0.45** | – |", the shortest time in bold */
+function timesRow({ name, us }, libraries) {
+	const fastest = least(libraries.map((lib) => us[lib]));
+	const cells = libraries.map((lib) => (us[lib] === fastest ? `**${microseconds(us[lib])}**` : microseconds(us[lib])));
+	return `| ${name} | ${cells.join(' | ')} |`;
+}
+
 function platformTable(comp) {
-	const rows = comp.platform.map(({ name, us }) => {
-		const values = ['kk-date', 'Date / Intl', 'Temporal'].map((lib) => us[lib]);
-		const fastest = Math.min(...values.filter((value) => value !== null));
-		return `| ${name} | ${values.map((value) => (value === fastest ? `**${microseconds(value)}**` : microseconds(value))).join(' | ')} |`;
-	});
+	const rows = comp.platform.map((test) => timesRow(test, ['kk-date', 'Date / Intl', 'Temporal']));
 	return ['| Operation | kk-date | Date / Intl | Temporal |', '|-----------|---------|-------------|----------|', ...rows].join('\n');
 }
 
+function newDaysTable(comp) {
+	const rows = comp.newDays.map((test) => timesRow(test, [...LIBS, 'Date / Intl', 'Temporal']));
+	return [
+		'| Days | kk-date | Moment.js | Day.js | Luxon | Date / Intl | Temporal |',
+		'|------|---------|-----------|--------|-------|-------------|----------|',
+		...rows,
+	].join('\n');
+}
+
 function memoryTable(comp) {
-	const rows = LIBS.map((lib) => `| ${display(lib)} | ~${comp.memory[lib]} bytes | ${loadedSize(display(lib))} |`);
+	const rows = LIBS.map((lib) => `| ${display(lib)} | ~${comp.memory[lib]} bytes | ${Math.round(comp.size[lib] / 1024)} KB |`);
 	return ['| Library | Heap per instance | Size (gzipped, as loaded) |', '|---------|-------------------|---------------------------|', ...rows].join(
 		'\n',
 	);
@@ -175,10 +156,11 @@ const formatList = (items) => listFormat.format(items);
 function headline(seq, comp) {
 	const compared = (ms) => formatList(COMPETS.map((lib, i) => `${display(lib)}${i === 0 ? ' takes' : ''} ${times(ms[lib] / ms['kk-date'])}`));
 	const slowerIn = comp.slowerThan.map(({ test, libraries }) => `"${test}" (${libraries.map(display).join(', ')})`);
-	const lost = SEQ_ORDER.filter((name) => COMPETS.some((lib) => seq.scenarios[name][lib] < seq.scenarios[name]['kk-date']));
+	const lost = SEQ_ORDER.filter((name) => least(LIBS.map((lib) => seq.scenarios[name][lib])) < seq.scenarios[name]['kk-date']);
+	const single = comp.tests.length + comp.newDays.length;
 	return {
 		overall: compared({ 'kk-date': 1, ...comp.timesKkDate }),
-		won: `${comp.tests.length - comp.slowerThan.length} of ${comp.tests.length} single operations and ${SEQ_ORDER.length - lost.length} of ${SEQ_ORDER.length} sequential scenarios`,
+		won: `${single - comp.slowerThan.length} of ${single} single operations and ${SEQ_ORDER.length - lost.length} of ${SEQ_ORDER.length} sequential scenarios`,
 		slower: [...slowerIn, ...lost.map((name) => `"${name}"`)],
 	};
 }
@@ -243,6 +225,7 @@ function main() {
 		readme = replaceRegion(readme, 'readme-memory', memoryTable(comp));
 		perf = replaceRegion(perf, 'perf-tests', testsTable(comp));
 		perf = replaceRegion(perf, 'perf-cache', cacheBullets(comp));
+		perf = replaceRegion(perf, 'perf-new-days', newDaysTable(comp));
 		perf = replaceRegion(perf, 'perf-platform', platformTable(comp));
 	}
 	if (!comp) console.warn('  ! no comprehensive benchmark data — skipped tests/memory/cache');

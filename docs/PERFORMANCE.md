@@ -16,8 +16,10 @@ npm run benchmark    # single operations
 npm run benchmark2   # 1000 consecutive days
 ```
 
-Unless a test says otherwise, every operation has a date of its own, so that no library is measured on answers it has
-cached. A library is only compared where its results are those of Moment.js.
+Unless a test says otherwise, no date is formatted again while kk-date still has its text, so that no library is measured
+on repeating answers. The offsets of a timezone are another matter: kk-date keeps them, and except for the 1000 consecutive
+days and the [new days](#new-days), the tests go over the same days several times. That is what an application does that shows
+dates of the same months all the time. A library is only compared where its results are those of Moment.js.
 
 <!-- BENCH:perf-metrics -->
 - **Single operations**: Moment.js takes 12.3x, Day.js 6.4x, and Luxon 15.5x as long (geometric mean of 29 tests)
@@ -37,7 +39,7 @@ cached. A library is only compared where its results are those of Moment.js.
 
 ### Single Operations
 
-Microseconds per operation, over 20,000 dates; `–`: the library has no such function or gives another result.
+Microseconds per operation, over 20,000 days; `–`: the library has no such function or gives another result.
 
 <!-- BENCH:perf-tests -->
 | Group | Test | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
@@ -72,6 +74,15 @@ Microseconds per operation, over 20,000 dates; `–`: the library has no such fu
 | Timezone conversion | `to one timezone, formatted` | 0.33 | 3.67 | 68.5 | 10.9 | **11.2x faster** than Moment.js |
 | Timezone conversion | `to 8 timezones, formatted` | 7.32 | 23.3 | 560.7 | 66.0 | **3.2x faster** than Moment.js |
 <!-- /BENCH:perf-tests -->
+
+### New Days
+
+Microseconds to format a date in a timezone, on days that nobody has asked for before. kk-date asks `Intl` for the offsets
+of four days at a time: once for four dates on consecutive days, but once for each date when they are four days apart, and
+twice when they are nine. Then `Intl` alone is faster.
+
+<!-- BENCH:perf-new-days -->
+<!-- /BENCH:perf-new-days -->
 
 ### Date, Intl and Temporal
 

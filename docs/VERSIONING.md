@@ -23,6 +23,23 @@ git commit -am "chore: bump version" && git push
 > While a PR does not change the version, the version-reminder bot comments the commands and the resulting versions.
 > Docs / tests / CI / internal refactors need no bump; the reminder never blocks the merge.
 
+## Prereleases
+
+A version with a hyphen (`5.3.0-beta.0`) is published for those who ask for it, in the same way: bump it in a PR and merge
+that to `main`.
+
+```bash
+npm version preminor --preid beta --no-git-tag-version     # the first one     5.2.0 -> 5.3.0-beta.0
+npm version prerelease --preid beta --no-git-tag-version   # the next one      5.3.0-beta.0 -> 5.3.0-beta.1
+npm version minor --no-git-tag-version                     # the release       5.3.0-beta.1 -> 5.3.0
+```
+
+(`prepatch` and `patch`, or `premajor` and `major`, for the other kinds of releases.)
+
+It gets the npm tag `next`, not `latest`, and its GitHub Release is marked as a prerelease. `npm install kk-date` therefore
+keeps installing the last release; `npm install kk-date@next` installs the last prerelease, also when a newer release
+exists.
+
 ## Custom release notes
 
 Add a `## Release Notes` section to the **PR description**; everything under it becomes the GitHub Release body. Omit it to auto-generate notes from PR titles.
@@ -43,7 +60,9 @@ Add a `## Release Notes` section to the **PR description**; everything under it 
    merge puts every commit message of the PR into the commit on `main`; if one of them contains a
    CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. If it happens:
    merge `main` into `dev`, open a new PR and merge it with a merge commit.
-5. `publish.yml` runs the tests again, publishes to npm (trusted publishing with provenance — the
-   npm configuration is bound to the file name `publish.yml`, don't rename it), tags `vX.Y.Z` and
-   creates the GitHub Release. Check with `npm view kk-date version`.
+5. `publish.yml` runs the tests again and then, in a job of its own, publishes to npm (trusted publishing
+   with provenance — the npm configuration is bound to the file name `publish.yml`, don't rename it),
+   tags `vX.Y.Z` and creates the GitHub Release. Check with `npm view kk-date version`
+   (`npm view kk-date@next version` for a prerelease). Only that job has the right to publish, so it must
+   not install or run anything of the development dependencies.
 6. Merge `main` back into `dev`.

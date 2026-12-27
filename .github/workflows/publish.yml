@@ -2,42 +2,64 @@ name: kk-date npm publish
 
 # Runs when code lands on main (only via a PR merge, since main is push-protected).
 # The version was already bumped inside the PR, so main's package.json is the source of truth.
+# The trusted publisher on npm is bound to the name of this file.
 on:
   push:
     branches: [main]
 
-permissions:
-  contents: write # create the git tag + GitHub Release
-  id-token: write # required for npm provenance
+# Each job gets only the rights it needs.
+permissions: {}
 
-# Releases run one at a time (two quick merges must not race on the same version).
+# Releases run one at a time (two quick merges must not race on the same version). `queue: max` keeps
+# every waiting run; by default a third merge would cancel the release of the second one.
 concurrency:
   group: npm-publish
+  queue: max
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish to npm
+  # The exact commit that is about to be published must pass the test suite. That runs code of a few
+  # hundred development packages (some of it already while they are installed), so this job can neither
+  # publish nor change the repository.
+  test:
+    name: Test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
-          registry-url: 'https://registry.npmjs.org'
-      # The exact commit that is about to be published must pass the test suite.
       - name: Install packages
         run: npm ci
       - name: Run tests
         run: npm test
-      # Trusted publishing (OIDC) needs npm >= 11.5.1; pinned to the major so a new npm major
-      # cannot change the release step unnoticed.
-      - name: Ensure npm supports trusted publishing
-        run: npm install -g npm@11
+
+  # Nothing is installed here: the package has no dependencies and no build.
+  publish:
+    name: Publish to npm
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the git tag + GitHub Release
+      id-token: write # trusted publishing (OIDC) with provenance
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Trusted publishing needs npm >= 11.5.1; Node.js 26 comes with npm 11.
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
       - name: Publish and release if the version is new
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,12 +69,24 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
 
+          # A prerelease (5.3.0-beta.0) gets the npm tag "next", so that `npm install kk-date` keeps
+          # installing the last release. A release gets no --tag: npm makes it "latest" by itself, but
+          # refuses to when a higher version is published already.
+          PUBLISH_ARGS=()
+          RELEASE_ARGS=()
+          case "${VERSION%%+*}" in
+            *-*)
+              PUBLISH_ARGS=(--tag next)
+              RELEASE_ARGS=(--prerelease)
+              ;;
+          esac
+
           # Publish to npm only if this version is not on npm yet.
           if npm view "kk-date@$VERSION" version >/dev/null 2>&1; then
             echo "kk-date@$VERSION is already published on npm, skipping publish."
           else
             echo "Publishing kk-date@$VERSION ..."
-            npm publish --provenance --access public
+            npm publish --provenance --access public "${PUBLISH_ARGS[@]}"
           fi
 
           # Create the tag + release only if it does not exist yet.
@@ -76,4 +110,5 @@ jobs:
           gh release create "v$VERSION" \
             --title "v$VERSION" \
             --target "$GITHUB_SHA" \
+            "${RELEASE_ARGS[@]}" \
             "${NOTES_ARGS[@]}"

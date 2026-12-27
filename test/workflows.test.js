@@ -1,0 +1,229 @@
+const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { engines } = require('../package.json');
+
+// GitHub runs the workflows, nothing here can. But a mistake in publish.yml shows only when a release fails, so the
+// parts that can run elsewhere do: the shell steps with stand-ins for npm, gh and git, and the script of the reminder.
+const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
+const files = fs.readdirSync(WORKFLOWS);
+const read = (file) => fs.readFileSync(path.join(WORKFLOWS, file), 'utf8');
+
+/** The jobs of a workflow by their name, without comments. */
+function jobsOf(file) {
+	const [, jobs] = read(file)
+		.replace(/^\s*#.*\n/gm, '')
+		.split('\njobs:\n');
+	return Object.fromEntries(
+		jobs
+			.split(/^ {2}(?=[\w-]+:\n)/m)
+			.slice(1)
+			.map((job) => [job.slice(0, job.indexOf(':')), job]),
+	);
+}
+
+/** The text below `key: |` in the step with this name. */
+function blockOf(file, stepName, key) {
+	const lines = read(file).split('\n');
+	const step = lines.findIndex((line) => line.trim() === `- name: ${stepName}`);
+	const start = lines.findIndex((line, i) => i > step && line.trim() === `${key}: |`);
+	if (step === -1 || start === -1) {
+		throw new Error(`${file} has no step "${stepName}" with ${key}`);
+	}
+	const indent = lines[start].search(/\S/);
+	const end = lines.findIndex((line, i) => i > start && line.trim() !== '' && line.search(/\S/) <= indent);
+	return lines
+		.slice(start + 1, end === -1 ? undefined : end)
+		.map((line) => line.slice(indent + 2))
+		.join('\n');
+}
+
+let directory;
+beforeEach(() => {
+	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-workflow-')));
+	fs.mkdirSync(path.join(directory, 'bin'));
+	fs.mkdirSync(path.join(directory, 'temp'));
+});
+afterEach(() => {
+	fs.rmSync(directory, { recursive: true, force: true });
+});
+
+describe('what runs on GitHub', () => {
+	test('every action is the commit of a release: a tag can be moved to other code', () => {
+		const uses = files.flatMap((file) => read(file).match(/uses:.*/g) ?? []);
+		expect(uses.length).toBeGreaterThan(15);
+		expect(uses.filter((line) => !/^uses: actions\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line))).toEqual([]);
+	});
+
+	test('a job that may write runs nothing of the dependencies', () => {
+		const writing = files.flatMap((file) =>
+			Object.entries(jobsOf(file))
+				.filter(([, job]) => / write\b/.test(job))
+				.map(([name, job]) => ({ job: `${file}: ${name}`, dependencies: job.match(/\bnpm (ci|i|install|test|run|exec)\b.*|\bnpx\b.*/g) })),
+		);
+		expect(writing).toEqual([
+			{ job: 'publish.yml: publish', dependencies: null },
+			{ job: 'update-benchmarks.yml: commit', dependencies: null },
+			{ job: 'version-reminder.yml: reminder', dependencies: null },
+		]);
+	});
+
+	test('no workflow gives rights to all of its jobs', () => {
+		const rights = files.map((file) => [file, /^permissions:.*(\n {2}.*)*/m.exec(read(file).split('\njobs:\n')[0])?.[0]]);
+		expect(rights.filter(([, text]) => text === undefined || text.includes('write'))).toEqual([]);
+	});
+
+	test('a waiting release or benchmark is not cancelled by the next one, as GitHub does it by default', () => {
+		const concurrency = (file) => /^concurrency:\n(?: {2}.*\n)+/m.exec(read(file))[0];
+		for (const file of ['publish.yml', 'update-benchmarks.yml']) {
+			expect(concurrency(file)).toMatch(/^ {2}queue: max\n {2}cancel-in-progress: false$/m);
+		}
+	});
+
+	test('publishing waits for the tests of the same commit', () => {
+		const { test: testJob, publish } = jobsOf('publish.yml');
+		expect(testJob).toMatch(/^ {8}run: npm ci$[\s\S]*^ {8}run: npm test$/m);
+		expect(publish).toMatch(/^ {4}needs: test$/m);
+		expect([testJob, publish].map((job) => /\bref:/.test(job))).toEqual([false, false]);
+	});
+
+	test('the tests also run on the oldest Node.js that package.json allows', () => {
+		const [, oldest] = /^>=(\d+(?:\.\d+)*)$/.exec(engines.node);
+		const [major, minor = '0', patch = '0'] = oldest.split('.');
+		const [, versions] = /node-version: \[(.*)\]/.exec(jobsOf('pr-checks.yml')['unit-tests']);
+		expect(versions.split(', ')[0]).toBe(`'${major}.${minor}.${patch}'`);
+	});
+});
+
+describe('publishing', () => {
+	const NOTES = 'Some text\n\n## Release Notes\n\n- one\n- two\n\n## Checklist\n\n- [x] done\n';
+
+	/** Runs the step for a version and returns how it called npm and gh. */
+	function release(version, { published = false, released = false, body = '', publishFails = false } = {}) {
+		const stub = (name, code) =>
+			fs.writeFileSync(path.join(directory, 'bin', name), `#!/bin/bash\necho "${name} $*" >> "$CALLS"\n${code}\n`, { mode: 0o755 });
+		stub('npm', `case "$1" in view) exit ${published ? 0 : 1};; publish) exit ${publishFails ? 1 : 0};; *) exit 9;; esac`);
+		stub(
+			'gh',
+			`case "$1 $2" in "release view") exit ${released ? 0 : 1};; "api "*) printf '%s' "$BODY";;
+			"release create") while [ $# -gt 0 ]; do if [ "$1" = --notes-file ]; then cp "$2" "$CALLS.notes"; fi; shift; done;; *) exit 9;; esac`,
+		);
+		fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'kk-date', version }));
+		const calls = path.join(directory, 'calls');
+		fs.rmSync(calls, { force: true });
+		const { status, stderr } = spawnSync('bash', ['-e', '-c', blockOf('publish.yml', 'Publish and release if the version is new', 'run')], {
+			cwd: directory,
+			encoding: 'utf8',
+			env: {
+				PATH: [path.join(directory, 'bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+				RUNNER_TEMP: path.join(directory, 'temp'),
+				GITHUB_REPOSITORY: 'owner/repo',
+				GITHUB_SHA: 'c0ffee',
+				CALLS: calls,
+				BODY: body,
+			},
+		});
+		const lines = fs.readFileSync(calls, 'utf8').trimEnd().replaceAll(directory, '').split('\n');
+		return { status, stderr, writes: lines.filter((line) => /^npm publish|^gh release create/.test(line)), calls: lines };
+	}
+
+	test('a release', () => {
+		expect(release('5.3.0')).toEqual({
+			status: 0,
+			stderr: '',
+			// (without --tag, npm itself refuses to make a version "latest" that is older than the published one)
+			writes: ['npm publish --provenance --access public', 'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes'],
+			calls: [
+				'npm view kk-date@5.3.0 version',
+				'npm publish --provenance --access public',
+				'gh release view v5.3.0',
+				'gh api repos/owner/repo/commits/c0ffee/pulls --jq .[0].body // ""',
+				'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes',
+			],
+		});
+		// what follows a "+" only describes the build
+		expect(release('5.3.0+build-7').writes[0]).toBe('npm publish --provenance --access public');
+	});
+
+	test.each(['5.3.0-beta.0', '6.0.0-rc.1', '5.3.0-0', '5.3.0-beta.0+build.7'])('a prerelease never becomes "latest": %s', (version) => {
+		expect(release(version)).toMatchObject({
+			status: 0,
+			stderr: '',
+			writes: [
+				'npm publish --provenance --access public --tag next',
+				`gh release create v${version} --title v${version} --target c0ffee --prerelease --generate-notes`,
+			],
+		});
+	});
+
+	test.each(['5.3.0', '5.3.0-beta.0'])('what is already there is not made again: %s', (version) => {
+		const kind = version.includes('-') ? '--prerelease ' : '';
+		const create = `gh release create v${version} --title v${version} --target c0ffee ${kind}--generate-notes`;
+		expect(release(version, { published: true })).toMatchObject({ status: 0, stderr: '', writes: [create] });
+		expect(release(version, { published: true, released: true })).toMatchObject({ status: 0, stderr: '', writes: [] });
+	});
+
+	test('no release of a version that npm did not take', () => {
+		expect(release('5.3.0', { publishFails: true })).toMatchObject({ status: 1, writes: ['npm publish --provenance --access public'] });
+	});
+
+	test.each(['5.3.0', '5.3.0-beta.0'])('the section "Release Notes" of the pull request: %s', (version) => {
+		const { status, writes } = release(version, { body: NOTES });
+		expect(status).toBe(0);
+		expect(writes[1]).toMatch(/ --notes-file \/temp\/notes\.md$/);
+		expect(fs.readFileSync(path.join(directory, 'calls.notes'), 'utf8').trim()).toBe('- one\n- two');
+		expect(release(version, { body: 'Text without that section' }).writes[1]).toMatch(/ --generate-notes$/);
+	});
+});
+
+describe('the reminder in a pull request', () => {
+	/** The comment it writes when the version changes from `base` to `head`. */
+	async function comment(base, head) {
+		const bodies = [];
+		const content = { main: base, sha: head };
+		const github = {
+			paginate: async () => [],
+			rest: {
+				repos: {
+					getContent: async ({ ref }) => ({ data: { content: Buffer.from(JSON.stringify({ version: content[ref] })).toString('base64') } }),
+				},
+				issues: { createComment: async ({ body }) => bodies.push(body) },
+			},
+		};
+		const context = {
+			repo: { owner: 'owner', repo: 'repo' },
+			payload: { pull_request: { number: 1, base: { ref: 'main' }, head: { sha: 'sha' } }, repository: { default_branch: 'main', html_url: 'url' } },
+		};
+		const warnings = [];
+		const AsyncFunction = (async () => {}).constructor;
+		const script = blockOf('version-reminder.yml', 'Comment version status', 'script');
+		await new AsyncFunction('github', 'context', 'core', script)(github, context, { warning: (text) => warnings.push(text) });
+		expect(warnings).toEqual([]);
+		expect(bodies.length).toBe(1);
+		return bodies[0];
+	}
+
+	// (the results are those of `npm version patch|minor|major` for these versions)
+	test.each([
+		['5.2.0', '5.2.1', '5.3.0', '6.0.0'],
+		['5.3.0-beta.0', '5.3.0', '5.3.0', '6.0.0'],
+		['5.3.1-beta.0', '5.3.1', '5.4.0', '6.0.0'],
+		['6.0.0-rc.1', '6.0.0', '6.0.0', '6.0.0'],
+	])('the versions that can follow %s', async (version, patch, minor, major) => {
+		const rows = (await comment(version, version)).match(/^\| (patch|minor|major) .*$/gm);
+		expect(rows).toEqual([
+			`| patch | \`npm version patch --no-git-tag-version\` | \`${patch}\` |`,
+			`| minor | \`npm version minor --no-git-tag-version\` | \`${minor}\` |`,
+			`| major | \`npm version major --no-git-tag-version\` | \`${major}\` |`,
+		]);
+	});
+
+	test('says where a version goes', async () => {
+		expect(await comment('5.2.0', '5.3.0')).toContain('On merge to `main` it will be published to npm, tagged `v5.3.0`');
+		expect(await comment('5.2.0', '5.3.0-beta.0')).toContain(
+			'On merge to `main` it will be published to npm as a prerelease (npm tag `next`, not `latest`), tagged `v5.3.0-beta.0`',
+		);
+	});
+});

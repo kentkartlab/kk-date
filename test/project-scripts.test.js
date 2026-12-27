@@ -1,0 +1,207 @@
+const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// The scripts of the project in a copy of their own: they write into the documentation, and one starts all tests.
+const ROOT = path.join(__dirname, '..');
+
+let project;
+beforeEach(() => {
+	project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-scripts-')));
+	for (const directory of ['scripts', 'docs', 'temp', 'node_modules/jest/bin']) {
+		fs.mkdirSync(path.join(project, directory), { recursive: true });
+	}
+});
+afterEach(() => {
+	fs.rmSync(project, { recursive: true, force: true });
+});
+
+const write = (file, content) => fs.writeFileSync(path.join(project, file), content);
+const read = (file) => fs.readFileSync(path.join(project, file), 'utf8');
+
+function runScript(name, args = []) {
+	fs.copyFileSync(path.join(ROOT, 'scripts', name), path.join(project, 'scripts', name));
+	const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(project, 'scripts', name), ...args], {
+		cwd: project,
+		encoding: 'utf8',
+		env: { ...process.env, TMPDIR: path.join(project, 'temp') },
+	});
+	return { status, stdout, stderr };
+}
+
+describe('scripts/update-benchmark-docs.js', () => {
+	const SCENARIOS = ['Date Creation & Formatting', 'Time Operations', 'Timezone Conversions', 'Complex Operations'];
+	const same = (value) => Object.fromEntries(SCENARIOS.map((name) => [name, value]));
+
+	/** The contents of a region between the markers. */
+	const region = (file, id) => read(file).split(`<!-- BENCH:${id} -->\n`)[1].split(`\n<!-- /BENCH:${id} -->`)[0].split('\n');
+	/** Everything but the regions and the two badges. */
+	const surroundings = (text) =>
+		text.replace(/(<!-- BENCH:([\w-]+) -->)[\s\S]*?(<!-- \/BENCH:\2 -->)/g, '$1$3').replace(/tests-\d+%20|coverage-\d+%25/g, '');
+
+	const sequential = {
+		type: 'sequential',
+		scenarios: same({ 'kk-date': 100, Moment: 1000.4, 'Day.js': 640, Luxon: 750 }),
+		overall: { 'kk-date': { ms: 400 }, Moment: { ms: 4001.6 }, 'Day.js': { ms: 2560 }, Luxon: { ms: 3000 } },
+	};
+	const comprehensive = {
+		type: 'comprehensive',
+		tests: [
+			{ group: 'Parsing', name: 'DD.MM.YYYY', us: { 'kk-date': 0.2, Moment: 4, 'Day.js': 1.8, Luxon: 7 } },
+			{ group: 'Parsing', name: 'dddd, DD MMMM YYYY', us: { 'kk-date': 1, Moment: 41.1, 'Day.js': null, Luxon: 15.4 } },
+		],
+		newDays: [
+			{ name: '1 day apart', us: { 'kk-date': 1.5, Moment: 3, 'Day.js': 70, Luxon: 11, 'Date / Intl': 1.6, Temporal: 2.2 } },
+			{ name: '9 days apart', us: { 'kk-date': 6, Moment: 3, 'Day.js': null, Luxon: 11, 'Date / Intl': 1.6, Temporal: null } },
+		],
+		timesKkDate: { Moment: 12.34, 'Day.js': 6.4, Luxon: 15.5 },
+		slowerThan: [{ test: 'Timezone conversion: new days, 9 days apart', libraries: ['Moment'] }],
+		platform: [
+			{ name: 'add 15 minutes', us: { 'kk-date': 0.19, 'Date / Intl': 0.07, Temporal: 0.89 } },
+			{ name: 'add 1 month in a timezone', us: { 'kk-date': 0.71, 'Date / Intl': null, Temporal: 2.23 } },
+		],
+		cache: { repeated: { withoutUs: 1, withUs: 0.2 }, distinct: { withoutUs: 1, withUs: 2.5 } },
+		format: { distinctUs: 0.35, repeatedUs: 0.13 },
+		memory: { 'kk-date': 160, Moment: 456, 'Day.js': 304, Luxon: 680 },
+		size: { 'kk-date': 96256, Moment: 79872, 'Day.js': 7168, Luxon: 59392 },
+	};
+	const coverage = { type: 'coverage', tests: 2345, statements: 100, branches: 99.9, functions: 100, lines: 100 };
+
+	/** Runs the script on the documentation of the project with these results. */
+	function refresh(...results) {
+		for (const file of ['README.md', 'docs/PERFORMANCE.md']) {
+			fs.copyFileSync(path.join(ROOT, file), path.join(project, file));
+		}
+		const files = results.map((result, i) => {
+			write(`result${i}.json`, JSON.stringify(result));
+			return `result${i}.json`;
+		});
+		return runScript('update-benchmark-docs.js', files);
+	}
+
+	test('writes every table between its markers and changes nothing else', () => {
+		const ids = (file) => [...fs.readFileSync(path.join(ROOT, file), 'utf8').matchAll(/<!-- BENCH:([\w-]+) -->/g)].map((match) => match[1]);
+		expect(ids('README.md')).toEqual(['readme-why', 'readme-seq', 'readme-memory']);
+		expect(ids('docs/PERFORMANCE.md')).toEqual(['perf-metrics', 'perf-seq', 'perf-tests', 'perf-new-days', 'perf-platform', 'perf-cache']);
+
+		expect(refresh(comprehensive, sequential, coverage)).toEqual({
+			status: 0,
+			stdout: 'Benchmark docs refreshed: README.md, docs/PERFORMANCE.md\n',
+			stderr: '',
+		});
+		for (const file of ['README.md', 'docs/PERFORMANCE.md']) {
+			expect(surroundings(read(file))).toBe(surroundings(fs.readFileSync(path.join(ROOT, file), 'utf8')));
+		}
+		expect(read('README.md')).toContain('badge/tests-2345%20passed-');
+		expect(read('README.md')).toContain('badge/coverage-99%25-');
+		expect(region('README.md', 'readme-why')).toEqual([
+			'- **⚡ Fast** - The fastest library, or within 5% of it, in 3 of 4 single operations and 4 of 4 sequential scenarios of our benchmarks',
+		]);
+		expect(region('README.md', 'readme-memory').slice(2)).toEqual([
+			'| kk-date | ~160 bytes | 94 KB |',
+			'| Moment.js | ~456 bytes | 78 KB |',
+			'| Day.js | ~304 bytes | 7 KB |',
+			'| Luxon | ~680 bytes | 58 KB |',
+		]);
+		const rows = SCENARIOS.map((name) => `| **${name}** | **100ms** | 1000ms | 640ms | 750ms | **6.4x faster** than Day.js |`);
+		expect(region('README.md', 'readme-seq').slice(2)).toEqual(rows);
+		expect(region('docs/PERFORMANCE.md', 'perf-seq').slice(2)).toEqual([
+			...rows,
+			'| **Overall** | 0.40s | 4.00s | 2.56s | 3.00s | **6.4x faster** than Day.js |',
+		]);
+		expect(region('docs/PERFORMANCE.md', 'perf-metrics')).toEqual([
+			'- **Single operations**: Moment.js takes 12.3x, Day.js 6.4x, and Luxon 15.5x as long (geometric mean of 2 tests)',
+			'- **Slower** in "Timezone conversion: new days, 9 days apart" (Moment.js)',
+		]);
+		expect(region('docs/PERFORMANCE.md', 'perf-tests').slice(2)).toEqual([
+			'| Parsing | `DD.MM.YYYY` | 0.20 | 4.00 | 1.80 | 7.00 | **9.0x faster** than Day.js |',
+			'| Parsing | `dddd, DD MMMM YYYY` | 1.00 | 41.1 | – | 15.4 | **15.4x faster** than Luxon |',
+		]);
+		expect(region('docs/PERFORMANCE.md', 'perf-new-days')).toEqual([
+			'| Days | kk-date | Moment.js | Day.js | Luxon | Date / Intl | Temporal |',
+			'|------|---------|-----------|--------|-------|-------------|----------|',
+			'| 1 day apart | **1.50** | 3.00 | 70.0 | 11.0 | 1.60 | 2.20 |',
+			'| 9 days apart | 6.00 | 3.00 | – | 11.0 | **1.60** | – |',
+		]);
+		expect(region('docs/PERFORMANCE.md', 'perf-platform').slice(2)).toEqual([
+			'| add 15 minutes | 0.19 | **0.07** | 0.89 |',
+			'| add 1 month in a timezone | **0.71** | – | 2.23 |',
+		]);
+		expect(region('docs/PERFORMANCE.md', 'perf-cache')).toEqual([
+			'- Parsing the same texts again and again: **5.0x faster** with `caching()` (1.00 µs → 0.20 µs)',
+			'- Parsing texts that hardly ever repeat: **2.5x slower** with `caching()` (1.00 µs → 2.50 µs) — leave it off for them',
+			'- Converting and formatting the same dates again (always cached, no setting): 0.35 µs → 0.13 µs',
+		]);
+	});
+
+	test('a library that is left out of a scenario neither wins nor loses it, and has no total', () => {
+		const left = { ...sequential.scenarios['Timezone Conversions'], 'Day.js': null };
+		const partial = {
+			...sequential,
+			scenarios: { ...sequential.scenarios, 'Timezone Conversions': left },
+			overall: { ...sequential.overall, 'Day.js': { ms: null } },
+		};
+		expect(refresh(comprehensive, partial)).toMatchObject({ status: 0, stderr: '' });
+		expect(region('docs/PERFORMANCE.md', 'perf-seq').slice(4)).toEqual([
+			'| **Timezone Conversions** | **100ms** | 1000ms | – | 750ms | **7.5x faster** than Luxon |',
+			'| **Complex Operations** | **100ms** | 1000ms | 640ms | 750ms | **6.4x faster** than Day.js |',
+			'| **Overall** | 0.40s | 4.00s | – | 3.00s | **7.5x faster** than Luxon |',
+		]);
+		expect(region('README.md', 'readme-why')[0]).toContain('and 4 of 4 sequential scenarios');
+	});
+
+	test('a scenario that another library wins is named', () => {
+		const lost = {
+			...sequential,
+			scenarios: { ...sequential.scenarios, 'Time Operations': { 'kk-date': 100, Moment: 900, 'Day.js': 50, Luxon: 800 } },
+		};
+		expect(refresh(comprehensive, lost)).toMatchObject({ status: 0, stderr: '' });
+		expect(region('docs/PERFORMANCE.md', 'perf-seq')[3]).toBe(
+			'| **Time Operations** | 100ms | 900ms | **50ms** | 800ms | **2.0x slower** than Day.js |',
+		);
+		expect(region('README.md', 'readme-why')[0]).toContain('and 3 of 4 sequential scenarios');
+		expect(region('docs/PERFORMANCE.md', 'perf-metrics')[1]).toBe(
+			'- **Slower** in "Timezone conversion: new days, 9 days apart" (Moment.js) and "Time Operations"',
+		);
+	});
+});
+
+describe('scripts/coverage.js', () => {
+	// In the place of Jest: notes the timezone, and either fails or leaves the two files the script reads
+	const JEST = `
+		const fs = require('node:fs');
+		const option = (name) => process.argv.find((argument) => argument.startsWith(name + '=')).slice(name.length + 1);
+		fs.appendFileSync('runs', process.env.TZ + '\\n');
+		if (process.env.TZ === fs.readFileSync('fails-in', 'utf8')) process.exit(1);
+		fs.writeFileSync(option('--outputFile'), JSON.stringify({ numPassedTests: 7 }));
+		const position = { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } };
+		const file = { path: process.cwd() + '/index.js', statementMap: { 0: position }, fnMap: {}, branchMap: {}, s: { 0: 1 }, f: {}, b: {} };
+		fs.writeFileSync(option('--coverageDirectory') + '/coverage-final.json', JSON.stringify({ [file.path]: file }));
+	`;
+	beforeEach(() => {
+		write('node_modules/jest/bin/jest.js', JEST);
+		fs.symlinkSync(path.dirname(require.resolve('istanbul-lib-coverage/package.json')), path.join(project, 'node_modules', 'istanbul-lib-coverage'));
+	});
+
+	test('adds up three timezones and leaves only what it was asked for', () => {
+		write('fails-in', '');
+		expect(runScript('coverage.js', ['--json', 'coverage.json'])).toMatchObject({ status: 0, stderr: '' });
+		expect(read('runs')).toBe('America/New_York\nUTC\nAmerica/Recife\n');
+		expect(JSON.parse(read('coverage.json'))).toEqual({ type: 'coverage', tests: 7, statements: 100, branches: 100, functions: 100, lines: 100 });
+		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
+	});
+
+	test('stops at a failing test, writes no result and removes its files', () => {
+		write('fails-in', 'UTC');
+		expect(runScript('coverage.js', ['--json', 'coverage.json'])).toEqual({
+			status: 1,
+			stdout: '',
+			stderr: 'Tests failed with the system timezone UTC.\n',
+		});
+		expect(read('runs')).toBe('America/New_York\nUTC\n');
+		expect(fs.existsSync(path.join(project, 'coverage.json'))).toBe(false);
+		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
+	});
+});

@@ -1,9 +1,10 @@
 /**
  * kk-date Sequential Date Benchmark
  *
- * 1000 consecutive days with 100 operations a day, against moment-timezone, Day.js and Luxon. Every
- * operation has a date-time of its own, so that no library is measured on answers it has cached, and
- * every scenario returns a result that has to be the same in all libraries.
+ * 1000 consecutive days with 100 operations a day, against moment-timezone, Day.js and Luxon. No
+ * date-time is formatted a second time, so that no library is measured on texts it has cached, and every
+ * scenario returns a result. A library whose result for the first date-time of a day is not that of Moment
+ * is left out of the scenario ("-"): in some timezones of the system, Day.js is wrong around clock changes.
  *
  * Usage: node benchmark2.js [--json]
  */
@@ -97,11 +98,12 @@ const scenarios = {
 	},
 };
 
-// The date-times of a day, 14 minutes 24 seconds apart, starting at noon
+// The date-times of a day, 14 minutes 24 seconds apart, starting at noon. Every day they are a second later: at the same
+// times of day, what "Complex Operations" formats for a week later would come again a week later.
 function textsOfDay(day) {
 	const texts = [];
 	for (let i = 0; i < OPERATIONS_PER_DAY; i++) {
-		const seconds = (43200 + i * 864) % 86400;
+		const seconds = (43200 + i * 864 + day) % 86400;
 		texts.push(new Date(Date.UTC(2023, 0, 1 + day, 0, 0, seconds)).toISOString().slice(0, 19));
 	}
 	return texts;
@@ -119,20 +121,30 @@ function measure(calculate, texts) {
 log('🚀 kk-date Sequential Date Benchmark');
 log(`${DAYS} consecutive days, ${OPERATIONS_PER_DAY} operations a day, every operation with another date-time\n`);
 
+// Milliseconds for each scenario and library, null for a library that is left out
 const results = {};
 for (const [name, calculate] of Object.entries(scenarios)) {
-	results[name] = Object.fromEntries(LIBRARIES.map((library) => [library, 0]));
+	const times = Object.fromEntries(LIBRARIES.map((library) => [library, 0]));
+	results[name] = times;
 	for (let day = 0; day < DAYS; day++) {
 		const texts = textsOfDay(day);
 		for (let i = 0; i < LIBRARIES.length; i++) {
 			// another library goes first every day
 			const library = LIBRARIES[(day + i) % LIBRARIES.length];
-			results[name][library] += measure(calculate[library], texts);
+			if (times[library] !== null) {
+				times[library] += measure(calculate[library], texts);
+			}
 		}
 		const expected = calculate.Moment(texts[0]);
-		for (const library of LIBRARIES) {
-			if (calculate[library](texts[0]) !== expected) {
-				throw new Error(`${name}, ${texts[0]}: ${library} gives ${calculate[library](texts[0])}, Moment ${expected}`);
+		for (const library of LIBRARIES.filter((candidate) => times[candidate] !== null)) {
+			const result = calculate[library](texts[0]);
+			if (result !== expected) {
+				const difference = `${name}, ${texts[0]}: ${library} gives ${result}, Moment ${expected}`;
+				if (library === 'kk-date') {
+					throw new Error(difference);
+				}
+				log(`(left out: ${difference})`);
+				times[library] = null;
 			}
 		}
 	}
@@ -140,9 +152,13 @@ for (const [name, calculate] of Object.entries(scenarios)) {
 
 function printTable(title, times, operations) {
 	log(`\n${title}`);
-	const sorted = Object.entries(times).sort((a, b) => a[1] - b[1]);
+	const sorted = Object.entries(times).sort((a, b) => (a[1] ?? Number.POSITIVE_INFINITY) - (b[1] ?? Number.POSITIVE_INFINITY));
 	const fastest = sorted[0][1];
 	for (const [library, ms] of sorted) {
+		if (ms === null) {
+			log(`  ${library.padEnd(8)} ${'-'.padStart(7)}`);
+			continue;
+		}
 		const perSecond = Math.round(operations / (ms / 1000)).toLocaleString('en-US');
 		const compared = ms === fastest ? 'fastest' : `${(ms / fastest).toFixed(1)}x the time`;
 		log(`  ${library.padEnd(8)} ${ms.toFixed(0).padStart(7)} ms  ${perSecond.padStart(11)} ops/sec  ${compared}`);
@@ -150,11 +166,12 @@ function printTable(title, times, operations) {
 }
 
 const operations = DAYS * OPERATIONS_PER_DAY;
+// (no total for a library that is not in all of the scenarios)
 const totals = Object.fromEntries(LIBRARIES.map((library) => [library, 0]));
 for (const [name, times] of Object.entries(results)) {
 	printTable(name, times, operations);
 	for (const library of LIBRARIES) {
-		totals[library] += times[library];
+		totals[library] = totals[library] === null || times[library] === null ? null : totals[library] + times[library];
 	}
 }
 const totalOperations = operations * Object.keys(results).length;
@@ -163,7 +180,8 @@ printTable('All scenarios', totals, totalOperations);
 if (JSON_MODE) {
 	const overall = {};
 	for (const library of LIBRARIES) {
-		overall[library] = { ms: totals[library], ops: Math.round(totalOperations / (totals[library] / 1000)) };
+		const ms = totals[library];
+		overall[library] = { ms, ops: ms === null ? null : Math.round(totalOperations / (ms / 1000)) };
 	}
 	console.log(JSON.stringify({ type: 'sequential', scenarios: results, overall }, null, 2));
 }
