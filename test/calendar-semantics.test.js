@@ -491,7 +491,7 @@ describe('fromNow() rounds like moment', () => {
 		[-36 * 3600000, '2 days ago'],
 		[36 * 3600000, 'in 2 days'],
 		[-45.48 * 86400000, '2 months ago'],
-		[46 * 86400000, 'next month'],
+		[46 * 86400000, 'in 1 month'], // moment's "in a month"; it is 4 December, and next month is November
 		[319.5 * 86400000, 'next year'],
 		[547.5 * 86400000, 'in 2 years'],
 		[-10 * 1000, '10 seconds ago'],

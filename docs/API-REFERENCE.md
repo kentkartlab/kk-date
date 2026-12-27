@@ -196,7 +196,13 @@ The distance to now in words, in the language of the instance or else the global
 ```javascript
 new kk_date().add(-5, 'minutes').fromNow();                         // '5 minutes ago'
 new kk_date().add(3, 'hours').config({ locale: 'tr' }).fromNow();   // '3 saat sonra'
+new kk_date().add(-1, 'days').fromNow();                            // 'yesterday'
 ```
+
+Unit and amount are those of moment: the time that has passed, rounded (minutes from 45 seconds on, hours from 45
+minutes, days from 22 hours, months from 26 days, years from 11 months). A word such as "yesterday", "next month" or, in
+some languages, "the day before yesterday" is only used when it is true in the calendar of the instance's timezone.
+Otherwise the text counts: on Wednesday at 10:00, Monday at 23:00 is `'1 day ago'` (35 hours), not `'yesterday'`.
 
 #### `toLocaleDateString(options?)`
 

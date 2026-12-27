@@ -11,9 +11,9 @@ const {
 	effectiveWeekStartDay,
 	hasWeekStartDay,
 } = require('./core/instance');
-const { daysInMonth, daysFromCivil } = require('./calendar/fields');
+const { daysInMonth, daysFromCivil, civilFromDays } = require('./calendar/fields');
 const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
-const { relativeFormatter, localeText } = require('./locale/formatters');
+const { relativeFormatter, relativeText, localeText } = require('./locale/formatters');
 const { prepare, prepareInBackground } = require('./prepare');
 const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, isSystemZone } = require('./timezone/offset');
 const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
@@ -924,7 +924,8 @@ class KkDate {
 	}
 
 	/**
-	 * @description Returns the relative time from now.
+	 * @description Returns the relative time from now. A word such as "yesterday" or "next month" is only used
+	 * when it is true in the calendar of the instance's timezone, otherwise the text counts: "1 day ago".
 	 * @returns {string|Error} - "5 minutes ago"
 	 */
 	fromNow() {
@@ -973,8 +974,36 @@ class KkDate {
 			}
 		}
 
-		return formatter.format(value === 0 ? 0 : sign * value, unit);
+		value = value === 0 ? 0 : sign * value;
+
+		// The amount is time that has passed, but the words Intl has for some amounts (which ones depends on the
+		// language) name a day, a month or a year of the calendar: 35 hours ago can be the day before yesterday,
+		// and 28 days ago the same month. The units below a day have no word, except for 0 seconds ("now").
+		const isTrue = hours < 22 || calendarDistance(nowMs, thisMs, unit, effectiveTimezone(this)) === value;
+		return relativeText(formatter, value, unit, isTrue);
 	}
+}
+
+/**
+ * How many days, months or years of the calendar the date of an instant is after the one of another, whatever the
+ * time of day: from 31 December 23:59 to 1 January 00:00 it is one of each.
+ *
+ * @param {number} fromMs
+ * @param {number} toMs
+ * @param {'day'|'month'|'year'} unit
+ * @param {string|undefined} timezone
+ * @returns {number} negative when it is before
+ */
+function calendarDistance(fromMs, toMs, unit, timezone) {
+	const fromDay = Math.floor(toWallClock(timezone, fromMs) / DAY_MS);
+	const toDay = Math.floor(toWallClock(timezone, toMs) / DAY_MS);
+	if (unit === 'day') {
+		return toDay - fromDay;
+	}
+	const from = civilFromDays(fromDay);
+	const to = civilFromDays(toDay);
+	const years = (to >> 9) - (from >> 9);
+	return unit === 'year' ? years : years * 12 + ((to >> 5) & 15) - ((from >> 5) & 15);
 }
 
 /**

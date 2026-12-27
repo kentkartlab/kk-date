@@ -307,6 +307,8 @@ declare class KkDate {
 	/**
 	 * Returns a human-readable relative time string from now.
 	 * Output language follows the active locale (set via `.config({ locale })` or `KkDate.config({ locale })`).
+	 * A word such as "yesterday" or "next month" is only used when it is true in the calendar of the instance's
+	 * timezone; otherwise the text counts: "1 day ago" for 35 hours that reach back two days.
 	 * @example
 	 * // date = 5 minutes ago
 	 * date.fromNow()                        // → "5 minutes ago"

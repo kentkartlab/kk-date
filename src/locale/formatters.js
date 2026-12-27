@@ -126,14 +126,18 @@ function dateTimeFormat(orj_this, template) {
 	return { value: nameFormatter(locale, { ...options, timeZone }), id: `${locale}_${timeZone}_${template}` };
 }
 
-// locale tag -> its Intl.RelativeTimeFormat, or null in engines without: the tags Intl accepts (bounded)
+// locale tag -> what relativeFormatter() returns: the tags Intl accepts (bounded)
 const relative_formatters = new Map();
+const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 5 };
 
 /**
- * The formatter of fromNow(). Asking for it is also the check of a locale: Intl is asked once for each tag.
+ * What fromNow() has of a language: the formatter with words ("yesterday"), the one without ("1 day ago"), which is
+ * null until a text needs it, and the texts they gave. Asking for it is also the check of a locale: Intl is asked
+ * once for each tag.
  *
  * @param {string} locale
- * @returns {Intl.RelativeTimeFormat|null} null in engines without Intl.RelativeTimeFormat
+ * @returns {{locale: string, words: Intl.RelativeTimeFormat, numbers: Intl.RelativeTimeFormat|null, texts: Map<number, string>}|null}
+ * null in engines without Intl.RelativeTimeFormat
  * @throws {Error} the one of Intl for a tag it rejects
  */
 function relativeFormatter(locale) {
@@ -144,12 +148,38 @@ function relativeFormatter(locale) {
 			new Intl.Locale(locale);
 		}
 		nameFormatter(locale, { month: 'long' });
-		formatter = typeof Intl.RelativeTimeFormat === 'function' ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }) : null;
+		formatter =
+			typeof Intl.RelativeTimeFormat === 'function'
+				? { locale, words: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), numbers: null, texts: new Map() }
+				: null;
 		if (typeof locale === 'string') {
 			boundedSet(relative_formatters, locale, formatter);
 		}
 	}
 	return formatter;
+}
+
+/**
+ * A text of fromNow(). Intl takes most of the time of a call, so it is asked once for each text (bounded; all but the
+ * years are fewer than 400).
+ *
+ * @param {object} formatter - of relativeFormatter()
+ * @param {number} value
+ * @param {'second'|'minute'|'hour'|'day'|'month'|'year'} unit
+ * @param {boolean} inWords - whether it can be a word, where the language has one: "yesterday" instead of "1 day ago"
+ * @returns {string}
+ */
+function relativeText(formatter, value, unit, inWords) {
+	const key = value * 16 + RELATIVE_UNITS[unit] + (inWords ? 0 : 8);
+	let text = formatter.texts.get(key);
+	if (text === undefined) {
+		if (!inWords && formatter.numbers === null) {
+			formatter.numbers = new Intl.RelativeTimeFormat(formatter.locale, { numeric: 'always' });
+		}
+		text = (inWords ? formatter.words : formatter.numbers).format(value, unit);
+		boundedSet(formatter.texts, key, text);
+	}
+	return text;
 }
 
 /**
@@ -213,4 +243,4 @@ function localeText(kk, method, options) {
 	return formatter.format(kk.date);
 }
 
-module.exports = { displayed_tokens, displayedName, dateTimeFormat, relativeFormatter, localeText };
+module.exports = { displayed_tokens, displayedName, dateTimeFormat, relativeFormatter, relativeText, localeText };

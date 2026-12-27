@@ -109,7 +109,7 @@ all dates; `–`: there is none.
 - **Formatting** calculates all fields from the instant and the offset with integers.
 - **Offsets** come from `Intl`, which is slow. It is asked for the ends of blocks of four days. No two changes of an offset
   are that close in any timezone, so the offset in between is known, or there is one change to look for.
-- **Names** and formatters are asked for once and kept.
+- **Names**, the texts of `fromNow()` and formatters are asked for once and kept.
 
 Everything that is kept has a limit, so the memory does not grow in processes that run for long.
 
