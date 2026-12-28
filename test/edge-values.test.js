@@ -241,15 +241,20 @@ describe('numbers outside the range of Date', () => {
 	});
 });
 
-test('a month difference is never made up where the wall clock is beyond the range of Date', () => {
-	// in Tokyo the last instant is 9:00 on 13 September 275760, which no Date can hold
+test('a month difference where the wall clock is beyond the range of Date', () => {
+	// in Tokyo the last instant is 9:00 on 13 September 275760, which no Date can hold as a wall clock. Temporal
+	// (ZonedDateTime#until) gives the same months; the years are twelfths of them
 	kk_date.config({ timezone: 'Asia/Tokyo' });
-	for (const unit of ['months', 'years']) {
-		expect(() => new kk_date(0).diff(MAX_MS, unit)).toThrow('Invalid Date');
-		expect(() => new kk_date(MAX_MS).diff(0, unit)).toThrow('Invalid Date');
+	const months = 12 * (275760 - 1970) + 8;
+	for (const [unit, expected] of [
+		['months', months],
+		['years', Math.floor(months / 12)],
+	]) {
+		expect(new kk_date(0).diff(MAX_MS, unit)).toBe(expected);
+		expect(new kk_date(MAX_MS).diff(0, unit)).toBe(-expected);
 	}
 	const tenHours = 10 * 3600000;
-	expect(new kk_date(0).diff(MAX_MS - tenHours, 'months')).toBe(12 * (275760 - 1970) + 8);
+	expect(new kk_date(0).diff(MAX_MS - tenHours, 'months')).toBe(months);
 });
 
 test('fractions of a month next to the end of the range', () => {

@@ -67,6 +67,9 @@ new kk_date('2024-03-09 12:00').diff('2024-03-10 12:00', 'hours');           // 
 - A result in the hour that occurs twice stays on the side of the change it came from. (`startOf()` in days to years takes
   the first midnight when there are two, as in Cuba.)
 - Where the clocks change at midnight (Chile, Lebanon, Cuba), a day can start at 01:00, and `startOf('days')` says so.
+- Every instant is in exactly one day: the next one starts right after `endOf('days')`. Where the clocks went back to the
+  evening before (St. John's until 2010, from 00:01 to 23:01), a day goes on until its last hour is over for the second
+  time, and the minute before the change is a part of it.
 
 ```javascript
 kk_date.setTimezone('America/New_York');
@@ -76,6 +79,10 @@ new kk_date('2024-11-02 01:30').add(1, 'days').format('HH:mm Z');   // '01:30 -0
 
 kk_date.setTimezone('America/Santiago');
 new kk_date('2024-09-08 12:00').startOf('days').format('YYYY-MM-DD HH:mm'); // '2024-09-08 01:00'
+
+kk_date.setTimezone('America/St_Johns');
+new kk_date('2010-11-06 12:00').endOf('days').format('YYYY-MM-DD HH:mm:ss Z');   // '2010-11-06 23:59:59 -03:30' (the second one)
+new kk_date('2010-11-07 12:00').startOf('days').format('YYYY-MM-DD HH:mm:ss Z'); // '2010-11-07 00:00:00 -03:30'
 ```
 
 ## Times that Occur Twice or Never

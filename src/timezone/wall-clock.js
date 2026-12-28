@@ -1,6 +1,6 @@
 // Conversions between instants and wall clocks (UTC-encoded milliseconds); all DST rules live here.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { offsetAt, isUtcZone, systemOffsetAt, isSystemZone } = require('./offset');
 const { systemTimezone, dateTimezone } = require('../../constants');
 
@@ -39,10 +39,11 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 	if (Number.isNaN(wallMs) || isUtcZone(timezone)) {
 		return wallMs;
 	}
-	if ((timezone || systemTimezone) === dateTimezone) {
+	if ((timezone || systemTimezone) === dateTimezone && Math.abs(wallMs) < MAX_DATE_MS - DAY_MS) {
 		// The engine's own local-time resolution has exactly these semantics (ECMA-262 resolves a
 		// skipped wall time with the offset before the transition, i.e. forward, and a repeated
-		// one to the earlier instant) and costs no offset lookups.
+		// one to the earlier instant) and costs no offset lookups. (Not on the first and the last day of the
+		// range of Date, where the wall clock can lie beyond it: that is left to the arithmetic below.)
 		const instant = systemWallClockToInstant(wallMs);
 		return Number.isNaN(preferOffset) ? instant : keepSystemOffset(instant, preferOffset);
 	}
@@ -70,6 +71,108 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 		return lateCandidate;
 	}
 	return wallMs - Math.min(before, after);
+}
+
+/**
+ * The instant at which a calendar day begins: right after the clock shows a time before its midnight for
+ * the last time. That is midnight, and next to a change of the clocks:
+ * - the change, when it skips midnight (Toronto went from 23:30 to 00:30 on 30 March 1919);
+ * - the first midnight, when the clocks go back to it and the date stays (Cuba, 01:00 to 00:00);
+ * - the second midnight, when they go back to the evening before (St. John's until 2010, 00:01 to 23:01):
+ *   the day before is not over yet, so the minute before the change is a part of it, too.
+ * So the days follow each other without a hole and without an overlap in every timezone.
+ *
+ * @param {string|undefined} timezone
+ * @param {number} midnight - UTC-encoded ms, may lie beyond the range of Date
+ * @returns {number} instant in ms
+ */
+function dayStartToInstant(timezone, midnight) {
+	if (isUtcZone(timezone)) {
+		return midnight;
+	}
+	const before = offsetAt(timezone, midnight - DAY_MS);
+	const after = offsetAt(timezone, midnight + DAY_MS);
+	const first = midnight - before;
+	if (before === after) {
+		return first;
+	}
+	const last = midnight - after;
+	if (offsetAt(timezone, last - 1) === after) {
+		return last; // the clock shows the end of the day before after the change
+	}
+	if (offsetAt(timezone, first - 1) === before) {
+		return first;
+	}
+	return transitionInstant(timezone, last - 1, first, after);
+}
+
+// By the year: 1 when it has plain midnights (see below), 2 when it has not, 0 when nobody has asked yet
+const plain_midnights = new Uint8Array(10000);
+
+/**
+ * Whether the days and the other periods with a date of `year` in them start at the local midnight that the Date
+ * constructor gives in the system timezone. They do, unless the clocks change across a midnight (see
+ * dayStartToInstant): the constructor takes the first of two, and moves a skipped one forward by the whole gap.
+ * That is rare, for the last time in 2010, and is looked up once for each year.
+ *
+ * @param {number} year
+ * @returns {boolean} false also for the years that are not looked up: before 100, which the constructor reads as
+ * 1900-1999, and after 9999
+ */
+function hasPlainMidnights(year) {
+	const known = plain_midnights[year];
+	return known === 1 || (known === 0 && year >= 100 && readMidnights(year));
+}
+
+/**
+ * Looks for a change of the clocks across a midnight in a year, and in the week before and after it, where the
+ * weeks of its first and its last day begin and end.
+ *
+ * @param {number} year
+ * @returns {boolean} whether there is none
+ */
+function readMidnights(year) {
+	const end = Date.UTC(year + 1, 0, 9);
+	let from = Date.UTC(year, 0, -7);
+	let before = systemOffsetAt(from);
+	let plain = true;
+	while (from < end) {
+		// one change at most: Date is not asked in timezones with two in less than 19 days (see dateTimezone)
+		const to = from + 18 * DAY_MS;
+		const after = systemOffsetAt(to);
+		if (after !== before && changesAcrossMidnight(from, to, before, after)) {
+			plain = false;
+		}
+		from = to;
+		before = after;
+	}
+	plain_midnights[year] = plain ? 1 : 2;
+	return plain;
+}
+
+/**
+ * Whether a midnight lies between the two readings of the clock in the system timezone at its change in (lo, hi].
+ * The change is only looked for as long as there can be one, for most changes until it is known to about an hour.
+ *
+ * @param {number} lo
+ * @param {number} hi
+ * @param {number} before - offset at `lo`
+ * @param {number} after - offset at `hi`
+ * @returns {boolean}
+ */
+function changesAcrossMidnight(lo, hi, before, after) {
+	const behind = Math.min(before, after);
+	const ahead = Math.max(before, after);
+	const midnightAfter = (wallMs) => (Math.floor(wallMs / DAY_MS) + 1) * DAY_MS;
+	while (hi - lo > 1 && midnightAfter(lo + behind) < hi + ahead) {
+		const mid = Math.floor((lo + hi) / 2);
+		if (systemOffsetAt(mid) === before) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	return midnightAfter(hi + behind) < hi + ahead;
 }
 
 /**
@@ -204,4 +307,14 @@ function transitionInstant(timezone, lo, hi, offset) {
 	return hi;
 }
 
-module.exports = { toWallClock, wallClockToInstant, resolveWallClock, keepSystemOffset, wallClockOf, keepOriginalSide, transitionInstant };
+module.exports = {
+	toWallClock,
+	wallClockToInstant,
+	dayStartToInstant,
+	hasPlainMidnights,
+	resolveWallClock,
+	keepSystemOffset,
+	wallClockOf,
+	keepOriginalSide,
+	transitionInstant,
+};

@@ -1,6 +1,6 @@
 // What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
 
-const { daysInMonth } = require('../calendar/fields');
+const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
 const { global_config } = require('../../constants');
@@ -108,6 +108,10 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 	}
 	if (capture_wall) {
 		parsed_wall = Date.UTC(y, mo, d, h, mi, s, ms);
+		if (Number.isNaN(parsed_wall)) {
+			// beyond the range of Date, where the instant can still lie in it: Tokyo reaches the last one at 09:00
+			parsed_wall = daysFromCivil(y, mo, d) * 86400000 + h * 3600000 + mi * 60000 + s * 1000 + ms;
+		}
 	}
 	return new Date(y, mo, d, h, mi, s, ms);
 }

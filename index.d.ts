@@ -295,8 +295,9 @@ declare class KkDate {
 
 	/**
 	 * Sets the date to the start of the given unit in this instance's timezone. A day starts at its
-	 * first instant (a midnight skipped by DST resolves forward); seconds/minutes/hours periods never
-	 * straddle an offset change, and a millisecond is a period of its own.
+	 * first instant (a midnight skipped by DST resolves forward), and not before the day before is over
+	 * (clocks can go back from 00:01 to 23:01); seconds/minutes/hours periods never straddle an offset
+	 * change, and a millisecond is a period of its own.
 	 * @param unit - Time unit
 	 * @returns This instance for chaining
 	 */

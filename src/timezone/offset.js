@@ -376,6 +376,10 @@ function isUtcZone(timezone) {
  * @returns {number}
  */
 function systemOffsetAt(ms) {
+	if (ms > MAX_DATE_MS || ms < -MAX_DATE_MS) {
+		// a wall clock or a probe next to the ends of the range of Date: the offset at the end applies
+		return systemOffsetAt(ms > 0 ? MAX_DATE_MS : -MAX_DATE_MS);
+	}
 	const d = new Date(ms);
 	if (!(ms < WHOLE_MINUTE_OFFSETS_FROM)) {
 		return -d.getTimezoneOffset() * 60000;

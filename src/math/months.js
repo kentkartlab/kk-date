@@ -1,7 +1,7 @@
 // Month and year arithmetic: adding with a clamped month end, differences like moment.
 
 const { DAY_MS } = require('../core/numbers');
-const { daysInMonth, daysFromCivil } = require('../calendar/fields');
+const { daysInMonth, daysFromCivil, civilFromDays } = require('../calendar/fields');
 const { offsetAt, isSystemZone } = require('../timezone/offset');
 const { toWallClock, wallClockToInstant, wallClockOf, keepOriginalSide } = require('../timezone/wall-clock');
 
@@ -28,17 +28,21 @@ function addMonthsLocal(original, months) {
 }
 
 /**
- * Adds whole months to a UTC-encoded wall clock in place, clamping the day to the target month's
- * length (Jan 31 + 1 month = Feb 29, like moment).
+ * A UTC-encoded wall clock plus whole months, clamping the day to the target month's length
+ * (Jan 31 + 1 month = Feb 29, like moment). By arithmetic: next to the ends of the range of Date the wall
+ * clock can lie beyond it.
  *
- * @param {Date} wall
+ * @param {number} wall
  * @param {number} months
+ * @returns {number}
  */
 function addMonthsToWall(wall, months) {
-	const day = wall.getUTCDate();
-	wall.setUTCDate(1);
-	wall.setUTCMonth(wall.getUTCMonth() + months);
-	wall.setUTCDate(Math.min(day, daysInMonth(wall.getUTCFullYear(), wall.getUTCMonth())));
+	const day = Math.floor(wall / DAY_MS);
+	const civil = civilFromDays(day);
+	const target = ((civil >> 5) & 15) - 1 + months;
+	const year = (civil >> 9) + Math.floor(target / 12);
+	const month = ((target % 12) + 12) % 12;
+	return daysFromCivil(year, month, Math.min(civil & 31, daysInMonth(year, month))) * DAY_MS + (wall - day * DAY_MS);
 }
 
 /**
@@ -72,24 +76,34 @@ function monthInQuarter(quarter, month) {
 }
 
 /**
- * Instant (ms) of `ms` plus whole calendar months in `timezone` (wall-clock, month-end clamped).
+ * Instant (ms) of `date` plus whole calendar months in `timezone` (wall-clock, month-end clamped). It may
+ * lie beyond the range of Date, for a difference that is measured to it.
  *
- * @param {number} ms
+ * @param {Date} date
  * @param {number} months
  * @param {string|undefined} timezone
  * @returns {number}
  */
-function addMonthsInstant(ms, months, timezone) {
-	if (isSystemZone(timezone)) {
-		const original = new Date(ms);
-		if (original.getFullYear() >= 100) {
-			return addMonthsLocal(original, months).getTime();
+function monthAnchor(date, months, timezone) {
+	if (isSystemZone(timezone) && date.getFullYear() >= 100) {
+		const anchor = addMonthsLocal(date, months).getTime();
+		if (!Number.isNaN(anchor)) {
+			return anchor;
 		}
 	}
-	const offset = offsetAt(timezone, ms);
-	const wall = new Date(ms + offset);
-	addMonthsToWall(wall, months);
-	return wallClockToInstant(timezone, wall.getTime(), offset);
+	const offset = offsetAt(timezone, date.getTime());
+	return wallClockToInstant(timezone, addMonthsToWall(date.getTime() + offset, months), offset);
+}
+
+/**
+ * Whole months from the month of one date to that of another, whatever the days.
+ *
+ * @param {number} from - from civilFromDays()
+ * @param {number} to - from civilFromDays()
+ * @returns {number}
+ */
+function monthsBetween(from, to) {
+	return ((to >> 9) - (from >> 9)) * 12 + ((to >> 5) & 15) - ((from >> 5) & 15);
 }
 
 /**
@@ -103,16 +117,13 @@ function addMonthsInstant(ms, months, timezone) {
  * @returns {number} fractional months
  */
 function monthDiff(aDate, bDate, timezone) {
-	const a = new Date(wallClockOf(timezone, aDate));
-	const b = new Date(wallClockOf(timezone, bDate));
-	if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) {
-		throw new Error('Invalid Date'); // a wall clock beyond the range of Date
-	}
-	if (a.getUTCDate() < b.getUTCDate()) {
+	const a = civilFromDays(Math.floor(wallClockOf(timezone, aDate) / DAY_MS));
+	const b = civilFromDays(Math.floor(wallClockOf(timezone, bDate) / DAY_MS));
+	if ((a & 31) < (b & 31)) {
 		return -monthDiff(bDate, aDate, timezone);
 	}
 	const bMs = bDate.getTime();
-	const wholeMonthDiff = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+	const wholeMonthDiff = monthsBetween(a, b);
 	const anchor = monthAnchor(aDate, wholeMonthDiff, timezone);
 	let adjust;
 	if (bMs - anchor < 0) {
@@ -122,45 +133,7 @@ function monthDiff(aDate, bDate, timezone) {
 		const anchor2 = monthAnchor(aDate, wholeMonthDiff + 1, timezone);
 		adjust = (bMs - anchor) / (anchor2 - anchor);
 	}
-	if (Number.isNaN(adjust)) {
-		// next to the ends of the Date range an anchor is no Date: the same on the wall clocks
-		const timeOfDay = a.getTime() - Math.floor(a.getTime() / DAY_MS) * DAY_MS;
-		const wallAnchor = (months) => daysFromCivilMonths(a, months) * DAY_MS + timeOfDay;
-		const wall = wallAnchor(wholeMonthDiff);
-		const other = wallAnchor(wholeMonthDiff + (b.getTime() < wall ? -1 : 1));
-		adjust = (b.getTime() - wall) / Math.abs(other - wall);
-	}
 	return wholeMonthDiff + adjust || 0;
-}
-
-/**
- * Days from 1970-01-01 to the date of a UTC-encoded wall clock plus whole months (month end clamped).
- *
- * @param {Date} wall
- * @param {number} months
- * @returns {number}
- */
-function daysFromCivilMonths(wall, months) {
-	const target = wall.getUTCMonth() + months;
-	const year = wall.getUTCFullYear() + Math.floor(target / 12);
-	const month = ((target % 12) + 12) % 12;
-	return daysFromCivil(year, month, Math.min(wall.getUTCDate(), daysInMonth(year, month)));
-}
-
-/**
- * Instant (ms) of `date` plus whole calendar months in `timezone` (see addMonthsInstant), reading
- * the system-zone fields straight from the Date.
- *
- * @param {Date} date
- * @param {number} months
- * @param {string|undefined} timezone
- * @returns {number}
- */
-function monthAnchor(date, months, timezone) {
-	if (isSystemZone(timezone) && date.getFullYear() >= 100) {
-		return addMonthsLocal(date, months).getTime();
-	}
-	return addMonthsInstant(date.getTime(), months, timezone);
 }
 
 /**
@@ -174,15 +147,14 @@ function monthAnchor(date, months, timezone) {
  * @returns {number} non-negative fractional months
  */
 function durationMonths(aMs, bMs, timezone) {
-	const earlier = Math.min(aMs, bMs);
+	const earlier = new Date(Math.min(aMs, bMs));
 	const later = Math.max(aMs, bMs);
-	const e = new Date(toWallClock(timezone, earlier));
-	const l = new Date(toWallClock(timezone, later));
-	let months = (l.getUTCFullYear() - e.getUTCFullYear()) * 12 + (l.getUTCMonth() - e.getUTCMonth());
-	let anchor = addMonthsInstant(earlier, months, timezone);
+	const from = civilFromDays(Math.floor(wallClockOf(timezone, earlier) / DAY_MS));
+	let months = monthsBetween(from, civilFromDays(Math.floor(toWallClock(timezone, later) / DAY_MS)));
+	let anchor = monthAnchor(earlier, months, timezone);
 	if (anchor > later) {
 		months--;
-		anchor = addMonthsInstant(earlier, months, timezone);
+		anchor = monthAnchor(earlier, months, timezone);
 	}
 	return months + ((later - anchor) / 86400000) * (4800 / 146097);
 }

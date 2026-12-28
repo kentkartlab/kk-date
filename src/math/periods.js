@@ -1,12 +1,43 @@
 // startOf/endOf: the period of a unit that contains an instant.
 
+const { DAY_MS } = require('../core/numbers');
+const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { offsetAt, isSystemZone } = require('../timezone/offset');
-const { toWallClock, wallClockToInstant, transitionInstant } = require('../timezone/wall-clock');
+const { dayStartToInstant, hasPlainMidnights, transitionInstant } = require('../timezone/wall-clock');
 const { timeInMilliseconds } = require('../../constants');
 
 // Elapsed-time units: fixed lengths, so arithmetic on them is absolute (DST-independent).
 const { milliseconds, seconds, minutes, hours } = timeInMilliseconds;
 const ELAPSED_UNIT_MS = { milliseconds, seconds, minutes, hours };
+
+// The units that are whole months, counted from January.
+const MONTHS_OF_UNIT = { months: 1, quarters: 3, years: 12 };
+
+/**
+ * The first day of the calendar period (unit) that contains a day, or of the one `count` periods later.
+ *
+ * @param {number} day - days from 1970-01-01, like the result
+ * @param {string} unit
+ * @param {number} weekStartDay
+ * @param {number} count
+ * @returns {number} NaN when there is no such unit
+ */
+function firstDayOfPeriod(day, unit, weekStartDay, count) {
+	if (unit === 'days') {
+		return day + count;
+	}
+	if (unit === 'weeks') {
+		return day - ((weekdayOf(day) - weekStartDay + 7) % 7) + 7 * count;
+	}
+	const length = MONTHS_OF_UNIT[unit];
+	if (typeof length !== 'number') {
+		return Number.NaN;
+	}
+	const civil = civilFromDays(day);
+	const month = ((civil >> 5) & 15) - 1;
+	const first = month - (month % length) + length * count; // (12 at most: January of the next year)
+	return first < 12 ? daysFromCivil(civil >> 9, first, 1) : daysFromCivil((civil >> 9) + 1, 0, 1);
+}
 
 /**
  * Start of the period (unit) containing instant `ms` in `timezone`. A millisecond is a period of its own
@@ -14,8 +45,7 @@ const ELAPSED_UNIT_MS = { milliseconds, seconds, minutes, hours };
  * wall-clock unit start under the instant's own offset (moment), so an hour inside a fall-back
  * repeat starts within that same repeat; when a transition falls inside the unit (30-minute DST
  * shifts, 45-minute offsets) the period starts at that transition — periods never straddle an offset
- * change. Days/weeks/months/quarters/years take the wall-clock start and resolve it to an instant; a midnight
- * skipped by DST resolves forward to the first instant of the day.
+ * change. Days/weeks/months/quarters/years start with the start of their first day (dayStartToInstant).
  *
  * @param {number} ms
  * @param {string} unit
@@ -37,8 +67,8 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 	if (isSystemZone(timezone)) {
 		const local = new Date(ms);
 		const year = local.getFullYear();
-		if (year >= 100) {
-			// One Date construction resolves the period start like wallClockToInstant would.
+		if (hasPlainMidnights(year)) {
+			// One Date construction resolves the period start like dayStartToInstant would.
 			switch (unit) {
 				case 'days':
 					return new Date(year, local.getMonth(), local.getDate()).getTime();
@@ -55,27 +85,13 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 			}
 		}
 	}
-	const wall = new Date(toWallClock(timezone, ms));
-	switch (unit) {
-		case 'days':
-			break;
-		case 'weeks':
-			wall.setUTCDate(wall.getUTCDate() - ((wall.getUTCDay() - weekStartDay + 7) % 7));
-			break;
-		case 'months':
-			wall.setUTCDate(1);
-			break;
-		case 'quarters':
-			wall.setUTCMonth(wall.getUTCMonth() - (wall.getUTCMonth() % 3), 1);
-			break;
-		case 'years':
-			wall.setUTCMonth(0, 1);
-			break;
-		default:
-			throw new Error(`Invalid unit for startOf: ${unit}`);
+	const day = firstDayOfPeriod(Math.floor((ms + offsetAt(timezone, ms)) / DAY_MS), unit, weekStartDay, 0);
+	if (Number.isNaN(day)) {
+		throw new Error(`Invalid unit for startOf: ${unit}`);
 	}
-	wall.setUTCHours(0, 0, 0, 0);
-	return wallClockToInstant(timezone, wall.getTime());
+	const start = dayStartToInstant(timezone, day * DAY_MS);
+	// The clock shows the first day already, but goes back to the day before: that is not over yet.
+	return start <= ms ? start : dayStartToInstant(timezone, firstDayOfPeriod(day - 1, unit, weekStartDay, 0) * DAY_MS);
 }
 
 /**
@@ -104,7 +120,7 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	if (isSystemZone(timezone)) {
 		const local = new Date(ms);
 		const year = local.getFullYear();
-		if (year >= 100) {
+		if (hasPlainMidnights(year)) {
 			// The next period's start in one Date construction, minus 1 ms.
 			switch (unit) {
 				case 'days':
@@ -122,28 +138,20 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 			}
 		}
 	}
-	const wall = new Date(toWallClock(timezone, ms));
-	switch (unit) {
-		case 'days':
-			wall.setUTCDate(wall.getUTCDate() + 1);
-			break;
-		case 'weeks':
-			wall.setUTCDate(wall.getUTCDate() - ((wall.getUTCDay() - weekStartDay + 7) % 7) + 7);
-			break;
-		case 'months':
-			wall.setUTCMonth(wall.getUTCMonth() + 1, 1);
-			break;
-		case 'quarters':
-			wall.setUTCMonth(wall.getUTCMonth() - (wall.getUTCMonth() % 3) + 3, 1);
-			break;
-		case 'years':
-			wall.setUTCFullYear(wall.getUTCFullYear() + 1, 0, 1);
-			break;
-		default:
-			throw new Error(`Invalid unit for endOf: ${unit}`);
+	const offset = offsetAt(timezone, ms);
+	const day = Math.floor((ms + offset) / DAY_MS);
+	const next = firstDayOfPeriod(day, unit, weekStartDay, 1);
+	if (Number.isNaN(next)) {
+		throw new Error(`Invalid unit for endOf: ${unit}`);
 	}
-	wall.setUTCHours(0, 0, 0, 0);
-	return wallClockToInstant(timezone, wall.getTime()) - 1;
+	if (firstDayOfPeriod(day, unit, weekStartDay, 0) === day && offsetAt(timezone, ms + DAY_MS) !== offset) {
+		// The clocks change soon: when they go back to the day before, that is not over yet (see startOfPeriod)
+		const start = dayStartToInstant(timezone, day * DAY_MS);
+		if (start > ms) {
+			return start - 1;
+		}
+	}
+	return dayStartToInstant(timezone, next * DAY_MS) - 1;
 }
 
 module.exports = { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod };

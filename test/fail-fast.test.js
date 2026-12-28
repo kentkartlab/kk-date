@@ -76,9 +76,11 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 		const last = new kk_date(MAX_MS - 5000);
 		expect(last.add(5, 'seconds').getTime()).toBe(MAX_MS);
 		expect(() => last.add(1, 'seconds')).toThrow('Invalid Date');
-		// calendar units also need the wall clock to be representable: stay a day away
+		// in units of the calendar, too, whatever the wall clock shows there
 		expect(new kk_date(MAX_MS - 3 * DAY).add(2, 'days').getTime()).toBe(MAX_MS - DAY);
 		expect(new kk_date(-MAX_MS + 3 * DAY).add(-2, 'days').getTime()).toBe(-MAX_MS + DAY);
+		expect(new kk_date(MAX_MS - 3 * DAY).add(3, 'days').getTime()).toBe(MAX_MS);
+		expect(new kk_date(-MAX_MS + 3 * DAY).add(-3, 'days').getTime()).toBe(-MAX_MS);
 	});
 
 	test('an instance made invalid through its Date is rejected by every operation', () => {

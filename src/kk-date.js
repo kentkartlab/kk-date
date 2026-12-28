@@ -145,12 +145,14 @@ class KkDate {
 				if (strict && (hasMismatch() || (template !== null && !isValid(`${date}`, template, true)))) {
 					throw new Error('Invalid Date');
 				}
+				wall = takeParsedWall();
 				// Inline isInvalid(): this.date is always a Date here, so the helper's
 				// try/catch adds nothing. The thrown error must stay byte-identical.
-				if (!this.date || Number.isNaN(this.date.getTime())) {
+				// (On the first and the last day of the range of Date, a wall clock that lies beyond it in the
+				// system timezone can lie in it in the one it is read in, below.)
+				if (!this.date || (Number.isNaN(this.date.getTime()) && !(Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
 					throw new Error('Invalid Date');
 				}
-				wall = takeParsedWall();
 				if (cache_key !== null && is_can_cache && !UNCACHED_FORMATS.has(this.detected_format)) {
 					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, d: the date a parse took as "today"
 					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
@@ -179,6 +181,10 @@ class KkDate {
 			}
 		} else if (timezone_shift_enabled) {
 			this.date = parseWithTimezone(this, wall);
+		}
+		if (Number.isNaN(this.date.getTime())) {
+			// a wall clock that lies beyond the range of Date in the timezone it is read in
+			throw new Error('Invalid Date');
 		}
 	}
 
@@ -491,17 +497,13 @@ class KkDate {
 			}
 			return moveTo(this, addMonthsLocal(original, months));
 		}
+		// (by arithmetic: next to the ends of the range of Date, the wall clock can lie beyond it)
 		const time = this.date.getTime();
 		const offset = offsetAt(timezone, time);
-		const wall = new Date(time + offset);
-		if (days !== 0) {
-			wall.setUTCDate(wall.getUTCDate() + days);
-		} else {
-			// months, quarters and years share the end-of-month clamp (Feb 29 + 1 year = Feb 28, Jan 31 + 1 month = Feb 29)
-			addMonthsToWall(wall, months);
-		}
+		// months, quarters and years share the end-of-month clamp (Feb 29 + 1 year = Feb 28, Jan 31 + 1 month = Feb 29)
+		const wall = days !== 0 ? time + offset + days * DAY_MS : addMonthsToWall(time + offset, months);
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
-		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime(), offset)));
+		return moveTo(this, new Date(wallClockToInstant(timezone, wall, offset)));
 	}
 
 	/**
@@ -547,10 +549,10 @@ class KkDate {
 		const startDay = Math.floor(startWall / DAY_MS);
 		const timeOfDay = startWall - startDay * DAY_MS;
 		const lastDay = Math.floor(wallClockOf(timezone, endKk.date) / DAY_MS);
-		const startDate = new Date(startWall);
-		const year = startDate.getUTCFullYear();
-		const month = startDate.getUTCMonth();
-		const dayOfMonth = startDate.getUTCDate();
+		const startDate = civilFromDays(startDay);
+		const year = startDate >> 9;
+		const month = ((startDate >> 5) & 15) - 1;
+		const dayOfMonth = startDate & 31;
 		const monthsPerStep = type === 'years' ? 12 : type === 'quarters' ? 3 : 1;
 		// a fixed UTC offset never moves a wall clock to another date: no check needed
 		const fixedOffset = isUtcZone(timezone);
@@ -684,7 +686,10 @@ class KkDate {
 		}
 		const time = this.date.getTime();
 		const offset = offsetAt(timezone, time);
-		const wall = new Date(time + offset);
+		// Next to the ends of the range of Date the wall clock can lie beyond it: there it is edited 400 years nearer,
+		// which is a cycle of the calendar.
+		const cycle = Math.abs(time) > MAX_DATE_MS - 146097 * DAY_MS ? Math.sign(time) : 0;
+		const wall = new Date(time + offset - cycle * 146097 * DAY_MS);
 		switch (type) {
 			case 'milliseconds':
 				wall.setUTCMilliseconds(value);
@@ -708,13 +713,13 @@ class KkDate {
 				setYearMonthClamped(wall, wall.getUTCFullYear(), monthInQuarter(value, wall.getUTCMonth()));
 				break;
 			case 'years':
-				setYearMonthClamped(wall, value, wall.getUTCMonth());
+				setYearMonthClamped(wall, value - cycle * 400, wall.getUTCMonth());
 				break;
 			default:
 				throw new Error('type wrong');
 		}
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
-		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime(), offset)));
+		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime() + cycle * 146097 * DAY_MS, offset)));
 	}
 
 	/**
@@ -724,24 +729,28 @@ class KkDate {
 	 * @returns {number}
 	 */
 	get(type) {
-		const wall = new Date(toWallClock(effectiveTimezone(this), this.date.getTime()));
+		isInvalid(this.date);
+		// (by arithmetic, like in add())
+		const wall = toWallClock(effectiveTimezone(this), this.date.getTime());
+		const day = Math.floor(wall / DAY_MS);
+		const timeOfDay = wall - day * DAY_MS;
 		switch (type) {
 			case 'milliseconds':
-				return wall.getUTCMilliseconds();
+				return timeOfDay % 1000;
 			case 'seconds':
-				return wall.getUTCSeconds();
+				return Math.floor(timeOfDay / 1000) % 60;
 			case 'minutes':
-				return wall.getUTCMinutes();
+				return Math.floor(timeOfDay / 60000) % 60;
 			case 'hours':
-				return wall.getUTCHours();
+				return Math.floor(timeOfDay / HOUR_MS);
 			case 'days':
-				return wall.getUTCDate();
+				return civilFromDays(day) & 31;
 			case 'months':
-				return wall.getUTCMonth();
+				return ((civilFromDays(day) >> 5) & 15) - 1;
 			case 'quarters':
-				return Math.floor(wall.getUTCMonth() / 3) + 1;
+				return Math.floor((((civilFromDays(day) >> 5) & 15) - 1) / 3) + 1;
 			case 'years':
-				return wall.getUTCFullYear();
+				return civilFromDays(day) >> 9;
 			default:
 				throw new Error('type is wrong');
 		}

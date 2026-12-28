@@ -318,7 +318,8 @@ date.get('days');     // 23
 #### `endOf(unit)`
 
 The first and the last millisecond of the [unit](#units) the date is in: of its hour, its day, its quarter.
-Weeks start on [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start), by default on Sunday.
+Weeks start on [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start), by default on Sunday. One period ends right before the
+next one starts, also [where the clocks change at midnight](TIMEZONE-GUIDE.md#calculations).
 
 ```javascript
 const at = () => new kk_date('2024-08-23 10:30:45');
