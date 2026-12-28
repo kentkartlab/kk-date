@@ -149,7 +149,7 @@ new kk_date('20240230T103000Z');                                   // throws 'In
 #### Dates that do not exist, texts that are no dates
 
 A day a month does not have rolls over into the next month, as in `Date`: in the formats `YYYY-MM-DD`, `YYYY.MM.DD`,
-`DD.MM.YYYY` and `DD-MM-YYYY`, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid, and so are
+`DD.MM.YYYY`, `DD-MM-YYYY`, `YYYYMMDD` and `YYYYMMDDHHmmss`, in those of photos and web servers, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid, and so are
 dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.) The
 hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a
 date in one of these four formats and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
@@ -183,13 +183,14 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A year has four digits, or two in a text that is nothing but a date (`'Version 1.2.10'` is none). An apostrophe marks it:
   `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
 - A time has minutes of two digits (`'2 PM'` and `'9:5'` are none).
-- Abbreviations of timezones other than `UTC`, `GMT` and those of the United States (`EST`, `PDT`, …) are invalid, because many have more than one
-  meaning: `'2024-08-23 10:30 CEST'`.
-- Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it. A
+- Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
+  more than one meaning: `'2024-08-23 10:30 CEST'`.
+- Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
+  month is a number or has its English name: `'Tarih: 23.08.2024'` is read, `'Tarih: 23 Ağustos 2024'` is invalid. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
-- What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is the year or the time that is missing outside
-  of them: `'10 August (1955)'` and `'23 August 2024 (10:30)'` are invalid.
+- What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is what is missing outside of them:
+  `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'` and `'23 August 2024 10:30 (PM)'` are invalid.
 - With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and
   sign has to belong to the date: `'Calle 2 de Mayo'` is a street, and no date.
 
@@ -834,6 +835,7 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `Invalid time`, `Invalid type` | The arguments of `duration()` |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
 | `caching() takes …`, `status must be …`, `defaultTtl must be …` | A setting of `caching()` |
+| `prepare() takes …`, `timezones must be an array`, `locales must be an array` | A setting of `prepare()` |
 | `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …` (or the error of `Intl`) | A setting |
 | `Unknown option '…': did you mean '…'?` | A setting that is spelt otherwise, like `timeZone` or `weekstartday` |
 | `Option '…' belongs to …` | A setting that has no effect there: `locale` or `weekStartDay` in the constructor, `strict` or `disambiguation` in `config()` of an instance |

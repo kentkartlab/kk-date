@@ -3,7 +3,8 @@
 ## v5.3.0
 
 A line-by-line audit of the library. Three groups of changes can concern an application that works today: texts that are
-no dates any more, options that throw instead of being ignored, and the short weekday names of `dd`.
+no dates any more, options that throw instead of being ignored, and the short weekday names of `dd`. Smaller ones change what is
+printed: names in some languages, `fromNow()`, `isDST()`, and `toLocaleDateString()` and the like, which use the language they are given.
 
 ### Changed: texts that are no dates
 
@@ -16,7 +17,8 @@ text, check this list.**
 - **The word behind a day and a month has to be a weekday**: `'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
-- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010.
+- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010. Nor is a year in front of the
+  day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
@@ -24,12 +26,12 @@ text, check this list.**
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'23 August 2024 (10:30)'` was at midnight.
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'10:30 (PM)'` in the morning.
 - **A day outside of 1 to 31 is none**: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.
-- **`"Aug '24"` is August 2024** (was 24 August of this year). `'tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
+- **`"Aug '24"` is August 2024** (was 24 August of this year). `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
   in Vietnamese, is 5 January (was 1 May).
 
 ### Changed: options that were silently ignored
@@ -45,13 +47,13 @@ text, check this list.**
 - **`caching()` and `prepare()` throw for a wrong setting**: `status: 'true'`, `defaultTtl: 0` and `prepare('tr')` were
   ignored.
 - **`set()` with a value that is no number throws**, as documented. `null` and `''` counted as 0. A text has to be a
-  plain decimal number (`'5'`, `'-1'`).
+  number (`'5'`, `' 5 '`); every other one throws, also an empty one.
 
 ### Changed: names
 
 - **`dd` tells the days apart in every language.** It was always the first two letters of the short name. In Turkish,
   Monday was `Pz` and is `Pt` (`Pz` is Sunday in moment), Saturday was `Cm` and is `Ct`; in Arabic all days were `ال`;
-  in Vietnamese six were `Th` (now `T2` to `T7`). Where the two letters are not enough `dd` is the shortest name of CLDR
+  in Vietnamese six were `Th` (now `T2` to `T7`). In some languages it is longer than two letters now (`seg.` in Portuguese). Where the two letters are not enough `dd` is the shortest name of CLDR
   now. It changes in more than half of the languages, not in English, German, French, Spanish, Italian or Russian.
 - **`MMMM` in Greek is the name as it stands alone**: `format('MMMM YYYY')` is `Ιανουάριος 2024` (was
   `Ιανουαρίου 2024`), behind a day it stays `15 Ιανουαρίου 2024`. A month in front of a day has the form of a date in
@@ -61,15 +63,22 @@ text, check this list.**
   `config({ locale: 'jp' })` (Japanese is `'ja'`), names depended on the machine. An instance uses the global language
   now, as in moment, and a global one is English.
 
+### Changed: `toLocaleString()` and the like
+
+- **`toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` take the arguments of `Date`**:
+  `(locales, options)`. A language was ignored together with the options behind it: `toLocaleDateString('tr-TR')` printed the global
+  language. One that is none (`'en_US'`) throws, as for `Date`. The options alone work as before.
+
 ### Changed: relative time and daylight saving time
 
 - **`fromNow()` says "yesterday", "next month" or "last year" only when it is true in the calendar.** 35 hours ago was
-  "yesterday" although it was two days before, and December was "next year" in January. The text counts there now: "1
+  "yesterday" also when it was the day before yesterday, and December was "next year" in January. The text counts there now: "1
   day ago", "in 1 year".
 - **`isDST()` and `getTimezoneInfo()`: a clock change that stays is no daylight saving time.** They said `true` until
   the end of the year, as moment does: for Istanbul in December 2016, for Moscow in December 2011. `standardOffset` and
   `daylightOffset` are the offsets without and with daylight saving time; they were the smaller and the larger one of 1
-  January and 1 July.
+  January and 1 July. Daylight saving time all year round is recognized (London in January 1942), and Morocco's hour less in Ramadan
+  makes no daylight saving time of the rest of the year.
 
 ### Added
 
@@ -85,8 +94,9 @@ text, check this list.**
   offset it is the wall clock there, and `disambiguation` applies.
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
   (`'20240823103000Z'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
-- **Dates in the order and with the words of their language**, in all of about 250 languages: what `Intl` prints with
-  the name of a month is read back, with and without weekday, year and time. `'23 de agosto de 2024'`,
+- **Dates in the order and with the words of their language**: what `Intl` prints with the name of a month is read back, with and
+  without weekday, year and time, in the 80 most common languages whatever language is set, and in about 170 others when it is the
+  global one (without that most, but not all). `'23 de agosto de 2024'`,
   `'четверг, 1 января 2026 г.'`, `'1. siječnja 2026.'`, `'2026. január 1., csütörtök'`, `'2026年1月1日木曜日'`,
   `'fredag den 1. maj 2026 kl. 14.30'` and `'August 23, 2024 at 2:30 PM'` threw `'Invalid Date'`. The words come from
   the engine, and every one in the text has to belong to the date: `'Calle 2 de Mayo'` is a street, and throws.
@@ -103,9 +113,10 @@ text, check this list.**
 - **The unit `'milliseconds'`** for `set()`, `get()`, `startOf()`, `endOf()` and `duration()`, too.
 - **`duration()` takes zero and negative whole numbers**, so that the difference of two dates can always be passed on:
   `duration(-90, 'minutes')` has -1 hours and -30 minutes.
-- **`toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` take the arguments of `Date`**:
-  `(locales, options)`. A language was ignored together with the options behind it. The options alone work as before.
 - **Timestamps of Firestore and Protocol Buffers** and other objects with `toDate()` are dates.
+- **The time of `Intl` with its timezone** behind a date in the words of a language: `'August 23, 2024 at 10:30:00 PM UTC'`,
+  `'9. April 2024 um 03:19:22 GMT+2'`.
+- `convertToTimezone(undefined, timezone)` is the present clock there; it threw.
 - `null` stands for "not given" in every option.
 
 ### Fixed
@@ -114,9 +125,9 @@ text, check this list.**
   there. `caching()` works there now, too.
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded
   (by `dotenv`, in a test), or a laptop in another country. `Date` followed, kk-date kept the first one and mixed the
-  two: `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.
-- **`TZ` values without a name in the engine** (`''`, `'UTC-3'`): `getTimezone()` was `undefined`, and
-  `toLocaleString()` and `getTimezoneInfo()` failed.
+  two: started in UTC, then with Istanbul as `TZ`, `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.
+- **`TZ` values without a name in the engine** (`''`, `'UTC-3'`): `getTimezone()` was `'Etc/Unknown'` or `undefined`, and
+  `getTimezoneInfo()` failed.
 - **`convertToTimezone()` was wrong for some hours around a clock change**: 04:00 in New York on 10 March 2024 was 09:00
   UTC, and is 08:00.
 - **One failing answer of `Intl` no longer breaks the names of months until the process ends.**
@@ -127,9 +138,9 @@ text, check this list.**
   be formatted in a bundle.
 - **`format()` without a template is ISO 8601 for every year**: `'+012024-05-06T07:08:09+00:00'`, as in `toISOString()`.
   It was `'12024-…'`, which `new kk_date()` rejects.
-- **Long templates no longer block**: thousands of unclosed `[` took seconds, `isValid()` with many tokens side by side
+- **Long templates no longer block**: tens of thousands of unclosed `[` took seconds, `isValid()` with many tokens side by side
   minutes. Only relevant when users can write templates.
-- **Weekday names of several words** (Portuguese, Hebrew, Vietnamese, Persian and 47 more languages):
+- **Weekday names of several words** (Portuguese, Hebrew, Vietnamese, Persian and 46 more languages):
   `new kk_date('segunda-feira', 'dddd')` threw a `TypeError`, and `strict` accepted a wrong one and rejected a right
   one. `isValid('So 08.12.2024', 'ddd DD.MM.YYYY', true)` was `false`, because `So` is Saturday in Czech.
 - **Names with accents as characters of their own** (NFD, as in file names of macOS) were unknown: `'23 Ağustos 2024'`.
@@ -139,8 +150,8 @@ text, check this list.**
   An error of an object's own method is the `cause`.
 - **The ends of the range of `Date`** (the years -271821 and 275760): `get()` was `NaN`, `fromNow()` threw a
   `RangeError`, others threw although the result exists, and the constructor could return an invalid instance.
-- **A month name with a time on a day the timezone of the system skipped** (30 December 2011 in Samoa) was the next day,
-  also when read in another timezone.
+- **A month name with a time, read in another timezone than that of the system**, was a day late when that of the system had
+  skipped the day (30 December 2011 in Samoa), and `disambiguation` had no effect on it.
 - **The memory of `caching()` has a limit**: texts of more than 128 characters are not kept (3,000 texts of 100 KB took
   286 MB). `totalHits` counts only results that were used, and an entry lives exactly as long as `defaultTtl` says.
 - `prepare({ timezones })` with more than 134 timezones threw its own work away.
@@ -156,18 +167,24 @@ text, check this list.**
 
 - **The preparation in the background is not noticed any more.** It took 2 ms in every turn of the event loop right
   after loading, so that 300 file reads took five times as long. It starts a second later now, with pauses, and only
-  prepares the common languages: the process grows by about 10 MB instead of 50. The first text in another language
-  takes 0.2 s, once. Deno and Bun prepare nothing without `prepare()`.
+  prepares the common languages: the process grows by about 10 MB instead of 50. The first text in one of the
+  rarer languages takes 0.2 s, once. Deno and Bun prepare nothing without `prepare()`.
 - `startOf()`, `endOf()`, `add()` and `get()` in another timezone than that of the system are 20 to 55 % faster, and so
   is `diff()` in months and years.
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
-- Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load.
+- Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
+  package has 149 KB instead of 95, compressed.
 - `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.
 
 ### Types
 
 - **What always throws no longer compiles**: `new kk_date(text)` with a `text` that may be `undefined`. Only
   `new kk_date()` is now.
+- **The units have two more names**: a `Record<kk_date.TimeUnit, …>` or a `switch` over all of them needs `quarters` and
+  `milliseconds`, and a `DurationResult` written by hand `asQuarters()`. A subclass with a constructor of its own is no longer a
+  `typeof kk_date`, because `new kk_date()` is one of its signatures, and one that overrides `toLocaleDateString()` needs both parameters.
+- `temp_config` of an instance is `readonly`, and frozen: `date.temp_config.timezone = …` has no effect any more (`tz()` and
+  `config()` do that).
 - `diff_range()` with the template `'X'` or `'x'` returns `number[]`. Every setting takes `undefined`, also with
   `exactOptionalPropertyTypes`, `prepare()` takes `readonly` lists, and `toLocaleString()` takes `Intl.Locale`.
   `kk_date.immutable` can be used as a type.

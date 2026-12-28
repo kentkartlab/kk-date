@@ -130,7 +130,7 @@ kk_date.isDST('Australia/Sydney', '2024-01-15'); // true
 The IANA database says the same, except where different decisions have led to the same offsets. The main cases:
 
 - Where the clocks went forward as every year and then stayed there, it is daylight saving time up to a week longer than
-  in the year before (in Istanbul until 12 November 2016; the law changed on 7 September), and in the southern hemisphere
+  in the year before (in Istanbul until 13 November 2016; the law changed on 7 September), and in the southern hemisphere
   until the end of the year. So it is in the first summer of a country that changed its standard time in spring (Russia
   in 2011).
 - Daylight saving time that lasts longer than a year is not recognized from the second year on (Cuba in 2005, 2006 and

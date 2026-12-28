@@ -177,7 +177,7 @@ another month in a second one is read in the global language, if it is one of th
 come first; between two rare ones kk-date does not guess, and the text is invalid.
 
 In the about 170 rarer languages many short names are everyday words elsewhere: `PM` is July in Nheengatu. Their names of up
-to three Latin letters, and dates without a year, are therefore only read when the language is the global one.
+to three Latin letters, and most dates without a year, are therefore only read when the language is the global one.
 
 ```javascript
 new kk_date('15 KASIM 2024').format('YYYY-MM-DD');    // '2024-11-15'
@@ -189,16 +189,21 @@ kk_date.config({ locale: 'de-AT' });
 new kk_date('15 Jänner 2024').format('YYYY-MM-DD');   // '2024-01-15' (only in Austria)
 ```
 
-Dates are read in the order and with the words of a language. They come from the engine, too, so there is no list of them:
+Dates are read in the order and with the words of a language: of the more common ones whatever language is set, of the rarer ones best when
+it is the global one. They come from the engine, too, so there is no list of them:
 
 - **What `Intl.DateTimeFormat` prints** with the name of the month (`dateStyle` `'full'`, `'long'` and `'medium'`, or the
   same as parts), with and without weekday and year: `'23 de agosto de 2024'`, `'1 января 2026 г.'`, `'1. März'`,
   `'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`, also in the digits of the language (`'٢٣ أغسطس ٢٠٢٤'`).
 - **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
-  `2:30 PM`, `GMT`, `+03:00`).
+  `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`
+  (`'August 23, 2024 at 10:30:00 PM UTC'`).
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
   `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`. Ordinals are read as `Do` writes them
   (`'August 23rd, 2024'`), and as `1er` and `1º`.
+
+The years are always those of the Gregorian calendar. `Intl` prints others in some languages: `new Date().toLocaleDateString('th')` is
+`'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for `{ calendar: 'gregory' }`.
 
 What is not read:
 
