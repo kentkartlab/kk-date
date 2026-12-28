@@ -6,6 +6,7 @@ const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
+const { daylightException } = require('./daylight-exceptions');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
 
 /**
@@ -31,28 +32,34 @@ function getTimezoneInfo(timezone, date = new Date()) {
 }
 
 function offsetsInDaylightTime(timezone, date, offset) {
-	const january = 2 * wallYear(date, offset);
-	let standardOffset = Math.min(halfYearOffset(timezone, january), halfYearOffset(timezone, january + 1));
-	// Daylight time all year, or a standard time between 1 January and 1 July: that of the years around it
-	for (let distance = 1; standardOffset >= offset && distance < 20; distance++) {
-		standardOffset = Math.min(halfYearOffset(timezone, january - distance), halfYearOffset(timezone, january + 1 + distance));
+	// The nearest standard time that is lower, for up to ten years. (The clocks do not show one that began together with the daylight time)
+	for (let days = 30; days < 3660; days += 30) {
+		for (const ms of [date.getTime() - days * DAY_MS, date.getTime() + days * DAY_MS]) {
+			if (Math.abs(ms) <= MAX_DATE_MS) {
+				const lower = zoneOffsetMs(timezone, ms);
+				if (lower < offset && !isDaylightOffset(timezone, ms, lower)) {
+					return { standardOffset: lower, daylightOffset: offset };
+				}
+			}
+		}
 	}
-	return { standardOffset, daylightOffset: offset };
+	return { standardOffset: offset, daylightOffset: offset };
 }
 
 function offsetsInStandardTime(timezone, date, offset) {
-	const january = 2 * wallYear(date, offset);
-	// On 1 January, 1 July and the next 1 January. (A larger offset can also be a standard time: that before or after a change that stayed)
-	const daylight = [january, january + 1, january + 2]
-		.map((half) => [halfYearStart(half), halfYearOffset(timezone, half)])
-		.filter(([ms, larger]) => larger > offset && isDaylightOffset(timezone, ms, larger));
-	return { standardOffset: offset, daylightOffset: Math.max(offset, ...daylight.map(([, larger]) => larger)) };
+	const year = wallYear(date, offset);
+	let daylightOffset = offset;
+	// On the first day of each month and in the last moment of the year. (A larger offset can also be a standard time: that before or
+	// after a change that stayed)
+	for (let month = 0; month <= 12; month++) {
+		const ms = month < 12 ? daysFromCivil(year, month, 1) * DAY_MS - offset : daysFromCivil(year + 1, 0, 1) * DAY_MS - offset - 1;
+		const larger = zoneOffsetMs(timezone, ms);
+		if (larger > daylightOffset && isDaylightOffset(timezone, ms, larger)) {
+			daylightOffset = larger;
+		}
+	}
+	return { standardOffset: offset, daylightOffset };
 }
-
-// Morocco has kept its summer time since 28 October 2018, and puts the clocks back for Ramadan. That is in another month every year, so
-// the offsets look like daylight time whenever it falls into the days isLargerOffset() compares with.
-const MOROCCO = new Set(['Africa/Casablanca', 'Africa/El_Aaiun']);
-const MOROCCO_KEEPS_SUMMER_TIME = Date.UTC(2018, 9, 28, 2);
 
 /**
  * Whether `offset`, which is in force at `ms`, is daylight saving time.
@@ -72,7 +79,7 @@ const MOROCCO_KEEPS_SUMMER_TIME = Date.UTC(2018, 9, 28, 2);
  * the lower offsets are looked for in all of these years.
  *
  * The numbers were chosen by comparing the result with the isdst flag of the IANA database, for all timezones and
- * days from 1900 to 2100. What cannot be told apart is listed in test/daylight-saving-time.test.js.
+ * days from 1900 to 2100. What cannot be told apart by offsets is listed in daylight-exceptions.js, which is asked first.
  *
  * @param {string} timezone
  * @param {number} ms
@@ -80,10 +87,14 @@ const MOROCCO_KEEPS_SUMMER_TIME = Date.UTC(2018, 9, 28, 2);
  * @returns {boolean}
  */
 function isDaylightOffset(timezone, ms, offset) {
+	return daylightException(timezone, ms) ?? looksLikeDaylightOffset(timezone, ms, offset);
+}
+
+function looksLikeDaylightOffset(timezone, ms, offset) {
 	const wall = new Date(ms + offset);
 	const year = wall.getUTCFullYear();
 	const isWarTime = year >= 1939 && year <= 1946;
-	if ((!isWarTime && !isLargerOffset(timezone, wall, offset)) || (MOROCCO.has(timezone) && ms >= MOROCCO_KEEPS_SUMMER_TIME)) {
+	if (!isWarTime && !isLargerOffset(timezone, wall, offset)) {
 		return false;
 	}
 	const january = 2 * year;

@@ -83,6 +83,8 @@ test/                 see the Testing Guide
   process for some (a short month with a year alone in Scottish Gaelic).
 - `src/locale/min-weekdays.js` (the names of `dd` that `Intl` does not have) is generated from CLDR by
   `scripts/generate-min-weekdays.js`. Run it again for a new version of CLDR.
+- `src/timezone/daylight-exceptions.js` is made from the IANA time zone database by `scripts/generate-daylight-exceptions.js`. Run it again when a
+  timezone has changed its rules, as its comment says.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns.
 

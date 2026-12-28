@@ -127,17 +127,16 @@ kk_date.isDST('Europe/Istanbul', '2016-12-01');  // false (Turkey has stayed on 
 kk_date.isDST('Australia/Sydney', '2024-01-15'); // true
 ```
 
-The IANA database says the same, except where different decisions have led to the same offsets. The main cases:
+For all timezones and all days from 1900 to 2026 the answer is that of the IANA database (version 2026f). In some periods different
+decisions have led to the same offsets (Russia in 1991, Cuba from 2004 to 2006, Antarctic stations): kk-date has a list of them. Two
+things are a matter of definition:
 
-- Where the clocks went forward as every year and then stayed there, it is daylight saving time up to a week longer than
-  in the year before (in Istanbul until 13 November 2016; the law changed on 7 September), and in the southern hemisphere
-  until the end of the year. So it is in the first summer of a country that changed its standard time in spring (Russia
-  in 2011).
-- Daylight saving time that lasts longer than a year is not recognized from the second year on (Cuba in 2005, 2006 and
-  2027, Chile in 2015). It is from 1939 to 1946, but then the time of an occupying power counts as well.
-- When the standard time changes together with daylight saving time, the clocks do not show it (the Soviet Union in 1991).
-- In Ireland it is daylight saving time in summer, although the law calls winter the exception. The hour less that Morocco had
-  in Ramadan from 2018 to 2026 is none.
+- In Ireland and Namibia it is daylight saving time in summer, although the law calls or called winter the exception.
+- The hour less that Morocco had in Ramadan from 2018 to 2026 is none, nor is the rest of the year.
+
+What will be decided after that is concluded from the offsets alone, until a new version of kk-date has it in its list: where the clocks
+go forward as every year and then stay there, it is daylight saving time up to a week longer than in the year before, and when it lasts
+longer than a year it is not recognized from the second year on.
 
 ## Names of Timezones
 

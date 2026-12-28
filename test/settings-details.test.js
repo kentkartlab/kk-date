@@ -120,7 +120,7 @@ describe('errors about a timezone say which function failed', () => {
 	});
 });
 
-test('standardOffset and daylightOffset are those of 1 January and 1 July, also where these months are not all the same', () => {
+test('standardOffset and daylightOffset are those of the year, also where 1 January and 1 July have the same', () => {
 	// Egypt and Morocco put the clocks back for Ramadan, which began at the end of June in 2014
 	const offset = (zone, date) => moment.tz(date, zone).utcOffset() * 60000;
 	for (const [zone, year, july, august] of [
@@ -131,11 +131,12 @@ test('standardOffset and daylightOffset are those of 1 January and 1 July, also 
 		['Pacific/Fiji', 2019, 12, 12], // (summer time until 13 January)
 	]) {
 		expect([offset(zone, `${year}-07-01`), offset(zone, `${year}-08-15`)]).toEqual([july * 3600000, august * 3600000]);
-		const january = offset(zone, `${year}-01-01`);
-		// (on days with one of these two offsets)
-		for (const day of [`${year}-02-15`, `${year}-07-01`]) {
-			const { standardOffset, daylightOffset } = kk_date.getTimezoneInfo(zone, `${day}T12:00:00Z`);
-			expect([zone, day, standardOffset, daylightOffset]).toEqual([zone, day, Math.min(january, july * 3600000), Math.max(january, july * 3600000)]);
+		const offsets = ['01-01', '07-01', '08-15'].map((day) => offset(zone, `${year}-${day}`));
+		const [standard, daylight] = [Math.min(...offsets), Math.max(...offsets)];
+		expect(daylight).toBe(standard + 3600000);
+		for (const day of ['01-01', '02-15', '07-01', '08-15', '12-31']) {
+			const { standardOffset, daylightOffset } = kk_date.getTimezoneInfo(zone, `${year}-${day}T12:00:00Z`);
+			expect([zone, day, standardOffset, daylightOffset]).toEqual([zone, day, standard, daylight]);
 		}
 	}
 });

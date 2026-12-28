@@ -73,6 +73,36 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['Pacific/Apia', '2011-12-15', true, -11, -10],
 		['Pacific/Apia', '2012-01-15', true, 13, 14],
 		['America/New_York', '2099-07-15', true, -5, -4],
+		// daylight time of a few months, forward in the middle of a month moment looks at or in none of them: on all of its days
+		['America/Costa_Rica', '1991-01-10', false, -6, -5],
+		['America/Costa_Rica', '1991-01-25', true, -6, -5],
+		['America/Costa_Rica', '1991-04-10', true, -6, -5],
+		['America/Costa_Rica', '1991-06-30', true, -6, -5],
+		['America/Costa_Rica', '1991-12-01', false, -6, -5],
+		['America/Costa_Rica', '1992-02-01', true, -6, -5],
+		['America/Costa_Rica', '1992-06-01', false, -6, -5],
+		['America/Costa_Rica', '1979-12-01', false, -6, -5],
+		['America/Costa_Rica', '1990-06-01', false, -6, -6],
+		['America/Argentina/San_Luis', '1991-02-20', true, -4, -3],
+		['America/Metlakatla', '2019-05-15', true, -9, -8],
+		['America/Metlakatla', '2019-11-02', true, -9, -8],
+		['America/Montevideo', '1979-02-01', true, -3, -2],
+		['America/Argentina/Buenos_Aires', '1963-12-20', true, -4, -3],
+		['Pacific/Guam', '1969-07-23', true, 10, 11],
+		// and no daylight time: another standard time for most of a year
+		['Africa/Sao_Tome', '2018-03-15', false, 1, 1],
+		// or for some months, which nothing but the name of the place tells from daylight time
+		['Antarctica/Casey', '2020-01-15', false, 11, 11],
+		['Antarctica/Casey', '2020-07-15', false, 8, 8],
+		['Antarctica/Casey', '2016-12-15', false, 11, 11],
+		['Asia/Khandyga', '2010-07-15', true, 10, 11],
+		['Asia/Khandyga', '2011-07-15', false, 11, 11],
+		['Asia/Khandyga', '2011-12-15', false, 10, 10],
+		['Asia/Ust-Nera', '2011-07-15', false, 12, 12],
+		['Europe/Vilnius', '1920-04-15', false, 1, 1],
+		['Europe/Vilnius', '1920-08-15', false, 2, 2],
+		['Europe/Vilnius', '2024-07-15', true, 2, 3],
+		['Europe/Volgograd', '2018-05-30', false, 3, 3],
 		// in summer, although the database calls the winter the exception (its form for older programs, "rearguard", does not)
 		['Europe/Dublin', '2024-01-15', false, 0, 1],
 		['Europe/Dublin', '2024-07-15', true, 0, 1],
@@ -85,6 +115,28 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['Africa/Casablanca', '2018-12-15', false, 1, 1],
 		...['07', '08', '09', '10', '11'].flatMap((month) => ['05', '15'].map((day) => ['Africa/Casablanca', `2019-${month}-${day}`, false, 1, 1])),
 		['Africa/Casablanca', '2025-01-15', false, 1, 1],
+		['africa/casablanca', '2019-07-01', false, 1, 1], // (Intl takes every spelling)
+		['EUROPE/VILNIUS', '1920-08-15', false, 2, 2],
+		// the time of an occupying power is another standard time, under every name of the place
+		['Asia/Singapore', '1943-06-15', false, 9, 9],
+		['Singapore', '1945-01-15', false, 9, 9],
+		['Asia/Ho_Chi_Minh', '1944-06-15', false, 8, 8],
+		['Asia/Hong_Kong', '1943-06-15', false, 9, 9],
+		['America/Santiago', '1943-06-15', false, -4, -4],
+		// the standard time changed on the day on which daylight time began, so that the clocks did not
+		['Europe/Moscow', '1991-07-15', true, 2, 3],
+		['Europe/Moscow', '1991-11-15', false, 2, 3],
+		['America/Indiana/Knox', '2006-07-15', true, -6, -5],
+		['America/Indiana/Knox', '2006-11-15', false, -6, -5],
+		['Asia/Almaty', '1992-06-15', true, 6, 7],
+		// daylight time for longer than a year, and a double one
+		['America/Havana', '2005-07-15', true, -5, -4],
+		['America/Santiago', '2015-07-15', true, -4, -3],
+		['Europe/London', '1941-07-15', true, 0, 2],
+		// it depended on the time of the day: the clocks changed at 4 o'clock on 1 January
+		['America/Managua', '1992-05-01', false, -5, -5],
+		// from January on, of which nothing is to be seen in the year before
+		['Australia/Adelaide', '1916-07-15', false, 9.5, 9.5],
 		['Asia/Tokyo', '2024-07-15', false, 9, 9],
 		['UTC', '2024-07-15', false, 0, 0],
 	])('%s %s: %s, %d and %d', (timezone, day, isDST, standard, daylight) => {
@@ -96,82 +148,9 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 	});
 });
 
-/**
- * Where isDST() is not the flag of the database, and cannot be: the offsets are the same as in cases where it is the other way
- * round. Periods of days (at noon UTC), 1970-2022, in the timezones of the fixture. Everywhere else, also where there
- * is no daylight saving time at all, it has to be the flag.
- */
-const DEVIATIONS = {
-	// The clocks went forward as every year and stayed there. When this became the standard time cannot be seen: true up to a
-	// week after the date on which the daylight saving time of the year before had ended
-	'Africa/Algiers': '1977-10-21/1977-12-31 1981-05-01/1981-11-05',
-	'Africa/Tripoli': '1990-05-04/1990-10-06 1997-10-04/1997-10-05 2013-10-25/2013-11-15',
-	'America/Anchorage': '1983-10-30/1983-11-05',
-	'America/Ciudad_Juarez': '1998-04-05/1998-10-24 2022-10-30/2022-11-29',
-	'America/Dawson_Creek': '1972-08-30/1972-11-04',
-	'America/Fort_Nelson': '2015-03-08/2015-11-07',
-	'America/Grand_Turk': '2015-03-08/2015-11-07 2018-03-11/2018-11-03',
-	'America/Ojinaga': '1998-04-05/1998-10-24 2022-10-30/2022-11-12',
-	'America/Scoresbysund': '1981-09-27/1981-10-03',
-	'America/Whitehorse': '2020-11-01/2020-11-07',
-	'Asia/Damascus': '2022-10-28/2022-11-03',
-	'Asia/Famagusta': '2016-09-08/2016-12-31',
-	'Asia/Tehran': '1977-10-21/1977-12-31',
-	'Europe/Istanbul': '1978-06-29/1978-10-21 2016-09-07/2016-11-12',
-	'Europe/Simferopol': '1994-09-25/1994-10-01 1997-03-30/1997-10-25 2014-03-30/2014-11-01',
-	// The same in the south, where it is true until the end of the year
-	'Africa/Windhoek': '1994-01-01/1994-03-20 2017-10-24/2017-12-31',
-	'America/Argentina/San_Juan': '1999-10-03/2000-03-02 2004-01-01/2004-05-30 2004-07-25/2004-12-31',
-	'America/Asuncion': '1972-10-01/1972-12-31 1974-01-01/1974-03-31',
-	'Atlantic/Stanley': '1985-09-15/1985-12-31 2010-09-05/2010-12-31',
-	// Daylight saving time for more than a year: not true in the second one
-	'America/Havana': '2005-01-01/2006-10-28',
-	'America/Punta_Arenas': '2015-01-01/2015-12-31 2016-12-04/2016-12-31',
-	'America/Santiago': '2015-01-01/2015-12-31',
-	'Antarctica/Macquarie': '2010-01-01/2010-12-31',
-	'Antarctica/Palmer': '1982-01-01/1982-04-30 2015-01-01/2015-12-31 2016-12-04/2016-12-31',
-	'Asia/Amman': '2013-01-01/2013-12-19 2022-10-28/2022-11-03',
-	'Asia/Tbilisi': '1991-03-31/1991-09-28 1994-09-25/1994-10-01 1997-01-01/1997-10-25 2004-06-27/2004-10-30 2005-03-27/2005-11-05',
-	'Pacific/Easter': '1982-01-01/1982-03-13 2015-01-01/2015-12-31',
-	// Another standard time for a year or so
-	'Africa/Casablanca': '1984-03-16/1984-12-31',
-	'America/Cancun': '1981-12-26/1981-12-31 1983-01-01/1983-01-03 1997-10-26/1997-12-31 1998-08-02/1998-10-24 2015-02-01/2015-10-31',
-	'America/Managua': '1973-05-01/1973-12-31 1975-01-01/1975-02-15',
-	// The standard time changed together with the daylight saving time, so that the clocks did not
-	'America/Argentina/Buenos_Aires': '1999-10-03/2000-03-02',
-	'America/Indiana/Vincennes': '2006-04-02/2006-10-28',
-	'America/Kentucky/Louisville': '1974-01-06/1974-10-26',
-	'America/Resolute': '2000-10-29/2000-12-31 2001-04-01/2001-10-27 2006-10-29/2006-12-31 2007-03-11/2007-11-03',
-	'Atlantic/Azores': '1992-12-27/1992-12-31 1993-06-17/1993-09-25',
-	'Europe/Kyiv': '1990-07-01/1991-09-28',
-	'Europe/Lisbon': '1992-09-27/1992-10-03 1996-03-31/1996-10-26',
-	'Europe/Vilnius': '1989-03-26/1989-09-23 1998-03-29/1998-10-24',
-	// Both: the Soviet Union in 1991, and Russia, whose winter time was given up in 1992 for ten weeks and in 2011 for three years
-	'Asia/Almaty': '1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03',
-	'Asia/Kamchatka':
-		'1991-03-31/1991-09-28 1992-01-31/1992-02-18 1992-02-29/1992-03-18 1992-09-30/1992-10-03 2010-03-28/2010-10-30 2011-03-27/2011-11-05',
-	'Asia/Novosibirsk':
-		'1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-18 1992-11-01/1992-11-18 1992-12-01/1992-12-18 1993-05-23/1993-09-25 2011-03-27/2011-11-05',
-	'Asia/Qostanay':
-		'1981-10-01/1981-12-31 1982-04-01/1982-09-30 1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03',
-	'Asia/Tomsk': '1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03 2002-05-01/2002-10-26 2011-03-27/2011-11-05',
-	'Asia/Vladivostok': '1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03 2011-03-27/2011-11-05',
-	'Asia/Yekaterinburg': '1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03 2011-03-27/2011-11-05',
-	'Europe/Kaliningrad': '1989-03-26/1989-09-23 2011-03-27/2011-11-05',
-	'Europe/Minsk': '1991-03-31/1991-09-28 2011-03-27/2011-11-05',
-	'Europe/Moscow': '1991-03-31/1991-09-28 1992-02-01/1992-02-18 1992-03-01/1992-03-18 1992-10-01/1992-10-03 2011-03-27/2011-11-05',
-	'Europe/Samara': '1989-03-26/1989-09-23 1991-03-31/1991-09-28 2010-03-28/2010-10-30 2011-03-27/2011-11-05',
-	// The clocks went forward in January, on a day moment does not look at: only true on the days of the month before that one
-	'America/Costa_Rica':
-		'1991-01-19/1991-01-31 1991-02-19/1991-02-28 1991-03-19/1991-03-31 1991-04-19/1991-04-30 1991-05-19/1991-05-31 1991-06-19/1991-06-30',
-	// The clocks went back for eight weeks only, in March and April
-	'America/Montevideo': '1979-01-01/1979-03-03 1979-04-29/1979-12-31',
-};
-
-test('isDST() is the flag of the database, in summer and winter from 1970 to 2022, but for the listed periods', () => {
+test('isDST() is the flag of the database, in summer and winter from 1970 to 2022, without an exception', () => {
 	const zones = Object.entries(FLAGS);
 	expect(zones.length).toBeGreaterThan(100);
-	expect(zones.map(([timezone]) => timezone)).toEqual(expect.arrayContaining(Object.keys(DEVIATIONS)));
 	const wrong = [];
 	let compared = 0;
 	let withOtherData = 0;
@@ -182,14 +161,11 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 			minutes += Number.parseInt(after, 36);
 			return [minutes * 60000, ...types[type]];
 		});
-		const deviations = (DEVIATIONS[timezone] ?? '')
-			.split(' ')
-			.flatMap((period) => (period === '' ? [] : [period.split('/').map((day) => at(day).getTime())]));
 		// Days for which the engine has other data. isDST() also looks at the years around a day, up to the third January after its
 		// year: near such a day it cannot be compared either.
 		const otherData = [];
 		const hasOtherData = (ms, [, offset]) => kk_date.getTimezoneOffset(timezone, new Date(ms)) !== offset * 60000;
-		const check = (ms, current, isDeviation) => {
+		const check = (ms, current) => {
 			const [, , isdst, rearguard = isdst] = current;
 			if (otherData.some((other) => Math.abs(other - ms) < 4 * 366 * DAY)) {
 				withOtherData++;
@@ -197,18 +173,15 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 			}
 			compared++;
 			const actual = kk_date.isDST(timezone, new Date(ms)) ? 1 : 0;
-			if ((actual !== isdst && actual !== rearguard) !== isDeviation) {
-				wrong.push(
-					`${timezone} ${new Date(ms).toISOString()}: ${actual === 1}, database ${isdst} ${rearguard}${isDeviation ? ', listed as different' : ''}`,
-				);
+			if (actual !== isdst && actual !== rearguard) {
+				wrong.push(`${timezone} ${new Date(ms).toISOString()}: ${actual === 1}, database ${isdst} ${rearguard}`);
 			}
 		};
-		// about every second week, and on the days on which a listed period begins and ends, before it and after it
-		const days = deviations.flatMap(([from, to]) => [from - DAY, from, to, to + DAY]);
-		for (let ms = DAY / 2; ms < Date.UTC(2023, 0, 1); ms += 13 * DAY) {
+		// about every second week, at another time of the day each time
+		const days = [];
+		for (let ms = DAY / 2; ms < Date.UTC(2023, 0, 1); ms += 13 * DAY + 5 * HOUR) {
 			days.push(ms);
 		}
-		days.sort((a, b) => a - b);
 		for (let i = 0, next = 0; next < days.length; next++) {
 			while (i + 1 < changes.length && changes[i + 1][0] <= days[next]) {
 				i++;
@@ -232,16 +205,13 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 			while (i + 1 < changes.length && changes[i + 1][0] <= ms) {
 				i++;
 			}
-			const isDeviation = deviations.some(([from, to]) => ms >= from && ms <= to);
-			check(ms, changes[i], isDeviation);
+			check(ms, changes[i]);
 		}
-		// and to the second, away from these
+		// and to the second
 		for (let j = 1; j < changes.length; j++) {
 			const ms = changes[j][0];
-			if (!deviations.some(([from, to]) => ms > from - DAY && ms < to + DAY)) {
-				check(ms - 1000, changes[j - 1], false);
-				check(ms, changes[j], false);
-			}
+			check(ms - 1000, changes[j - 1]);
+			check(ms, changes[j]);
 		}
 	}
 	expect(wrong).toEqual([]);

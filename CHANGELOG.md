@@ -83,8 +83,10 @@ text, check this list.**
 - **`isDST()` and `getTimezoneInfo()`: a clock change that stays is no daylight saving time.** They said `true` until
   the end of the year, as moment does: for Istanbul in December 2016, for Moscow in December 2011. `standardOffset` and
   `daylightOffset` are the offsets without and with daylight saving time; they were the smaller and the larger one of 1
-  January and 1 July. Daylight saving time all year round is recognized (London in January 1942), and Morocco's hour less in Ramadan
-  makes no daylight saving time of the rest of the year.
+  January and 1 July. **For all timezones and all days from 1900 to 2026 the answer is that of the IANA database now**: the periods in
+  which the offsets do not tell are in a list. In 5.2.0 it was another one in 160 of 418 timezones on some days since 1970 (Moscow in the
+  winter of 2011, Indiana in 2006, Costa Rica in 1991). Only in Morocco it is a matter of definition: the hour less in Ramadan is no daylight
+  saving time, nor is the rest of the year.
 
 ### Added
 
@@ -188,7 +190,7 @@ text, check this list.**
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
-  package has 155 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+  package has 161 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
