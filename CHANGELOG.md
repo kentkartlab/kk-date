@@ -188,7 +188,8 @@ text, check this list.**
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
-  package has 153 KB instead of 95, compressed.
+  package has 155 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+  that of kk-date is still MIT.
 - `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.
 
 ### Types

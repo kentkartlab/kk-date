@@ -8,7 +8,7 @@ const path = require('node:path');
 // cover breaks the published package while every other test still passes, and a pattern that is too
 // wide ships development files. These tests look at the real tarball.
 const ROOT = path.join(__dirname, '..');
-const METADATA = ['LICENSE', 'README.md', 'index.d.ts', 'package.json'];
+const METADATA = ['LICENSE', 'README.md', 'THIRD-PARTY-LICENSES.txt', 'index.d.ts', 'package.json'];
 const ENTRY_POINTS = ['index.js', 'functions.js', 'constants.js', 'nope-redis.js'];
 
 let directory;
@@ -54,6 +54,22 @@ describe('the npm package', () => {
 		expect(loaded).toEqual(expect.arrayContaining(ENTRY_POINTS));
 		expect(loaded.filter((file) => file.startsWith('src/')).length).toBeGreaterThan(20);
 		expect(packed).toEqual([...METADATA, ...loaded].sort());
+	});
+
+	// The licence of the data of CLDR wants its notice in every copy
+	test('has the licence of the data that others have made', () => {
+		const read = (file) => fs.readFileSync(path.join(installed, file), 'utf8');
+		const foreign = packed.filter((file) => file.endsWith('.js') && read(file).includes('©'));
+		expect(foreign).toEqual(['src/locale/min-weekdays.js']);
+		const licences = read('THIRD-PARTY-LICENSES.txt');
+		for (const file of foreign) {
+			expect(read(file)).toContain('see THIRD-PARTY-LICENSES.txt');
+			expect(licences).toContain(file);
+		}
+		expect(licences).toMatch(/^UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2004-2025 Unicode, Inc\.\n/m);
+		expect(licences).toContain('Permission is hereby granted, free of charge');
+		expect(licences).toMatch(/authorization of the copyright holder\.\n/);
+		expect(JSON.parse(read('package.json')).license).toBe('MIT'); // (that of kk-date itself)
 	});
 
 	// The README names Chrome 80, Firefox 78 and Safari 14. There is no build that would translate newer syntax: one

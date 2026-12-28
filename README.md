@@ -151,4 +151,5 @@ Issues and pull requests are welcome, see the [Contributing Guide](docs/CONTRIBU
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The short weekday names of some languages are data of Unicode CLDR, under the
+[Unicode License v3](THIRD-PARTY-LICENSES.txt).

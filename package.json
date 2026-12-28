@@ -10,6 +10,7 @@
 		"constants.js",
 		"nope-redis.js",
 		"index.d.ts",
+		"THIRD-PARTY-LICENSES.txt",
 		"src/**/*.js"
 	],
 	"engines": {
