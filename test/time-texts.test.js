@@ -210,8 +210,9 @@ describe('with a format, like moment', () => {
 			expect(expected.slice(0, 10)).toBe(today);
 			expect(`${text} ${read(text, format)}`).toBe(`${text} ${expected}`);
 			expect(new kk_date(text, format).detected_format).toBe(format);
-			// strict, two digits are two digits; and so is isValid() always
-			expect(`${text} ${read(text, format, true)}`).toBe(`${text} Invalid Date`);
+			// strict, two digits are two digits; and so is isValid() always. (The error is that of the documentation for a text that
+			// does not match its format)
+			expect(`${text} ${read(text, format, true)}`).toBe(`${text} Invalid format ! ${format} !`);
 			expect(`${text} ${kk_date.isValid(text, format)}`).toBe(`${text} false`);
 			if (/^\d:/.test(text)) {
 				expect(moment(text, momentFormat(format), true).isValid()).toBe(false);

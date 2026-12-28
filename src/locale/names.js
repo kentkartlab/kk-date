@@ -452,10 +452,19 @@ function numberOfName(name, kind) {
 	if (english !== undefined) {
 		return english;
 	}
-	// Nor for the time in "15 January 2024 10:30", which is looked up where a weekday can be. (Digits and signs are
-	// characters up to 64: names that start with a letter need no regular expression)
-	const canBeName = folded.charCodeAt(0) > 64 || LETTER_REGEX.test(folded);
-	return canBeName ? (sharedTable(folded)[kind].get(folded) ?? 0) : 0;
+	return canBeName(folded) ? (sharedTable(folded)[kind].get(folded) ?? 0) : 0;
+}
+
+/**
+ * Whether a word has a letter, as all names have ("۱ش" is Sunday in Persian). The tables of all languages are not needed for the time
+ * in "15 January 2024 10:30", which is looked up where a weekday can be. (Digits and signs are characters up to 64: names that
+ * start with a letter need no regular expression)
+ *
+ * @param {string} folded
+ * @returns {boolean}
+ */
+function canBeName(folded) {
+	return folded.charCodeAt(0) > 64 || LETTER_REGEX.test(folded);
 }
 
 /**
@@ -502,9 +511,6 @@ function endsWithCommonName(text) {
 	return knows(ownTable(), folded) || knows(languageTable('en'), folded) || knows(common_table.get(), folded);
 }
 
-// The common languages the engine has. The one that was found last is the first: texts of a language come in a row
-let common_languages = null;
-
 /**
  * Whether one of the common languages or the global one has both names (that of the weekday also as dd prints it), or the weekday is
  * English. A short name of a weekday is an everyday word in other languages: "St" is Wednesday in Czech, but "15 May St" a street.
@@ -523,15 +529,19 @@ function haveCommonLanguage(monthName, dayName) {
 	const day = days_of_text[0];
 	const hasBoth = ({ months, weekdays, min_weekday_sets }) =>
 		months_of_text.some((name) => months.has(name)) && days_of_text.some((name) => weekdays.has(name) || min_weekday_sets.has(name));
+	if (!canBeName(day)) {
+		return false;
+	}
 	if (languageTable('en').weekdays.has(day) || hasBoth(languageTable('en')) || hasBoth(ownTable())) {
 		return true;
 	}
-	common_languages = common_languages ?? Object.keys(iso6391_languages).filter(isSupported);
-	const index = common_languages.findIndex((language) => hasBoth(languageTable(language)));
-	if (index > 0) {
-		common_languages.unshift(...common_languages.splice(index, 1));
+	// Only the languages that have the month are asked for their own names, and none for a word that is a weekday nowhere
+	const common = common_table.get();
+	if (!days_of_text.some((name) => common.weekday_sets.has(name) || common.min_weekday_sets.has(name))) {
+		return false;
 	}
-	return index !== -1;
+	const languages = months_of_text.flatMap((name) => common.languages.get(name)?.split(' ') ?? []);
+	return languages.some((language) => hasBoth(languageTable(language)));
 }
 
 /**
@@ -657,6 +667,9 @@ function isValidMonth(monthName) {
  */
 function weekdaysOfName(name) {
 	const folded = foldName(name);
+	if (!canBeName(folded)) {
+		return 0;
+	}
 	return (ownTable().weekday_sets.get(folded) ?? 0) | (sharedTable(folded).weekday_sets.get(folded) ?? 0);
 }
 
