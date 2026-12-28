@@ -115,6 +115,67 @@ describe('offsets', () => {
 		}
 	});
 
+	// The offsets of the database: Istanbul was 1:55:52 in front of UTC until 1880, Liberia 0:44:30 behind it until 1972
+	test.each([
+		['in one part', (sign, h, m, s) => [['timeZoneName', `GMT${sign}${h}:${m}:${s}`]]],
+		[
+			'in parts',
+			(sign, h, m, s) => [
+				['timeZoneName', 'GMT'],
+				['literal', sign],
+				['timeZoneName', h],
+				['literal', ':'],
+				['timeZoneName', m],
+				['literal', ':'],
+				['timeZoneName', s],
+			],
+		],
+	])('the seconds of an offset, %s', (_name, split) => {
+		const TIMES = { 'Europe/Istanbul': ['+', '01', '55', '52'], 'Africa/Monrovia': ['-', '00', '44', '30'] };
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
+		Intl.DateTimeFormat.prototype.formatToParts = function () {
+			return split(...TIMES[this.resolvedOptions().timeZone]).map(([type, value]) => ({ type, value }));
+		};
+		let functions;
+		jest.isolateModules(() => {
+			functions = require('../functions');
+		});
+		expect(functions.offsetAt('Europe/Istanbul', Date.UTC(1870, 0, 15))).toBe((3600 + 55 * 60 + 52) * 1000);
+		expect(functions.offsetAt('Africa/Monrovia', Date.UTC(1971, 0, 15))).toBe(-(44 * 60 + 30) * 1000);
+	});
+
+	// There, the clock shows a time in the east that no Date can hold
+	test('without longOffset, up to the last instant of Date', () => {
+		const LAST = 8.64e15;
+		const answers = () => {
+			const kk_date = load();
+			return ['Asia/Tokyo', 'Pacific/Kiritimati', 'Europe/Berlin', 'America/New_York', 'UTC'].flatMap((zone) =>
+				[LAST, LAST - 3600000, LAST - 20 * 3600000, LAST - 40 * 86400000, -LAST, 3600000 - LAST].map((ms) => {
+					const start = () => {
+						try {
+							return new kk_date(ms).tz(zone).startOf('days').getTime();
+						} catch ({ message }) {
+							return message;
+						}
+					};
+					return `${zone} ${ms} ${new kk_date(ms).tz(zone).format('YYYY-MM-DD HH:mm Z')} ${start()}`;
+				}),
+			);
+		};
+		const expected = answers();
+		expect(expected[0]).toBe(`Asia/Tokyo ${LAST} 275760-09-13 09:00 +09:00 ${LAST - 9 * 3600000}`);
+		const { DateTimeFormat } = Intl;
+		jest.spyOn(Intl, 'DateTimeFormat').mockImplementation((locale, options) => {
+			if (options?.timeZoneName === 'longOffset') {
+				throw new RangeError('Value longOffset out of range');
+			}
+			return new DateTimeFormat(locale, options);
+		});
+		Object.setPrototypeOf(Intl.DateTimeFormat, DateTimeFormat);
+		Intl.DateTimeFormat.prototype = DateTimeFormat.prototype;
+		expect(answers()).toEqual(expected);
+	});
+
 	// (as older versions of ICU do)
 	test('when the offset of London in winter is only "GMT"', () => {
 		const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format');

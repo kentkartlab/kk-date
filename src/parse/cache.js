@@ -11,8 +11,8 @@ const nopeRedis = require('../../nope-redis');
 
 nopeRedis.config({ defaultTtl: 1300 });
 
-// Mirrors nope-redis service status. When caching is disabled (the default), we skip all
-// cache reads/writes so no cache-key string, Date clone, or Promise is allocated on the hot path.
+// Mirrors nope-redis service status. When caching is disabled (the default), nothing
+// is read or written, and not even the text of a key is made.
 let cachingEnabled = false;
 
 // Parses that are never cached: bare times are cheaper to parse than a date-checked cache lookup,

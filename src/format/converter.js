@@ -1,4 +1,4 @@
-// The wall clock an instance displays, and its fields.
+// The wall clock an instance displays, and the texts of small numbers.
 
 const { zoneOffsetMs } = require('../timezone/offset');
 const { wallClockOf } = require('../timezone/wall-clock');

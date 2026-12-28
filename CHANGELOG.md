@@ -187,6 +187,8 @@ text, check this list.**
 - An ISO text with more than nine digits of a second that start with zeros was up to a second off.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
+- **The last hours a `Date` can hold, in engines without `longOffset`** (older versions of Hermes) are right in timezones east of UTC: `format()`
+  gave `0000-03-00`.
 
 ### Performance
 

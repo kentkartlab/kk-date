@@ -1,6 +1,6 @@
 // UTC offset of a timezone at an instant, with its cache and the Hermes fallback.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
 const { daysFromCivil } = require('../calendar/fields');
@@ -239,11 +239,14 @@ function exactTimezoneOffset(timezone, date) {
 			}
 		}
 		const offset = offsetOfText(offsetInParts(formatter.formatToParts(date)));
-		return Number.isNaN(offset) ? getTimezoneOffsetFallback(timezone, date) : offset;
+		if (!Number.isNaN(offset)) {
+			return offset;
+		}
 	} catch {
-		// Fallback: Use date comparison method (Hermes/React Native compatible)
-		return getTimezoneOffsetFallback(timezone, date);
+		// (no parts either)
 	}
+	// Fallback: Use date comparison method (Hermes/React Native compatible)
+	return getTimezoneOffsetFallback(timezone, date);
 }
 
 const YEAR_1000_MS = Date.UTC(1000, 0, 1);
@@ -262,6 +265,9 @@ function getTimezoneOffsetFallback(timezone, date) {
 	// years 0-99 to 1900-1999).
 	if (date.getTime() < YEAR_1000_MS) {
 		date = new Date(YEAR_1000_MS);
+	} else if (date.getTime() > MAX_DATE_MS - DAY_MS) {
+		// The clocks in the east show a time no Date can hold; the rules for the future repeat with the calendar
+		date = new Date(date.getTime() - CYCLE_MS);
 	}
 	try {
 		let formatter = fallback_formatters.get(timezone);
