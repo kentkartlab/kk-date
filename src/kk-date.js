@@ -299,7 +299,7 @@ class KkDate {
 			return date_time >= starts && date_time <= ends;
 		}
 
-		if (typeof timeInMilliseconds[unit] !== 'number') {
+		if (typeof unit !== 'string' || typeof timeInMilliseconds[unit] !== 'number') {
 			throw new Error(`Invalid unit type. Must be one of: ${Object.keys(timeInMilliseconds).reverse().join(', ')}`);
 		}
 
@@ -469,7 +469,7 @@ class KkDate {
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
 			throw new Error('amount is wrong');
 		}
-		if (typeof timeInMilliseconds[type] !== 'number') {
+		if (typeof type !== 'string' || typeof timeInMilliseconds[type] !== 'number') {
 			throw new Error('type is wrong');
 		}
 		if (amount === 0) {

@@ -64,7 +64,7 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 		throw new Error(`Unsupported Format! ${template} !`);
 	}
 	const text = typeof date === 'string' ? date : textOf(date);
-	const input = matchingInput(template, text) ?? matchingTime(template, text);
+	const input = matchingInput(template, text) ?? (isStrictParse() ? null : matchingTime(template, text));
 	if (input === null) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}

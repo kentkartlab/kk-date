@@ -247,3 +247,14 @@ describe('with a format, like moment', () => {
 		}
 	});
 });
+
+// (the message says what is wrong: the text is a time, but not written like the format)
+test('strict, a time that is written shorter than its format has the error of the format', () => {
+	for (const [text, format] of [
+		['9:30', 'HH:mm'],
+		['2:30 pm', 'hh:mm'],
+		['9:30:15', 'HH:mm:ss'],
+	]) {
+		expect(() => new kk_date(text, format, true)).toThrow(new Error(`Invalid format ! ${format} !`));
+	}
+});

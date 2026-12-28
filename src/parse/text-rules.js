@@ -418,18 +418,20 @@ function missingInText(text, read) {
  * @param {DateText} read
  * @returns {string|null}
  */
-function missingInPart(text, { month, numbers, lengths, monthStart, monthLength, offset }) {
+function missingInPart(text, { month, monthIndex, numbers, lengths, monthStart, monthLength, offset }) {
 	if (OTHER_SIGN_REGEX.test(text) || Math.abs(offset) > MAX_OFFSET) {
 		return 'date'; // ("10:30 26-nov.-2024" has an offset of 20:24 instead of a year)
 	}
-	const isYear = lengths[0] > 2 || (text.includes("'") && APOSTROPHE_REGEX.test(text));
+	// (behind the month: "'28-Apr" is a text in a spreadsheet, whose sign for it is an apostrophe in front)
+	const isMarked = monthIndex === 0 && text.includes("'") && APOSTROPHE_REGEX.test(text);
+	const isYear = lengths[0] > 2 || isMarked;
 	if (isYear && text.includes(':')) {
 		return 'date'; // "14:30-23 Aug 2024": the day was taken for an offset
 	}
 	if (lengths[0] > 2) {
 		return null; // "May 2024"
 	}
-	if (text.includes("'") && APOSTROPHE_REGEX.test(text)) {
+	if (isMarked) {
 		return lengths[0] === 2 ? 'day' : 'date'; // "Aug '24"
 	}
 	if (numbers[0] < 1 || numbers[0] > 31) {

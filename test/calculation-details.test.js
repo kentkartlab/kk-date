@@ -249,3 +249,17 @@ test('fractions of a month next to the first instant of Date', () => {
 		expect(new kk_date(text).diff(new Date(-8.64e15), 'years', true)).toBeCloseTo(expected / 12, 6);
 	}
 });
+
+// 1:30 on 3 November 2024 occurs twice in New York. The month in between is counted to the one with the offset of the date it is counted from
+test('a difference in months to an hour that is repeated, in another timezone than that of the system', () => {
+	for (const [from, to] of [
+		['2024-12-03T06:30:00Z', '2024-11-03T06:30:00Z'],
+		['2024-12-03T06:30:00Z', '2024-11-03T05:30:00Z'],
+		['2024-10-03T05:30:00Z', '2024-11-03T05:30:00Z'],
+		['2024-10-03T05:30:00Z', '2024-11-03T06:30:00Z'],
+	]) {
+		const expected = -moment.tz(from, 'America/New_York').diff(moment.tz(to, 'America/New_York'), 'months');
+		expect(`${from} ${to} ${new kk_date(from).tz('America/New_York').diff(new kk_date(to), 'months')}`).toBe(`${from} ${to} ${expected}`);
+	}
+	expect(new kk_date('2024-12-03T06:30:00Z').tz('America/New_York').diff(new kk_date('2024-11-03T06:30:00Z'), 'months')).toBe(-1);
+});

@@ -197,7 +197,7 @@ declare class KkDate {
 	 * the wall-clock times in this instance's timezone (a 23- or 25-hour DST day counts as one, like
 	 * moment; for date-only values Math.round(diff(end, 'days', true)) counts calendar days);
 	 * months/quarters/years are calendar-aware (moment's anchor arithmetic, a quarter is three months:
-	 * `a.diff(b, unit, true) === -moment(a).diff(b, unit, true)`).
+	 * `a.diff(b, unit, true)` is `-moment(a).diff(b, unit, true)`, but for the hours next to a clock change).
 	 * @param end - End date
 	 * @param type - Unit for the result
 	 * @param is_decimal - Whether to return the fractional value (default: truncated toward zero)

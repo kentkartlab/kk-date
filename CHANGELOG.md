@@ -52,6 +52,7 @@ text, check this list.**
   ignored.
 - **`config()` with something that is no object of settings throws** (`config('tr')`).
 - **`add()`, `set()`, `startOf()` and `endOf()` of a frozen instance throw**, like `tz()`. They gave the unchanged date.
+- **A unit has to be a text**: `add(1, ['days'])` added a month.
 - **`set()` with a value that is no number throws**, as documented. `null` and `''` counted as 0. A text has to be a
   number (`'5'`, `' 5 '`); every other one throws, also an empty one.
 
@@ -183,6 +184,7 @@ text, check this list.**
 - `startOf()`, `endOf()`, `add()` and `get()` in another timezone than that of the system are 20 to 55 % faster, and so
   is `diff()` in months and years.
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
+- `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
   package has 149 KB instead of 95, compressed.
 - `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.

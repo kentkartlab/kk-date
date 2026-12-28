@@ -287,3 +287,11 @@ test('a frozen instance cannot be changed, and says so', () => {
 	const immutable = Object.freeze(new kk_date.immutable('2024-08-23 10:30'));
 	expect(immutable.add(1, 'days').format('YYYY-MM-DD HH:mm')).toBe('2024-08-24 10:30');
 });
+
+// A list with one name is this name as the key of an object, but equal to none: add(1, ['days']) was a month
+test('a unit is a text', () => {
+	for (const unit of [['days'], new String('days'), { toString: () => 'days' }]) {
+		expect(() => new kk_date('2024-01-15').add(1, unit)).toThrow(/^type is wrong$/);
+		expect(() => new kk_date('2024-01-15').isBetween('2024-01-01', '2024-02-01', unit)).toThrow(/^Invalid unit type\. Must be one of: /);
+	}
+});

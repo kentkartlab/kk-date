@@ -944,6 +944,14 @@ describe('texts that are no dates', () => {
 		expect(new kk_date('Aug 23, 2024 2:30 PM -04:30').toISOString()).toBe('2024-08-23T19:00:00.000Z');
 	});
 
+	test('an apostrophe is only the sign of a year behind the month', () => {
+		const year = new Date().getFullYear();
+		expect(new kk_date("Apr '28").format('YYYY-MM-DD')).toBe('2028-04-01');
+		// what a spreadsheet writes in front of a text
+		expect(new kk_date("'28-Apr").format('YYYY-MM-DD')).toBe(`${year}-04-28`);
+		expect(new kk_date("'28 April").format('YYYY-MM-DD')).toBe(`${year}-04-28`);
+	});
+
 	test('a month and a year have no time: the day has been taken for something else', () => {
 		expectRejected(['2:30pm-23 Aug 2024', '14:30-23 Aug 2024', '14:30-5 Aug 2024', '2024 Aug 23:', 'August 2024 10:30', "Aug '24 10:30"]);
 	});
