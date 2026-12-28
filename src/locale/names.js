@@ -1,7 +1,7 @@
 // Month and weekday names in every language Intl has, for parsing and strict validation.
 
 const { boundedSet } = require('../core/bounded-set');
-const { nameFormatter, monthNames, minWeekdayNames } = require('./printed-names');
+const { nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { isSupported, configuredLanguage } = require('./resolve');
 const { iso6391_languages, other_languages, month_numbers, day_numbers } = require('../../constants');
 
@@ -171,9 +171,10 @@ function eachWeekdayName(language, add) {
 	const short_names = [];
 	for (let weekday = 1; weekday < 8; weekday++) {
 		const date = new Date(2021, 1, weekday); // 1 February 2021 was a Monday
-		add(long.format(date), weekday, 'dddd');
-		add(short.format(date), weekday, 'ddd');
-		short_names[weekday % 7] = short.format(date);
+		const name = printedBy(short, date);
+		add(printedBy(long, date), weekday, 'dddd');
+		add(name, weekday, 'ddd');
+		short_names[weekday % 7] = name;
 	}
 	// Up to 5.2.0, dd was the first two letters in every language. They are still read ("Pz", Monday in Turkish), unless
 	// they are another day now ("B." is Sunday in Azeri, "B.E." Monday).
@@ -269,11 +270,13 @@ function inSteps(calculate) {
 	let result = null;
 	const step = () => {
 		if (result === null) {
-			work = work ?? calculate();
-			const { done, value } = work.next();
+			const generator = work ?? calculate();
+			work = null; // (one that throws cannot go on: the next call starts again)
+			const { done, value } = generator.next();
 			if (done) {
 				result = value;
-				work = null;
+			} else {
+				work = generator;
 			}
 		}
 		return result === null;
@@ -355,14 +358,16 @@ function languageTable(locale) {
 }
 
 /**
- * Asks for the names of all languages, which otherwise happens when a text needs them.
+ * Asks for the names of the languages, which otherwise happens when a text needs them.
  *
+ * @param {boolean} everyLanguage - false: only English, the global language and the common ones
  * @yields {undefined} after each language
  */
-function* prepareNames() {
+function* prepareNames(everyLanguage) {
 	languageTable('en');
 	languageTable(configuredLanguage());
-	for (const table of [common_table, other_table]) {
+	yield;
+	for (const table of everyLanguage ? [common_table, other_table] : [common_table]) {
 		while (table.step()) {
 			yield;
 		}
@@ -400,7 +405,14 @@ function numberOfName(name, kind) {
 		return 0;
 	}
 	// English names mean the same in every language: no need for the tables of all languages yet
-	return languageTable('en')[kind].get(folded) ?? sharedTable(folded)[kind].get(folded) ?? 0;
+	const english = languageTable('en')[kind].get(folded);
+	if (english !== undefined) {
+		return english;
+	}
+	// Nor for the time in "15 January 2024 10:30", which is looked up where a weekday can be. (Digits and signs are
+	// characters up to 64: names that start with a letter need no regular expression)
+	const canBeName = folded.charCodeAt(0) > 64 || LETTER_REGEX.test(folded);
+	return canBeName ? (sharedTable(folded)[kind].get(folded) ?? 0) : 0;
 }
 
 /**
@@ -465,10 +477,10 @@ function irregularNamesIn(text, everyLanguage) {
 	const locale = configuredLanguage();
 	locale_names_used = true;
 	if (last_irregular.text !== text || last_irregular.locale !== locale) {
-		last_irregular.text = text;
-		last_irregular.locale = locale;
 		last_irregular.common = findIrregularNames(text, [common_table.get(), languageTable(locale)]);
 		last_irregular.all = null;
+		last_irregular.text = text; // (after them: Intl can fail)
+		last_irregular.locale = locale;
 	}
 	if (!everyLanguage) {
 		return last_irregular.common;

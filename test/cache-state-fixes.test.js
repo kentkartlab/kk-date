@@ -382,29 +382,91 @@ describe('caches stay bounded', () => {
 		}
 	});
 
-	test('the offsets of more than 50,000 blocks of days are not kept', () => {
+	const offsetEntries = () => [...constants.timezone_cache.values()].reduce((sum, zone) => sum + zone.blocks.size + zone.edges.size, 0);
+
+	test('not more than 120,000 offsets are kept', () => {
 		const { getTimezoneOffset } = require('../functions');
 		constants.timezone_cache.clear();
-		const entries = () => [...constants.timezone_cache.values()].reduce((sum, zone) => sum + zone.blocks.size + zone.edges.size, 0);
 		const zones = kk_date.getAvailableTimezones().filter((zone) => zone !== 'UTC');
 		let largest = 0;
 		let lookups = 0;
 		for (const zone of zones) {
 			// (the wall clock Intl prints: the data of moment-timezone can be of another year than the engine's)
 			const clock = new Intl.DateTimeFormat('sv', { timeZone: zone, dateStyle: 'short', timeStyle: 'medium' });
-			for (let i = 0; i < 80; i++) {
+			for (let i = 0; i < 110; i++) {
 				const ms = Date.UTC(2024, 0, 1) + i * 8 * 86400000;
 				lookups++;
-				const offset = getTimezoneOffset(zone, new Date(ms)); // still the right one while the cache is emptied
+				const offset = getTimezoneOffset(zone, new Date(ms)); // still the right one while others are forgotten
 				if (new Date(ms + offset).toISOString().slice(0, 19).replace('T', ' ') !== clock.format(ms)) {
 					throw new Error(`${zone} ${new Date(ms).toISOString()}: ${offset}`);
 				}
 			}
-			largest = Math.max(largest, entries());
+			largest = Math.max(largest, offsetEntries());
 		}
-		expect(lookups * 3).toBeGreaterThan(50000); // a block and its two ends each
-		expect(largest).toBeGreaterThan(10000);
-		expect(largest).toBeLessThanOrEqual(50000);
+		expect(lookups * 3).toBeGreaterThan(120000); // a block and its two ends each
+		expect(largest).toBeGreaterThan(60000);
+		expect(largest).toBeLessThanOrEqual(120000);
+		constants.timezone_cache.clear();
+	});
+
+	test('prepare() for every timezone leaves nothing to ask for, and a timezone in every century does not undo it', () => {
+		const { getTimezoneOffset } = require('../functions');
+		const DAY = 86400000;
+		const zones = kk_date.getAvailableTimezones().filter((zone) => zone !== 'UTC');
+		expect(zones.length).toBeGreaterThan(400);
+		constants.timezone_cache.clear();
+		const now = Date.now();
+		expect(kk_date.prepare({ timezones: zones })).toBe(true);
+		const intl = countIntlCalls();
+		const askedAgain = () =>
+			zones.filter((zone) => {
+				intl.reset();
+				for (let day = -365; day <= 365; day += 5) {
+					getTimezoneOffset(zone, new Date(now + day * DAY));
+				}
+				return intl.count() > 0;
+			});
+		try {
+			expect(askedAgain()).toEqual([]);
+			// New York from the year 1000 to 2700, twice as many offsets as there is room for
+			let largest = 0;
+			for (let block = 0; block < 155000; block++) {
+				getTimezoneOffset('America/New_York', new Date(Date.UTC(1000, 0, 1) + block * 4 * DAY));
+				if (block % 5000 === 0) {
+					largest = Math.max(largest, offsetEntries());
+				}
+			}
+			expect(largest).toBeGreaterThan(100000);
+			expect(largest).toBeLessThanOrEqual(120000);
+			expect(askedAgain().filter((zone) => zone !== 'America/New_York')).toEqual([]);
+		} finally {
+			intl.restore();
+			constants.timezone_cache.clear();
+		}
+	});
+
+	test('neighbouring days share what was asked for, in every order', () => {
+		const { getTimezoneOffset } = require('../functions');
+		const BLOCK = 4 * 86400000;
+		const start = Math.floor(Date.UTC(2024, 0, 1) / BLOCK) * BLOCK; // (without a change: Istanbul)
+		for (const order of [
+			[0, 1, 2, 3, 4],
+			[4, 3, 2, 1, 0],
+			[0, 2, 4, 1, 3],
+			[2, 0, 1, 4, 3],
+		]) {
+			constants.timezone_cache.clear();
+			const intl = countIntlCalls();
+			try {
+				for (const block of order) {
+					expect(getTimezoneOffset('Europe/Istanbul', new Date(start + block * BLOCK))).toBe(3 * 3600000);
+				}
+				expect(intl.count()).toBe(6); // the ends of five blocks in a row
+				expect(offsetEntries()).toBe(7); // the blocks, and the first and the last end
+			} finally {
+				intl.restore();
+			}
+		}
 		constants.timezone_cache.clear();
 	});
 

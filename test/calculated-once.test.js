@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { spawnSync } = require('node:child_process');
+const { countIntlCalls } = require('./helpers/count-intl-calls');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -196,13 +197,67 @@ describe('kk_date.prepare()', () => {
 		expect(() => kk_date.prepare({ timezones: ['Mars/Olympus'] })).toThrow('Invalid timezone: Mars/Olympus');
 		expect(() => kk_date.prepare({ locales: ['no such language'] })).toThrow('Incorrect locale information provided');
 	});
+
+	test('null is nothing, as in config(); what is no list is an error', () => {
+		expect(kk_date.prepare(null)).toBe(true);
+		expect(kk_date.prepare({ timezones: null, locales: null })).toBe(true);
+		expect(() => kk_date.prepare({ timezones: 'Asia/Tokyo' })).toThrow('timezones must be an array');
+		expect(() => kk_date.prepare({ locales: 'de' })).toThrow('locales must be an array');
+		expect(() => kk_date.prepare({ locales: 5 })).toThrow('locales must be an array');
+	});
+
+	// V8 frees a formatter whose format() was asked for only at its next full garbage collection: with the names of all
+	// languages this made a process up to 40 MB bigger
+	test('the names of the languages are read without format()', () => {
+		const [format, parts] = runInZone(
+			'UTC',
+			`const { DateTimeFormat } = Intl;
+			const { get } = Object.getOwnPropertyDescriptor(DateTimeFormat.prototype, 'format');
+			const { formatToParts } = DateTimeFormat.prototype;
+			const read = { format: 0, parts: 0 };
+			Object.defineProperty(DateTimeFormat.prototype, 'format', { get() { read.format++; return get.call(this); } });
+			DateTimeFormat.prototype.formatToParts = function (date) { read.parts++; return formatToParts.call(this, date); };
+			try { new kk_date('15 Fooak 2024'); } catch {}
+			return [read.format, read.parts];`,
+		);
+		expect(format).toBe(0);
+		expect(parts).toBeGreaterThan(10000);
+	});
 });
 
-// In Node.js nobody has to call prepare(): it happens once the application has started, in small steps
+// Looking for a word in the languages kk-date does not know yet takes tenths of a second
+describe('no language is asked for in vain', () => {
+	test.each([
+		['en', '15 January 2024', 0],
+		['tr', '15 Ocak 2024', 6], // (the formatters of the English names)
+		['ru', '15 января 2024', 6],
+	])('locale %s: %s with a time', (locale, date, english) => {
+		const [first, withTime, value] = counted(`
+			kk_date.config({ timezone: 'UTC', locale: '${locale}' });
+			const first = createdBy(() => new kk_date('${date}'));
+			let value;
+			const withTime = createdBy(() => { value = new kk_date('${date} 10:30').getTime(); });
+			return [first, withTime, value];`);
+		expect(first).toBeGreaterThan(0); // (the counter works)
+		expect(withTime).toBe(english);
+		expect(value).toBe(Date.UTC(2024, 0, 15, 10, 30));
+	});
+
+	test('names that start with a digit are still found', () => {
+		for (const language of ['ja', 'ko']) {
+			for (let month = 1; month <= 12; month++) {
+				const name = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, month - 1, 15));
+				expect(name).toMatch(/^\d+\p{L}$/u); // "5月", "5월"
+				expect(new kk_date(`15 ${name} 2024`).format('YYYY-MM-DD')).toBe(`2024-${String(month).padStart(2, '0')}-15`);
+			}
+		}
+	});
+});
+
+// In Node.js nobody has to call prepare(): most of it happens once the application has started, in small steps
 describe('prepare() on its own', () => {
 	const INDEX = JSON.stringify(require.resolve('../index'));
 	const PREPARE = JSON.stringify(require.resolve('../src/prepare'));
-	// `done` runs when everything is prepared; the process fails when that never happens
 	const run = (script) => {
 		const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', script], {
 			encoding: 'utf8',
@@ -212,41 +267,38 @@ describe('prepare() on its own', () => {
 		expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
 		return stdout === '' ? null : JSON.parse(stdout);
 	};
-	const whenPrepared = (done) => `
-		const waiting = setInterval(() => {
-			if (require(${PREPARE}).isPrepared()) {
-				clearInterval(waiting);
-				process.stdout.write(JSON.stringify((() => { ${done} })()));
-			}
-		}, 1);`;
+	// What setTimeout() of Node.js has, and a replaced one usually not
+	const FORM = "[Symbol.for('nodejs.util.promisify.custom')]: setTimeout[Symbol.for('nodejs.util.promisify.custom')]";
+	// Timers that are run by hand, instead of waiting for ten seconds
+	const BY_HAND = `
+		const waiting = [];
+		const original = setTimeout;
+		globalThis.setTimeout = Object.assign((run) => { waiting.push(run); return { unref() {} }; }, { ${FORM} });
+		const runTimers = (limit = Infinity) => { let runs = 0; while (waiting.length > 0 && runs < limit) { waiting.shift()(); runs++; } return runs; };`;
 
-	test('knows the settings the application makes when it starts', () => {
+	test('knows the settings the application makes when it starts, and the common languages', () => {
 		const work = `() => {
 			const year = new Date().getFullYear(); // (the offsets of a year before and after today are prepared)
 			new kk_date('23 Ağustos ' + year);
-			new kk_date('15 қаңтар ' + year);
-			try { new kk_date('15 Fooak ' + year); } catch {}
+			new kk_date('15 mars ' + year);
+			new kk_date('15 января ' + year + ' 14:30');
 			new kk_date().format('dddd, DD MMMM YYYY HH:mm Z');
 			new kk_date().add(-100, 'days').format('ddd DD MMM');
 			new kk_date().fromNow();
 		}`;
-		const used = run(`${COUNTING}
+		const [loading, steps, prepared, asked, rare] = run(`${COUNTING}${BY_HAND}
 			const kk_date = require(${INDEX});
 			const loading = counts.created + counts.asked;
 			kk_date.config({ timezone: 'America/New_York', locale: 'tr' });
-			${whenPrepared(`return [loading, usedBy(${work})];`)}`);
-		expect(used[0]).toBeLessThan(20); // loading does not wait for it
-		expect(used[1]).toBe(0);
-	});
-
-	test('lets the application work in between', () => {
-		const turns = run(`
-			require(${INDEX});
-			let turns = 0;
-			const turn = () => { turns++; setImmediate(turn).unref(); };
-			turn();
-			${whenPrepared('return turns;')}`);
-		expect(turns).toBeGreaterThan(10);
+			const steps = runTimers();
+			const { isPrepared } = require(${PREPARE});
+			const rare = () => createdBy(() => new kk_date('15 қаңтар 2024'));
+			process.stdout.write(JSON.stringify([loading, steps, isPrepared(), usedBy(${work}), rare()]));`);
+		expect(loading).toBeLessThan(20); // loading does not wait for it
+		expect(steps).toBeGreaterThan(150); // (two for each of the common languages)
+		expect(prepared).toBe(true);
+		expect(asked).toBe(0);
+		expect(rare).toBeGreaterThan(500); // the 170 other languages are left to the text that needs them
 	});
 
 	test('a text that comes in the middle of it is read like before and after', () => {
@@ -267,37 +319,152 @@ describe('prepare() on its own', () => {
 		}
 	});
 
+	// The names of the months in every language of the engine, read before, during and after it
+	test('no result depends on it', () => {
+		const { iso6391_languages, other_languages } = require('../constants');
+		const read = `
+			const results = [];
+			for (const language of ${JSON.stringify([...Object.keys(iso6391_languages), ...other_languages])}) {
+				for (const day of [undefined, 'numeric']) {
+					const month = new Intl.DateTimeFormat(language, { calendar: 'gregory', month: 'long', day, timeZone: 'UTC' });
+					for (let i = 0; i < 12; i++) {
+						const name = month.formatToParts(Date.UTC(2024, i, 15)).find(({ type }) => type === 'month')?.value;
+						try { results.push(new kk_date('15 ' + name + ' 2024').getTime()); } catch (error) { results.push(error.message); }
+					}
+				}
+			}`;
+		const readings = ['', 'runTimers(100);', 'runTimers();'].map((before) =>
+			run(`${BY_HAND}
+				const kk_date = require(${INDEX});
+				${before}
+				${read}
+				process.stdout.write(JSON.stringify(results));`),
+		);
+		expect(readings[0].length).toBe(24 * (Object.keys(iso6391_languages).length + other_languages.length));
+		expect(readings[0].filter((result) => typeof result === 'number').length).toBeGreaterThan(4000);
+		expect(readings[1]).toEqual(readings[0]);
+		expect(readings[2]).toEqual(readings[0]);
+	});
+
 	test('does not keep a program running', () => {
 		const prepared = run(`require(${INDEX}); process.on('exit', () => process.stdout.write(JSON.stringify(require(${PREPARE}).isPrepared())));`);
 		expect(prepared).toBe(false);
 	});
 
-	test('an error in it does not reach the application', () => {
-		const ended = run(`
+	// (with the timers of Node.js) `asked`: how often Intl was asked for a text, `first`: ms after loading
+	test('starts a second after the application; an error in it does not reach the application', () => {
+		const [asked, first] = run(`
 			const kk_date = require(${INDEX});
+			const start = performance.now();
 			kk_date.config({ timezone: 'America/New_York' });
 			let asked = 0;
-			Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { get() { asked++; throw new Error('broken'); } });
-			setTimeout(() => process.stdout.write(JSON.stringify(asked > 0)), 100);`);
-		expect(ended).toBe(true);
+			let first = null;
+			const fail = () => { asked++; first ??= performance.now() - start; throw new Error('broken'); };
+			Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { get: fail });
+			Intl.DateTimeFormat.prototype.formatToParts = fail;
+			const waiting = setInterval(() => {
+				if (asked > 0) {
+					clearInterval(waiting);
+					setTimeout(() => process.stdout.write(JSON.stringify([asked, first])), 200);
+				}
+			}, 20);`);
+		expect(asked).toBeGreaterThan(0);
+		expect(first).toBeGreaterThan(950);
 	});
 
-	test('only in Node.js: elsewhere it would delay the start of an app', () => {
-		const timers = (before) =>
-			run(
-				`
+	describe('only in Node.js: elsewhere it would delay the start of an app, or fail', () => {
+		// How many timers are started, and a date in a language that is not prepared; `before` runs before kk-date is loaded
+		const timers = (before, form = FORM) =>
+			run(`
+				const saved = process;
 				let timers = 0;
 				const original = setTimeout;
-				globalThis.setTimeout = (...args) => { timers++; return original(...args); };
+				const set = (setTimeout) => { globalThis.setTimeout = setTimeout; };
+				set(Object.assign((...args) => { timers++; return original(...args); }, { ${form} }));
 				${before}
-				require(${INDEX});
-				globalThis.process ??= saved;
-				saved.stdout.write(JSON.stringify(timers));`.replace('let timers', 'const saved = process; let timers'),
-			);
-		expect(timers('')).toBe(1);
-		expect(timers('globalThis.HermesInternal = {};')).toBe(0);
-		expect(timers('globalThis.process = undefined;')).toBe(0);
-		expect(timers('globalThis.process = { env: {}, versions: {} };')).toBe(0); // (as bundlers replace it)
+				const kk_date = require(${INDEX});
+				const read = new kk_date('15 Ocak 2024').format('YYYY-MM-DD');
+				globalThis.process = saved;
+				process.stdout.write(JSON.stringify([timers, read]));`);
+
+		test('Node.js', () => {
+			expect(timers('')).toEqual([1, '2024-01-15']);
+		});
+
+		test.each([
+			['Hermes', 'globalThis.HermesInternal = {};'],
+			['a browser', 'globalThis.process = undefined;'],
+			['a bundle for browsers', 'globalThis.process = { env: {}, versions: {} };'],
+			// (as they are in the runtime of Cloudflare, and as wrangler replaces them)
+			['Cloudflare Workers', "globalThis.process = { env: {}, versions: { node: '24.22.2', uv: '', v8: '' } };"],
+			['Cloudflare Workers with an older date', "globalThis.process = { env: {}, versions: { node: '22.14.0' } };"],
+			['Cloudflare Workers, by a global of theirs', 'globalThis.WebSocketPair = class {};'],
+			['Deno', "globalThis.process = { env: {}, versions: { node: '24.15.0', uv: '1.43.0', deno: '2.8.3' } };"],
+			['Bun', "globalThis.process = { env: {}, versions: { node: '26.3.0', uv: '1.48.0', bun: '1.4.4' } };"],
+			['no timers', 'set(undefined);'],
+			['process.versions that cannot be read', "globalThis.process = { env: {}, get versions() { throw new Error('no access'); } };"],
+		])('not with %s', (_name, before) => {
+			expect(timers(before)).toEqual([0, '2024-01-15']);
+		});
+
+		test('nor with timers that are not those of Node.js', () => {
+			expect(timers('', '')).toEqual([0, '2024-01-15']);
+		});
+
+		test('where a timer throws, kk-date can be loaded', () => {
+			const tried = run(`
+				let tried = 0;
+				const original = setTimeout;
+				globalThis.setTimeout = Object.assign(() => { tried++; throw new Error('Disallowed operation called within global scope'); }, { ${FORM} });
+				const kk_date = require(${INDEX});
+				process.stdout.write(JSON.stringify([tried, new kk_date('2024-01-15').format('DD.MM.YYYY')]));`);
+			expect(tried).toEqual([1, '15.01.2024']);
+		});
+	});
+
+	describe('with the timers of a test', () => {
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		const load = () => {
+			let loaded;
+			jest.isolateModules(() => {
+				loaded = require('../index');
+			});
+			return loaded;
+		};
+
+		test('jest.useFakeTimers() counts none of kk-date', () => {
+			jest.useFakeTimers();
+			setTimeout(() => {}, 1);
+			expect(jest.getTimerCount()).toBe(1); // (the counter works)
+			expect(new (load())('2024-01-15').format('YYYY')).toBe('2024');
+			expect(jest.getTimerCount()).toBe(1);
+		});
+
+		test('nor do the older ones', () => {
+			jest.useFakeTimers({ legacyFakeTimers: true });
+			setTimeout(() => {}, 1);
+			expect(setTimeout.mock.calls.length).toBe(1);
+			expect(new (load())('2024-01-15').format('YYYY')).toBe('2024');
+			expect(setTimeout.mock.calls.length).toBe(1);
+		});
+
+		test('nor those of node:test', () => {
+			const started = (enable) =>
+				run(`
+					process.removeAllListeners('warning'); // (they are experimental in Node.js 22)
+					const { mock } = require('node:test');
+					${enable}
+					let started = 0;
+					const count = (setTimeout, self, args) => { started++; return Reflect.apply(setTimeout, self, args); };
+					globalThis.setTimeout = new Proxy(setTimeout, { apply: count });
+					new (require(${INDEX}))('2024-01-15');
+					process.stdout.write(JSON.stringify(started));`);
+			expect(started('')).toBe(1); // (the counter works)
+			expect(started("mock.timers.enable({ apis: ['setTimeout'] });")).toBe(0);
+		});
 	});
 });
 
@@ -320,6 +487,7 @@ test('a polyfill that is loaded later is used', () => {
 // The same work, with timers and a clock of the test's own
 describe('the steps in the background', () => {
 	const original = globalThis.setTimeout;
+	const FORM = Symbol.for('nodejs.util.promisify.custom');
 	let waiting;
 	let unrefs;
 	let clock;
@@ -327,11 +495,15 @@ describe('the steps in the background', () => {
 	beforeEach(() => {
 		waiting = [];
 		unrefs = 0;
-		clock = 0;
-		globalThis.setTimeout = (run, delay) => {
-			waiting.push({ run, delay });
-			return { unref: () => unrefs++ };
-		};
+		clock = 5000;
+		globalThis.setTimeout = Object.assign(
+			(run, delay) => {
+				waiting.push({ run, at: clock + delay, delay });
+				return { unref: () => unrefs++ };
+			},
+			{ [FORM]: original[FORM] ?? (() => {}) },
+		);
+		jest.spyOn(performance, 'now').mockImplementation(() => clock);
 	});
 
 	afterEach(() => {
@@ -340,38 +512,85 @@ describe('the steps in the background', () => {
 		jest.restoreAllMocks();
 	});
 
-	const load = () => {
+	const load = (settings = {}) => {
 		let prepare;
 		jest.isolateModules(() => {
 			prepare = require('../src/prepare');
-			require('../index');
+			require('../index').config(settings);
 		});
 		return prepare;
 	};
 
-	test('one timer after the other, each for two milliseconds of work', () => {
-		// every look at the clock takes a millisecond: one step fits into two
-		jest.spyOn(performance, 'now').mockImplementation(() => clock++);
+	// Runs the next timer `late` ms after its time. Its step takes `duration` ms on the clock.
+	const next = (late = 0, duration = 0) => {
+		expect(waiting.length).toBe(1);
+		const { run, at } = waiting.pop();
+		clock = at + late;
+		let looks = 0;
+		performance.now.mockImplementation(() => (looks++ === 0 ? clock : clock + duration));
+		const intl = countIntlCalls();
+		run();
+		clock += duration;
+		performance.now.mockImplementation(() => clock);
+		const asked = intl.count();
+		intl.restore();
+		return asked;
+	};
+
+	test('one step after the other, the first after a second, with pauses of 30 times what a step took', () => {
 		const { isPrepared } = load();
-		let slices = 0;
+		expect(waiting[0].delay).toBe(1000);
+		let steps = 0;
 		while (waiting.length > 0) {
 			expect(isPrepared()).toBe(false);
-			expect(waiting.length).toBe(1);
-			const { run, delay } = waiting.pop();
-			expect(delay).toBe(0);
-			run();
-			slices++;
+			next(0, steps % 3);
+			if (waiting.length > 0) {
+				expect(waiting[0].delay).toBe([30, 30, 60][steps % 3]);
+			}
+			steps++;
 		}
 		expect(isPrepared()).toBe(true);
-		expect(slices).toBeGreaterThan(250); // (a step for each language)
-		expect(unrefs).toBe(slices);
+		expect(steps).toBeGreaterThan(150);
+		expect(unrefs).toBe(steps);
 	});
 
-	test('with a fast clock, everything at once', () => {
-		jest.spyOn(performance, 'now').mockImplementation(() => 0);
+	test('a step asks for the names of one language at most, or for two years of offsets', () => {
+		load({ timezone: 'Europe/Istanbul' });
+		const asked = [];
+		while (waiting.length > 0) {
+			asked.push(next());
+		}
+		asked.sort((a, b) => b - a);
+		// 184 blocks of four days without a change, and the name of the timezone
+		expect(asked[0]).toBeGreaterThan(180);
+		expect(asked[0]).toBeLessThan(190);
+		expect(asked[1]).toBeGreaterThan(30);
+		expect(asked[1]).toBeLessThan(100);
+	});
+
+	test('a timer that comes late does nothing: the process is busy, or was asleep', () => {
 		const { isPrepared } = load();
-		waiting.pop().run();
+		next();
+		for (let i = 0; i < 50; i++) {
+			expect(next(21)).toBe(0);
+			expect(waiting[0].delay).toBe(1000);
+		}
+		expect(isPrepared()).toBe(false);
+		while (waiting.length > 0) {
+			next(20);
+		}
 		expect(isPrepared()).toBe(true);
+	});
+
+	test('an Intl that a test has replaced meanwhile is not asked', () => {
+		const { isPrepared } = load();
+		next();
+		const replaced = jest
+			.spyOn(Intl, 'DateTimeFormat')
+			.mockImplementation(() => ({ format: () => 'x', formatToParts: () => [{ type: 'month', value: 'x' }] }));
+		waiting.pop().run();
+		expect(replaced).not.toHaveBeenCalled();
+		expect(isPrepared()).toBe(false);
 		expect(waiting).toEqual([]);
 	});
 
@@ -388,6 +607,30 @@ describe('the steps in the background', () => {
 	test('not at all in Hermes', () => {
 		globalThis.HermesInternal = {};
 		load();
+		expect(waiting).toEqual([]);
+	});
+
+	test.each([
+		['Cloudflare Workers', { node: '24.22.2', uv: '', v8: '' }],
+		['Deno', { node: '24.15.0', uv: '1.43.0', deno: '2.8.3' }],
+	])('nor in %s', (_name, versions) => {
+		const { process } = globalThis;
+		globalThis.process = Object.create(process, { versions: { value: versions } });
+		try {
+			load();
+		} finally {
+			globalThis.process = process;
+		}
+		expect(waiting).toEqual([]);
+	});
+
+	test('nor where Cloudflare has its globals', () => {
+		globalThis.WebSocketPair = class {};
+		try {
+			load();
+		} finally {
+			delete globalThis.WebSocketPair;
+		}
 		expect(waiting).toEqual([]);
 	});
 });

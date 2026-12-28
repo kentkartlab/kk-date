@@ -29,6 +29,25 @@ function nameFormatter(locale, options) {
 }
 
 /**
+ * The text of a formatter that is used for a moment only: that of format(). But V8 keeps a formatter whose
+ * format() was asked for until its next full garbage collection, and each takes 25 KB of the process: the names of all
+ * languages made it 15 to 40 MB bigger than they do with the parts.
+ *
+ * @param {Intl.DateTimeFormat} formatter
+ * @param {Date|number} date
+ * @returns {string}
+ */
+function printedBy(formatter, date) {
+	let text = '';
+	if (typeof formatter.formatToParts === 'function' && typeof globalThis.HermesInternal === 'undefined') {
+		for (const { value } of formatter.formatToParts(date)) {
+			text += value;
+		}
+	}
+	return text === '' ? formatter.format(date) : text;
+}
+
+/**
  * The names of the months when they stand alone.
  *
  * @param {string} locale
@@ -37,7 +56,7 @@ function nameFormatter(locale, options) {
  */
 function monthNames(locale, token) {
 	const formatter = nameFormatter(locale, { month: NAME_STYLES[token], timeZone: 'UTC' });
-	const names = MONTHS.map((date) => formatter.format(date));
+	const names = MONTHS.map((date) => printedBy(formatter, date));
 	if (token === 'MMMM') {
 		return GREEK_REGEX.test(names[0]) ? standAlone(locale, names) : names;
 	}
@@ -85,7 +104,7 @@ function monthsAmong(formatter) {
  */
 function weekdayNames(locale, token) {
 	const formatter = nameFormatter(locale, { weekday: NAME_STYLES[token], timeZone: 'UTC' });
-	const names = WEEKDAYS.map((date) => formatter.format(date));
+	const names = WEEKDAYS.map((date) => printedBy(formatter, date));
 	return token === 'dd' ? minWeekdayNames(formatter.resolvedOptions().locale, names) : names;
 }
 
@@ -132,4 +151,14 @@ function irregularMinWeekdays() {
 	return [...new Set([...names, 'པ་'])].filter((name) => !/^[\p{L}\p{M}.]+$/u.test(name));
 }
 
-module.exports = { GREEK_REGEX, nameFormatter, monthNames, monthsAmong, weekdayNames, minWeekdayNames, irregularMinWeekdays, firstLetters };
+module.exports = {
+	GREEK_REGEX,
+	nameFormatter,
+	printedBy,
+	monthNames,
+	monthsAmong,
+	weekdayNames,
+	minWeekdayNames,
+	irregularMinWeekdays,
+	firstLetters,
+};

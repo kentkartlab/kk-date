@@ -115,17 +115,28 @@ Everything that is kept has a limit, so the memory does not grow in processes th
 
 ## The First Call
 
-Some answers of `Intl` are needed only once: the names of months and weekdays in all languages, and the offsets of the
-global timezone.
+Some answers of `Intl` are needed only once, by the first call that depends on them. In Node.js:
 
-**In Node.js, kk-date gets them on its own**, in some tenths of a second after the application has started and in
-steps of a few milliseconds, so that it knows the global settings and does not hold anything up. A call that needs something earlier
-gets it itself.
+| The first | takes about | and memory |
+|-----------|-------------|------------|
+| offset, or name of a month in English or the global language | a few ms | – |
+| name of a month in one of 80 other common languages | 0.1 s | 20 MB |
+| word that is a name in none of them (170 more languages are asked) | 0.2 s | 20 MB |
 
-**In browsers and React Native it does not**, because it would slow down the start of an app (it took one to three seconds
-in React Native). There, the first text with a month that is not English takes longer than the later ones.
+**Node.js prepares most of it on its own**: the offsets of the global timezone from a year ago to a year ahead, the names
+of the global language, and those of the common languages. This starts a second after kk-date was loaded, so that it knows
+the global settings, and goes in steps of about a millisecond with pauses of 30 times as long. After about 7 seconds it is
+done, and has taken 0.1 to 0.2 s of processor time and 10 to 12 MB of memory.
 
-`prepare()` does it at a moment you choose, in about 170 ms in Node.js, and also for other timezones and languages:
+- While the process is busy it waits, and so it does in a function that sleeps between two requests (AWS Lambda).
+- It does not keep a program running. One that ends within a second does not notice it at all.
+- What it has not done yet, a call does itself. The results are the same.
+
+**Nothing is prepared in** browsers, React Native, Cloudflare Workers, Deno and Bun: it could slow down the start of an
+app, or use up the processor time a request may take. Neither is it in tests with fake timers.
+
+`prepare()` does everything at a moment you choose, for all 250 languages, in about 0.3 s and 40 MB in Node.js. It also
+takes other timezones and languages; each timezone adds half a millisecond and 0.2 MB:
 
 ```javascript
 kk_date.prepare({ timezones: ['America/New_York'], locales: ['de'] }); // true

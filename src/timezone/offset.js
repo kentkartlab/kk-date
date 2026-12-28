@@ -41,7 +41,7 @@ const BLOCK_MS = 4 * DAY_MS;
 function zoneOffsetMs(timezone, ms) {
 	// Per-zone record, stored in timezone_cache under the zone name so that clearing timezone_cache
 	// resets everything. blocks: number of a block -> its offset, or { at, before, after } around its
-	// change; edges: number of a block -> the offset at its start.
+	// change; edges: number of a block -> the offset at its start, until the blocks on both sides are known.
 	let zone = timezone_cache.get(timezone);
 	if (zone === undefined) {
 		zone = { blocks: new Map(), edges: new Map() };
@@ -90,12 +90,16 @@ function readBlock(timezone, zone, number) {
 }
 
 function edgeOffset(timezone, zone, number) {
-	let offset = zone.edges.get(number);
-	if (offset === undefined) {
-		offset = instantOffset(timezone, number * BLOCK_MS);
-		countZoneOffsetEntry();
-		zone.edges.set(number, offset);
+	const known = zone.edges.get(number);
+	if (known !== undefined) {
+		// It was kept for this block, the one on the other side: nobody will ask for it again
+		zone.edges.delete(number);
+		zone_offset_entries--;
+		return known;
 	}
+	const offset = instantOffset(timezone, number * BLOCK_MS);
+	countZoneOffsetEntry();
+	zone.edges.set(number, offset);
 	return offset;
 }
 
@@ -105,18 +109,29 @@ function instantOffset(timezone, ms) {
 	return exactTimezoneOffset(timezone, new Date(Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, ms))));
 }
 
-// Entries held by the per-zone records (blocks and edges, all zones together): above this many,
-// timezone_cache is cleared wholesale like the other result caches.
-const ZONE_OFFSET_ENTRY_LIMIT = 50000;
+// Entries held by the per-zone records (blocks and edges, all zones together), at most about 4 MB. The two years
+// of prepare() take 187: every timezone (420, or 600 with their other names) fits in.
+const ZONE_OFFSET_ENTRY_LIMIT = 120000;
 let zone_offset_entries = 0;
 
 /**
- * Counts one new per-zone entry, clearing timezone_cache when the limit is passed.
+ * Counts one new per-zone entry. When the limit is passed, the timezones with the most entries are forgotten
+ * until a quarter is free: one that is asked for in every century does not cost the others theirs.
  */
 function countZoneOffsetEntry() {
-	if (++zone_offset_entries > ZONE_OFFSET_ENTRY_LIMIT) {
-		timezone_cache.clear();
-		zone_offset_entries = 1;
+	if (++zone_offset_entries <= ZONE_OFFSET_ENTRY_LIMIT) {
+		return;
+	}
+	const sizes = Array.from(timezone_cache, ([timezone, { blocks, edges }]) => ({ timezone, size: blocks.size + edges.size }));
+	// (counted anew: entries of a record that was forgotten while it was used are in no record)
+	zone_offset_entries = sizes.reduce((sum, { size }) => sum + size, 1);
+	sizes.sort((a, b) => b.size - a.size);
+	for (const { timezone, size } of sizes) {
+		if (zone_offset_entries <= ZONE_OFFSET_ENTRY_LIMIT * 0.75) {
+			break;
+		}
+		timezone_cache.delete(timezone);
+		zone_offset_entries -= size;
 	}
 }
 

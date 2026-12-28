@@ -726,8 +726,8 @@ declare namespace KkDate {
 
 	/**
 	 * Asks Intl at once for what the first calls would ask for: the names of months and weekdays in every
-	 * language, and the offsets of timezones from a year ago to a year ahead. In Node.js this happens on its
-	 * own for the global settings after the application has started
+	 * language, and the offsets of timezones from a year ago to a year ahead. In Node.js most of this happens on
+	 * its own for the global settings after the application has started
 	 * @param options - Timezones and locales that will be displayed, besides the global ones
 	 * @throws Error if a timezone does not exist or a locale is not a language tag
 	 */

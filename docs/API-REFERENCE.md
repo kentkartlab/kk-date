@@ -669,8 +669,9 @@ engines without it).
 #### `prepare(options?)`
 
 Asks `Intl` now for what the first calls would ask for: the names of months and weekdays in all languages, and the
-offsets of the global timezone from a year ago to a year ahead. `options` can name more `timezones` and `locales`. In
-Node.js this happens on its own for the global settings, see the [Performance Guide](PERFORMANCE.md#the-first-call).
+offsets of the global timezone from a year ago to a year ahead. `options` can name more `timezones` and `locales`, all of
+`getAvailableTimezones()` if need be. In Node.js most of this happens on its own for the global settings, see the
+[Performance Guide](PERFORMANCE.md#the-first-call).
 
 ```javascript
 kk_date.prepare({ timezones: ['America/New_York', 'Asia/Tokyo'], locales: ['de', 'tr'] }); // true
