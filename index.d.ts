@@ -272,7 +272,7 @@ declare class KkDate {
 	 * Configures this instance: how it is displayed and calculates. The instant stays the same
 	 * @param options - Configuration options
 	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
-	 * @throws Error if a setting is wrong or misspelt; nothing changes then
+	 * @throws Error if a setting is wrong or its name is spelt otherwise (timeZone); nothing changes then
 	 */
 	config(options?: KkDate.OrNull<KkDate.InstanceConfigOptions>): this;
 
@@ -779,7 +779,7 @@ declare namespace KkDate {
 	 * Configure global settings
 	 * @param options - Configuration options
 	 * @returns true
-	 * @throws Error if a setting is wrong or misspelt; nothing changes then
+	 * @throws Error if a setting is wrong or its name is spelt otherwise (timeZone); nothing changes then
 	 */
 	function config(options?: OrNull<GlobalConfigOptions>): boolean;
 
@@ -805,7 +805,7 @@ declare namespace KkDate {
 	 * Turns the cache of parsed texts on or off, and sets its time to live. Without options it turns it off
 	 * @param options - Caching options
 	 * @returns true
-	 * @throws Error if an option is wrong or misspelt; nothing changes then
+	 * @throws Error if an option is wrong or its name is spelt otherwise (timeZone); nothing changes then
 	 */
 	function caching(options?: OrNull<CachingOptions>): boolean;
 

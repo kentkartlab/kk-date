@@ -207,6 +207,8 @@ The years are always those of the Gregorian calendar. `Intl` prints others in so
 
 What is not read:
 
+- hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`), and the parts of the
+  day of `zh-TW` (`'8月23日 上午1:30'`) in some hours;
 - a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
 - a year outside 1700-2199 or with two digits in one of these spellings;
 - a month in front of the day without a year, when the language does not write it that way and is not the global one:

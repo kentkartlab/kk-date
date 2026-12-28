@@ -768,7 +768,7 @@ engines without it).
 
 Asks `Intl` now for what the first calls would ask for: the names of months and weekdays in all languages, how a date is
 written in the global one, and the offsets of the global timezone from a year ago to a year ahead. `options` can name more
-`timezones` and `locales`, all of `getAvailableTimezones()` if need be; a misspelt name throws. In Node.js most of this
+`timezones` and `locales`, all of `getAvailableTimezones()` if need be; a name spelt otherwise (`timeZones`) throws. In Node.js most of this
 happens on its own for the global settings, see the [Performance Guide](PERFORMANCE.md#the-first-call).
 
 ```javascript
@@ -782,7 +782,7 @@ The optional cache of parsed texts, see the [Performance Guide](PERFORMANCE.md#t
 #### `caching(options)`
 
 `status` (boolean) turns it on or off, and `defaultTtl` is the time to live in whole seconds (default 1300, `Infinity` for
-no end). What is not given stays as it is. A wrong value or a misspelt name throws, and then nothing changes. `caching()`
+no end). What is not given stays as it is. A wrong value or a name spelt otherwise (`defaultTTL`) throws, and then nothing changes; other names are ignored. `caching()`
 without any argument turns the cache off.
 
 #### `caching_status()`

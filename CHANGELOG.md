@@ -39,9 +39,10 @@ text, check this list.**
 
 ### Changed: options that were silently ignored
 
-- **A misspelt option throws**: `new kk_date(text, { timeZone: 'Asia/Tokyo' })` read the text in the global timezone.
+- **An option that is spelt otherwise throws**, in upper or lower case, with `-` or `_`: `new kk_date(text, { timeZone: 'Asia/Tokyo' })` read
+  the text in the global timezone.
   The error names the right one: `Unknown option 'timeZone': did you mean 'timezone'?`. The same in `config()`,
-  `caching()` and `prepare()`. Names that have nothing to do with kk-date are still ignored.
+  `caching()` and `prepare()`. Every other name is still ignored, also one with a letter missing (`timezon`).
 - **An option in the wrong place throws**: `locale` and `weekStartDay` in the constructor, `strict` and `disambiguation`
   in `config()` of an instance.
 - **Wrong arguments of the constructor throw**, as in moment's `new kk_date(text, format, 'tr', true)`, which was not
