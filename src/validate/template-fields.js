@@ -3,6 +3,7 @@
 const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
 const { composed, getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
+const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { tokensOf } = require('../format/compile');
 const { format_types_regex_cache } = require('../../constants');
 
@@ -122,6 +123,9 @@ function matchesTemplate(template, input) {
  * @returns {string|null} null when it does not match
  */
 function matchingInput(template, input) {
+	if (input.length > MAX_TEXT_LENGTH) {
+		return null;
+	}
 	if (matchesTemplate(template, input)) {
 		return input;
 	}

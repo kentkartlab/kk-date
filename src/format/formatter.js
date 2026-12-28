@@ -7,7 +7,7 @@ const { displayedName } = require('../locale/formatters');
 const { resolveLocale } = require('../locale/resolve');
 const { getTimezoneAbbreviation, getTimezoneLongName } = require('../timezone/info');
 const { PAD2, pad3, displayedWallClock } = require('./converter');
-const { compileFormat, getCompiledTemplate } = require('./compile');
+const { MAX_KEPT_LENGTH, compileFormat, getCompiledTemplate } = require('./compile');
 const { slotOf, getText, storeText, clearTexts } = require('./result-cache');
 const { onSystemTimezoneChange } = require('../timezone/system');
 const { global_config, format_part_types, format_derived_flags } = require('../../constants');
@@ -112,7 +112,9 @@ function formatter(orj_this, template = null) {
 		return cached;
 	}
 	const result = _formatterCore(orj_this, last_compiled);
-	storeText(slot, timestamp, setting, result);
+	if (result.length <= MAX_KEPT_LENGTH) {
+		storeText(slot, timestamp, setting, result);
+	}
 	return result;
 }
 

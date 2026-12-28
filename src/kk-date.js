@@ -460,7 +460,7 @@ class KkDate {
 
 		// Duration objects (kk_date.duration()) carry an exact length in milliseconds.
 		if (typeof amount === 'object' && amount !== null && amount.$kk_date !== undefined) {
-			const milliseconds = amount.$kk_date.milliseconds;
+			const milliseconds = amount.$kk_date?.milliseconds;
 			if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds)) {
 				throw new Error('amount is wrong');
 			}

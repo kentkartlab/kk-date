@@ -8,6 +8,8 @@ const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
 // The last instant a Date can hold (year 275760); the first one is its negative.
 const MAX_DATE_MS = 8.64e15;
+// A longer text is no date, whatever it has in it: that of format() has 98 characters at most, with all names a language has.
+const MAX_TEXT_LENGTH = 100000;
 
 /**
  * absFloor function
@@ -51,4 +53,4 @@ function numberInText(value) {
 	return typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
 }
 
-module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, padZero, absRound, numberInText };
+module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, MAX_TEXT_LENGTH, absFloor, padZero, absRound, numberInText };

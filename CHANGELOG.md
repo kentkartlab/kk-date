@@ -163,6 +163,9 @@ text, check this list.**
   `RangeError`, others threw although the result exists, and the constructor could return an invalid instance.
 - **A month name with a time, read in another timezone than that of the system**, was a day late when that of the system had
   skipped the day (30 December 2011 in Samoa), and `disambiguation` had no effect on it.
+- **Texts and templates of any length cost little.** A text of more than 100,000 characters is `'Invalid Date'` at once (it could end in a
+  `RangeError`), and `format()` does not keep templates and texts of more than 256 characters, `isValid()` no templates of more than 128: 8,000 dates in a template
+  of 1,000 characters took 214 MB.
 - **The memory of `caching()` has a limit**: texts of more than 128 characters are not kept (3,000 texts of 100 KB took
   286 MB). `totalHits` counts only results that were used, and an entry lives exactly as long as `defaultTtl` says.
 - `prepare({ timezones })` with more than 134 timezones threw its own work away.

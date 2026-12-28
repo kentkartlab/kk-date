@@ -31,7 +31,7 @@ function firstDayOfPeriod(day, unit, weekStartDay, count) {
 		return day - ((weekdayOf(day) - weekStartDay + 7) % 7) + 7 * count;
 	}
 	const length = MONTHS_OF_UNIT[unit];
-	if (typeof length !== 'number') {
+	if (typeof length !== 'number' || typeof unit !== 'string') {
 		return Number.NaN;
 	}
 	const civil = civilFromDays(day);
@@ -56,7 +56,7 @@ function firstDayOfPeriod(day, unit, weekStartDay, count) {
  */
 function startOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (typeof elapsed === 'number') {
+	if (typeof elapsed === 'number' && typeof unit === 'string') {
 		const offset = offsetAt(timezone, ms);
 		const wall = ms + offset;
 		const start = ms - (((wall % elapsed) + elapsed) % elapsed);
@@ -108,7 +108,7 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
  */
 function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (typeof elapsed === 'number') {
+	if (typeof elapsed === 'number' && typeof unit === 'string') {
 		const offset = offsetAt(timezone, ms);
 		const wall = ms + offset;
 		const end = ms - (((wall % elapsed) + elapsed) % elapsed) + elapsed - 1;

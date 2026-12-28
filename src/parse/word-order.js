@@ -72,6 +72,8 @@ const OTHER_ORDERS = {
 
 const OTHER_WORDS = new Set(Object.values(OTHER_ORDERS).flat(2).concat('de'));
 const NO_TIMES = { patterns: [], words: new Set() };
+// No date with weekday and time has more words: in Dzongkha it can have 17
+const MAX_WORDS = 24;
 
 // Whether a character belongs to a script that has no spaces between words, or where they are often left out: Thai, Lao,
 // Burmese, Khmer, Chinese, Japanese and Korean
@@ -389,6 +391,9 @@ function readWords(source, languages) {
 		return null;
 	}
 	const plain = { text, words: (text.match(/[\p{L}\p{M}']+/gu) ?? []).filter((word) => !ORDINALS.has(word)) };
+	if (plain.words.length > MAX_WORDS) {
+		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
+	}
 	const language = languageOfParse();
 	if (languages === 'en') {
 		const read = readIn(plain, 'en', KNOWN);

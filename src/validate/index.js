@@ -1,6 +1,7 @@
 // kk_date.isValid().
 
 const { asString } = require('../core/digits');
+const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { isNameOfForm } = require('../locale/names');
 const { format_validators } = require('./numeric');
 const { validateDynamicTemplate } = require('./dynamic');
@@ -30,7 +31,7 @@ function isValid(date_string, template, is_strict = false) {
 	// A bare weekday name has no legacy regex: the shape of a name in default mode, a long weekday
 	// name (any supported language) in strict mode, like moment strict 'dddd'.
 	if (template === TEMPLATE_DDDD) {
-		if (typeof date_string !== 'string') {
+		if (typeof date_string !== 'string' || date_string.length > MAX_TEXT_LENGTH) {
 			return false;
 		}
 		return is_strict ? isNameOfForm(date_string, TEMPLATE_DDDD) : matchingInput(template, date_string) !== null;

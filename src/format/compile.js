@@ -151,6 +151,8 @@ function markMonthsBeforeDay(parts) {
 	}
 }
 
+// Longer templates, and longer texts of short ones, are not kept: 8,000 texts of 10 KB would take 80 MB
+const MAX_KEPT_LENGTH = 256;
 // Every compiled template has a number of its own, also one that is compiled again
 let next_template_id = 0;
 
@@ -240,9 +242,11 @@ function getCompiledTemplate(template) {
 		if (compiled_templates.size > 1000) {
 			compiled_templates.clear();
 		}
-		compiled_templates.set(template, compiled);
+		if (template.length <= MAX_KEPT_LENGTH) {
+			compiled_templates.set(template, compiled);
+		}
 	}
 	return compiled;
 }
 
-module.exports = { format_token_regex, tokensOf, compileFormat, getCompiledTemplate };
+module.exports = { MAX_KEPT_LENGTH, format_token_regex, tokensOf, compileFormat, getCompiledTemplate };

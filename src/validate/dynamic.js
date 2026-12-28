@@ -117,6 +117,10 @@ function anyCase(name) {
 	return src;
 }
 
+// Each text with other names needs patterns of its own, for each template. A date with a long and a short month and weekday has nine at
+// most ("tháng 1" is in "tháng 10").
+const MAX_NAMES = 9;
+
 /**
  * Patterns for the names of a text NAME_TOKEN_SRC does not match, in the order to try them: they also take
  * the names of more than one word kk-date prints ("tháng 1", "segunda-feira", "1月"). Only the names the text
@@ -128,9 +132,12 @@ function anyCase(name) {
  */
 function* knownNameSources(text) {
 	const common = irregularNamesIn(text, false);
+	if (common.length > MAX_NAMES) {
+		return; // (no date)
+	}
 	yield nameSource(common);
 	const all = irregularNamesIn(text, true);
-	if (all.length > common.length) {
+	if (all.length > common.length && all.length <= MAX_NAMES) {
 		yield nameSource(all);
 	}
 }

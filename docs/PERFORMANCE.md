@@ -117,7 +117,8 @@ all dates; `–`: there is none.
   are that close in any timezone, so the offset in between is known, or there is one change to look for.
 - **Names**, the texts of `fromNow()` and formatters are asked for once and kept.
 
-Everything that is kept has a limit, so the memory does not grow in processes that run for long.
+Everything that is kept has a limit, in number and in size, so the memory does not grow in processes that run for long: templates and texts
+of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters is no date.
 
 ## The First Call
 
@@ -142,7 +143,9 @@ done, and has taken 0.1 to 0.2 s of processor time and 10 to 12 MB of memory.
 **Nothing is prepared in** browsers, React Native, Cloudflare Workers, Deno and Bun: it could slow down the start of an
 app, or use up the processor time a request may take. Neither is it in tests with fake timers.
 
-`prepare()` does everything at a moment you choose, for all 250 languages, in about 0.3 s and 40 MB in Node.js. It also
+`prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.3 s and 40 MB in Node.js. (The words and orders
+of dates are only prepared in English, the global language and the `locales` it is given: the first text in another one takes a few
+milliseconds for each language that has its month.) It also
 takes other timezones and languages; each timezone adds half a millisecond and 0.2 MB:
 
 ```javascript

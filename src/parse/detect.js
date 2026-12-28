@@ -7,6 +7,7 @@
 // At last, a text can be a date in the order and with the words of another language (word-order.js).
 
 const { cc2, cc4, isDigitCode } = require('../core/digits');
+const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
 const { civilFromDays, daysFromCivil, weekdayOf } = require('../calendar/fields');
 const {
@@ -497,6 +498,10 @@ function parseStringInput(kk, date) {
 	}
 	if (isWhiteSpaceCode(date.charCodeAt(0)) || isWhiteSpaceCode(date.charCodeAt(len - 1))) {
 		return parseStringInput(kk, date.trim());
+	}
+	if (len > MAX_TEXT_LENGTH) {
+		kk.date = new Date(Number.NaN);
+		return true;
 	}
 	if (probe2 === 58 && len <= 15 && parseTimeOnly(kk, date, len)) {
 		return true;
