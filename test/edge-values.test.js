@@ -316,8 +316,13 @@ describe('nope-redis', () => {
 	test('an entry with an endless time to live stays', () => {
 		kk_date.caching({ status: true });
 		nopeRedis.setItemSync('endless', 'value', Number.POSITIVE_INFINITY);
-		expect(nopeRedis.getItem('endless')).toBe('value');
-		expect(nopeRedis.itemStats('endless').remaining_seconds).toBe(Number.POSITIVE_INFINITY);
+		nopeRedis.setItemSync('a century', 'value', 100 * 366 * 86400);
+		jest.useFakeTimers({ now: 8.64e15 }); // (the last instant of Date)
+		try {
+			expect([nopeRedis.getItem('endless'), nopeRedis.getItem('a century')]).toEqual(['value', null]);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	test('the reported size counts every value once', () => {

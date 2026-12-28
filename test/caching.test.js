@@ -287,7 +287,6 @@ describe('totalHits counts the results that were used', () => {
 		new kk_date('30.02.2024 10:00');
 		expect(() => new kk_date('30.02.2024 10:00', { strict: true })).toThrow(new Error('Invalid Date'));
 		expect(kk_date.caching_status()).toMatchObject({ totalHits: 0, totalMisses: 2 });
-		expect(nopeRedis.itemStats('30.02.2024 10:00').hit).toBe(0);
 		expect(lookup('30.02.2024 10:00')).toBe('hit');
 	});
 });

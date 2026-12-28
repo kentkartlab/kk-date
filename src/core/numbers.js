@@ -25,14 +25,6 @@ function absFloor(number) {
 }
 
 /**
- * padZero
- *
- * @param {number} num
- * @returns {string}
- */
-const padZero = (num) => String(num).padStart(2, '0');
-
-/**
  * Rounds half away from zero (moment's absRound): 1.5 -> 2, -1.5 -> -2.
  *
  * @param {number} number
@@ -53,4 +45,4 @@ function numberInText(value) {
 	return typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
 }
 
-module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, MAX_TEXT_LENGTH, absFloor, padZero, absRound, numberInText };
+module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, MAX_TEXT_LENGTH, absFloor, absRound, numberInText };

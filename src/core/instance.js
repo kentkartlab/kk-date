@@ -183,6 +183,5 @@ module.exports = {
 	moveTo,
 	effectiveTimezone,
 	effectiveWeekStartDay,
-	isValidWeekStartDay,
 	hasWeekStartDay,
 };

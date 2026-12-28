@@ -278,9 +278,7 @@ describe('caches with keys from outside stay small', () => {
 });
 
 describe('kk-date/functions', () => {
-	test('names and numbers', () => {
-		expect([functions.padZero(5), functions.padZero(12)]).toEqual(['05', '12']);
-		expect([functions.isValidMonth('Ağustos'), functions.isValidMonth('Foo')]).toEqual(['August', false]);
+	test('names of weekdays', () => {
 		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});
 
@@ -289,32 +287,10 @@ describe('kk-date/functions', () => {
 		expect(functions.getTimezoneLongName('Asia/Tokyo', new Date(0), 'de')).toBe('Japanische Normalzeit');
 	});
 
-	test('converter() gives the fields that exist, in the timezone of the system or of an instance', () => {
-		const date = new Date(2024, 7, 3, 4, 5, 6, 7);
-		expect(functions.converter(date, ['year', 'month', 'day', 'hours', 'minutes', 'seconds', 'milliseconds', 'era'])).toEqual({
-			year: 2024,
-			month: '08',
-			day: '03',
-			hours: '04',
-			minutes: '05',
-			seconds: '06',
-			milliseconds: '007',
-		});
-		const instance = new kk_date(Date.UTC(2024, 7, 3, 22)).tz('Asia/Tokyo');
-		expect(functions.converter(instance.date, ['day', 'hours'], { orj_this: instance, pad: false })).toEqual({ day: 4, hours: 7 });
-	});
-
 	test('parseWithTimezone() without the wall clock reads it from the date', () => {
 		kk_date.setTimezone('Asia/Tokyo');
 		const date = new Date(2024, 7, 23, 10, 30);
 		const read = functions.parseWithTimezone({ date, detected_format: null, temp_config: {} });
 		expect(read.getTime()).toBe(moment.tz('2024-08-23 10:30', 'Asia/Tokyo').valueOf());
-	});
-
-	test('dateTimeFormat() uses the language and the timezone of the instance, else the global ones', () => {
-		const date = new Date(Date.UTC(2024, 7, 23, 22));
-		kk_date.config({ locale: 'tr' });
-		expect(functions.dateTimeFormat({ temp_config: {} }, 'dddd').value.format(date)).toBe('Cumartesi');
-		expect(functions.dateTimeFormat({ temp_config: { locale: 'de', timezone: 'UTC' } }, 'dddd').value.format(date)).toBe('Freitag');
 	});
 });

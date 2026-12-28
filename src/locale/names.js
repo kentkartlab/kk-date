@@ -3,7 +3,7 @@
 const { boundedSet } = require('../core/bounded-set');
 const { nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { isSupported, configuredLanguage } = require('./resolve');
-const { iso6391_languages, other_languages, month_numbers, day_numbers } = require('../../constants');
+const { iso6391_languages, other_languages, day_numbers } = require('../../constants');
 
 const REGULAR_NAME_REGEX = /^[\p{L}\p{M}.]+$/u;
 const LETTER_REGEX = /\p{L}/u;
@@ -649,17 +649,6 @@ function findIrregularNames(text, tables) {
 }
 
 /**
- * if valid will be turn english month name
- *
- * @param {string} monthName
- * @returns {string|Boolean}
- */
-function isValidMonth(monthName) {
-	const monthNumber = getMonthNumber(monthName);
-	return monthNumber ? month_numbers[monthNumber] : false;
-}
-
-/**
  * The days a weekday name (long or short) stands for in any language: "so" is Sunday in German and Saturday in Czech.
  *
  * @param {string} name
@@ -764,7 +753,6 @@ module.exports = {
 	configuredLanguage,
 	getWeekdayIndex,
 	getMonthNumber,
-	isValidMonth,
 	isValidDayName,
 	weekdaysOfName,
 	canBeWeekday,

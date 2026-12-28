@@ -32,20 +32,6 @@ function matchingTime(template, text) {
 }
 
 /**
- * The text of an input that is none.
- *
- * @param {*} value
- * @returns {string} '' for one that has no text (a Symbol, an object without prototype)
- */
-function textOf(value) {
-	try {
-		return `${value}`;
-	} catch {
-		return '';
-	}
-}
-
-/**
  * Constructor forced-format parsing: the input must match the template (the default-mode isValid
  * semantics; for a time see matchingTime), and the template's fields then define the date. Missing fields
  * follow moment: no date field at all -> today; otherwise a missing year/month defaults to the
@@ -55,7 +41,7 @@ function textOf(value) {
  * over like the auto-detected inputs. Weekday names are not cross-checked against the date.
  *
  * @param {KkDate} kk
- * @param {*} date - constructor input
+ * @param {string|number} date
  * @param {string} template
  * @param {(year: number) => number} [withCentury] - the year two digits stand for, moment's way without it
  */
@@ -63,7 +49,7 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	if (!format_types_regex_cache.has(template)) {
 		throw new Error(`Unsupported Format! ${template} !`);
 	}
-	const text = typeof date === 'string' ? date : textOf(date);
+	const text = String(date);
 	const input = matchingInput(template, text) ?? (isStrictParse() ? null : matchingTime(template, text));
 	if (input === null) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);

@@ -30,9 +30,6 @@ function strictTemplateCheck(template, input) {
 		month = getMonthNumber(f.monthName);
 	}
 	if (f.day !== -1) {
-		if (f.day < 1 || f.day > 31) {
-			return false;
-		}
 		// DD needs two digits; D and Do take none-padded values (moment 2.30 strict)
 		if (f.dayToken === 'DD' ? f.dayRaw.length !== 2 : f.dayRaw.length === 2 && f.dayRaw.charCodeAt(0) === 48) {
 			return false;

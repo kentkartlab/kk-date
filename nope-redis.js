@@ -129,39 +129,6 @@ module.exports.setItemSync = (key, value, ttl = defaultTtl) => {
 };
 
 /**
- * set item to no-redis (async version)
- *
- * @param {string} key
- * @param {*} value
- * @param {number} ttl
- * @returns {Boolean}
- */
-module.exports.setItemAsync = async (key, value, ttl = defaultTtl) => {
-	return module.exports.setItemSync(key, value, ttl);
-};
-
-/**
- * get item stats
- *
- * @param {string} key
- * @returns {object}
- */
-module.exports.itemStats = (key) => {
-	try {
-		const now = currentTime();
-		const item = memory.store.get(`${key}`);
-		if (item !== undefined) {
-			const expires_at = Math.floor(item.expires_at / 1000);
-			return { expires_at, remaining_seconds: expires_at - Math.floor(now / 1000), hit: item.hit };
-		}
-		return null;
-	} catch (error) {
-		console.error('nope-redis -> Cant get item stats Error! ', error.message);
-		return false;
-	}
-};
-
-/**
  * get item from no-redis
  *
  * @param {string} key
@@ -209,26 +176,6 @@ module.exports.countAsMiss = (key) => {
 		item.hit--;
 		memory.config.totalHits--;
 		memory.config.totalMisses++;
-	}
-};
-
-/**
- * delete item from no-redis
- *
- * @param {string} key
- * @returns {Boolean}
- */
-module.exports.deleteItem = (key) => {
-	try {
-		const keyStr = `${key}`;
-		if (memory.config.status === false) {
-			return false;
-		}
-		memory.store.delete(keyStr);
-		return true;
-	} catch (error) {
-		console.error('nope-redis -> Cant delete item', error.message);
-		return false;
 	}
 };
 
@@ -369,10 +316,6 @@ function killer() {
 	memory.config.lastKiller = Math.floor(now / 1000);
 }
 
-module.exports.SERVICE_KILL = async () => {
-	return module.exports.SERVICE_KILL_SYNC();
-};
-
 module.exports.SERVICE_KILL_SYNC = () => {
 	stopCleaner();
 	defaultMemory(true);
@@ -440,5 +383,3 @@ function clean() {
 		}
 	}
 }
-
-module.exports.runner = runner;

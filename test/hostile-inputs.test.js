@@ -89,12 +89,20 @@ describe('texts full of names', () => {
 
 	test('the words of a language are only asked for when the text can be one of its dates', () => {
 		kk_date.prepare();
-		const months =
-			'5 nov janvier febrero März aprile mei czerwca temmuz elokuu szeptember října novembro desember lipnja srpna augusti juni jul kol ruj stu pro';
-		const intl = countIntlCalls();
-		expect(errorOf(() => new kk_date(`${months} 10:30`))).toBe('Error: Invalid Date');
-		const count = intl.count();
-		intl.restore();
-		expect(count).toBe(0);
+		// names of months in many languages, short enough to be looked at (128 characters): no date has more than 24 words
+		const names = 'jan feb mar abr mei jun jul ago sep okt nov dez ene fev mrt apr maj cze lip sie wrz lis gru sty kvi';
+		const asked = (text) => {
+			expect(text.length).toBeLessThan(128);
+			const intl = countIntlCalls();
+			try {
+				expect(errorOf(() => new kk_date(text))).toBe('Error: Invalid Date');
+				return intl.count();
+			} finally {
+				intl.restore();
+			}
+		};
+		expect(names.split(' ')).toHaveLength(25);
+		expect(asked(`5 ${names} 10:30`)).toBe(0);
+		expect(asked(`5 ${names.slice(0, -4)} 10:30`)).toBeGreaterThan(100); // (the counter works)
 	});
 });

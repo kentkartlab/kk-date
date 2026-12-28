@@ -1,18 +1,9 @@
 // The internal helpers live in src/. This file keeps require('kk-date/functions') working.
-const { padZero, absFloor } = require('./src/core/numbers');
+const { absFloor } = require('./src/core/numbers');
 const { num2, num4 } = require('./src/core/digits');
 const { boundedSet } = require('./src/core/bounded-set');
 const { getOrdinal, getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, isRealDate, daysInMonth } = require('./src/calendar/fields');
-const {
-	isValidMonth,
-	isValidDayName,
-	getMonthNumber,
-	takeLocaleNamesUsed,
-	configuredLanguage,
-	isNameOfForm,
-	getWeekdayIndex,
-} = require('./src/locale/names');
-const { dateTimeFormat } = require('./src/locale/formatters');
+const { isValidDayName, getMonthNumber, takeLocaleNamesUsed, configuredLanguage, isNameOfForm, getWeekdayIndex } = require('./src/locale/names');
 const { followSystemTimezone } = require('./src/timezone/system');
 const offsets = require('./src/timezone/offset');
 const wall_clock = require('./src/timezone/wall-clock');
@@ -22,7 +13,6 @@ const { format_validators } = require('./src/validate/numeric');
 const { validateDynamicTemplate, compileValidator } = require('./src/validate/dynamic');
 const { parseTemplateFields } = require('./src/validate/template-fields');
 const { strictTemplateCheck } = require('./src/validate/strict');
-const fields = require('./src/format/converter');
 const { compileFormat, getCompiledTemplate } = require('./src/format/compile');
 const {
 	ensureToday,
@@ -54,7 +44,6 @@ const { getAvailableTimezones, getTimezoneAbbreviation, getTimezoneLongName } = 
 const getTimezoneInfo = following(info.getTimezoneInfo);
 const convertToTimezone = following(info.convertToTimezone);
 const isDST = following(info.isDST);
-const converter = following(fields.converter);
 const { ABSOLUTE_FORMATS } = global_timezone;
 const parseWithTimezone = following(global_timezone.parseWithTimezone);
 
@@ -70,14 +59,10 @@ module.exports = {
 	getAvailableTimezones,
 	isDST,
 	getTimezoneAbbreviation,
-	padZero,
 	absFloor,
 	duration,
-	dateTimeFormat,
-	converter,
 	compileFormat,
 	getCompiledTemplate,
-	isValidMonth,
 	isValidDayName,
 	getMonthNumber,
 	tryParseTextDate,

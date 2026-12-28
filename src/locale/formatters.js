@@ -109,24 +109,6 @@ function isInflectedBeforeDay(locale) {
 	return order.indexOf('month') < order.indexOf('day') || GREEK_REGEX.test(displayedNames(locale, 'MMMM')[0]);
 }
 
-/**
- * The Intl formatter of a name token in the language and timezone of an instance. Only kept for
- * require('kk-date/functions'): format() uses displayedName().
- *
- * @param {KkDate} orj_this
- * @param {string} template - dddd, ddd, dd, MMMM or MMM
- * @returns {{value: Intl.DateTimeFormat, id: string}}
- */
-function dateTimeFormat(orj_this, template) {
-	const options = name_token_options[template];
-	if (options === undefined) {
-		throw new Error('unkown template for dateTimeFormat !');
-	}
-	const locale = resolveLocale(orj_this.temp_config.locale);
-	const timeZone = effectiveTimezone(orj_this);
-	return { value: nameFormatter(locale, { ...options, timeZone }), id: `${locale}_${timeZone}_${template}` };
-}
-
 // locale tag -> what relativeFormatter() returns: the tags Intl accepts (bounded)
 const relative_formatters = new Map();
 const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 5 };
@@ -336,4 +318,4 @@ function localeText(kk, method, locales, options = null) {
 	return formatter.format(kk.date);
 }
 
-module.exports = { displayed_tokens, displayedName, dateTimeFormat, relativeFormatter, relativeText, localeText };
+module.exports = { displayed_tokens, displayedName, relativeFormatter, relativeText, localeText };

@@ -35,12 +35,6 @@ describe('nope-redis cache layer', () => {
 		expect(nopeRedis.getItem('exp')).toBe(null);
 	});
 
-	test('deleteItem removes the key and its LRU slot', () => {
-		nopeRedis.setItemSync('gone', 'v');
-		expect(nopeRedis.deleteItem('gone')).toBe(true);
-		expect(nopeRedis.getItem('gone')).toBe(null);
-	});
-
 	test('stats tracks misses separately from hits (feeds benchmark hit ratio)', () => {
 		nopeRedis.setItemSync('present', 'v');
 		nopeRedis.getItem('present'); // hit
@@ -136,23 +130,6 @@ describe('nope-redis cache layer', () => {
 		expect(nopeRedis.stats({ showKeys: true }).keys).toEqual(['long']);
 	});
 
-	test('itemStats() tells the expiry and the hits of an entry', () => {
-		const now = Math.floor(Date.now() / 1000);
-		nopeRedis.setItemSync('item', 'v', 100);
-		nopeRedis.getItem('item');
-		nopeRedis.getItem('item');
-		jest.setSystemTime((now + 40) * 1000);
-		expect(nopeRedis.itemStats('item')).toEqual({ expires_at: now + 100, remaining_seconds: 60, hit: 2 });
-		expect(nopeRedis.itemStats('missing')).toBe(null);
-		expect(nopeRedis.itemStats('constructor')).toBe(null);
-	});
-
-	test('setItemAsync() stores like setItemSync()', async () => {
-		await expect(nopeRedis.setItemAsync('later', 'v', 100)).resolves.toBe(true);
-		expect(nopeRedis.getItem('later')).toBe('v');
-		expect(nopeRedis.itemStats('later').remaining_seconds).toBe(100);
-	});
-
 	test('a time to live is counted to the millisecond', () => {
 		const start = Date.now();
 		nopeRedis.setItemSync('item', 'v', 2.5);
@@ -170,9 +147,12 @@ describe('nope-redis cache layer', () => {
 		nopeRedis.getItem('item');
 		nopeRedis.countAsMiss('item');
 		expect(nopeRedis.stats()).toMatchObject({ totalHits: 1, totalMisses: 1 });
-		expect(nopeRedis.itemStats('item').hit).toBe(1);
 		nopeRedis.countAsMiss('missing');
 		expect(nopeRedis.stats()).toMatchObject({ totalHits: 1, totalMisses: 1 });
+		// not more often than the entry was answered
+		nopeRedis.countAsMiss('item');
+		nopeRedis.countAsMiss('item');
+		expect(nopeRedis.stats()).toMatchObject({ totalHits: 0, totalMisses: 2 });
 	});
 
 	test('a time to live that is no number, and an empty key', () => {
@@ -188,7 +168,6 @@ describe('nope-redis cache layer', () => {
 		expect(nopeRedis.stats().status).toBe(false);
 		expect(nopeRedis.setItemSync('other', 'v')).toBe(false);
 		expect(nopeRedis.getItem('item')).toBe(false);
-		expect(nopeRedis.deleteItem('item')).toBe(false);
 		expect(nopeRedis.flushAll()).toBe(false);
 		expect(jest.getTimerCount()).toBe(0);
 		nopeRedis.SERVICE_START();
@@ -199,27 +178,18 @@ describe('nope-redis cache layer', () => {
 		expect(jest.getTimerCount()).toBe(1);
 	});
 
-	test('runner() starts it anew, with one cleaner', () => {
-		nopeRedis.setItemSync('item', 'v');
-		nopeRedis.runner();
-		expect(jest.getTimerCount()).toBe(1);
-		expect(nopeRedis.getItem('item')).toBe('v');
+	test('it can be started after SERVICE_KILL_SYNC(), also when it did not run', () => {
 		nopeRedis.SERVICE_KILL_SYNC();
-		expect(jest.getTimerCount()).toBe(0);
-	});
-
-	test('it can be started after SERVICE_KILL(), also when it did not run', async () => {
-		await nopeRedis.SERVICE_KILL();
 		expect(nopeRedis.stats().status).toBe(false);
-		await nopeRedis.SERVICE_KILL();
+		nopeRedis.SERVICE_KILL_SYNC();
 		expect(nopeRedis.SERVICE_START()).toBe(true);
 		jest.advanceTimersByTime(5000);
 		expect(nopeRedis.stats().status).toBe(true);
 	});
 
-	test('SERVICE_KILL() stops it', async () => {
+	test('SERVICE_KILL_SYNC() stops it', () => {
 		nopeRedis.setItemSync('item', 'v');
-		await expect(nopeRedis.SERVICE_KILL()).resolves.toBe(true);
+		expect(nopeRedis.SERVICE_KILL_SYNC()).toBe(true);
 		expect(nopeRedis.stats()).toMatchObject({ status: false, cacheSize: 0 });
 		expect(jest.getTimerCount()).toBe(0);
 	});
@@ -249,20 +219,17 @@ describe('nope-redis cache layer', () => {
 		expect(size()).toBe(`${((2076 + 10 + 1200016) / 1048576).toFixed(2)} MB`);
 	});
 
-	test('the time to live is the default one when none is given', async () => {
-		const now = Math.floor(Date.now() / 1000);
+	test('the time to live is the default one when none is given', () => {
+		const start = Date.now();
 		nopeRedis.config({ defaultTtl: 50 });
 		expect(nopeRedis.config()).toBe(true); // (changes nothing)
-		await nopeRedis.setItemAsync('item', 'v');
-		expect(nopeRedis.itemStats('item').expires_at).toBe(now + 50);
+		nopeRedis.setItemSync('item', 'v');
+		jest.setSystemTime(start + 49999);
+		expect(nopeRedis.getItem('item')).toBe('v');
+		jest.setSystemTime(start + 50000);
+		expect(nopeRedis.getItem('item')).toBe(null);
 		expect(nopeRedis.config('50')).toBe(false);
 		expect(nopeRedis.config(null)).toBe(false);
-	});
-
-	test('deleting what is not there', () => {
-		nopeRedis.setItemSync('item', 'v');
-		expect(nopeRedis.deleteItem('missing')).toBe(true);
-		expect(nopeRedis.stats().cacheSize).toBe(1);
 	});
 
 	test('works with timers that are numbers, as in browsers', () => {
@@ -309,10 +276,8 @@ describe('nope-redis cache layer', () => {
 		test('a key that cannot be a text', () => {
 			const key = Symbol('key');
 			expect(nopeRedis.setItemSync(key, 'v')).toBe(false);
-			expect(nopeRedis.deleteItem(key)).toBe(false);
-			expect(nopeRedis.itemStats(key)).toBe(false);
 			expect(nopeRedis.getItem(key)).toBe(false);
-			expect(errors).toHaveBeenCalledTimes(4);
+			expect(errors).toHaveBeenCalledTimes(2);
 			expect(nopeRedis.stats().cacheSize).toBe(0);
 		});
 

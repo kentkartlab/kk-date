@@ -60,4 +60,4 @@ function isValid(date_string, template, is_strict = false) {
 	return validateDynamicTemplate(template, date_string, is_strict);
 }
 
-module.exports = { TEMPLATE_DDDD, isValid };
+module.exports = { isValid };

@@ -134,8 +134,6 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 			'config with the first timezone': `(kk_date.config({ timezone: 'Europe/Istanbul' }), new kk_date('${TEXT}').toISOString())`,
 			'functions.toWallClock': "functions.toWallClock('Europe/Istanbul', AT)",
 			'functions.wallClockToInstant': 'functions.wallClockToInstant(undefined, AT)',
-			'functions.converter': "functions.converter(new Date(AT), ['hours'])",
-			'functions.converter of an instance': "functions.converter(new Date(AT), ['hours'], { orj_this: date })",
 			'constants.systemTimezone': "(kk_date.getTimezone(), require('./constants').systemTimezone)",
 			'constants.dateTimezone': "(kk_date.getTimezone(), require('./constants').dateTimezone)",
 		};
