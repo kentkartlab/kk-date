@@ -17,11 +17,14 @@ text, check this list.**
 - **The word behind a day and a month has to be a weekday**: `'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
-- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010. Nor is a year in front of the
+- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Eylül 10-15, 2026'` 15
+  October. Nor is a year in front of the
   day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
+- **A month and a year have no time, and a range of times is none with an offset**: `'14:30-23 Aug 2024'` was 2 August,
+  `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was at 22:00.
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007.
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
@@ -104,6 +107,8 @@ text, check this list.**
   the engine, and every one in the text has to belong to the date: `'Calle 2 de Mayo'` is a street, and throws.
 - **The month in front of the day in every language**: `'Ağustos 23, 2024'`, `'mardi, mai 14, 2024'`. Also
   `'23 Ağustos, 2024'` and `'23-août-2024'`.
+- **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays, too, and a short weekday behind a date does not need the period `Intl` writes
+  (`'15 août 2023 mar'`).
 - **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.`
@@ -128,6 +133,8 @@ text, check this list.**
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded
   (by `dotenv`, in a test), or a laptop in another country. `Date` followed, kk-date kept the first one and mixed the
   two: started in UTC, then with Istanbul as `TZ`, `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.
+- **In Firefox, dates in periods of less than 30 days between two clock changes** were an hour off in the timezone of the system
+  (Fiji from 20 December 2020 to 17 January 2021), because its `Date` is.
 - **`TZ` values without a name in the engine** (`''`, `'UTC-3'`): `getTimezone()` was `'Etc/Unknown'` or `undefined`, and
   `getTimezoneInfo()` failed.
 - **`convertToTimezone()` was wrong for some hours around a clock change**: 04:00 in New York on 10 March 2024 was 09:00
@@ -161,6 +168,7 @@ text, check this list.**
 - `toLocaleString()` with options that have an own `"__proto__"` (from `JSON.parse`) changed the texts of all later
   calls.
 - `15 January GMT` is an instant; the timezone was ignored.
+- The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
 - An ISO text with more than nine digits of a second that start with zeros was up to a second off.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
