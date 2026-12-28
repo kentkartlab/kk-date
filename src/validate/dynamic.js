@@ -89,6 +89,8 @@ const validatorTokenMap = {
 	Z: { src: '([+-]\\d{2}(?::?\\d{2})?|Z)', kind: 'offset' },
 };
 
+const NAME_TOKENS = Object.keys(validatorTokenMap).filter((token) => validatorTokenMap[token].src === NAME_TOKEN_SRC);
+
 function escapeForRegex(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -146,6 +148,30 @@ function* knownNameSources(text) {
 const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
 // the same for dd, with its own names of other characters ("T2")
 const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${nameSrc.slice(1)}`;
+const patternOfName = (token, nameSrc) => (token === 'dd' ? minNameSource(nameSrc) : nameSrc);
+
+/**
+ * Which group of a pattern holds the field of a token.
+ *
+ * @typedef {Object} Slot
+ * @property {number} g - the group
+ * @property {string} kind - the field
+ * @property {boolean} zeroless - whether a zero in front is wrong
+ * @property {number} ordinal - the group of the suffix ("st"), 0 when the token has none
+ * @property {string} token
+ */
+
+/**
+ * @param {{kind: string, zeroless?: boolean, ordinal?: boolean}} spec - see validatorTokenMap
+ * @param {string} token
+ * @param {number} g - its first group
+ * @returns {Slot}
+ */
+function slotOfToken(spec, token, g) {
+	return { g, kind: spec.kind, zeroless: spec.zeroless === true, ordinal: spec.ordinal === true ? g + 1 : 0, token };
+}
+
+const groupsOfToken = (spec) => (spec.ordinal === true ? 2 : 1);
 
 /**
  * Compiles a display-token template into an anchored validation RegExp plus
@@ -156,76 +182,55 @@ const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join(
  *
  * @param {string} template
  * @param {string} [nameSrc=NAME_TOKEN_SRC] - pattern of the name tokens
- * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Array<{g: number, kind: string, zeroless: boolean,
- * ordinal: number}>, names: boolean}}
+ * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Slot[], names: boolean}}
  */
 function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 	if (typeof template !== 'string') {
 		throw new Error('Invalid template !');
 	}
-	let src = '';
-	let tokenCount = 0;
-	let groupIndex = 0;
 	const slots = [];
-	// src, cut behind every token
+	// the pattern, cut behind every token
 	const parts = [];
+	const tokens = new Set();
+	let src = '';
+	let groups = 0;
 	let literals = 0;
-	let names = false;
-	let hour12 = false;
-	let meridiem = false;
 	let lastIndex = 0;
+	const addLiteral = (text) => {
+		src += escapeForRegex(text);
+		literals += text.length;
+	};
 	for (const match of tokensOf(template)) {
-		if (match.index > lastIndex) {
-			src += escapeForRegex(template.slice(lastIndex, match.index));
-			literals += match.index - lastIndex;
-		}
 		const token = match[0];
-		if (match[1] !== undefined) {
-			src += escapeForRegex(token.slice(1, -1));
-			literals += token.length - 2;
-		} else {
-			tokenCount++;
-			hour12 = hour12 || token === 'h' || token === 'hh';
-			meridiem = meridiem || token === 'A' || token === 'a';
-			// S-runs other than SSS (S, SS, SSSS..SSSSSSSSS) are the only tokens missing from the map.
-			const spec = validatorTokenMap[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
-			if (spec.src === NAME_TOKEN_SRC) {
-				names = true;
-				src += token === 'dd' ? minNameSource(nameSrc) : nameSrc;
-			} else {
-				src += spec.src;
-			}
-			groupIndex++;
-			const group = groupIndex;
-			let ordinal = 0;
-			if (spec.ordinal === true) {
-				groupIndex++;
-				ordinal = groupIndex;
-			}
-			if (spec.kind !== '' || spec.zeroless === true) {
-				slots.push({ g: group, kind: spec.kind, zeroless: spec.zeroless === true, ordinal, token });
-			}
-			parts.push(src);
-			src = '';
-		}
+		addLiteral(template.slice(lastIndex, match.index));
 		lastIndex = match.index + token.length;
+		if (match[1] !== undefined) {
+			addLiteral(token.slice(1, -1));
+			continue;
+		}
+		// S-runs other than SSS (S, SS, SSSS..SSSSSSSSS) are the only tokens missing from the map.
+		const spec = validatorTokenMap[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
+		if (spec.kind !== '' || spec.zeroless === true) {
+			slots.push(slotOfToken(spec, token, groups + 1));
+		}
+		groups += groupsOfToken(spec);
+		parts.push(src + (spec.src === NAME_TOKEN_SRC ? patternOfName(token, nameSrc) : spec.src));
+		src = '';
+		tokens.add(token);
 	}
-	if (lastIndex < template.length) {
-		src += escapeForRegex(template.slice(lastIndex));
-		literals += template.length - lastIndex;
-	}
-	if (tokenCount === 0) {
+	addLiteral(template.slice(lastIndex));
+	if (parts.length === 0) {
 		throw new Error('Invalid template !');
 	}
-	if (tokenCount + literals > MAX_VALIDATION_INPUT_LENGTH) {
+	if (parts.length + literals > MAX_VALIDATION_INPUT_LENGTH) {
 		return { regex: NEVER_REGEX, slots, names: false }; // (every token takes at least one character)
 	}
-	if (hour12 && !meridiem) {
+	if ((tokens.has('h') || tokens.has('hh')) && !tokens.has('A') && !tokens.has('a')) {
 		src += '(?: [AP]M)?'; // format() adds it
 	}
 	parts.push(src);
 	const regex = isAmbiguous(template) ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
-	return { regex, slots, names };
+	return { regex, slots, names: NAME_TOKENS.some((token) => tokens.has(token)) };
 }
 
 const compiledValidators = new Map();
@@ -243,6 +248,206 @@ const MAX_KEPT_TEMPLATE_LENGTH = 128;
 const NEVER_REGEX = /(?!)/;
 
 /**
+ * @param {string} template
+ * @returns {Object} see compileValidator()
+ */
+function validatorOf(template) {
+	let compiled = compiledValidators.get(template);
+	if (compiled === undefined) {
+		compiled = compileValidator(template);
+		if (compiledValidators.size > 1000) {
+			compiledValidators.clear();
+		}
+		if (template.length <= MAX_KEPT_TEMPLATE_LENGTH) {
+			compiledValidators.set(template, compiled);
+		}
+	}
+	return compiled;
+}
+
+/**
+ * Matches a text whose names have more than one word, see knownNameSources().
+ *
+ * @param {string} template
+ * @param {string} text
+ * @returns {Array<string|undefined>|null}
+ */
+function matchWithKnownNames(template, text) {
+	for (const names of knownNameSources(text)) {
+		const key = `${names}\u0001${template}`;
+		let extended = compiledNameValidators.get(key);
+		if (extended === undefined) {
+			extended = compileValidator(template, names);
+			boundedSet(compiledNameValidators, key, extended);
+		}
+		const match = extended.regex.exec(text);
+		if (match !== null) {
+			return match;
+		}
+	}
+	return null;
+}
+
+const noFields = () => ({
+	year: -1,
+	shortYear: -1,
+	month: -1,
+	monthName: null,
+	monthToken: '',
+	day: -1,
+	doy: -1,
+	weekdayNumber: -1,
+	weekdayName: null,
+	weekdayToken: '',
+	week: -1,
+	weekYear: -1,
+	isoWeek: -1,
+	isoWeekYear: -1,
+	hour: -1,
+	minute: -1,
+	second: -1,
+	ms: -1,
+	offset: null,
+});
+
+/**
+ * The fields of a text that matches a template, by the kinds of validatorTokenMap. What the template does not have is -1,
+ * or null for a name and the offset.
+ *
+ * @param {Slot[]} slots
+ * @param {Array<string|undefined>} match
+ * @param {boolean} isStrict
+ * @returns {Object<string, number|string|null>|null} null when one of them is written in a way strict mode does not take
+ */
+function fieldsOfMatch(slots, match, isStrict) {
+	const fields = noFields();
+	for (let i = 0; i < slots.length; i++) {
+		const slot = slots[i];
+		const raw = match[slot.g];
+		if (
+			isStrict &&
+			((slot.zeroless && raw.length === 2 && raw.charCodeAt(0) === ZERO) || (slot.ordinal !== 0 && match[slot.ordinal] === undefined))
+		) {
+			return null;
+		}
+		// (a property by its name in a variable would take longer)
+		switch (slot.kind) {
+			case 'year':
+				fields.year = +raw;
+				break;
+			case 'shortYear':
+				fields.shortYear = +raw;
+				break;
+			case 'month':
+				fields.month = +raw;
+				break;
+			case 'day':
+				fields.day = +raw;
+				break;
+			case 'hour':
+				fields.hour = +raw;
+				break;
+			case 'minute':
+				fields.minute = +raw;
+				break;
+			case 'second':
+				fields.second = +raw;
+				break;
+			case 'doy':
+				fields.doy = +raw;
+				break;
+			case 'weekdayNumber':
+				fields.weekdayNumber = +raw;
+				break;
+			case 'week':
+				fields.week = +raw;
+				break;
+			case 'weekYear':
+				fields.weekYear = +raw;
+				break;
+			case 'isoWeek':
+				fields.isoWeek = +raw;
+				break;
+			case 'isoWeekYear':
+				fields.isoWeekYear = +raw;
+				break;
+			case 'monthName':
+				fields.monthName = raw;
+				fields.monthToken = slot.token;
+				break;
+			case 'weekdayName':
+				fields.weekdayName = raw;
+				fields.weekdayToken = slot.token;
+				break;
+			case 'offset':
+				fields.offset = raw;
+				break;
+			case 'ms':
+				fields.ms = Math.max(fields.ms, +raw);
+				break;
+		}
+	}
+	return fields;
+}
+
+/**
+ * Whether the fields of a text are those of a date that exists. A field the template does not have is not looked at.
+ *
+ * @param {Object} fields - see fieldsOfMatch()
+ * @returns {boolean}
+ */
+function isInCalendar(fields) {
+	const { shortYear, day, monthName, offset } = fields;
+	const year = fields.year === -1 && shortYear !== -1 ? shortYear + (shortYear > 68 ? 1900 : 2000) : fields.year;
+	if (year !== -1 && (year < 1700 || year > 2199)) {
+		return false;
+	}
+	// Month names must be real names of the token's form (MMMM long, MMM short; any language).
+	if (monthName !== null && !isNameOfForm(monthName, fields.monthToken)) {
+		return false;
+	}
+	const month = monthName !== null ? getMonthNumber(monthName) : fields.month;
+	// Year-less templates use a leap year so "29 Feb" stays acceptable without a year context.
+	if (month !== -1 && day !== -1 && !isRealDate(year !== -1 ? year : 2000, month, day)) {
+		return false;
+	}
+	return hasRightWeekday(fields, year, month) && isInYear(fields, year) && (offset === null || isValidUtcOffset(offset));
+}
+
+/**
+ * @param {Object} fields - see fieldsOfMatch()
+ * @param {number} year - with its century, -1 when absent
+ * @param {number} month - 1-12, -1 when absent
+ * @returns {boolean} false when its number or its name is not that of the date
+ */
+function hasRightWeekday(fields, year, month) {
+	const { day, weekdayNumber, weekdayName } = fields;
+	if (weekdayNumber !== -1 && year !== -1 && month !== -1 && day !== -1 && weekdayNumber !== getDayOfWeek(year, month, day)) {
+		return false;
+	}
+	return weekdayName === null || isWeekdayConsistent(weekdayName, fields.weekdayToken, year, month, day);
+}
+
+/**
+ * Whether a year has the day 366 and the weeks 53 of a text. Without an explicit week-year the calendar year is the week-year (moment).
+ *
+ * @param {Object} fields - see fieldsOfMatch()
+ * @param {number} year - with its century, -1 when absent
+ * @returns {boolean}
+ */
+function isInYear({ doy, week, weekYear, isoWeek, isoWeekYear }, year) {
+	if (doy === 366 && year !== -1 && !isRealDate(year, 2, 29)) {
+		return false;
+	}
+	const isoYear = isoWeekYear !== -1 ? isoWeekYear : year;
+	if (isoWeek === 53 && isoYear !== -1 && isoWeeksInYear(isoYear) < 53) {
+		return false;
+	}
+	const localeYear = weekYear !== -1 ? weekYear : year;
+	return week === -1 || localeYear === -1 || week <= localeWeeksInYear(localeYear, global_config.weekStartDay);
+}
+
+/**
  * Validates an input against an arbitrary display-token template (compiled and
  * memoized on first use). Default mode is shape-only, mirroring the predefined
  * templates' philosophy (hours up to 29 for day overflow); strict mode adds
@@ -257,178 +462,25 @@ const NEVER_REGEX = /(?!)/;
  * @returns {boolean}
  */
 function validateDynamicTemplate(template, input, isStrict) {
-	let compiled = compiledValidators.get(template);
-	if (compiled === undefined) {
-		compiled = compileValidator(template);
-		if (compiledValidators.size > 1000) {
-			compiledValidators.clear();
-		}
-		if (template.length <= MAX_KEPT_TEMPLATE_LENGTH) {
-			compiledValidators.set(template, compiled);
-		}
-	}
-	const s = asString(input);
-	if (s.length > MAX_VALIDATION_INPUT_LENGTH) {
+	const compiled = validatorOf(template);
+	const text = asString(input);
+	if (text.length > MAX_VALIDATION_INPUT_LENGTH) {
 		return false;
 	}
-	let m = compiled.regex.exec(s);
-	if (m === null && compiled.names) {
-		for (const names of knownNameSources(s)) {
-			const key = `${names}\u0001${template}`;
-			let extended = compiledNameValidators.get(key);
-			if (extended === undefined) {
-				extended = compileValidator(template, names);
-				boundedSet(compiledNameValidators, key, extended);
-			}
-			m = extended.regex.exec(s);
-			if (m !== null) {
-				break;
-			}
-		}
+	const match = compiled.regex.exec(text) ?? (compiled.names ? matchWithKnownNames(template, text) : null);
+	if (match === null) {
+		const other = composed(text);
+		return other !== text && validateDynamicTemplate(template, other, isStrict);
 	}
-	if (m === null) {
-		const text = composed(s);
-		return text !== s && validateDynamicTemplate(template, text, isStrict);
-	}
-	const slots = compiled.slots;
-	let year = -1;
-	let shortYear = -1;
-	let weekdayNumber = -1;
-	let month = -1;
-	let day = -1;
-	let hour = -1;
-	let minute = -1;
-	let second = -1;
-	let ms = -1;
-	let doy = -1;
-	let week = -1;
-	let isoWeek = -1;
-	let weekYear = -1;
-	let isoWeekYear = -1;
-	let monthName = null;
-	let monthToken = '';
-	let weekdayName = null;
-	let weekdayToken = '';
-	let offset = null;
-	for (let i = 0; i < slots.length; i++) {
-		const slot = slots[i];
-		const raw = m[slot.g];
-		if (isStrict) {
-			if (slot.zeroless && raw.length === 2 && raw.charCodeAt(0) === ZERO) {
-				return false;
-			}
-			if (slot.ordinal !== 0 && m[slot.ordinal] === undefined) {
-				return false;
-			}
-		}
-		const v = +raw;
-		switch (slot.kind) {
-			case 'year':
-				year = v;
-				break;
-			case 'shortYear':
-				shortYear = v;
-				break;
-			case 'weekdayNumber':
-				weekdayNumber = v;
-				break;
-			case 'month':
-				month = v;
-				break;
-			case 'day':
-				day = v;
-				break;
-			case 'hour':
-				hour = v;
-				break;
-			case 'minute':
-				minute = v;
-				break;
-			case 'second':
-				second = v;
-				break;
-			case 'ms':
-				if (v > ms) {
-					ms = v;
-				}
-				break;
-			case 'doy':
-				doy = v;
-				break;
-			case 'week':
-				week = v;
-				break;
-			case 'isoWeek':
-				isoWeek = v;
-				break;
-			case 'weekYear':
-				weekYear = v;
-				break;
-			case 'isoWeekYear':
-				isoWeekYear = v;
-				break;
-			case 'monthName':
-				monthName = raw;
-				monthToken = slot.token;
-				break;
-			case 'weekdayName':
-				weekdayName = raw;
-				weekdayToken = slot.token;
-				break;
-			case 'offset':
-				offset = raw;
-				break;
-			default:
-				break;
-		}
-	}
-	if (doy !== -1 && (doy < 1 || doy > 366)) {
+	const fields = fieldsOfMatch(compiled.slots, match, isStrict);
+	if (fields === null) {
 		return false;
 	}
-	if (hour !== -1 && !checkHour(hour, minute, second, ms, isStrict, 29)) {
+	const { doy, hour, minute, second, ms } = fields;
+	if ((doy !== -1 && (doy < 1 || doy > 366)) || (hour !== -1 && !checkHour(hour, minute, second, ms, isStrict, 29))) {
 		return false;
 	}
-	if (isStrict) {
-		if (year === -1 && shortYear !== -1) {
-			year = shortYear + (shortYear > 68 ? 1900 : 2000);
-		}
-		if (year !== -1 && (year < 1700 || year > 2199)) {
-			return false;
-		}
-		// Month names must be real names of the token's form (MMMM long, MMM short; any language).
-		if (monthName !== null) {
-			if (!isNameOfForm(monthName, monthToken)) {
-				return false;
-			}
-			month = getMonthNumber(monthName);
-		}
-		// Year-less templates use a leap year so "29 Feb" stays acceptable without a year context.
-		if (month !== -1 && day !== -1 && !isRealDate(year !== -1 ? year : 2000, month, day)) {
-			return false;
-		}
-		if (weekdayNumber !== -1 && year !== -1 && month !== -1 && day !== -1 && weekdayNumber !== getDayOfWeek(year, month, day)) {
-			return false;
-		}
-		if (weekdayName !== null && !isWeekdayConsistent(weekdayName, weekdayToken, year, month, day)) {
-			return false;
-		}
-		if (doy === 366 && year !== -1 && !isRealDate(year, 2, 29)) {
-			return false;
-		}
-		// Without an explicit week-year the calendar year is the week-year (moment).
-		const isoYear = isoWeekYear !== -1 ? isoWeekYear : year;
-		if (isoWeek === 53 && isoYear !== -1 && isoWeeksInYear(isoYear) < 53) {
-			return false;
-		}
-		const localeYear = weekYear !== -1 ? weekYear : year;
-		if (week !== -1 && localeYear !== -1 && week > localeWeeksInYear(localeYear, global_config.weekStartDay)) {
-			return false;
-		}
-		if (offset !== null && !isValidUtcOffset(offset)) {
-			return false;
-		}
-	}
-	return true;
+	return !isStrict || isInCalendar(fields);
 }
 
 /**
@@ -475,6 +527,8 @@ module.exports = {
 	ORDINAL_SUFFIX_CAPTURE,
 	NAME_TOKEN_SRC,
 	escapeForRegex,
+	slotOfToken,
+	groupsOfToken,
 	knownNameSources,
 	compileValidator,
 	validateDynamicTemplate,

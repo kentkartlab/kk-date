@@ -1,6 +1,6 @@
 // Reads the fields of a predefined template from a text (forced templates, strict validation).
 
-const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
+const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, slotOfToken, groupsOfToken, knownNameSources } = require('./dynamic');
 const { composed, getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
@@ -41,11 +41,11 @@ const forcedParseTokens = {
  *
  * @param {string} template
  * @param {string} nameSrc - pattern of the name tokens
- * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, ordinal: number}>}}
+ * @returns {{regex: RegExp, slots: Slot[]}} see dynamic.js
  */
 function compileFieldParser(template, nameSrc) {
 	let src = '';
-	let groupIndex = 0;
+	let groups = 0;
 	const slots = [];
 	let lastIndex = 0;
 	const literal = (text) => escapeForRegex(text).replace(/ /g, '\\s+');
@@ -56,24 +56,16 @@ function compileFieldParser(template, nameSrc) {
 		const token = match[0];
 		const spec = forcedParseTokens[token];
 		src += spec.src === NAME_TOKEN_SRC ? nameSrc : spec.src;
-		groupIndex++;
-		const group = groupIndex;
-		let ordinal = 0;
-		if (spec.ordinal === true) {
-			groupIndex++;
-			ordinal = groupIndex;
-		}
-		slots.push({ g: group, kind: spec.kind, ordinal, token });
+		slots.push(slotOfToken(spec, token, groups + 1));
+		groups += groupsOfToken(spec);
 		lastIndex = match.index + token.length;
 	}
 	if (template === 'HH:mm') {
 		src += '(?::(\\d{2}))?';
-		groupIndex++;
-		slots.push({ g: groupIndex, kind: 'second', ordinal: 0 });
+		slots.push(slotOfToken({ kind: 'second' }, 'ss', groups + 1));
 	} else if (template.startsWith('hh:')) {
 		src += '\\s+(AM|PM)';
-		groupIndex++;
-		slots.push({ g: groupIndex, kind: 'meridiem', ordinal: 0 });
+		slots.push(slotOfToken({ kind: 'meridiem' }, 'A', groups + 1));
 	}
 	return { regex: new RegExp(`^${src}$`, 'u'), slots };
 }
@@ -179,32 +171,34 @@ function hasNames(template) {
 	return template.includes('MMM') || template.includes('ddd');
 }
 
+const emptyFields = () => ({
+	year: -1,
+	yearDigits: 0,
+	month: -1,
+	monthName: null,
+	monthToken: '',
+	day: -1,
+	dayRaw: '',
+	dayToken: '',
+	ordinal: false,
+	weekday: null,
+	weekdayToken: '',
+	hour: -1,
+	hour12: -1,
+	meridiem: null,
+	minute: -1,
+	second: -1,
+	ms: -1,
+	// the input with a plain word for every name
+	plain: '',
+});
+
 function readFields(parser, input) {
 	const m = parser.regex.exec(input);
 	if (m === null) {
 		return null;
 	}
-	const fields = {
-		year: -1,
-		yearDigits: 0,
-		month: -1,
-		monthName: null,
-		monthToken: '',
-		day: -1,
-		dayRaw: '',
-		dayToken: '',
-		ordinal: false,
-		weekday: null,
-		weekdayToken: '',
-		hour: -1,
-		hour12: -1,
-		meridiem: null,
-		minute: -1,
-		second: -1,
-		ms: -1,
-		// the input with a plain word for every name
-		plain: '',
-	};
+	const fields = emptyFields();
 	const slots = parser.slots;
 	let end = 0;
 	for (let i = 0; i < slots.length; i++) {
@@ -221,9 +215,6 @@ function readFields(parser, input) {
 				fields.year = +raw;
 				fields.yearDigits = raw.length;
 				break;
-			case 'month':
-				fields.month = +raw;
-				break;
 			case 'monthName':
 				fields.monthName = raw;
 				fields.monthToken = slot.token;
@@ -238,14 +229,17 @@ function readFields(parser, input) {
 				fields.weekday = raw;
 				fields.weekdayToken = slot.token;
 				break;
+			case 'meridiem':
+				fields.meridiem = raw;
+				break;
+			case 'month':
+				fields.month = +raw;
+				break;
 			case 'hour':
 				fields.hour = +raw;
 				break;
 			case 'hour12':
 				fields.hour12 = +raw;
-				break;
-			case 'meridiem':
-				fields.meridiem = raw;
 				break;
 			case 'minute':
 				fields.minute = +raw;

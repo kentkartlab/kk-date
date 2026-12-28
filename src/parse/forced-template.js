@@ -31,6 +31,45 @@ function matchingTime(template, text) {
 	return matchingInput(template, `${first.padStart(2, '0')}${rest}${half === undefined ? '' : ` ${half.toUpperCase()}M`}`);
 }
 
+// A field, or what stands for one the template does not have (-1)
+const given = (field, missing) => (field !== -1 ? field : missing);
+
+/**
+ * The date of the fields of a template, with what is missing, see parseForcedTemplate().
+ *
+ * @param {Object} fields - see parseTemplateFields()
+ * @returns {{year: number, month: number, day: number}} month is 1-12
+ */
+function fullDate(fields) {
+	const { year, day, monthName, weekday } = fields;
+	const month = monthName === null ? fields.month : getMonthNumber(monthName);
+	if (monthName !== null && month === 0) {
+		throw new Error('Invalid Date');
+	}
+	if (year !== -1 && month !== -1 && day !== -1) {
+		return { year, month, day };
+	}
+	const today = parseToday();
+	if (year === -1 && month === -1 && day === -1) {
+		return weekday === null ? { year: today.year, month: today.month + 1, day: today.day } : dayOfThisWeek(today, weekday);
+	}
+	return { year: given(year, today.year), month: given(month, day !== -1 ? today.month + 1 : 1), day: given(day, 1) };
+}
+
+/**
+ * That day of the current week (moment), the week starting on the global weekStartDay.
+ *
+ * @param {{year: number, month: number, day: number}} today - month is 0-based
+ * @param {string} weekday - its name
+ * @returns {{year: number, month: number, day: number}} month is 1-12
+ */
+function dayOfThisWeek(today, weekday) {
+	const weekStart = global_config.weekStartDay;
+	const days = daysFromCivil(today.year, today.month, today.day);
+	const date = civilFromDays(days + ((getWeekdayIndex(weekday) - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
+	return { year: date >> 9, month: (date >> 5) & 15, day: date & 31 };
+}
+
 /**
  * Constructor forced-format parsing: the input must match the template (the default-mode isValid
  * semantics; for a time see matchingTime), and the template's fields then define the date. Missing fields
@@ -74,63 +113,15 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && !isValidDayName(fields.weekday)) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}
-	let year = fields.year;
-	let month = fields.month;
-	let day = fields.day;
-	if (fields.monthName !== null) {
-		month = getMonthNumber(fields.monthName);
-		if (month === 0) {
-			throw new Error('Invalid Date');
-		}
-	}
-	if (year === -1 || month === -1 || day === -1) {
-		const today = parseToday();
-		if (year === -1 && month === -1 && day === -1) {
-			year = today.year;
-			month = today.month + 1;
-			day = today.day;
-			if (fields.weekday !== null) {
-				// A bare weekday name is that day of the current week (moment), the week starting on
-				// the global weekStartDay.
-				const target = getWeekdayIndex(fields.weekday);
-				const weekStart = global_config.weekStartDay;
-				const days = daysFromCivil(year, month - 1, day);
-				const date = civilFromDays(days + ((target - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
-				year = date >> 9;
-				month = (date >> 5) & 15;
-				day = date & 31;
-			}
-		} else {
-			if (year === -1) {
-				year = today.year;
-			}
-			if (month === -1) {
-				month = day !== -1 ? today.month + 1 : 1;
-			}
-			if (day === -1) {
-				day = 1;
-			}
-		}
-	}
-	let hour = fields.hour !== -1 ? fields.hour : 0;
-	if (fields.hour12 !== -1) {
-		hour = (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
-	}
+	const { year, month, day } = fullDate(fields);
 	if (fields.weekday !== null && isStrictParse()) {
 		const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
 		if ((weekdaysOfName(fields.weekday) & (1 << weekday)) === 0) {
 			noteMismatch();
 		}
 	}
-	kk.date = localFromFields(
-		year,
-		month - 1,
-		day,
-		hour,
-		fields.minute !== -1 ? fields.minute : 0,
-		fields.second !== -1 ? fields.second : 0,
-		fields.ms !== -1 ? fields.ms : 0,
-	);
+	const hour = fields.hour12 === -1 ? given(fields.hour, 0) : (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
+	kk.date = localFromFields(year, month - 1, day, hour, given(fields.minute, 0), given(fields.second, 0), given(fields.ms, 0));
 	kk.detected_format = format_types[template];
 }
 
