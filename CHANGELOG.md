@@ -60,7 +60,7 @@ text, check this list.**
 - **A wrong unit has the same message in every method**, with the units it takes: `Invalid unit for add: day. Must be one of:
   milliseconds, seconds, …`. It was `type is wrong` (`add()`, `get()`), `type wrong` (`set()`), `invalid type for diff`,
   `Invalid unit type. …` (`isBetween()`) and `Invalid type` (`duration()`). The one of `startOf()` and `endOf()` begins as before.
-- **So has a wrong amount**: `Invalid amount for add: NaN`, which was `amount is wrong`, and `Invalid amount for duration: 1.5`,
+- **So has a wrong amount**: `Invalid amount for add: 5 (string)`, which was `amount is wrong`, and `Invalid amount for duration: 1.5`,
   which was `Invalid time`.
 
 ### Changed: names

@@ -27,8 +27,8 @@ describe('add() accepts duration objects', () => {
 
 	test('still rejects invalid amounts', () => {
 		const d = new kk_date('2024-01-01 00:00:00');
-		expect(() => d.add('abc', 'days')).toThrow('Invalid amount for add: abc');
-		expect(() => d.add({}, 'days')).toThrow('Invalid amount for add: [object Object]');
+		expect(() => d.add('abc', 'days')).toThrow('Invalid amount for add: abc (string)');
+		expect(() => d.add({}, 'days')).toThrow('Invalid amount for add: [object Object] (object)');
 		expect(() => d.add(null, 'days')).toThrow('Invalid amount for add: null');
 	});
 });

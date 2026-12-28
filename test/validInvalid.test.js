@@ -47,7 +47,7 @@ describe('kk_date valid / invalid', () => {
 	});
 
 	test('duration invalid time', () => {
-		expect(() => kk_date.duration('')).toThrow('Invalid amount for duration: ');
+		expect(() => kk_date.duration('')).toThrow('Invalid amount for duration:  (string)');
 		expect(() => kk_date.duration(0.5)).toThrow('Invalid amount for duration: 0.5');
 		expect(() => kk_date.duration(Number.NaN)).toThrow('Invalid amount for duration: NaN');
 	});
@@ -64,7 +64,7 @@ describe('kk_date valid / invalid', () => {
 		const date = new kk_date();
 		expect(() => date.duration(null)).toThrow('Invalid amount for duration: null');
 		expect(() => date.duration(undefined)).toThrow('Invalid amount for duration: undefined');
-		expect(() => date.duration('not a number')).toThrow('Invalid amount for duration: not a number');
+		expect(() => date.duration('not a number')).toThrow('Invalid amount for duration: not a number (string)');
 	});
 
 	test('a value that does not match the given template is rejected', () => {

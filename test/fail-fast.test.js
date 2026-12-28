@@ -291,7 +291,7 @@ test('a frozen instance cannot be changed, and says so', () => {
 // A list with one name is this name as the key of an object, but equal to none: add(1, ['days']) was a month
 test('a broken duration is a wrong amount', () => {
 	for (const amount of [{ $kk_date: null }, { $kk_date: {} }, { $kk_date: 5 }, {}]) {
-		expect(() => new kk_date('2024-01-15').add(amount)).toThrow(/^Invalid amount for add: \[object Object\]$/);
+		expect(() => new kk_date('2024-01-15').add(amount)).toThrow(/^Invalid amount for add: \[object Object\] \(object\)$/);
 	}
 });
 

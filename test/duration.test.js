@@ -174,23 +174,25 @@ describe('add() with a duration', () => {
 });
 
 describe('what is no whole number', () => {
+	// ('5' alone would look like a right amount in the message)
 	test.each([
-		1.5,
-		-0.5,
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		Number.NEGATIVE_INFINITY,
-		'5',
-		'',
-		null,
-		undefined,
-		true,
-		{},
-		[5],
-		5n,
-	])('%p', (time) => {
-		expect(() => kk_date.duration(time, 'hours')).toThrow(`Invalid amount for duration: ${time}`);
-		expect(() => new kk_date('2024-08-23').duration(time)).toThrow(`Invalid amount for duration: ${time}`);
+		[1.5, '1.5'],
+		[-0.5, '-0.5'],
+		[Number.NaN, 'NaN'],
+		[Number.POSITIVE_INFINITY, 'Infinity'],
+		[Number.NEGATIVE_INFINITY, '-Infinity'],
+		['5', '5 (string)'],
+		['', ' (string)'],
+		[null, 'null'],
+		[undefined, 'undefined'],
+		[true, 'true (boolean)'],
+		[{}, '[object Object] (object)'],
+		[[5], '5 (object)'],
+		[5n, '5 (bigint)'],
+		[Symbol('5'), 'Symbol(5) (symbol)'],
+	])('%p', (time, shown) => {
+		expect(() => kk_date.duration(time, 'hours')).toThrow(new Error(`Invalid amount for duration: ${shown}`));
+		expect(() => new kk_date('2024-08-23').duration(time)).toThrow(new Error(`Invalid amount for duration: ${shown}`));
 	});
 
 	test.each(['day', 'fortnights', '', undefined, null, 'constructor'])('unit %p', (unit) => {

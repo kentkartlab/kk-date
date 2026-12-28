@@ -35,7 +35,9 @@ function invalidUnit(method, unit) {
  * @returns {Error}
  */
 function invalidAmount(method, amount) {
-	return new Error(`Invalid amount for ${method}: ${shown(amount)}`);
+	// ("5 (string)", which would look like a right one)
+	const kind = typeof amount === 'number' || amount === null || amount === undefined ? '' : ` (${typeof amount})`;
+	return new Error(`Invalid amount for ${method}: ${shown(amount)}${kind}`);
 }
 
 module.exports = { shown, invalidUnit, invalidAmount };
