@@ -127,6 +127,34 @@ describe('texts are read like V8 reads them', () => {
 		expect(valid).toBeGreaterThan(400);
 	});
 
+	test('times at the limits of their fields: 24:00 is the end of a day, 24:01 is none', () => {
+		const texts = [];
+		for (const hour of ['00', '23', '24', '25']) {
+			for (const minute of ['00', '01', '59']) {
+				for (const rest of ['', ':00', ':01', ':59', ':00.000', ':00.001', ':00.999', ':59.999']) {
+					for (const date of ['23 Aug 2024 ', '8/23/2024 ', '2024-08-23T']) {
+						texts.push(`${date}${hour}:${minute}${rest}`, `${date}${hour}:${minute}${rest}Z`);
+					}
+				}
+			}
+		}
+		const out = runInZone('Asia/Kolkata', `${INSTANT} return ${JSON.stringify(texts)}.map((text) => [text, instant(text), Date.parse(text)]);`);
+		expect(out.filter(([, actual, expected]) => actual !== expected)).toEqual([]);
+		// the hours 0 and 23 with three minutes and eight seconds each, and 24:00 with three ways to write no seconds, in six notations
+		expect(out.filter(([, , expected]) => expected !== null).length).toBe((2 * 3 * 8 + 3) * 6);
+	});
+
+	// V8 takes the 60 for a year behind "23 Aug 2024": the reader does, too, and kk-date rejects such a date
+	test('minutes and seconds end at 59', () => {
+		const kk_date = require('../index');
+		for (const date of ['23 Aug 2024 ', 'Aug 23, 2024 ', '8/23/2024 ', '2024-08-23T', '2024-08-23 ', '23.08.2024 ']) {
+			for (const time of ['00:60', '23:60', '24:60', '00:00:60', '23:59:60', '24:00:60', '00:60Z', '10:30:60 GMT']) {
+				expect(() => new kk_date(date + time)).toThrow('Invalid Date');
+			}
+			expect(new kk_date(`${date}23:59:59Z`).toISOString()).toBe('2024-08-23T23:59:59.000Z');
+		}
+	});
+
 	test('characters above ASCII are not mistaken for the letters of a month, a zone or PM', () => {
 		// (the last eight bits of the second and the third one are those of "an" in "Jan", of "tc" in "UTC")
 		const texts = ['J\u6a61\u616e 5 2024', '5 J\u6a61\u616e 2024', '1/5/2024 10:30 U\u6074\u6063', '1/5/2024 10:30 P\u606d'];

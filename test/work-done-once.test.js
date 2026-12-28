@@ -56,7 +56,14 @@ function loadCounting(name) {
 }
 
 describe('ISO texts of the usual lengths', () => {
-	const USUAL = ['2024-08-23T10:30:00Z', '2024-08-23T10:30:00.123Z', '2024-08-23T10:30:00', '1999-12-31T23:59:59.999Z'];
+	const USUAL = [
+		'2024-08-23T10:30:00Z',
+		'2024-08-23T10:30:00.123Z',
+		'2024-08-23T10:30:00',
+		'1999-12-31T23:59:59.999Z',
+		'2024-08-23T00:00:00.000Z',
+		'2000-01-01T00:00:00.001Z',
+	];
 
 	test('are read without the parser for all other ISO texts', () => {
 		const { kk_date, called } = loadCounting('../src/parse/iso');
