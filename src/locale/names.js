@@ -76,14 +76,14 @@ function foldName(name) {
  * name, so nothing is asked for before a text needs it.
  *
  * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekday_sets: Map<string, number>,
- * min_weekday_sets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Set<string>>,
+ * min_weekday_sets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Map<string, string>>,
  * languages: Map<string, string>, disputed: Set<string>}} months:
  * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekday_sets:
  * the days a name stands for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in
  * Czech; min_weekday_sets: the same for the names of dd, which only a template with dd reads; forms: the names format()
  * prints for a token, for strict validation (like moment: MMMM and dddd long, MMM and ddd short); irregular: names of
- * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), by the first two characters of their
- * folded form; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
+ * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), with their folded form, by the first two
+ * characters of that; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
  * that are different months in them ("listopada" is October in Croatian and November in Polish)
  */
 function emptyTable() {
@@ -204,7 +204,7 @@ function addForm(table, name, folded, token) {
 	table.forms[token].add(folded);
 	if (!REGULAR_NAME_REGEX.test(name) && LETTER_REGEX.test(name)) {
 		const start = folded.slice(0, 2);
-		table.irregular.set(start, (table.irregular.get(start) ?? new Set()).add(name));
+		table.irregular.set(start, (table.irregular.get(start) ?? new Map()).set(name, folded));
 	}
 }
 
@@ -497,8 +497,8 @@ function endsWithCommonName(text) {
 let common_languages = null;
 
 /**
- * Whether one of the common languages or the global one has both names, or the weekday is English. A short name of a weekday
- * is an everyday word in other languages: "St" is Wednesday in Czech, but "15 May St" a street.
+ * Whether one of the common languages or the global one has both names (that of the weekday also as dd prints it), or the weekday is
+ * English. A short name of a weekday is an everyday word in other languages: "St" is Wednesday in Czech, but "15 May St" a street.
  *
  * @param {string} monthName
  * @param {string} dayName
@@ -506,8 +506,8 @@ let common_languages = null;
  */
 function haveCommonLanguage(monthName, dayName) {
 	const [month, day] = [foldName(monthName), foldName(dayName)];
-	const hasBoth = ({ months, weekdays }) => months.has(month) && weekdays.has(day);
-	if (languageTable('en').weekdays.has(day) || hasBoth(ownTable())) {
+	const hasBoth = ({ months, weekdays, min_weekday_sets }) => months.has(month) && (weekdays.has(day) || min_weekday_sets.has(day));
+	if (languageTable('en').weekdays.has(day) || hasBoth(languageTable('en')) || hasBoth(ownTable())) {
 		return true;
 	}
 	common_languages = common_languages ?? Object.keys(iso6391_languages).filter(isSupported);
@@ -569,6 +569,9 @@ function isNameOfForm(name, token) {
 	return ownTable().forms[token].has(folded) || sharedTable(folded).forms[token].has(folded);
 }
 
+// The names are looked for at every place of a text. None of the texts that can have one is longer (see
+// MAX_VALIDATION_INPUT_LENGTH in validate/dynamic.js).
+const MAX_TEXT_LENGTH = 256;
 // The last answers of irregularNamesIn(): a text is matched against several templates in a row
 const last_irregular = { text: null, locale: null, common: null, all: null };
 
@@ -577,9 +580,12 @@ const last_irregular = { text: null, locale: null, common: null, all: null };
  *
  * @param {string} text
  * @param {boolean} everyLanguage - false: only those of the common languages and of the global locale
- * @returns {string[]} as format() prints them
+ * @returns {string[]} as format() prints them; none for a text that is too long to be a date
  */
 function irregularNamesIn(text, everyLanguage) {
+	if (text.length > MAX_TEXT_LENGTH) {
+		return [];
+	}
 	const locale = configuredLanguage();
 	locale_names_used = true;
 	if (last_irregular.text !== text || last_irregular.locale !== locale) {
@@ -605,8 +611,8 @@ function findIrregularNames(text, tables) {
 		for (const table of tables) {
 			const candidates = table.irregular.get(start);
 			if (candidates !== undefined) {
-				for (const name of candidates) {
-					if (folded.startsWith(foldName(name), i)) {
+				for (const [name, folded_name] of candidates) {
+					if (folded.startsWith(folded_name, i)) {
 						names.add(name);
 					}
 				}
@@ -689,6 +695,17 @@ function minWeekdays(folded) {
 }
 
 /**
+ * Whether a word is a name of dd in the global language or in English ("Tu"). In all languages, too many everyday words are.
+ *
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isOwnMinWeekday(word) {
+	const folded = foldName(word);
+	return ownTable().min_weekday_sets.has(folded) || languageTable('en').min_weekday_sets.has(folded);
+}
+
+/**
  * Whether a name of dd stands for a weekday.
  *
  * @param {string} name
@@ -724,4 +741,5 @@ module.exports = {
 	canBeWeekday,
 	takeLocaleNamesUsed,
 	isMinWeekday,
+	isOwnMinWeekday,
 };

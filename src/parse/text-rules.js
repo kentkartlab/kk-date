@@ -3,7 +3,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { isRealDate } = require('../calendar/fields');
-const { TIME_WORDS, isValidDayName, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
+const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { namesWrongWeekday } = require('./weekday');
 const { month_numbers } = require('../../constants');
 
@@ -153,7 +153,7 @@ function isDayName(word) {
 	return isValidDayName(word) !== false || (TIME_WORDS.has(word.toLowerCase()) && weekdaysOfName(word) !== 0);
 }
 
-const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`);
+const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`) || isOwnMinWeekday(word);
 
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
 
@@ -282,10 +282,23 @@ function isYearOrMonth(text, { numbers, lengths }) {
 // A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
 const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
+// "(PM)" behind a time
+const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*\)/i;
 
 /**
- * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has the year or the
- * time the text lacks: "10 August (1955)" is not in this year, and "23 August 2024 (10:30)" is not at midnight.
+ * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
+ *
+ * @param {string} comments
+ * @returns {boolean}
+ */
+function isPartOfDate(comments) {
+	const words = comments.length > MAX_DAY_NAME_LENGTH ? null : comments.match(/[\p{L}\p{M}\d]+/gu);
+	return words?.every((word) => /^\d{1,2}(?:st|nd|rd|th)?$/i.test(word) || (word.length > 2 && isMonthName(word))) === true;
+}
+
+/**
+ * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has what the text
+ * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight.
  *
  * @param {string} text - after dayFirstText()
  * @param {DateText} read - of this text, with monthOfWord()
@@ -298,7 +311,10 @@ function missingDatePart(text, read, source) {
 	}
 	const { plain, comments } = splitComments(source);
 	const missing = missingInText(text === source ? plain : withoutComments(text), read);
-	const isInComment = (missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) || (!plain.includes(':') && TIME_IN_COMMENT_REGEX.test(comments));
+	const isInComment =
+		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||
+		(missing !== 'year' && read.months + read.numbers.length < 3 && isPartOfDate(comments)) ||
+		(plain.includes(':') ? HALF_DAY_IN_COMMENT_REGEX : TIME_IN_COMMENT_REGEX).test(comments);
 	return isInComment ? 'date' : missing;
 }
 

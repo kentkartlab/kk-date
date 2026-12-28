@@ -1,7 +1,16 @@
 // The weekday in a text, for strict parsing.
 
 const { weekdayOf, daysFromCivil } = require('../calendar/fields');
-const { REGULAR_NAME_REGEX, TIME_WORDS, foldName, getMonthNumber, irregularNamesIn, weekdaysOfName } = require('../locale/names');
+const {
+	REGULAR_NAME_REGEX,
+	TIME_WORDS,
+	foldName,
+	getMonthNumber,
+	irregularNamesIn,
+	isMinWeekday,
+	isOwnMinWeekday,
+	weekdaysOfName,
+} = require('../locale/names');
 
 // Words, with the digit in front of an ordinal suffix ("1st", "st" being Wednesday in Czech) and the
 // periods of an abbreviation ("Mon.", "B.E.": Monday in Azeri)
@@ -35,6 +44,9 @@ function compareWeekday(word, weekday) {
 	if (!differs && (days !== 0 || plain_days !== 0)) {
 		return FITS;
 	}
+	if (isMinWeekday(plain, weekday)) {
+		return FITS; // "Pe" is Thursday for format('dd') in Turkish, and Friday in Finnish
+	}
 	if (getMonthNumber(word) !== 0 || (plain !== word && getMonthNumber(plain) !== 0)) {
 		return FITS;
 	}
@@ -42,7 +54,7 @@ function compareWeekday(word, weekday) {
 		// "Mon.23.Aug." has no space between its words
 		return plain.split('.').some((part) => compareWeekday(part, weekday) === DIFFERS) ? DIFFERS : UNKNOWN;
 	}
-	return differs ? DIFFERS : UNKNOWN;
+	return differs || isOwnMinWeekday(plain) ? DIFFERS : UNKNOWN;
 }
 
 /**

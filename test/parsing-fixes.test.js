@@ -676,10 +676,10 @@ describe('text dates in other languages', () => {
 	});
 
 	test('rejecting long text takes linear time', () => {
-		// Half a million characters take some milliseconds each; if the time grew with the square of the length, it
-		// would be minutes. (The time of the processor, which does not depend on what else the machine does.)
-		const n = 500000;
-		const inputs = [
+		// Half a million characters take up to a tenth of a second; what grew with the square of the length, or looked for all names at
+		// every place, would take much longer. (The time of the processor, which does not depend on what else the machine does, the
+		// best of three, each with a text of its own: the last answer is kept.)
+		const inputsOf = (n) => [
 			' '.repeat(n),
 			`a${' '.repeat(n)}x9`,
 			`15 Ocak 2024${' 14:30'.repeat(n / 6)}`,
@@ -688,16 +688,26 @@ describe('text dates in other languages', () => {
 			'('.repeat(n),
 			'1.'.repeat(n / 2),
 			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
+			// "th" starts 48 names of several words ("tháng 1")
+			`05 ${'th'.repeat(n / 2)} bbb`,
+			`${'th'.repeat(n / 2)}, 32 January 2024`,
 			'Cuma '.repeat(n / 5),
 			// (a word is no month because it starts like one)
 			`mar${'x'.repeat(n)} 5 2024`,
 		];
-		const start = process.cpuUsage();
-		for (const input of inputs) {
-			expect(() => new kk_date(input)).toThrow('Invalid Date');
+		const best = new Map();
+		for (const n of [500000, 499940, 499880]) {
+			for (const [index, input] of inputsOf(n).entries()) {
+				for (const strict of [false, true]) {
+					const start = process.cpuUsage();
+					expect(() => new kk_date(input, { strict })).toThrow('Invalid Date');
+					const name = `${index} ${input.slice(0, 20)}, strict ${strict}`;
+					best.set(name, Math.min(best.get(name) ?? Number.POSITIVE_INFINITY, process.cpuUsage(start).user / 1000));
+				}
+			}
 		}
-		const { user } = process.cpuUsage(start);
-		expect(user / 1e6).toBeLessThan(15);
+		expect(best.size).toBe(2 * inputsOf(6).length);
+		expect([...best].filter(([, ms]) => ms > 500)).toEqual([]);
 	});
 });
 

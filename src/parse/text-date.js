@@ -36,7 +36,8 @@ const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
  * @returns {boolean}
  */
 function isDayNameBehind(word, month) {
-	return isDayName(word) && (word.length > 4 || !SHORT_WORD_REGEX.test(word) || haveCommonLanguage(month, word));
+	const isShort = word.length < 5 && SHORT_WORD_REGEX.test(word);
+	return isShort ? haveCommonLanguage(month, word) : isDayName(word) || haveCommonLanguage(month, word);
 }
 
 /**

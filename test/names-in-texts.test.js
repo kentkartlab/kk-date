@@ -473,3 +473,91 @@ describe('a month and a day without a year, when the name of the month has sever
 		expect(read_back).toBe(4 * LANGUAGES.length);
 	});
 });
+
+// "Tu" and "Pt" are the names of format('dd'). Up to 5.2.0 every word was taken for a weekday there
+describe('the two-letter names of weekdays', () => {
+	const NOW = Date.UTC(2026, 11, 28, 12);
+	beforeEach(() => {
+		jest.useFakeTimers({ now: NOW });
+		kk_date.config({ timezone: 'UTC', locale: 'en' });
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+		kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
+	});
+
+	test.each(['en', 'tr', 'de', 'fr', 'es', 'it', 'sv', 'pl', 'nl', 'pt'])('what format() prints with dd is read, in %s', (locale) => {
+		kk_date.config({ locale });
+		const templates = ['dd, D MMMM YYYY', 'dd, DD.MM.YY', 'D MMMM dd', 'D MMMM YYYY dd', 'D MMMM dd YYYY', 'dd, D MMMM YYYY HH:mm'];
+		// (in front of a date without a year only in the languages whose August starts like the English one)
+		templates.push(...(['en', 'de', 'sv', 'nl'].includes(locale) ? ['dd, D MMMM', 'dd D MMMM'] : []));
+		const wrong = [];
+		for (let day = 0; day < 7; day++) {
+			const ms = Date.UTC(2026, 7, 17 + day);
+			for (const template of templates) {
+				const text = new kk_date(new Date(ms)).format(template);
+				for (const strict of [false, true]) {
+					let read;
+					try {
+						read = new kk_date(text, { strict }).toISOString();
+					} catch (error) {
+						read = error.message;
+					}
+					if (read !== new Date(ms).toISOString()) {
+						wrong.push(`${text}${strict ? ' (strict)' : ''}: ${read}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('strict still rejects the wrong one, and other words are none', () => {
+		for (const text of ['Tu, 19 August 2026', '19 August 2026 Tu']) {
+			expect(() => new kk_date(text, { strict: true })).toThrow('Invalid Date');
+		}
+		kk_date.config({ locale: 'tr' });
+		// ("Pe" is Friday in Finnish, and so no contradiction)
+		expect(() => new kk_date('Pt, 8 Kasım 2024', { strict: true })).toThrow('Invalid Date');
+		for (const text of ['15 May St', '15 Temmuz Sk', '15 Mayıs Su', 'No, 18 August', 'At 18 August']) {
+			expect(
+				`${text}: ${(() => {
+					try {
+						return new kk_date(text).toISOString();
+					} catch (error) {
+						return error.message;
+					}
+				})()}`,
+			).toBe(`${text}: Invalid Date`);
+		}
+	});
+});
+
+// The time of toLocaleString() with { timeStyle: 'long' }: a word in front of it, and its timezone behind it
+test.each([
+	['August 23, 2024 at 10:30:00 PM UTC', '2024-08-23T22:30:00.000Z'],
+	['August 23, 2024 at 10:30 PM EDT', '2024-08-24T02:30:00.000Z'],
+	['Friday, August 23, 2024 at 10:30:00 PM GMT+3', '2024-08-23T19:30:00.000Z'],
+	['9. April 2024 um 03:19:22 UTC', '2024-04-09T03:19:22.000Z'],
+	['9 avril 2024 à 03:19:22 UTC+2', '2024-04-09T01:19:22.000Z'],
+	['9 aprilie 2024 la 03:19:22 UTC', '2024-04-09T03:19:22.000Z'],
+	['9 de abril de 2024, 3:19:22 UTC', '2024-04-09T03:19:22.000Z'],
+])('"%s" is an instant', (text, expected) => {
+	for (const timezone of ['UTC', 'Asia/Tokyo']) {
+		kk_date.config({ timezone });
+		const date = new kk_date(text);
+		expect([date.toISOString(), date.detected_format]).toEqual([expected, 'RFC2822']);
+	}
+	kk_date.config({ timezone: SYSTEM_TIMEZONE });
+});
+
+test('a word that is none in front of a time with a timezone is still invalid', () => {
+	for (const text of [
+		'August 23, 2024 foo 10:30:00 PM UTC',
+		'9. April 2024 bis 03:19:22 UTC',
+		'August 23, 2024 at 10:30:00 PM Foo',
+		'2024 at 10:30 UTC',
+	]) {
+		expect(() => new kk_date(text)).toThrow('Invalid Date');
+	}
+});

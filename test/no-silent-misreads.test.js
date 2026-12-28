@@ -482,6 +482,14 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 		['the time', '(10:30) 23 August 2024', '2024-08-23 00:00'],
 		['a period of time', '23.08.2024 (10:30-11:30)', '2024-08-23 00:00'],
 		['the time', '10 August (10:30)', `${YEAR}-08-10 00:00`],
+		['the month', '2024 (August)', '2024-01-01 00:00'],
+		['the month and the day', '2024 (May 5)', '2024-01-01 00:00'],
+		['the month, in another language', '2024 (Ağustos)', '2024-01-01 00:00'],
+		['the day', 'August (15) 2024', '2024-08-01 00:00'],
+		['the day', 'August 2024 (15th)', '2024-08-01 00:00'],
+		['the day', '2024-08 (23)', '2024-08-01 00:00'],
+		['PM', '15 August 2024 10:30 (PM)', '2024-08-15 10:30'],
+		['PM', '10:30 (p.m.) 15 August 2024', '2024-08-15 10:30'],
 	])('%s: "%s" is invalid, and not %s', (_, text) => {
 		expect(read(text)).toBe('Invalid Date');
 	});
@@ -498,6 +506,10 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 		['23 Aug 2024 (GMT+03:00)', '2024-08-23 00:00'],
 		['2024-08-23 (UTC -03:30)', '2024-08-23 00:00'],
 		['2024 (est.)', '2024-01-01 00:00'],
+		['2024 (yearly)', '2024-01-01 00:00'],
+		['August 2024 (31 days)', '2024-08-01 00:00'],
+		['2024-08 (draft 2)', '2024-08-01 00:00'],
+		['15 August 2024 10:30 PM (evening)', '2024-08-15 22:30'],
 	])('"%s" is %s', (text, expected) => {
 		expect(read(text)).toBe(expected);
 	});

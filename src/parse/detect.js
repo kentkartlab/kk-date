@@ -423,11 +423,31 @@ function withEnglishDate(text) {
 	const isTried = match !== null && endsWithDigit && TEXT_TIME_SUFFIX_REGEX.exec(text)?.index === match[1].length;
 	const read = match === null || isTried ? null : readTextDate(match[1]);
 	if (read === null) {
-		return null;
+		return withEnglishWords(text);
 	}
 	// (31 February is 2 March, like without a time)
 	const civil = civilFromDays(daysFromCivil(read.year, read.month, read.day));
 	return `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${match[2]}`;
+}
+
+// A timezone behind a time: "UTC", "GMT+3", "EDT"
+const ZONE_BEHIND_TIME_REGEX = /^(.*\d.*) ((?:UTC?|GMT)(?:[+-]\d{1,2}(?::?\d{2})?)?|Z|[ECMP][SD]T)$/i;
+
+/**
+ * withEnglishDate() for a date and a time in the words of a language: "August 23, 2024 at 10:30 PM UTC", "9. April 2024 um 03:19:22
+ * GMT+2", as Intl prints them with { timeStyle: 'long' }.
+ *
+ * @param {string} text
+ * @returns {string|null}
+ */
+function withEnglishWords(text) {
+	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH || text.indexOf(':') === -1 ? null : ZONE_BEHIND_TIME_REGEX.exec(text);
+	const read = match === null ? null : (readWords(match[1], 'en') ?? readWords(match[1], 'common'));
+	if (read === null || read.time === null || read.day === 0 || read.year === 0) {
+		return null;
+	}
+	const time = read.time.map((value) => String(value).padStart(2, '0')).join(':');
+	return `${read.day} ${month_numbers[read.month]} ${read.year} ${time} ${match[2]}`;
 }
 
 /**
