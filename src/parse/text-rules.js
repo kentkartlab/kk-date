@@ -44,6 +44,9 @@ function fullYear(year) {
 	return year + (year > 49 ? 1900 : 2000);
 }
 
+const OPENING = 40;
+const CLOSING = 41;
+
 /**
  * Comments in parentheses are skipped. One that does not end goes on to the end of the text.
  *
@@ -54,14 +57,28 @@ function splitComments(text) {
 	let plain = '';
 	let comments = '';
 	let depth = 0;
-	for (let i = 0; i < text.length; i++) {
-		const character = text[i];
-		const isEnd = character === ')' && depth > 0;
-		depth += character === '(' ? 1 : isEnd ? -1 : 0;
-		const isComment = depth > 0 || isEnd;
-		plain += isComment ? ' ' : character;
-		comments += isComment ? character : ' ';
+	let from = 0;
+	const cut = (to, isComment) => {
+		const blank = ' '.repeat(to - from);
+		plain += isComment ? blank : text.slice(from, to);
+		comments += isComment ? text.slice(from, to) : blank;
+		from = to;
+	};
+	for (let i = text.indexOf('('); i !== -1 && i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		if (code === OPENING) {
+			if (depth === 0) {
+				cut(i, false);
+			}
+			depth++;
+		} else if (code === CLOSING && depth > 0) {
+			depth--;
+			if (depth === 0) {
+				cut(i + 1, true);
+			}
+		}
 	}
+	cut(text.length, depth > 0);
 	return { plain, comments };
 }
 
@@ -279,8 +296,8 @@ function missingDatePart(text, read, source) {
 	if (source.indexOf('(') === -1) {
 		return missingInText(text, read);
 	}
-	const missing = missingInText(withoutComments(text), read);
 	const { plain, comments } = splitComments(source);
+	const missing = missingInText(text === source ? plain : withoutComments(text), read);
 	const isInComment = (missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) || (!plain.includes(':') && TIME_IN_COMMENT_REGEX.test(comments));
 	return isInComment ? 'date' : missing;
 }
