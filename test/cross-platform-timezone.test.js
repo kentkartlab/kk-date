@@ -253,20 +253,21 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 			const invalidTimezones = ['', 'Invalid/Timezone', 'Not/A/Timezone'];
 
 			invalidTimezones.forEach((timezone) => {
-				expect(() => kk_date.checkTimezone(timezone)).toThrow();
-				expect(() => kk_date.getTimezoneInfo(timezone)).toThrow();
+				expect(() => kk_date.checkTimezone(timezone)).toThrow(`Invalid timezone: ${timezone}`);
+				expect(() => kk_date.getTimezoneInfo(timezone)).toThrow(`Failed to get timezone info for ${timezone}: Invalid timezone: ${timezone}`);
 			});
 		});
 
 		test('should handle null and undefined inputs', () => {
-			expect(() => kk_date.getTimezoneInfo(null)).toThrow();
+			expect(() => kk_date.getTimezoneInfo(null)).toThrow('Invalid timezone: null');
+			expect(() => kk_date.getTimezoneInfo(undefined)).toThrow('Invalid timezone: undefined');
 		});
 
 		test('should handle invalid dates', () => {
 			const invalidDates = [new Date('invalid'), new Date(NaN)];
 
 			invalidDates.forEach((date) => {
-				expect(() => kk_date.getTimezoneInfo('UTC', date)).toThrow();
+				expect(() => kk_date.getTimezoneInfo('UTC', date)).toThrow('Invalid Date');
 			});
 		});
 	});

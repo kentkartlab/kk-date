@@ -238,11 +238,13 @@ describe('ReDoS: crafted digit runs are rejected in linear time', () => {
 		[`Monday, ${'1'.repeat(2000)} x`],
 		[`${'1'.repeat(5000)} x`],
 	])('input of %#', (input) => {
-		const start = Date.now();
+		// (the processor time of this process, with room for a slow machine: they take a millisecond, and with a pattern that
+		// tries every way to split the digits they would take years)
+		const start = process.cpuUsage();
 		expect(() => new kk_date(input)).toThrow('Invalid Date');
 		expect(kk_date.isValid(input, 'dddd, DD MMMM YYYY', true)).toBe(false);
 		expect(kk_date.isValid(input, 'DD MMMM dddd, YYYY')).toBe(false);
-		expect(Date.now() - start).toBeLessThan(500);
+		expect(process.cpuUsage(start).user / 1e6).toBeLessThan(10);
 	});
 });
 
@@ -695,7 +697,7 @@ describe('text dates in other languages', () => {
 			expect(() => new kk_date(input)).toThrow('Invalid Date');
 		}
 		const { user } = process.cpuUsage(start);
-		expect(user / 1000).toBeLessThan(1500);
+		expect(user / 1e6).toBeLessThan(15);
 	});
 });
 

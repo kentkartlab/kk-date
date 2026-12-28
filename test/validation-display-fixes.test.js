@@ -125,10 +125,13 @@ describe('isValid(input, template, true) matches moment strict', () => {
 	});
 
 	test('very long inputs are rejected without running the template regex', () => {
-		const started = Date.now();
+		// (the processor time of this process, with room for a slow machine: they take less than a millisecond, but the regex would
+		// split the letters of the second text in every possible way, for some twenty seconds)
+		const start = process.cpuUsage();
 		expect(kk_date.isValid('a'.repeat(100000), 'MMMMdddd')).toBe(false);
+		expect(kk_date.isValid(`${'a'.repeat(100000)}1`, 'MMMMdddd')).toBe(false);
 		expect(kk_date.isValid(`${'1'.repeat(100000)}x`, 'HHzz')).toBe(false);
-		expect(Date.now() - started).toBeLessThan(500);
+		expect(process.cpuUsage(start).user / 1e6).toBeLessThan(5);
 	});
 });
 
@@ -159,9 +162,12 @@ describe('toLocaleDateString / toLocaleString / toLocaleTimeString', () => {
 	afterEach(() => {
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
-	// Order matters: the "never configured" case must run before any config({ locale }).
 	test('before any locale configuration they behave like the native Date methods', () => {
-		const d = new kk_date(instant);
+		let unconfigured; // (a copy of the library whose language no other test has set)
+		jest.isolateModules(() => {
+			unconfigured = require('../index');
+		});
+		const d = new unconfigured(instant);
 		expect(d.toLocaleDateString()).toBe(new Date(instant).toLocaleDateString());
 		expect(d.toLocaleString()).toBe(new Date(instant).toLocaleString());
 		expect(d.toLocaleTimeString()).toBe(new Date(instant).toLocaleTimeString());
@@ -190,10 +196,8 @@ describe('getAvailableTimezones()', () => {
 		expect(zones).toContain('Europe/Istanbul');
 		expect(zones).toContain('America/Toronto');
 		expect(zones).toContain('Asia/Dubai');
-		if (typeof Intl.supportedValuesOf === 'function') {
-			expect(zones.length).toBeGreaterThanOrEqual(Intl.supportedValuesOf('timeZone').length);
-		}
-		for (const zone of zones.slice(0, 50)) {
+		expect([...zones].sort()).toEqual([...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])].sort());
+		for (const zone of zones) {
 			expect(kk_date.checkTimezone(zone)).toBe(true);
 		}
 	});

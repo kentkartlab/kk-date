@@ -171,7 +171,7 @@ describe('parser behavior lock (auto-detection)', () => {
 	test('date-carrying inputs keep their detected_format and instant', () => {
 		for (const [input, detected, formatted] of DATE_CASES) {
 			if (detected === 'THROW') {
-				expect(() => new kk_date(input)).toThrow();
+				expect(() => new kk_date(input)).toThrow('Invalid Date');
 				continue;
 			}
 			const parsed = new kk_date(input);
@@ -189,7 +189,7 @@ describe('parser behavior lock (auto-detection)', () => {
 	test('time-only inputs keep their detected_format and time-of-day', () => {
 		for (const [input, detected, formatted] of TIME_CASES) {
 			if (detected === 'THROW') {
-				expect(() => new kk_date(input)).toThrow();
+				expect(() => new kk_date(input)).toThrow('Invalid Date');
 				continue;
 			}
 			const parsed = new kk_date(input);

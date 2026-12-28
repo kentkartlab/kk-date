@@ -404,9 +404,20 @@ describe('a text that does not name a full date is not completed by the engine',
 			for (const timezone of [SYSTEM_TIMEZONE, 'Asia/Tokyo']) {
 				kk_date.config({ timezone });
 				expect(`${text} ${new kk_date(text).getTime()}`).toBe(`${text} ${expected}`);
-				const year = +new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric' }).format(Date.now());
+			}
+		}
+		// without a year it is in the current one: 2027 has begun in Tokyo, and not in New York
+		jest.useFakeTimers({ now: Date.UTC(2026, 11, 31, 20) });
+		try {
+			for (const [timezone, year] of [
+				['Asia/Tokyo', 2027],
+				['America/New_York', 2026],
+			]) {
+				kk_date.config({ timezone });
 				expect(new kk_date('Tue Jan 16 Z').getTime()).toBe(Date.UTC(year, 0, 16));
 			}
+		} finally {
+			jest.useRealTimers();
 		}
 	});
 
@@ -504,7 +515,14 @@ describe('texts that are no dates', () => {
 			}
 		}
 	};
-	const YEAR = new Date().getFullYear();
+	// (a year that ends while these tests run would be another one; not 2024, which many of the texts name)
+	const YEAR = 2026;
+	beforeEach(() => {
+		jest.useFakeTimers({ now: Date.UTC(YEAR, 11, 23, 12) });
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
 
 	// words of several languages, none of them a month
 	const NO_MONTHS = [
@@ -516,7 +534,9 @@ describe('texts that are no dates', () => {
 	]
 		.join(' ')
 		.split(' ')
-		.filter((word) => /^\p{L}+$/u.test(word));
+		.filter((word) => /^\p{L}+$/u.test(word))
+		// ("15. marrask." is 15 November in Finnish, up to ICU 75)
+		.filter((word) => !new Intl.DateTimeFormat('fi', { day: 'numeric', month: 'short' }).format(new Date(2024, 10, 15)).includes(word.toLowerCase()));
 
 	test.each([
 		['a year', (word) => `${word} 2024`],
@@ -994,6 +1014,7 @@ describe('texts that are no dates', () => {
 	});
 
 	test('a year in front of a day and a month that do not exist', () => {
+		kk_date.config({ timezone: 'UTC' }); // (31 March 2024 has no midnight in Beirut)
 		expectRejected(['2024-31-04', '2024-30-02', '2023-29-02', '04-31-2024']);
 		const wrong = [];
 		for (let month = 1; month <= 12; month++) {

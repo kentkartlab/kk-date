@@ -198,12 +198,13 @@ describe('formatting in another timezone does not ask Intl for every instant', (
 		// (both at -04:00 in July; in the timezone of the system Date answers, without any call)
 		const other = SYSTEM_TIMEZONE === 'America/New_York' ? 'America/Toronto' : 'America/New_York';
 		const texts = [];
+		kk_date.checkTimezone(other); // (the first use of a name asks Intl whether it knows it)
 		const intl = countIntlCalls();
 		try {
 			for (let i = 0; i < 1500; i++) {
 				texts.push(new kk_date(start + i * 170000).tz(other).format('YYYY-MM-DD HH:mm:ss'));
 			}
-			expect(intl.count()).toBeLessThanOrEqual(3);
+			expect(intl.count()).toBeLessThanOrEqual(3); // (three days can be in two blocks, which have three ends)
 			expect(intl.count()).toBeGreaterThan(0);
 		} finally {
 			intl.restore();
@@ -218,8 +219,17 @@ describe('formatting in another timezone does not ask Intl for every instant', (
 		const intl = countIntlCalls();
 		let texts;
 		try {
+			// What one offset of the winter costs, when nothing is known: that of the two ends of its block. Up to ICU 76 (Node.js before
+			// 22.16) the engine says only "GMT" for +00:00, and is asked for the parts of the text, too.
+			kk_date.checkTimezone('Europe/London');
+			intl.reset();
+			kk_date.getTimezoneOffset('Europe/London', new Date(Date.UTC(1990, 0, 15)));
+			const callsForOffset = intl.count() / 2;
+			const says = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/London', timeZoneName: 'longOffset' }).format(Date.UTC(2020, 0, 15));
+			expect(callsForOffset).toBe(says.endsWith('GMT') ? 3 : 1);
+			intl.reset();
 			texts = days.map((ms) => new kk_date(ms).tz('Europe/London').format('YYYY-MM-DD HH:mm:ss'));
-			expect(intl.count()).toBeLessThanOrEqual(Math.ceil(1461 / 4) + 2 + 8 * SEARCH);
+			expect(intl.count()).toBeLessThanOrEqual((Math.ceil(1461 / 4) + 2 + 8 * SEARCH) * callsForOffset);
 			intl.reset();
 			for (const ms of days) {
 				new kk_date(ms + 1000).tz('Europe/London').format('YYYY-MM-DD HH:mm:ss');

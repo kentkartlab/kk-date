@@ -110,8 +110,15 @@ describe('a time that occurs twice in the timezone of the system', () => {
 		expect(new Date(read[0]).toISOString()).toBe(moment.tz('2024-11-03 01:30', 'America/New_York').toISOString());
 	});
 
-	test('in the one this test runs in', () => {
-		const { untils, offsets } = moment.tz.zone(SYSTEM_TIMEZONE);
+	// every time the clocks went back by an hour from 1975 to 2024, with the first and with the second offset
+	test.each([
+		['America/Santiago', 25],
+		['Europe/London', 45],
+		['Australia/Sydney', 45],
+	])('in %s, year after year', (zone, atLeast) => {
+		const { untils, offsets } = moment.tz.zone(zone);
+		const rows = [];
+		const expected = [];
 		for (let i = 1; i < untils.length; i++) {
 			const [before, after] = [-offsets[i - 1] * 60000, -offsets[i] * 60000];
 			const change = untils[i - 1];
@@ -119,11 +126,16 @@ describe('a time that occurs twice in the timezone of the system', () => {
 				continue;
 			}
 			const wall = change + after + 1800000; // half an hour after the clocks have gone back
-			expect(functions.wallClockToInstant(undefined, wall, before)).toBe(wall - before);
-			expect(functions.wallClockToInstant(undefined, wall, after)).toBe(wall - after);
-			expect(functions.wallClockToInstant(undefined, wall, after - 3600000)).toBe(wall - before);
+			rows.push([wall, before], [wall, after], [wall, after - 3600000]); // (the last one is no offset of that day)
+			expected.push(wall - before, wall - after, wall - before);
 		}
+		expect(rows.length / 3).toBeGreaterThan(atLeast);
+		expect(runInZone(zone, body.replace('ROWS', JSON.stringify(rows)))).toEqual(expected);
+	});
+
+	test('a wall clock that is no number has no instant', () => {
 		expect(functions.wallClockToInstant(undefined, Number.NaN, 0)).toBeNaN();
+		expect(functions.wallClockToInstant('Asia/Tokyo', Number.NaN)).toBeNaN();
 	});
 });
 

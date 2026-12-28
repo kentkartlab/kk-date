@@ -33,10 +33,9 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('minute overflow handling', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(() => new kk_date('12:60:00')).toThrow();
-			expect(() => new kk_date('12:120:00')).toThrow();
-			expect(() => new kk_date('23:60:00')).toThrow();
+			for (const text of ['12:60:00', '12:120:00', '23:60:00']) {
+				expect(() => new kk_date(text)).toThrow('Invalid Date');
+			}
 		});
 
 		describe('Second Overflow Handling', () => {

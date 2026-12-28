@@ -1,9 +1,11 @@
 const { describe, test, expect, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { implementations } = require('./helpers/temporal');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const F = 'YYYY-MM-DD HH:mm:ss.SSS Z';
+const [, Temporal] = implementations.at(-1);
 
 /**
  * DST-safe arithmetic. Every row runs through the instance path (.tz(zone)) and the global path
@@ -390,31 +392,39 @@ describe('global-timezone parsing of every wall-clock time around DST transition
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
 	const TRANSITION_DAYS = [
-		['America/New_York', '2024-03-10'],
-		['America/New_York', '2024-11-03'],
-		['Europe/Berlin', '2024-03-31'],
-		['Europe/Berlin', '2024-10-27'],
-		['Australia/Sydney', '2024-04-06'],
-		['Australia/Sydney', '2024-04-07'],
-		['Australia/Sydney', '2024-10-05'],
-		['Australia/Sydney', '2024-10-06'],
-		['America/Santiago', '2024-04-06'],
-		['America/Santiago', '2024-09-08'],
-		['Europe/Istanbul', '2024-03-31'],
+		['America/New_York', '2024-03-10', 'forward'],
+		['America/New_York', '2024-11-03', 'back'],
+		['Europe/Berlin', '2024-03-31', 'forward'],
+		['Europe/Berlin', '2024-10-27', 'back'],
+		['Australia/Sydney', '2024-04-06', 'none'], // the day before
+		['Australia/Sydney', '2024-04-07', 'back'],
+		['Australia/Sydney', '2024-10-05', 'none'],
+		['Australia/Sydney', '2024-10-06', 'forward'],
+		['America/Santiago', '2024-04-06', 'back'], // 24:00 is 23:00 again
+		['America/Santiago', '2024-09-08', 'forward'], // at midnight
+		['Europe/Istanbul', '2024-03-31', 'none'],
 	];
-	test.each(TRANSITION_DAYS)('%s %s', (zone, day) => {
+	test.each(TRANSITION_DAYS)('%s %s (%s)', (zone, day, change) => {
 		kk_date.config({ timezone: zone });
 		const failures = [];
+		const changed = 3600000;
+		let skipped = 0; // quarters of an hour
+		let repeated = 0;
 		for (let minutes = 0; minutes < 24 * 60; minutes += 15) {
 			const wall = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
 			const parsed = new kk_date(wall);
-			const shown = intlWall(zone, parsed.getTime());
-			// existing wall times come back unchanged; times a DST gap skips move forward by the gap
-			if (shown !== wall && !(shown > wall && shown.slice(0, 10) === day)) {
-				failures.push(`${wall} -> ${shown}`);
+			// Temporal: a time that is skipped moves forward by the gap, and of one that occurs twice the first is meant
+			const expected = Temporal.PlainDateTime.from(wall.replace(' ', 'T')).toZonedDateTime(zone, { disambiguation: 'compatible' });
+			if (parsed.getTime() !== expected.epochMilliseconds) {
+				failures.push(`${wall} -> ${parsed.toISOString()}, not ${expected.toInstant()}`);
 			}
+			// every other one comes back unchanged
+			const shown = intlWall(zone, parsed.getTime());
+			skipped += shown === wall ? 0 : 1;
+			repeated += intlWall(zone, parsed.getTime() + changed) === wall ? 1 : 0;
 		}
 		expect(failures).toEqual([]);
+		expect([skipped, repeated]).toEqual(change === 'forward' ? [4, 0] : change === 'back' ? [0, 4] : [0, 0]);
 	});
 });
 

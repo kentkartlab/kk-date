@@ -31,7 +31,7 @@ const OPERATIONS = `
 			diff: own(new kk_date(Date.UTC(2026, 9, 20, 12))).diff(new kk_date(Date.UTC(2026, 9, 27, 11, 30)), 'days'),
 			offset: own(new kk_date(AT)).getTimezoneInfo().offset,
 			isDST: own(new kk_date(AT)).isDST(),
-			locale: own(new kk_date(AT)).toLocaleString({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).slice(-5),
+			locale: own(new kk_date(AT)).config({ locale: 'en' }).toLocaleString({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).slice(-5),
 		};
 	};`;
 
@@ -564,12 +564,24 @@ describe('the engine has no name for the timezone of the system', () => {
 			set: (kk_date.setTimezone(zone), new kk_date('${TEXT}').toISOString()),
 		};`;
 
-	test.each(VALUES)('TZ=%j', (tz, hours, name) => {
-		const result = runInZone(tz, BODY);
+	// With the timezone data of 2024a (Node.js 22.0.0 to 22.8.0) "Factory", its placeholder, is a name like any other
+	const knowsFactory = (() => {
+		try {
+			return new Intl.DateTimeFormat('en', { timeZone: 'Factory' }).resolvedOptions().timeZone === 'Factory';
+		} catch {
+			return false;
+		}
+	})();
+
+	test.each(VALUES)('TZ=%j', (tz, hours, usualName) => {
+		const isFactory = tz === 'Factory' && knowsFactory;
+		const name = isFactory ? 'Factory' : usualName;
+		// (toLocaleString() is in the language of the system)
+		const result = runInZone(tz, BODY, undefined, '', { LC_ALL: 'en_US.UTF-8' });
 		const at = (ms) => moment.utc(ms).utcOffset(hours);
 		const offset = hours * 3600000;
 		const read = iso(Date.UTC(2026, 6, 1, 12 - hours));
-		const abbreviation = hours === 0 ? 'UTC' : `GMT${hours < 0 ? '-' : '+'}3`;
+		const abbreviation = isFactory ? 'GMT' : hours === 0 ? 'UTC' : `GMT${hours < 0 ? '-' : '+'}3`;
 		expect(result).toEqual({
 			timezone: name,
 			userTimezone: name,

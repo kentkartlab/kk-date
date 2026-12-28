@@ -11,13 +11,14 @@ const { spawnSync } = require('node:child_process');
  * @param {string} body - function body returning a JSON-serializable value
  * @param {number} [nowMs]
  * @param {string} [before] - code that runs before kk-date is loaded, in the same scope
+ * @param {object} [env] - more environment variables, e.g. LC_ALL for the language of the system
  * @returns {*}
  */
-function runInZone(tz, body, nowMs, before = '') {
+function runInZone(tz, body, nowMs, before = '', env = {}) {
 	const index = JSON.stringify(path.join(__dirname, '..', '..', 'index.js'));
 	const pin = nowMs === undefined ? '' : `Date.now = () => ${nowMs};`;
 	const script = `${pin} ${before}; const kk_date = require(${index}); const out = (() => { ${body} })(); process.stdout.write(JSON.stringify(out));`;
-	const result = spawnSync(process.execPath, ['-e', script], { env: { ...process.env, TZ: tz }, encoding: 'utf8', timeout: 20000 });
+	const result = spawnSync(process.execPath, ['-e', script], { env: { ...process.env, ...env, TZ: tz }, encoding: 'utf8', timeout: 20000 });
 	if (result.status !== 0) {
 		throw new Error(result.stderr || `child process exited with ${result.status}`);
 	}

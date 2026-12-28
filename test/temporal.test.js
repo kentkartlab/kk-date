@@ -61,10 +61,21 @@ describe.each(implementations)('objects of Temporal (%s)', (_, Temporal) => {
 
 	test('PlainTime is today', () => {
 		kk_date.config({ timezone: 'Asia/Tokyo' });
-		const today = Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO('Asia/Tokyo').toPlainDate();
 		const time = Temporal.PlainTime.from('10:20:30.123456');
-		expect(new kk_date(time).getTime()).toBe(today.toZonedDateTime({ timeZone: 'Asia/Tokyo', plainTime: time }).epochMilliseconds);
-		expect(new kk_date(time).format('HH:mm:ss.SSS')).toBe('10:20:30.123');
+		try {
+			// a minute before and after midnight in Tokyo
+			for (const [now, today] of [
+				[Date.UTC(2026, 11, 22, 14, 59), '2026-12-22'],
+				[Date.UTC(2026, 11, 22, 15, 1), '2026-12-23'],
+			]) {
+				jest.useFakeTimers({ now });
+				const expected = Temporal.PlainDate.from(today).toZonedDateTime({ timeZone: 'Asia/Tokyo', plainTime: time });
+				expect(new kk_date(time).getTime()).toBe(expected.epochMilliseconds);
+				expect(new kk_date(time).format('YYYY-MM-DD HH:mm:ss.SSS')).toBe(`${today} 10:20:30.123`);
+			}
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	test('a PlainDateTime that occurs twice follows the disambiguation', () => {

@@ -28,10 +28,23 @@ test('the list has every timezone with such a period', () => {
 	expect(zones).toContain('America/Recife');
 });
 
+// Whether the engine has the error depends on its version, and one day it will be corrected. So that the tests can fail in every
+// engine, Date gets it here: between two such changes its local fields are those of the offset next to them.
+const WITH_THE_ERROR = `
+	for (const field of ['FullYear', 'Month', 'Date', 'Day', 'Hours', 'Minutes', 'Seconds', 'TimezoneOffset']) {
+		const original = Date.prototype['get' + field];
+		Date.prototype['get' + field] = function () {
+			const ms = this.getTime();
+			const period = PERIODS.find(([from, to]) => ms >= from && ms < to);
+			if (period === undefined) {
+				return original.call(this);
+			}
+			const offset = period[2];
+			return field === 'TimezoneOffset' ? -offset : new Date(ms + offset * 60000)['getUTC' + field]();
+		};
+	}`;
+
 describe('texts and calculations in the timezone of the system', () => {
-	// The local time of Date in the middle of the period, after dates next to it, tells whether the engine has the error
-	const ENGINE_IS_WRONG = process.version.startsWith('v22.') ? 0 : 5;
-	let wrong = 0;
 	test.each([...zonesWithShortPeriods])('%s', (zone) => {
 		const periods = shortPeriods(zone);
 		const rows = periods.flatMap(([from, to]) =>
@@ -43,13 +56,16 @@ describe('texts and calculations in the timezone of the system', () => {
 				return [local.format('YYYY-MM-DD HH:mm'), local.valueOf()];
 			}),
 		);
-		const [engineOffsets, ...read] = runInZone(
+		// the periods, with a wrong offset in minutes: the one before them, or behind them when it only differs from that
+		const wrongOffsets = periods.map(([from, to]) => {
+			const [before, inside, behind] = [from - 1, from, to].map((ms) => moment.tz(ms, zone).utcOffset());
+			return [from, to, before === inside ? behind : before];
+		});
+		const { read, hours } = runInZone(
 			zone,
 			`const periods = ${JSON.stringify(periods)};
 			const nextToThem = () => { for (const [from, to] of periods) { new Date(from - ${DAY}).getHours(); new Date(to + ${DAY}).getHours(); } };
-			nextToThem();
-			const engine = periods.map(([from, to]) => -new Date((from + to) / 2).getTimezoneOffset());
-			return [engine, ...${JSON.stringify(rows)}.map(([text, ms]) => {
+			const read = ${JSON.stringify(rows)}.map(([text, ms]) => {
 				nextToThem();
 				return [
 					new kk_date(text).getTime(),
@@ -61,9 +77,11 @@ describe('texts and calculations in the timezone of the system', () => {
 					new kk_date(ms).startOf('days').getTime(),
 					new kk_date(ms).set('hours', 5).getTime(),
 				];
-			})];`,
+			});
+			return { read, hours: PERIODS.map(([from, to]) => new Date((from + to) / 2).getHours()) };`,
+			undefined,
+			`const PERIODS = ${JSON.stringify(wrongOffsets)}; ${WITH_THE_ERROR}`,
 		);
-		wrong += periods.some(([from, to], i) => engineOffsets[i] !== moment.tz((from + to) / 2, zone).utcOffset()) ? 1 : 0;
 		expect(read).toEqual(
 			rows.map(([, ms]) => {
 				const date = DateTime.fromMillis(ms, { zone });
@@ -81,9 +99,7 @@ describe('texts and calculations in the timezone of the system', () => {
 			}),
 		);
 		expect(rows.length).toBeGreaterThan(4);
-	});
-
-	test('the error is really there, so that these tests can fail', () => {
-		expect(wrong).toBeGreaterThanOrEqual(ENGINE_IS_WRONG);
+		// (Date really is wrong there)
+		expect(hours.every((hour, i) => hour !== moment.tz((periods[i][0] + periods[i][1]) / 2, zone).hour())).toBe(true);
 	});
 });

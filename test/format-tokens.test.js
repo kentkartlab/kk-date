@@ -1,7 +1,7 @@
 const { describe, test, expect, afterEach, beforeAll, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, getTimezoneAbbreviation, compileFormat } = require('../functions');
+const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, compileFormat } = require('../functions');
 const { format_part_types, format_derived_flags, timezone_long_name_cache } = require('../constants');
 
 // Monday, day-of-year 232, ISO week 34 of 2024, Q3.
@@ -77,12 +77,22 @@ describe('weekday tokens', () => {
 		expect(new kk_date('2024-08-24').format('dd')).toBe('Sa');
 	});
 
-	test('dd is locale-aware and consistent with ddd', () => {
-		const date = new kk_date(test_datetime).config({ locale: 'de' });
-		expect(date.format('dd')).toBe(date.format('ddd').slice(0, 2));
-		expect(date.format('dd')).toHaveLength(2);
+	test.each([
+		['de', 'So Mo Di Mi Do Fr Sa'],
+		['fr', 'di lu ma me je ve sa'],
+		['es', 'do lu ma mi ju vi sá'],
+		['nl', 'zo ma di wo do vr za'],
+	])('dd in %s, like in moment', (locale, expected) => {
+		require(`moment/locale/${locale}`);
+		moment.locale('en');
+		const week = Array.from({ length: 7 }, (_, i) => Date.UTC(2024, 7, 18 + i, 12)); // from a Sunday
+		expect(week.map((day) => moment.utc(day).locale(locale).format('dd')).join(' ')).toBe(expected);
+		expect(week.map((day) => new kk_date(day).config({ locale }).format('dd')).join(' ')).toBe(expected);
+	});
+
+	test('dd in Turkish', () => {
 		// ("Pz" of "Pzt", Monday, would be Sunday to many readers: see printed-names.test.js)
-		expect(date.config({ locale: 'tr-tr' }).format('ddd dd')).toBe('Pzt Pt');
+		expect(new kk_date(test_datetime).config({ locale: 'tr-tr' }).format('ddd dd')).toBe('Pzt Pt');
 	});
 });
 
@@ -330,8 +340,10 @@ describe('zzz fallback when Intl lacks long timezone names', () => {
 	});
 
 	test('degrades to the abbreviation (Hermes-style engines)', () => {
+		let refused = 0;
 		function MockDateTimeFormat(locale, options) {
 			if (options && options.timeZoneName === 'long') {
+				refused++;
 				throw new Error('timeZoneName long not supported');
 			}
 			return new originalDateTimeFormat(locale, options);
@@ -339,9 +351,11 @@ describe('zzz fallback when Intl lacks long timezone names', () => {
 		Intl.DateTimeFormat = MockDateTimeFormat;
 		timezone_long_name_cache.clear();
 
-		// Fresh timestamp so no earlier formatter_cache entry can serve this call.
-		const date = new kk_date('2019-05-05 09:00:00');
-		expect(date.format('zzz')).toBe(getTimezoneAbbreviation('UTC', date.date));
+		// Dates no other test formats, so that no cached text can answer.
+		expect(new kk_date('2019-05-05T09:00:00Z').tz('America/New_York').format('zzz')).toBe('EDT');
+		expect(new kk_date('2019-01-05T09:00:00Z').tz('America/New_York').format('zzz')).toBe('EST');
+		expect(new kk_date('2019-05-05T09:00:00Z').tz('UTC').format('zzz')).toBe('UTC');
+		expect(refused).toBeGreaterThan(0);
 	});
 });
 

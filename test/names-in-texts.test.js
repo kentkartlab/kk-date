@@ -106,7 +106,7 @@ describe('the name of a weekday alone', () => {
 			});
 		}
 		expect(problems).toEqual([]);
-		expect(names).toBeGreaterThan(1700);
+		expect(names).toBe(7 * LANGUAGES.length);
 	});
 
 	test('and whatever the global language is', () => {
@@ -236,11 +236,13 @@ describe('strict: the weekday has to be that of the date, also when its name has
 	});
 
 	test('a name is not looked for inside of a longer word or number', () => {
-		// "Thứ 2" is Monday in Vietnamese; 23 August 2024 was a Friday
+		// "Thứ 2" is Monday in Vietnamese ("Th 2" in older versions of the engine); 23 August 2024 was a Friday
+		const [monday, friday] = [19, 23].map((day) => new Intl.DateTimeFormat('vi', { weekday: 'short' }).format(new Date(2024, 7, day)));
+		expect([monday, friday].join()).toMatch(/^Thứ? 2,Thứ? 6$/);
 		for (const [text, isWrong] of [
-			['Thứ 2, 23 August 2024', true],
-			['Thứ 6, 23 August 2024', false],
-			['Thứ 23 August 2024', false],
+			[`${monday}, 23 August 2024`, true],
+			[`${friday}, 23 August 2024`, false],
+			[`${monday.slice(0, -1)}23 August 2024`, false],
 			['segunda-feira, 23 August 2024', true],
 			['segunda-feiras, 23 August 2024', false],
 			['xsegunda-feira, 23 August 2024', false],
@@ -357,6 +359,9 @@ describe('names whose accents are characters of their own (Unicode NFD)', () => 
 	});
 
 	test('examples', () => {
+		// (its spelling is not the same in every version of the engine)
+		const bengaliFebruary = new Intl.DateTimeFormat('bn', { month: 'long' }).format(new Date(2024, 1, 15)).replace('\u09af\u09bc', '\u09df');
+		expect(bengaliFebruary).toContain('\u09df');
 		for (const [text, expected] of [
 			['23 Ağustos 2024', '2024-08-23'],
 			['15 août 2024', '2024-08-15'],
@@ -367,7 +372,7 @@ describe('names whose accents are characters of their own (Unicode NFD)', () => 
 			['Çarşamba 14.08.2024 10:30', '2024-08-14'],
 			['23 Ağustos 2024 14:30 GMT', '2024-08-23'],
 			['15 \u095eरवरी 2024', '2024-02-15'], // (Unicode never writes this letter as one, keyboards do)
-			['15 ফেব্রু\u09dfারি 2024', '2024-02-15'],
+			[`15 ${bengaliFebruary} 2024`, '2024-02-15'],
 			['15 Μαΐου 2024', '2024-05-15'],
 			['15 Foö 2024', 'Invalid Date'],
 		]) {
@@ -464,6 +469,7 @@ describe('a month and a day without a year, when the name of the month has sever
 			}
 		}
 		expect(problems).toEqual([]);
-		expect(read_back).toBeGreaterThan(4 * 240);
+		expect(LANGUAGES.length).toBeGreaterThanOrEqual(240);
+		expect(read_back).toBe(4 * LANGUAGES.length);
 	});
 });

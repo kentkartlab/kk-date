@@ -11,10 +11,13 @@ npx jest test/timezone.test.js             # one file
 npx jest -t "strict"                       # tests with this in their name
 npm run test:coverage                      # with coverage, in three timezones of the system (scripts/coverage.js)
 TZ=America/New_York npm test               # with another timezone of the system
+LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system
+npx jest --randomize                       # the tests of each file in random order
 ```
 
-Every test has to pass in every timezone of the system. Pull requests run all of them in 18 timezones and on Node.js 22,
-24 and 26 (`.github/workflows/pr-checks.yml`), and the tests of the fallback for Hermes in jobs of their own.
+Every test has to pass in every timezone and language of the system, on every day of the year, in any order and alone (`-t`). Pull
+requests run all of them in 18 timezones and on Node.js 22.0.0, 22, 24 and 26 (`.github/workflows/pr-checks.yml`), and the
+tests of the fallback for Hermes in jobs of their own.
 
 ## Writing
 
@@ -32,14 +35,21 @@ A test that passes whatever the code does hides errors.
 - **Make sure there is something to compare.** When the inputs are generated or filtered, also expect how many there are. A
   test without any assertion fails (`test/helpers/require-assertions.js`).
 - **Count instead of measuring time.** `countIntlCalls()` shows that a cache works; a time limit fails on a slow machine and
-  proves nothing on a fast one.
+  proves nothing on a fast one. Where only the time can tell, as for a pattern that never ends, take the time of the
+  processor (`process.cpuUsage()`) and a limit far from both.
 
 ### Independent of the machine
 
 - Pin the global timezone (`kk_date.config({ timezone })`) and restore it afterwards.
 - What depends on the timezone of the **system** runs in a process of its own with `runInZone()`
-  (`test/helpers/run-in-zone.js`).
-- What depends on the current date uses fake timers.
+  (`test/helpers/run-in-zone.js`), and so does what depends on its language (`LC_ALL`).
+- What depends on the current date uses fake timers. That includes every time without a date (`'14:30'`) and every date
+  without a year: on some days a timezone has no midnight, or an hour twice. `pinToOrdinaryDay()` (`test/helpers/ordinary-day.js`)
+  takes a day on which no clock changes.
+- The settings and caches of the library stay as the test before left them. A test that needs a library nobody has
+  configured loads a copy of its own (`jest.isolateModules()`).
+- Names, offsets and the list of timezones are data of the engine and differ between versions of Node.js: ask `Intl` what to
+  expect.
 - `test/helpers/temporal.js` has the polyfill of Temporal, and the engine's own where there is one (Node.js 26).
 
 ## Contracts

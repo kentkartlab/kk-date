@@ -176,10 +176,13 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 		const deviations = (DEVIATIONS[timezone] ?? '')
 			.split(' ')
 			.flatMap((period) => (period === '' ? [] : [period.split('/').map((day) => at(day).getTime())]));
+		// Days for which the engine has other data. isDST() also looks at the years around a day, up to the third January after its
+		// year: near such a day it cannot be compared either.
+		const otherData = [];
+		const hasOtherData = (ms, [, offset]) => kk_date.getTimezoneOffset(timezone, new Date(ms)) !== offset * 60000;
 		const check = (ms, current, isDeviation) => {
-			const [, offset, isdst, rearguard = isdst] = current;
-			// (an engine with other data about this day)
-			if (kk_date.getTimezoneOffset(timezone, new Date(ms)) !== offset * 60000) {
+			const [, , isdst, rearguard = isdst] = current;
+			if (otherData.some((other) => Math.abs(other - ms) < 4 * 366 * DAY)) {
 				withOtherData++;
 				return;
 			}
@@ -197,6 +200,24 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 			days.push(ms);
 		}
 		days.sort((a, b) => a - b);
+		for (let i = 0, next = 0; next < days.length; next++) {
+			while (i + 1 < changes.length && changes[i + 1][0] <= days[next]) {
+				i++;
+			}
+			if (hasOtherData(days[next], changes[i])) {
+				otherData.push(days[next]);
+			}
+		}
+		for (let j = 1; j < changes.length; j++) {
+			for (const [ms, current] of [
+				[changes[j][0] - 1000, changes[j - 1]],
+				[changes[j][0], changes[j]],
+			]) {
+				if (hasOtherData(ms, current)) {
+					otherData.push(ms);
+				}
+			}
+		}
 		let i = 0;
 		for (const ms of days) {
 			while (i + 1 < changes.length && changes[i + 1][0] <= ms) {
@@ -216,7 +237,7 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 	}
 	expect(wrong).toEqual([]);
 	expect(compared).toBeGreaterThan(170000);
-	expect(withOtherData).toBeLessThan(500);
+	expect(withOtherData).toBeLessThan(0.02 * compared); // (Node.js 22.0.0 has the data of early 2024)
 });
 
 describe('how isDST() finds out', () => {

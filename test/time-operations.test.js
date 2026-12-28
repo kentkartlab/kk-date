@@ -215,11 +215,14 @@ describe('Time Operations Tests', () => {
 
 	describe('Time Utility Operations', () => {
 		test('clone time', () => {
-			const originalTime = new kk_date('12:30:45');
-			const clonedTime = new kk_date(originalTime.date);
-
-			expect(clonedTime.format('HH:mm:ss')).toBe(originalTime.format('HH:mm:ss'));
-			expect(clonedTime).not.toBe(originalTime); // Different objects
+			const originalTime = new kk_date('2024-08-23 12:30:45');
+			for (const clonedTime of [new kk_date(originalTime), originalTime.clone(), new kk_date(originalTime.date)]) {
+				expect(clonedTime).not.toBe(originalTime);
+				expect(clonedTime.toISOString()).toBe('2024-08-23T12:30:45.000Z');
+				clonedTime.add(1, 'hours');
+				expect(clonedTime.toISOString()).toBe('2024-08-23T13:30:45.000Z');
+				expect(originalTime.toISOString()).toBe('2024-08-23T12:30:45.000Z');
+			}
 		});
 
 		test('get time components', () => {

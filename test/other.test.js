@@ -14,7 +14,7 @@ describe('kk_date diff', () => {
 	});
 
 	test('diff range', () => {
-		expect(new kk_date(`${test_date}`).add(-1, 'months').diff_range('2024-09-19', 'months')).toHaveLength(3);
+		expect(new kk_date(`${test_date}`).add(-1, 'months').diff_range('2024-09-19', 'months')).toEqual(['2024-07-19', '2024-08-19', '2024-09-19']);
 	});
 });
 
@@ -31,12 +31,16 @@ describe('kk_date set date', () => {
 describe('kk_date date checks', () => {
 	test('is between', () => {
 		expect(new kk_date(`${test_date} ${test_time}`).isBetween('2024-08-19', '2024-08-19 23:51')).toBe(true);
+		expect(new kk_date(`${test_date} ${test_time}`).isBetween('2024-08-19', '2024-08-19 23:50')).toBe(false);
 	});
 	test('is between with minutes unit', () => {
 		expect(new kk_date(`${test_date} ${test_time}`).isBetween('2024-08-19', '2024-08-19 23:51', 'minutes')).toBe(true);
+		expect(new kk_date(`${test_date} ${test_time}`).isBetween('2024-08-19', '2024-08-19 23:50', 'minutes')).toBe(true); // (23:50:59)
+		expect(new kk_date(`${test_date} ${test_time}`).isBetween('2024-08-19', '2024-08-19 23:49', 'minutes')).toBe(false);
 	});
 	test('is same', () => {
 		expect(new kk_date(`${test_date} ${test_time}`).isSame(`${test_date} ${test_time}`)).toBe(true);
+		expect(new kk_date(`${test_date} ${test_time}`).isSame(`${test_date} 23:50:58`)).toBe(false);
 	});
 });
 

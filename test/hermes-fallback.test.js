@@ -1,5 +1,5 @@
-const KkDate = require('../index');
 const { getTimezoneOffset } = require('../functions');
+const { runInZone } = require('./helpers/run-in-zone');
 
 describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 	describe('Normal operation (longOffset supported)', () => {
@@ -158,67 +158,84 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 		});
 	});
 
-	describe('endOf/startOf with fallback', () => {
-		it('endOf months should return correct date for December', () => {
-			const result = new KkDate('2025-12-23').endOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2025-12-31');
+	// The same with calculations. Without longOffset, as in older versions of Hermes, and with HermesInternal, which keeps
+	// kk-date from using the local time of Date: every offset comes from the fallback, also that of the system timezone.
+	describe('calculations with the fallback', () => {
+		const originalDateTimeFormat = Intl.DateTimeFormat;
+		const F = 'YYYY-MM-DD HH:mm:ss.SSS Z';
+		let hermes;
+		let refused;
+
+		beforeEach(() => {
+			refused = 0;
+			globalThis.HermesInternal = {};
+			Intl.DateTimeFormat = function DateTimeFormat(locale, options) {
+				if (options && options.timeZoneName === 'longOffset') {
+					refused++;
+					throw new RangeError('Value longOffset out of range for Intl.DateTimeFormat options property timeZoneName');
+				}
+				return new originalDateTimeFormat(locale, options);
+			};
+			Intl.DateTimeFormat.prototype = originalDateTimeFormat.prototype;
+			jest.isolateModules(() => {
+				hermes = require('../index');
+			});
 		});
 
-		it('endOf months should return correct date for February (leap year)', () => {
-			const result = new KkDate('2024-02-15').endOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2024-02-29');
+		afterEach(() => {
+			Intl.DateTimeFormat = originalDateTimeFormat;
+			delete globalThis.HermesInternal;
+			expect(refused).toBeGreaterThan(0); // the fallback was really needed
 		});
 
-		it('endOf months should return correct date for February (non-leap year)', () => {
-			const result = new KkDate('2025-02-15').endOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2025-02-28');
+		it.each([
+			['2025-12-23', 'months', '2025-12-01 00:00:00.000 -05:00', '2025-12-31 23:59:59.999 -05:00'],
+			['2024-02-15', 'months', '2024-02-01 00:00:00.000 -05:00', '2024-02-29 23:59:59.999 -05:00'], // leap year
+			['2025-02-15', 'months', '2025-02-01 00:00:00.000 -05:00', '2025-02-28 23:59:59.999 -05:00'],
+			['2025-06-15', 'years', '2025-01-01 00:00:00.000 -05:00', '2025-12-31 23:59:59.999 -05:00'],
+			['2025-12-31', 'days', '2025-12-31 00:00:00.000 -05:00', '2025-12-31 23:59:59.999 -05:00'], // the last day of a year
+			['2025-03-09', 'days', '2025-03-09 00:00:00.000 -05:00', '2025-03-09 23:59:59.999 -04:00'], // the clocks go forward
+			['2025-11-02', 'days', '2025-11-02 00:00:00.000 -04:00', '2025-11-02 23:59:59.999 -05:00'], // the clocks go back
+		])('%s in New York: start and end in %s', (day, unit, start, end) => {
+			hermes.config({ timezone: 'America/New_York' });
+			expect(new hermes(day).startOf(unit).format(F)).toBe(start);
+			expect(new hermes(day).endOf(unit).format(F)).toBe(end);
 		});
 
-		it('startOf months should return correct date', () => {
-			const result = new KkDate('2025-12-23').startOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2025-12-01');
-		});
-
-		it('endOf years should return correct date', () => {
-			const result = new KkDate('2025-06-15').endOf('years').format('YYYY-MM-DD');
-			expect(result).toBe('2025-12-31');
+		it('several operations in a row, across changes of the clocks', () => {
+			const date = new hermes('2025-06-15T12:00:00Z').tz('America/New_York');
+			expect(date.startOf('months').endOf('months').format(F)).toBe('2025-06-30 23:59:59.999 -04:00');
+			expect(date.add(5, 'months').format(F)).toBe('2025-11-30 23:59:59.999 -05:00');
+			expect(date.set('months', 2).add(-24, 'hours').format(F)).toBe('2025-03-29 23:59:59.999 -04:00');
 		});
 	});
 
-	describe('Edge cases', () => {
-		it('should handle year boundary correctly', () => {
-			const result = new KkDate('2025-12-31').endOf('days').format('YYYY-MM-DD HH:mm:ss');
-			expect(result).toBe('2025-12-31 23:59:59');
-		});
-
-		it('should handle DST transition dates', () => {
-			// March DST transition in US
-			const marchDate = new Date('2025-03-09T12:00:00Z');
-			const offsetMarch = getTimezoneOffset('America/New_York', marchDate);
-
-			// November DST transition in US
-			const novDate = new Date('2025-11-02T12:00:00Z');
-			const offsetNov = getTimezoneOffset('America/New_York', novDate);
-
-			// EDT (summer) is UTC-4, EST (winter) is UTC-5
-			expect(offsetMarch).toBe(-4 * 60 * 60 * 1000); // EDT
-			expect(offsetNov).toBe(-5 * 60 * 60 * 1000); // EST
-		});
-
-		it('should handle timezone with global config', () => {
-			KkDate.config({ timezone: 'UTC' });
-			const result = new KkDate('2025-12-23').endOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2025-12-31');
-
-			// Reset
-			KkDate.config({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-		});
-
-		it('should handle multiple sequential operations', () => {
-			const date = new KkDate('2025-06-15');
-			const result = date.startOf('months').endOf('months').format('YYYY-MM-DD');
-			expect(result).toBe('2025-06-30');
-		});
+	// (in a process of its own: a machine in UTC has no offset to ask for)
+	it('calculations in the timezone of the system, with the fallback', () => {
+		const { shown, refused } = runInZone(
+			'America/New_York',
+			`const F = 'YYYY-MM-DD HH:mm:ss Z';
+			const date = () => new kk_date('2024-03-09 10:30:00'); // the day before the clocks go forward
+			const shown = [date(), date().add(1, 'days'), date().add(24, 'hours'), date().add(1, 'days').startOf('days'), date().endOf('months')].map((d) => d.format(F));
+			return { shown, refused };`,
+			undefined,
+			`let refused = 0;
+			globalThis.HermesInternal = {};
+			const Original = Intl.DateTimeFormat;
+			Intl.DateTimeFormat = function DateTimeFormat(locale, options) {
+				if (options?.timeZoneName === 'longOffset') { refused++; throw new RangeError('Value longOffset out of range'); }
+				return new Original(locale, options);
+			};
+			Intl.DateTimeFormat.prototype = Original.prototype;`,
+		);
+		expect(shown).toEqual([
+			'2024-03-09 10:30:00 -05:00',
+			'2024-03-10 10:30:00 -04:00',
+			'2024-03-10 11:30:00 -04:00',
+			'2024-03-10 00:00:00 -05:00',
+			'2024-03-31 23:59:59 -04:00',
+		]);
+		expect(refused).toBeGreaterThan(0);
 	});
 
 	describe('Timezone offset consistency', () => {

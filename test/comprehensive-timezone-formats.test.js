@@ -222,28 +222,21 @@ describe('Comprehensive Timezone Format Tests', () => {
 
 	describe('DST (Daylight Saving Time) Edge Cases', () => {
 		test('DST transition - spring forward', () => {
-			// March 10, 2024 - DST starts in US (spring forward)
-			// At 06:00 UTC, it's still 01:00 EST (before DST starts)
-			const dstStartTime = '2024-03-10T06:00:00.000Z';
-
-			const utcDate = new kk_date(dstStartTime);
-			const nyDate = new kk_date(dstStartTime).tz('America/New_York');
-
-			expect(`${utcDate.format('YYYY-MM-DD')} ${utcDate.format('HH:mm')}`).toBe('2024-03-10 06:00');
-			expect(`${nyDate.format('YYYY-MM-DD')} ${nyDate.format('HH:mm')}`).toBe('2024-03-10 01:00'); // EST
+			// March 10, 2024: at 07:00 UTC the clocks of New York go from 02:00 EST to 03:00 EDT
+			const inNewYork = (instant) => new kk_date(instant).tz('America/New_York').format('YYYY-MM-DD HH:mm:ss z');
+			expect(inNewYork('2024-03-10T06:00:00.000Z')).toBe('2024-03-10 01:00:00 EST');
+			expect(inNewYork('2024-03-10T06:59:59.999Z')).toBe('2024-03-10 01:59:59 EST');
+			expect(inNewYork('2024-03-10T07:00:00.000Z')).toBe('2024-03-10 03:00:00 EDT');
+			expect(inNewYork('2024-03-10T08:00:00.000Z')).toBe('2024-03-10 04:00:00 EDT');
 		});
 
 		test('DST transition - fall back', () => {
-			// November 3, 2024 - DST ends in US (fall back)
-			// Before DST: UTC 06:00 = EDT 02:00
-			// After DST: UTC 06:00 = EST 01:00
-			const dstEndTime = '2024-11-03T06:00:00.000Z';
-
-			const utcDate = new kk_date(dstEndTime);
-			const nyDate = new kk_date(dstEndTime).tz('America/New_York');
-
-			expect(`${utcDate.format('YYYY-MM-DD')} ${utcDate.format('HH:mm')}`).toBe('2024-11-03 06:00');
-			expect(`${nyDate.format('YYYY-MM-DD')} ${nyDate.format('HH:mm')}`).toBe('2024-11-03 01:00'); // EST
+			// November 3, 2024: at 06:00 UTC the clocks of New York go from 02:00 EDT back to 01:00 EST
+			const inNewYork = (instant) => new kk_date(instant).tz('America/New_York').format('YYYY-MM-DD HH:mm:ss z');
+			expect(inNewYork('2024-11-03T05:00:00.000Z')).toBe('2024-11-03 01:00:00 EDT');
+			expect(inNewYork('2024-11-03T05:59:59.999Z')).toBe('2024-11-03 01:59:59 EDT');
+			expect(inNewYork('2024-11-03T06:00:00.000Z')).toBe('2024-11-03 01:00:00 EST');
+			expect(inNewYork('2024-11-03T07:00:00.000Z')).toBe('2024-11-03 02:00:00 EST');
 		});
 	});
 
@@ -251,23 +244,13 @@ describe('Comprehensive Timezone Format Tests', () => {
 		test('Chaining timezone conversions', () => {
 			const date = new kk_date(baseUtcTime);
 
-			// Start with UTC (UTC format ignores system timezone)
-			expect(date.format('HH:mm')).toBe('10:00');
+			expect(date.format('YYYY-MM-DD HH:mm Z')).toBe('2024-08-23 10:00 +00:00');
 
-			// Convert to New York
-			date.tz('America/New_York');
-			expect(date.format('HH:mm')).toBe('06:00');
-
-			// Note: Chaining timezone conversions has limitations
-			// Each tz() call modifies the internal date object
-			// For accurate chaining, create new instances for each timezone
-			const malaysiaDate = new kk_date(baseUtcTime).tz('Asia/Kuala_Lumpur');
-			expect(malaysiaDate.format('HH:mm')).toBe('18:00');
-
-			// Note: UTC conversion back is not working correctly yet
-			// This is a known limitation - tz('UTC') doesn't restore original UTC time
-			// date.tz('UTC');
-			// expect(date.format('HH:mm')).toBe('10:00');
+			// tz() changes the timezone the instance is shown in, and never the instant: any number of them in a row
+			expect(date.tz('America/New_York').format('YYYY-MM-DD HH:mm Z')).toBe('2024-08-23 06:00 -04:00');
+			expect(date.tz('Asia/Kuala_Lumpur').format('YYYY-MM-DD HH:mm Z')).toBe('2024-08-23 18:00 +08:00');
+			expect(date.tz('UTC').format('YYYY-MM-DD HH:mm Z')).toBe('2024-08-23 10:00 +00:00');
+			expect(date.toISOString()).toBe(baseUtcTime);
 		});
 
 		test('Timezone info consistency', () => {

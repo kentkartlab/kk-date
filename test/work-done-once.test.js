@@ -1,0 +1,319 @@
+const { describe, test, expect, afterEach } = require('@jest/globals');
+const { runInZone } = require('./helpers/run-in-zone');
+
+// Shortcuts that change no result: when one of them is lost, everything is only slower and no other test notices. The work is
+// counted here (which functions are reached, what is created), not the time.
+
+const YEAR = 366 * 86400000;
+
+afterEach(() => {
+	jest.useRealTimers();
+	jest.restoreAllMocks();
+	jest.dontMock('../src/parse/date-text');
+	jest.dontMock('../src/parse/iso');
+	jest.dontMock('../src/timezone/wall-clock');
+});
+
+/**
+ * A copy of the library whose module `name` counts how often its functions are called.
+ *
+ * @param {string} name
+ * @returns {{kk_date: Function, called: (functions: string[], run: () => void) => number}}
+ */
+function loadCounting(name) {
+	const calls = {};
+	const actual = jest.requireActual(name);
+	jest.doMock(name, () =>
+		Object.fromEntries(
+			Object.entries(actual).map(([key, value]) => {
+				if (typeof value !== 'function') {
+					return [key, value];
+				}
+				calls[key] = 0;
+				return [
+					key,
+					(...args) => {
+						calls[key]++;
+						return value(...args);
+					},
+				];
+			}),
+		),
+	);
+	let kk_date;
+	jest.isolateModules(() => {
+		kk_date = require('../index');
+	});
+	const sum = (functions) => functions.reduce((total, key) => total + calls[key], 0);
+	return {
+		kk_date,
+		called: (functions, run) => {
+			const before = sum(functions);
+			run();
+			return sum(functions) - before;
+		},
+	};
+}
+
+describe('ISO texts of the usual lengths', () => {
+	const USUAL = ['2024-08-23T10:30:00Z', '2024-08-23T10:30:00.123Z', '2024-08-23T10:30:00', '1999-12-31T23:59:59.999Z'];
+
+	test('are read without the parser for all other ISO texts', () => {
+		const { kk_date, called } = loadCounting('../src/parse/iso');
+		const read = (texts) => called(['parseIso'], () => texts.map((text) => new kk_date(text)));
+		expect(read(USUAL)).toBe(0);
+		// (the counter works)
+		expect(read(['2024-W34-5', '20240823T1030'])).toBe(2);
+	});
+
+	test('are read without the parser for all other texts', () => {
+		const { kk_date, called } = loadCounting('../src/parse/date-text');
+		const read = (texts) => called(['readDateText'], () => texts.map((text) => new kk_date(text)));
+		expect(read(USUAL)).toBe(0);
+		// (the counter works)
+		expect(read(['Fri, 23 Aug 2024 10:30:00 GMT', 'Aug 23, 2024 10:30', '2024/8/23 10:30 +03:00'])).toBeGreaterThanOrEqual(3);
+	});
+});
+
+test('which day is today is found out once a day, for each change of the timezone', () => {
+	const { kk_date, called } = loadCounting('../src/timezone/wall-clock');
+	const read = (times) =>
+		called(['toWallClock'], () => {
+			for (let i = 0; i < times; i++) {
+				new kk_date('14:30');
+				new kk_date('15 March');
+			}
+		});
+	jest.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) });
+	kk_date.config({ timezone: 'Asia/Tokyo' });
+	expect(read(1)).toBe(1);
+	expect(read(20)).toBe(0);
+	jest.setSystemTime(Date.UTC(2026, 5, 15, 14, 59)); // 23:59 in Tokyo
+	expect(read(20)).toBe(0);
+	jest.setSystemTime(Date.UTC(2026, 5, 15, 15));
+	expect(read(20)).toBe(1);
+	expect(new kk_date('14:30').format('YYYY-MM-DD HH:mm')).toBe('2026-06-16 14:30');
+	kk_date.config({ timezone: 'America/New_York' });
+	expect(read(20)).toBe(1);
+	expect(new kk_date('14:30').format('YYYY-MM-DD HH:mm')).toBe('2026-06-15 14:30');
+});
+
+// In the timezone of the system, Date itself calculates, and no offset is looked up. (Not in UTC, where nothing has to be
+// calculated, nor where the local time of Date has errors: see short-dst-periods.test.js.)
+test('calculations in the timezone of the system do not go through its wall clock', () => {
+	const counts = runInZone(
+		'Europe/Berlin',
+		`const at = (days) => new kk_date(Date.UTC(2024, 0, 15, 12) + days * 86400000);
+		const work = {
+			startOf: () => { for (const unit of ['days', 'weeks', 'months', 'years']) { at(1).startOf(unit); } },
+			endOf: () => { for (const unit of ['days', 'weeks', 'months', 'years']) { at(1).endOf(unit); } },
+			add: () => { at(1).add(1, 'days'); at(1).add(2, 'weeks'); at(1).add(1, 'months'); at(1).add(-1, 'years'); },
+			set: () => { at(1).set('hours', 5); at(1).set('days', 3); at(1).set('months', 5); },
+			'startOf elsewhere': () => at(1).tz('Asia/Tokyo').startOf('days'),
+			'endOf elsewhere': () => at(1).tz('Asia/Tokyo').endOf('days'),
+			'add elsewhere': () => at(1).tz('Asia/Tokyo').add(1, 'days'),
+			'set elsewhere': () => at(1).tz('Asia/Tokyo').set('hours', 5),
+		};
+		return Object.fromEntries(Object.entries(work).map(([name, run]) => { calls = 0; run(); return [name, calls]; }));`,
+		undefined,
+		`let calls = 0;
+		const wallClock = require(${JSON.stringify(require.resolve('../src/timezone/wall-clock'))});
+		for (const name of Object.keys(wallClock).filter((name) => /^toWallClock$|Instant$/.test(name))) { // (the conversions)
+			const original = wallClock[name];
+			wallClock[name] = (...args) => { calls++; return original(...args); };
+		}`,
+	);
+	for (const name of ['startOf', 'endOf', 'add', 'set']) {
+		expect([name, counts[name]]).toEqual([name, 0]);
+		expect(counts[`${name} elsewhere`]).toBeGreaterThan(0); // (the counter works)
+	}
+});
+
+test('a template of isValid() is compiled once', () => {
+	const kk_date = require('../index');
+	const Original = globalThis.RegExp;
+	let created = 0;
+	const createdBy = (run) => {
+		created = 0;
+		globalThis.RegExp = new Proxy(Original, {
+			construct: (target, args) => {
+				created++;
+				return new target(...args);
+			},
+		});
+		try {
+			run();
+		} finally {
+			globalThis.RegExp = Original;
+		}
+		return created;
+	};
+	const check = (day) => kk_date.isValid(`${day} / 08 / 2024`, 'DD [/] MM [/] YYYY');
+	expect(createdBy(() => check('01'))).toBeGreaterThan(0);
+	const answers = [];
+	expect(
+		createdBy(() => {
+			for (const day of ['02', '31', '32', 'x', '03']) {
+				answers.push(check(day));
+			}
+		}),
+	).toBe(0);
+	expect(answers).toEqual([true, true, false, false, true]);
+});
+
+test('dates and times of digits are checked and read without a regular expression', () => {
+	const kk_date = require('../index');
+	const timezone = kk_date.getTimezone();
+	kk_date.config({ timezone: 'UTC' }); // (the offset of another one can be a text of Intl)
+	const texts = {
+		'YYYY-MM-DD': '2024-08-23',
+		'YYYY-MM-DD HH:mm': '2024-08-23 10:30',
+		'YYYY-MM-DD HH:mm:ss': '2024-08-23 10:30:15',
+		'YYYY.MM.DD': '2024.08.23',
+		'YYYY.MM.DD HH:mm': '2024.08.23 10:30',
+		'YYYY.MM.DD HH:mm:ss': '2024.08.23 10:30:15',
+		'DD.MM.YYYY': '23.08.2024',
+		'DD.MM.YYYY HH:mm': '23.08.2024 10:30',
+		'DD.MM.YYYY HH:mm:ss': '23.08.2024 10:30:15',
+		'DD-MM-YYYY': '23-08-2024',
+		'DD-MM-YYYY HH:mm': '23-08-2024 10:30',
+		'DD-MM-YYYY HH:mm:ss': '23-08-2024 10:30:15',
+		'HH:mm': '10:30',
+		'HH:mm:ss': '10:30:15',
+		'HH:mm:ss.SSS': '10:30:15.123',
+		YYYYMMDD: '20240823',
+		'YYYY-MM': '2024-08',
+	};
+	const uses = ['exec', 'test'].map((method) => jest.spyOn(RegExp.prototype, method));
+	const usesBy = (run) => {
+		const count = () => uses[0].mock.calls.length + uses[1].mock.calls.length;
+		const before = count();
+		run();
+		return count() - before;
+	};
+	const counts = Object.entries(texts).map(([format, text]) => [
+		format,
+		usesBy(() => kk_date.isValid(text, format)),
+		usesBy(() => kk_date.isValid(text, format, true)),
+		usesBy(() => new kk_date(text)),
+	]);
+	const byName = usesBy(() => kk_date.isValid('23 August 2024', 'DD MMMM YYYY'));
+	jest.restoreAllMocks(); // (expect() has regular expressions of its own)
+	kk_date.config({ timezone });
+	expect(counts).toEqual(Object.keys(texts).map((format) => [format, 0, 0, 0]));
+	expect(byName).toBeGreaterThan(0); // (the counter works)
+});
+
+test('the settings of an instance are looked up by its first format(), and again when they change', () => {
+	const kk_date = require('../index');
+	const { global_config } = require('../constants');
+	const NAMES = ['locale', 'weekStartDay'];
+	const values = Object.fromEntries(NAMES.map((name) => [name, global_config[name]]));
+	let reads = 0;
+	const readsOf = (run) => {
+		reads = 0;
+		run();
+		return reads;
+	};
+	for (const name of NAMES) {
+		Object.defineProperty(global_config, name, {
+			configurable: true,
+			enumerable: true,
+			get: () => {
+				reads++;
+				return values[name];
+			},
+			set: (value) => {
+				values[name] = value;
+			},
+		});
+	}
+	try {
+		const date = new kk_date('2024-08-23 10:30');
+		expect(readsOf(() => date.format('YYYY-MM-DD'))).toBeGreaterThan(0);
+		// (none of these tokens has anything to do with a language or a week)
+		expect(readsOf(() => date.format('YYYY-MM-DD'))).toBe(0);
+		expect(readsOf(() => date.format('DD.MM.YYYY HH:mm'))).toBe(0);
+		date.config({ weekStartDay: 1 });
+		expect(date.format('e')).toBe('4');
+		kk_date.config({ locale: 'de' });
+		expect(readsOf(() => expect(date.format('dddd')).toBe('Freitag'))).toBeGreaterThan(0);
+		expect(readsOf(() => expect(date.format('dddd')).toBe('Freitag'))).toBe(0);
+	} finally {
+		kk_date.config({ locale: 'en' });
+		for (const name of NAMES) {
+			Object.defineProperty(global_config, name, { configurable: true, enumerable: true, writable: true, value: values[name] });
+		}
+	}
+});
+
+test('zzz creates one formatter for a timezone and a language', () => {
+	const kk_date = require('../index');
+	const show = (i, locale) => new kk_date(Date.UTC(2024, 0, 1) + i * 86400000).tz('Antarctica/Casey').config({ locale }).format('zzz');
+	kk_date.prepare({ timezones: ['Antarctica/Casey'], locales: ['fr', 'it'] });
+	const DateTimeFormat = jest.spyOn(Intl, 'DateTimeFormat');
+	const names = new Set();
+	names.add(show(0, 'fr'));
+	expect(DateTimeFormat).toHaveBeenCalledTimes(1);
+	names.add(show(0, 'it'));
+	expect(DateTimeFormat).toHaveBeenCalledTimes(2);
+	for (let i = 1; i < 60; i++) {
+		names.add(show(i, 'fr')).add(show(i, 'it'));
+	}
+	expect(DateTimeFormat).toHaveBeenCalledTimes(2);
+	expect(names.size).toBeGreaterThanOrEqual(2);
+});
+
+describe('prepare() knows the offsets from a year ago to a year ahead', () => {
+	// The offsets are known in blocks of four days, so on some days those of a day more are, too: four days in a row show it.
+	// There is a 29 February between each of them and the same day a year later, or a year earlier.
+	test.each([
+		['a year ahead', [2027, 5, 10], 1],
+		['a year ago', [2028, 5, 10], -1],
+	])('%s', (_name, [year, month, day], sign) => {
+		const kk_date = require('../index');
+		const { timezone_cache } = require('../constants');
+		const asked = [];
+		const format = jest.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get');
+		for (let i = 0; i < 4; i++) {
+			const now = Date.UTC(year, month, day + i, 12);
+			const other = Date.UTC(year + sign, month, day + i, 12);
+			expect(Math.abs(other - now)).toBe(YEAR);
+			jest.useFakeTimers({ now });
+			timezone_cache.clear();
+			kk_date.prepare({ timezones: ['America/New_York'] });
+			format.mockClear();
+			for (const ms of [other, now]) {
+				expect(kk_date.getTimezoneOffset('America/New_York', new Date(ms))).toBe(-4 * 3600000);
+			}
+			asked.push(format.mock.calls.length);
+			jest.useRealTimers();
+		}
+		expect(asked).toEqual([0, 0, 0, 0]);
+		// (without it, Intl is asked)
+		timezone_cache.clear();
+		format.mockClear();
+		kk_date.getTimezoneOffset('America/New_York', new Date(0));
+		expect(format.mock.calls.length).toBeGreaterThan(0);
+	});
+});
+
+test('a text in the cache is parsed and stored once', () => {
+	const kk_date = require('../index');
+	const nopeRedis = require('../nope-redis');
+	try {
+		kk_date.caching({ status: true });
+		const store = jest.spyOn(nopeRedis, 'setItemSync');
+		for (const text of ['23.08.2024 10:30', '2024-08-23 10:30:15', '23 August 2024', '8/23/2024', 'Fri, 23 Aug 2024 10:30:00 GMT']) {
+			store.mockClear();
+			const expected = new kk_date(text).getTime();
+			expect([text, store.mock.calls.length]).toEqual([text, 1]);
+			for (let i = 0; i < 5; i++) {
+				expect(new kk_date(text).getTime()).toBe(expected);
+			}
+			expect([text, store.mock.calls.length]).toEqual([text, 1]);
+		}
+	} finally {
+		kk_date.caching({ status: false });
+	}
+});

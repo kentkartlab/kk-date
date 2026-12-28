@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { format_types } = require('../constants');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const STRICT = { strict: true };
@@ -12,6 +13,7 @@ function reset() {
 }
 beforeEach(reset);
 afterAll(reset);
+pinToOrdinaryDay(); // (times of today, and dates in the current year)
 
 const pad = (value) => String(value).padStart(2, '0');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -108,6 +110,7 @@ describe('strict: a date that does not exist is invalid', () => {
 
 describe('strict: a weekday that is not that of the date is invalid', () => {
 	test('in every place a weekday can be, in several languages', () => {
+		kk_date.config({ timezone: 'UTC' }); // (one of them has a timezone: at UTC+14 it is the next day)
 		// 23 August 2024 was a Friday
 		for (const [right, wrong] of [
 			['Friday, 23 August 2024', 'Monday, 23 August 2024'],
@@ -229,9 +232,17 @@ describe('strict with a format follows moment strict', () => {
 	});
 
 	test('a day the current month does not have is invalid without a month', () => {
-		const daysInMonth = moment().daysInMonth();
-		for (const day of [28, 29, 30, 31]) {
-			expect(`${day} ${!outcome(String(day), 'DD', STRICT).startsWith('Invalid')}`).toBe(`${day} ${day <= daysInMonth}`);
+		for (const [now, daysInMonth] of [
+			[new Date(2024, 0, 17, 12), 31],
+			[new Date(2024, 1, 15, 12), 29],
+			[new Date(2023, 1, 15, 12), 28],
+			[new Date(2024, 5, 15, 12), 30],
+		]) {
+			jest.setSystemTime(now);
+			expect(moment().daysInMonth()).toBe(daysInMonth);
+			for (const day of [28, 29, 30, 31]) {
+				expect(`${day} ${!outcome(String(day), 'DD', STRICT).startsWith('Invalid')}`).toBe(`${day} ${day <= daysInMonth}`);
+			}
 		}
 	});
 
@@ -240,7 +251,7 @@ describe('strict with a format follows moment strict', () => {
 		try {
 			// a Tuesday, a Sunday and a Saturday next to the ends of a month and a year
 			for (const now of [new Date(2026, 11, 1, 12), new Date(2026, 7, 30, 12), new Date(2026, 0, 31, 12), new Date(2026, 11, 31, 12)]) {
-				jest.useFakeTimers({ now });
+				jest.setSystemTime(now);
 				for (let weekStartDay = 0; weekStartDay <= 6; weekStartDay++) {
 					kk_date.config({ weekStartDay });
 					const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() - weekStartDay + 7) % 7));
@@ -254,7 +265,6 @@ describe('strict with a format follows moment strict', () => {
 				}
 			}
 		} finally {
-			jest.useRealTimers();
 			kk_date.config({ weekStartDay: 0 });
 		}
 	});

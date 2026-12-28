@@ -1,0 +1,125 @@
+const { describe, test, expect } = require('@jest/globals');
+const moment = require('moment-timezone');
+const kk_date = require('../index');
+const { format_types } = require('../constants');
+
+const pad = (n) => String(n).padStart(2, '0');
+const HOURS = Array.from({ length: 31 }, (_, hour) => pad(hour));
+
+describe('hours in the default mode', () => {
+	// the API reference: up to 29, for trips after midnight, and up to 23 in five formats
+	const UP_TO_23 = {
+		'YYYY-MM-DD HH': (hour) => `2024-08-23 ${hour}`,
+		'YYYY.MM.DD HH': (hour) => `2024.08.23 ${hour}`,
+		'DD-MM-YYYY HH': (hour) => `23-08-2024 ${hour}`,
+		YYYYMMDDHHmmss: (hour) => `20240823${hour}3015`,
+		'YYYY-MM-DDTHH:mm:ss': (hour) => `2024-08-23T${hour}:30:15`,
+	};
+	const UP_TO_29 = {
+		'YYYY-MM-DD HH:mm': (hour) => `2024-08-23 ${hour}:30`,
+		'YYYY.MM.DD HH:mm': (hour) => `2024.08.23 ${hour}:30`,
+		'DD.MM.YYYY HH:mm:ss': (hour) => `23.08.2024 ${hour}:30:15`,
+		'DD-MM-YYYY HH:mm': (hour) => `23-08-2024 ${hour}:30`,
+		'HH:mm': (hour) => `${hour}:30`,
+		'HH:mm:ss.SSS': (hour) => `${hour}:30:15.123`,
+		HH: (hour) => hour,
+		'DD/MM/YYYY HH:mm': (hour) => `23/08/2024 ${hour}:30`,
+	};
+
+	test.each([
+		...Object.keys(UP_TO_23).map((template) => [template, 23]),
+		...Object.keys(UP_TO_29).map((template) => [template, 29]),
+	])('%s: up to %d', (template, last) => {
+		const spell = UP_TO_23[template] ?? UP_TO_29[template];
+		expect(HOURS.filter((hour) => kk_date.isValid(spell(hour), template))).toEqual(HOURS.slice(0, last + 1));
+		// and like moment in strict mode
+		expect(HOURS.filter((hour) => kk_date.isValid(spell(hour), template, true))).toEqual(
+			HOURS.filter((hour) => moment(spell(hour), template, true).isValid() && Number(hour) <= last),
+		);
+	});
+});
+
+describe('years', () => {
+	const YEARS = ['0000', '0001', '0999', '1000', '1699', '1700', '2024', '2199', '2200', '9999'];
+	const IN_RANGE = ['1700', '2024', '2199'];
+
+	test.each([
+		['YYYY/MM/DD', (year) => `${year}/12/31`],
+		['DD/MM/YYYY HH:mm', (year) => `31/12/${year} 10:30`],
+		['[Year] YYYY', (year) => `Year ${year}`],
+		['MMMM D, YYYY', (year) => `December 31, ${year}`],
+	])('a template of its own (%s) takes any four digits, in strict mode 1700 to 2199', (template, spell) => {
+		expect(format_types[template]).toBeUndefined();
+		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template))).toEqual(YEARS);
+		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template, true))).toEqual(IN_RANGE);
+	});
+
+	test.each([
+		['DD MMMM YYYY', (year) => `23 August ${year}`],
+		['D MMMM YYYY', (year) => `5 August ${year}`],
+		['Do MMMM YYYY', (year) => `23rd August ${year}`],
+		['Do MMM YYYY', (year) => `23rd Aug ${year}`],
+		['DD MMM YYYY', (year) => `23 Aug ${year}`],
+		['DD MMM YYYY HH:mm', (year) => `23 Aug ${year} 10:30`],
+		['MMMM YYYY', (year) => `August ${year}`],
+		['MMM YYYY', (year) => `Aug ${year}`],
+		['YYYY MMM DD', (year) => `${year} Aug 23`],
+		['YYYY MMMM DD', (year) => `${year} August 23`],
+		['YYYY-MM-DD', (year) => `${year}-08-23`],
+		['DD.MM.YYYY', (year) => `23.08.${year}`],
+		['YYYYMMDD', (year) => `${year}0823`],
+	])('a predefined one (%s) in strict mode takes 1700 to 2199', (template, spell) => {
+		expect(format_types[template]).toBe(template);
+		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template, true))).toEqual(IN_RANGE);
+	});
+});
+
+test('strict: an offset has minutes from 00 to 59, and is at most 14:00', () => {
+	const wrong = [];
+	let valid = 0;
+	for (let hour = 0; hour <= 15; hour++) {
+		for (let minute = 0; minute <= 99; minute++) {
+			for (const sign of ['+', '-']) {
+				const isOffset = minute <= 59 && hour * 60 + minute <= 14 * 60;
+				valid += isOffset ? 1 : 0;
+				for (const offset of [`${sign}${pad(hour)}:${pad(minute)}`, `${sign}${pad(hour)}${pad(minute)}`]) {
+					if (kk_date.isValid(`2024-01-15 10:00 ${offset}`, 'YYYY-MM-DD HH:mm Z', true) !== isOffset) {
+						wrong.push(offset);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(valid).toBe(2 * (14 * 60 + 1));
+});
+
+test('in the default mode, dddd takes what ddd takes: only the shape of a name counts', () => {
+	const accepted = { ddd: [], dddd: [] };
+	const TEXTS = [
+		'Monday',
+		'Mon',
+		'Mon.',
+		'Mondai',
+		'M',
+		'a.b',
+		'lundi',
+		'lun.',
+		'Pazartesi',
+		'segunda-feira',
+		'thứ hai',
+		'Mon day',
+		'Mon,',
+		'Monday 5',
+		'5',
+		'1st',
+	];
+	for (const template of ['ddd', 'dddd']) {
+		accepted[template] = TEXTS.filter((text) => kk_date.isValid(text, template));
+	}
+	expect(accepted.dddd).toEqual(accepted.ddd);
+	expect(accepted.dddd).toEqual(expect.arrayContaining(['Monday', 'Mon', 'Mondai', 'lundi', 'Pazartesi']));
+	for (const text of ['Mon,', 'Monday 5', '5', '1st']) {
+		expect(accepted.dddd).not.toContain(text);
+	}
+});

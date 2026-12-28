@@ -35,11 +35,15 @@ const LIBRARIES = {
 };
 
 describe('dates of other libraries are instants, to the millisecond', () => {
-	test.each(Object.entries(LIBRARIES))('%s', (_, create) => {
+	test.each(Object.entries(LIBRARIES))('%s', (library, create) => {
 		// the last one has a year with five digits, for which their texts are no dates
-		for (const ms of [MS, 0, 5, -1, 1724409045, Date.UTC(1969, 11, 31, 23, 59, 59, 999), Date.UTC(12024, 0, 1, 0, 0, 0, 1)]) {
-			const date = create(ms);
-			expect(date.valueOf()).toBe(ms);
+		for (const given of [MS, 0, 5, -1, 1724409045, Date.UTC(1969, 11, 31, 23, 59, 59, 999), Date.UTC(12024, 0, 1, 0, 0, 0, 1)]) {
+			const date = create(given);
+			const ms = date.valueOf();
+			// (Day.js itself is minutes off in 1970 when the timezone of the system was at -10:40, as in Kiritimati)
+			if (library !== 'Day.js in a timezone' || given === MS) {
+				expect(ms).toBe(given);
+			}
 			for (const timezone of ['UTC', 'Asia/Tokyo', 'America/New_York']) {
 				kk_date.config({ timezone });
 				expect(new kk_date(date).getTime()).toBe(ms);

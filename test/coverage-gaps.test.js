@@ -1,4 +1,4 @@
-const { describe, test, expect, afterAll } = require('@jest/globals');
+const { describe, test, expect, afterAll, beforeEach } = require('@jest/globals');
 const kk_date = require('../index');
 
 // Coverage for public API members that previously had zero or partial test coverage.
@@ -47,9 +47,9 @@ describe('isSameOrAfter', () => {
 });
 
 describe('caching_flush', () => {
-	afterAll(() => {
-		kk_date.caching({ status: false });
-	});
+	const turnOff = () => kk_date.caching({ status: false });
+	beforeEach(turnOff);
+	afterAll(turnOff);
 
 	test('returns false while caching service is off', () => {
 		expect(kk_date.caching_flush()).toBe(false);
@@ -59,6 +59,7 @@ describe('caching_flush', () => {
 		kk_date.caching({ status: true });
 		new kk_date('2024-08-19 10:00:00');
 		new kk_date('2024-08-19 10:00:00');
+		expect(kk_date.caching_status().total).toBe(1);
 		expect(kk_date.caching_flush()).toBe(true);
 		expect(kk_date.caching_status().total).toBe(0);
 	});
@@ -155,11 +156,16 @@ describe('isBetween units', () => {
 
 describe('convertToTimezone default source', () => {
 	test('omitted source falls back to the configured user timezone', () => {
-		const d = new Date('2024-01-15T12:00:00Z');
-		const out = kk_date.convertToTimezone(d, 'Europe/Istanbul');
-		const expected = d.getTime() + kk_date.getTimezoneOffset('Europe/Istanbul', d) - kk_date.getTimezoneOffset(kk_date.getUserTimezone(), d);
-		expect(out).toBeInstanceOf(Date);
-		expect(out.getTime()).toBe(expected);
+		const saved = kk_date.getUserTimezone();
+		try {
+			// noon in New York (UTC-5 in January) is 20:00 in Istanbul (UTC+3), and 02:00 of the next day in Tokyo
+			kk_date.setUserTimezone('America/New_York');
+			const noon = new Date('2024-01-15T12:00:00Z');
+			expect(kk_date.convertToTimezone(noon, 'Europe/Istanbul')).toEqual(new Date('2024-01-15T20:00:00Z'));
+			expect(kk_date.convertToTimezone(noon, 'Asia/Tokyo')).toEqual(new Date('2024-01-16T02:00:00Z'));
+		} finally {
+			kk_date.setUserTimezone(saved);
+		}
 	});
 
 	test('invalid target timezone throws', () => {

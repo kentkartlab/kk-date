@@ -147,8 +147,8 @@ describe('KkDate Enhanced Timezone Tests', () => {
 
 	describe('Global Timezone Functions', () => {
 		test('should check timezone validity', () => {
-			expect(() => kk_date.checkTimezone('Europe/London')).not.toThrow();
-			expect(() => kk_date.checkTimezone('Invalid/Timezone')).toThrow();
+			expect(kk_date.checkTimezone('Europe/London')).toBe(true);
+			expect(() => kk_date.checkTimezone('Invalid/Timezone')).toThrow('Invalid timezone: Invalid/Timezone');
 		});
 
 		test('should convert dates between timezones globally', () => {
@@ -240,7 +240,7 @@ describe('KkDate Enhanced Timezone Tests', () => {
 		});
 
 		test('should handle empty string timezone', () => {
-			expect(() => kk_date.checkTimezone('')).toThrow();
+			expect(() => kk_date.checkTimezone('')).toThrow('Invalid timezone: ');
 		});
 
 		// (ECMA-402 calls it an "offset time zone identifier"; every engine that is supported here knows it)

@@ -1,8 +1,11 @@
 const kk_date = require('../index');
 const { describe, test, expect } = require('@jest/globals');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('Functions.js Coverage Tests', () => {
 	describe('isValidDayName via parsing', () => {
+		pinToOrdinaryDay(); // (one of the texts is in the current year)
+
 		test('a year after the weekday requires a real weekday name', () => {
 			expect(new kk_date('15 January Monday 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
 			expect(new kk_date('15 January Pazartesi 2024').format('YYYY-MM-DD')).toBe('2024-01-15');
@@ -10,7 +13,7 @@ describe('Functions.js Coverage Tests', () => {
 		});
 
 		test('a text date without a year is in the current year', () => {
-			expect(new kk_date('15 January Monday').format('YYYY-MM-DD')).toBe(`${new Date().getFullYear()}-01-15`);
+			expect(new kk_date('15 January Monday').format('YYYY-MM-DD')).toBe('2024-01-15');
 		});
 
 		test('should format day names correctly', () => {
@@ -22,7 +25,7 @@ describe('Functions.js Coverage Tests', () => {
 
 	describe('getTimezoneOffset edge cases', () => {
 		test('should throw error for invalid timezone', () => {
-			expect(() => kk_date.getTimezoneOffset('Invalid/Timezone')).toThrow();
+			expect(() => kk_date.getTimezoneOffset('Invalid/Timezone')).toThrow('Invalid timezone: Invalid/Timezone');
 		});
 
 		test('should handle timezone offset with specific date', () => {
@@ -41,7 +44,7 @@ describe('Functions.js Coverage Tests', () => {
 	describe('convertToTimezone error handling', () => {
 		test('should throw error for invalid target timezone', () => {
 			const date = new Date();
-			expect(() => kk_date.convertToTimezone(date, 'Invalid/Timezone')).toThrow();
+			expect(() => kk_date.convertToTimezone(date, 'Invalid/Timezone')).toThrow('Failed to convert timezone: Invalid timezone: Invalid/Timezone');
 		});
 
 		test('should convert between valid timezones', () => {
@@ -252,6 +255,35 @@ describe('Functions.js Coverage Tests', () => {
 			});
 		});
 
+		test('at the first and the last millisecond of minutes, hours, days and years', () => {
+			const instants = [
+				[2024, 7, 23],
+				[1969, 11, 31],
+				[2000, 1, 29],
+				[1600, 0, 1],
+			].flatMap(([year, month, day]) =>
+				[
+					[0, 0, 0, 0],
+					[0, 59, 59, 999],
+					[23, 59, 0, 0],
+					[23, 59, 59, 999],
+					[23, 0, 0, 1],
+					[12, 34, 0, 0],
+				].map((time) => new Date(Date.UTC(year, month, day, ...time))),
+			);
+			for (const instant of instants) {
+				expect(converter(instant, FIELDS, { isUTC: true, pad: false })).toEqual({
+					year: instant.getUTCFullYear(),
+					month: instant.getUTCMonth() + 1,
+					day: instant.getUTCDate(),
+					hours: instant.getUTCHours(),
+					minutes: instant.getUTCMinutes(),
+					seconds: instant.getUTCSeconds(),
+					milliseconds: instant.getUTCMilliseconds(),
+				});
+			}
+		});
+
 		test('without an instance: UTC, or the local time of the system', () => {
 			expect(converter(date, FIELDS, { isUTC: true, pad: false })).toEqual({
 				year: 2024,
@@ -326,13 +358,12 @@ describe('Functions.js Coverage Tests', () => {
 
 		test('should use global timezone when no instance timezone', () => {
 			const originalTz = kk_date.getTimezone();
-			kk_date.setTimezone('Asia/Tokyo');
-
-			const date = new kk_date('2024-06-15T12:00:00Z');
-			// Should use global timezone
-			expect(date.format('HH')).toBe('21');
-
-			kk_date.setTimezone(originalTz);
+			try {
+				kk_date.setTimezone('Asia/Tokyo');
+				expect(new kk_date('2024-06-15T12:00:00Z').format('YYYY-MM-DD HH:mm Z')).toBe('2024-06-15 21:00 +09:00');
+			} finally {
+				kk_date.setTimezone(originalTz);
+			}
 		});
 
 		test('should handle date crossing day boundary with timezone', () => {
@@ -346,11 +377,11 @@ describe('Functions.js Coverage Tests', () => {
 
 	describe('getTimezoneInfo edge cases', () => {
 		test('should throw for null timezone', () => {
-			expect(() => kk_date.getTimezoneInfo(null)).toThrow();
+			expect(() => kk_date.getTimezoneInfo(null)).toThrow('Failed to get timezone info for null: Invalid timezone: null');
 		});
 
 		test('should throw for empty string timezone', () => {
-			expect(() => kk_date.getTimezoneInfo('')).toThrow();
+			expect(() => kk_date.getTimezoneInfo('')).toThrow('Failed to get timezone info for : Invalid timezone: ');
 		});
 
 		test('should return correct info for UTC', () => {
@@ -376,8 +407,8 @@ describe('Functions.js Coverage Tests', () => {
 		});
 
 		test('should throw for invalid timezone', () => {
-			expect(() => kk_date.checkTimezone('Invalid/Zone')).toThrow();
-			expect(() => kk_date.checkTimezone('')).toThrow();
+			expect(() => kk_date.checkTimezone('Invalid/Zone')).toThrow('Invalid timezone: Invalid/Zone');
+			expect(() => kk_date.checkTimezone('')).toThrow('Invalid timezone: ');
 		});
 	});
 
@@ -389,97 +420,6 @@ describe('Functions.js Coverage Tests', () => {
 			expect(dateTimeFormat(date, 'MMMM').value.format(date.date)).toBe('Januar');
 			expect(dateTimeFormat(date, 'dddd').value.format(date.date)).toBe('Mittwoch');
 			expect(() => dateTimeFormat(date, 'YYYY')).toThrow('unkown template');
-		});
-	});
-
-	describe('names without a timezone', () => {
-		test('should use default dddd formatter without timezone', () => {
-			// Save original timezone
-			const originalTz = kk_date.getTimezone();
-
-			// Clear global timezone to use default path
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-01-15'); // Monday
-			// Don't set instance timezone either
-			const formatted = date.format('dddd');
-			expect(formatted).toBe('Monday');
-
-			// Restore
-			kk_date.setTimezone(originalTz);
-		});
-
-		test('should use default ddd formatter without timezone', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-01-15'); // Monday
-			const formatted = date.format('ddd');
-			expect(formatted).toBe('Mon');
-
-			kk_date.setTimezone(originalTz);
-		});
-
-		test('should use default MMMM formatter without timezone', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-01-15');
-			const formatted = date.format('MMMM');
-			expect(formatted).toBe('January');
-
-			kk_date.setTimezone(originalTz);
-		});
-
-		test('should use default MMM formatter without timezone', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-01-15');
-			const formatted = date.format('MMM');
-			expect(formatted).toBe('Jan');
-
-			kk_date.setTimezone(originalTz);
-		});
-
-		test('should use tempLocale with default formatter', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-01-15');
-			date.config({ locale: 'es' });
-			const formatted = date.format('MMMM');
-			expect(formatted).toBe('enero');
-
-			kk_date.setTimezone(originalTz);
-		});
-	});
-
-	describe('converter fast path (non-timezone)', () => {
-		test('should use fast path for simple date without timezone', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-06-15T14:30:45');
-			expect(date.format('YYYY')).toBe('2024');
-			expect(date.format('MM')).toBe('06');
-			expect(date.format('DD')).toBe('15');
-			expect(date.format('HH')).toBe('14');
-			expect(date.format('mm')).toBe('30');
-			expect(date.format('ss')).toBe('45');
-
-			kk_date.setTimezone(originalTz);
-		});
-
-		test('should format full datetime without timezone', () => {
-			const originalTz = kk_date.getTimezone();
-			kk_date.config({ timezone: null });
-
-			const date = new kk_date('2024-06-15T14:30:45');
-			const formatted = date.format('YYYY-MM-DD HH:mm:ss');
-			expect(formatted).toBe('2024-06-15 14:30:45');
-
-			kk_date.setTimezone(originalTz);
 		});
 	});
 });

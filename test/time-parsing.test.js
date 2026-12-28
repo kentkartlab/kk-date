@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 kk_date.config({ timezone: 'UTC' });
 
@@ -129,33 +130,33 @@ describe('Time Parsing Tests', () => {
 		});
 	});
 
+	// In the timezone of the system, which has parsers of its own: today has to have a midnight there
 	describe('Time Overflow Parsing', () => {
-		let originalTimezone;
-
+		pinToOrdinaryDay();
 		beforeEach(() => {
-			originalTimezone = 'UTC';
-			const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-			kk_date.config({ timezone: systemTimezone });
+			kk_date.config({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 		});
-
 		afterEach(() => {
-			kk_date.config({ timezone: originalTimezone });
+			kk_date.config({ timezone: 'UTC' });
 		});
 
 		test('parse hours overflow', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(new kk_date('24:00:00').format('HH:mm:ss')).toBe('00:00:00');
-			expect(new kk_date('25:00:00').format('HH:mm:ss')).toBe('01:00:00');
-			expect(() => new kk_date('48:00:00')).toThrow();
-			expect(() => new kk_date('49:00:00')).toThrow();
+			// 24 to 29 are the hours after midnight; "today" is the day of the timezone
+			const today = new kk_date().format('YYYY-MM-DD');
+			const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+			expect(new kk_date('23:00:00').format('YYYY-MM-DD HH:mm:ss')).toBe(`${today} 23:00:00`);
+			expect(new kk_date('24:00:00').format('YYYY-MM-DD HH:mm:ss')).toBe(`${tomorrow} 00:00:00`);
+			expect(new kk_date('25:00:00').format('YYYY-MM-DD HH:mm:ss')).toBe(`${tomorrow} 01:00:00`);
+			expect(new kk_date('29:59:59').format('YYYY-MM-DD HH:mm:ss')).toBe(`${tomorrow} 05:59:59`);
+			for (const text of ['30:00:00', '48:00:00', '49:00:00']) {
+				expect(() => new kk_date(text)).toThrow('Invalid Date');
+			}
 		});
 
 		test('parse minutes overflow', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(() => new kk_date('12:60:00')).toThrow();
-			expect(() => new kk_date('12:120:00')).toThrow();
-			expect(() => new kk_date('23:60:00')).toThrow();
-			expect(() => new kk_date('12:90:00')).toThrow();
+			for (const text of ['12:60:00', '12:120:00', '23:60:00', '12:90:00']) {
+				expect(() => new kk_date(text)).toThrow('Invalid Date');
+			}
 		});
 
 		test('parse seconds overflow', () => {
@@ -167,9 +168,8 @@ describe('Time Parsing Tests', () => {
 		});
 
 		test('parse complex overflow scenarios', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(() => new kk_date('25:60:60')).toThrow();
-			expect(() => new kk_date('48:120:3600')).toThrow();
+			expect(() => new kk_date('25:60:60')).toThrow('Invalid Date');
+			expect(() => new kk_date('48:120:3600')).toThrow('Invalid Date');
 			expect(() => new kk_date('23:59:60')).toThrow('Invalid Date');
 		});
 	});
@@ -210,9 +210,8 @@ describe('Time Parsing Tests', () => {
 		});
 
 		test('parse large time values', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(() => new kk_date('100:00:00')).toThrow();
-			expect(() => new kk_date('12:120:00')).toThrow();
+			expect(() => new kk_date('100:00:00')).toThrow('Invalid Date');
+			expect(() => new kk_date('12:120:00')).toThrow('Invalid Date');
 		});
 
 		test('parse zero and minimal values', () => {
@@ -274,28 +273,26 @@ describe('Time Parsing Tests', () => {
 		});
 
 		test('parse time with arithmetic operations', () => {
-			const baseTime = new kk_date('12:00:00');
-
+			// add() changes the instance: 1, 1 + 2, 1 + 2 + 3, … minutes after twelve
+			const time = new kk_date('12:00:00');
+			const shown = [];
 			for (let i = 1; i <= 10; i++) {
-				const modifiedTime = baseTime.add(i, 'minutes');
-				const parsedTime = new kk_date(modifiedTime.format('HH:mm:ss'));
-				expect(parsedTime.format('HH:mm:ss')).toBe(modifiedTime.format('HH:mm:ss'));
+				shown.push(new kk_date(time.add(i, 'minutes').format('HH:mm:ss')).format('HH:mm:ss'));
 			}
+			expect(shown).toEqual([1, 3, 6, 10, 15, 21, 28, 36, 45, 55].map((minutes) => `12:${String(minutes).padStart(2, '0')}:00`));
 		});
 	});
 
 	describe('Time Parsing Error Handling', () => {
 		test('handle invalid time formats gracefully', () => {
-			// kk_date overflow değerleri için hata fırlatıyor
-			expect(() => new kk_date('25:60:60')).toThrow();
-			expect(() => new kk_date('12:30:45:67')).toThrow(); // Geçersiz format
+			expect(() => new kk_date('25:60:60')).toThrow('Invalid Date');
+			expect(() => new kk_date('12:30:45:67')).toThrow('Invalid Date');
 		});
 
 		test('handle empty and null inputs', () => {
-			// Boş ve null girişler için davranış kk_date'in implementasyonuna bağlı
-			expect(() => new kk_date('')).toThrow();
-			expect(() => new kk_date(null)).toThrow();
-			expect(() => new kk_date(undefined)).toThrow();
+			expect(() => new kk_date('')).toThrow('Invalid Date');
+			expect(() => new kk_date(null)).toThrow('Invalid Date');
+			expect(() => new kk_date(undefined)).toThrow('Invalid Date');
 		});
 	});
 });

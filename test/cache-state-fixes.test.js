@@ -6,6 +6,7 @@ const moment = require('moment-timezone');
 const constants = require('../constants');
 const { SLOTS } = require('../src/format/result-cache');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
+const { ORDINARY_DAY } = require('./helpers/ordinary-day');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -31,7 +32,8 @@ describe('constructor parse cache', () => {
 		// the other order
 		expect(new kk_date('2024-01-02', 'YYYY-MM-DD').format('YYYY-MM-DD')).toBe('2024-01-02');
 		expect(new kk_date('2024-01-02', 'YYYY-DD-MM').format('YYYY-MM-DD')).toBe('2024-02-01');
-		// time-only text: 03h45 auto-detected, 3m45s with mm:ss
+		// time-only text: 03h45 auto-detected, 3m45s with mm:ss (today, which has to have a midnight)
+		jest.useFakeTimers({ now: ORDINARY_DAY });
 		expect(new kk_date('03:45').format('HH:mm:ss')).toBe('03:45:00');
 		expect(new kk_date('03:45', 'mm:ss').format('HH:mm:ss')).toBe('00:03:45');
 	});
@@ -309,7 +311,7 @@ describe('constructor parse cache', () => {
 describe('enabling caching does not keep the process alive', () => {
 	test('a script that only enables caching exits by itself', () => {
 		const index = path.join(__dirname, '..', 'index.js');
-		const started = Date.now();
+		// (one that does not is ended after the timeout, and has no exit code)
 		const result = spawnSync(
 			process.execPath,
 			['-e', `require(${JSON.stringify(index)}).caching({ status: true }); new (require(${JSON.stringify(index)}))('15.01.2024');`],
@@ -318,7 +320,6 @@ describe('enabling caching does not keep the process alive', () => {
 			},
 		);
 		expect(result.status).toBe(0);
-		expect(Date.now() - started).toBeLessThan(10000);
 	});
 });
 
@@ -344,7 +345,7 @@ describe('configuration changes are atomic', () => {
 		expect(() => d.config({ locale: 'xx-INVALID-locale-!!' })).toThrow('locale not valid for BCP 47, config error !');
 		expect(d.format('dddd')).toBe('Monday');
 		expect(d.temp_config).toEqual(new kk_date('2024-01-15').temp_config);
-		expect(new kk_date().add(-1, 'days').fromNow()).toBe('yesterday');
+		expect(new kk_date().add(-5, 'minutes').fromNow()).toBe('5 minutes ago');
 		expect(() => d.config({ timezone: 'Europe/Istanbul', weekStartDay: 9 })).toThrow('weekStartDay must be between 0 and 6');
 		expect(d.temp_config.timezone).toBeUndefined();
 	});
@@ -449,6 +450,7 @@ describe('caches stay bounded', () => {
 		const { getTimezoneOffset } = require('../functions');
 		const BLOCK = 4 * 86400000;
 		const start = Math.floor(Date.UTC(2024, 0, 1) / BLOCK) * BLOCK; // (without a change: Istanbul)
+		kk_date.checkTimezone('Europe/Istanbul'); // (the first use of a name asks Intl whether it knows it)
 		for (const order of [
 			[0, 1, 2, 3, 4],
 			[4, 3, 2, 1, 0],
@@ -474,6 +476,7 @@ describe('caches stay bounded', () => {
 		const { getTimezoneOffset } = require('../functions');
 		constants.timezone_cache.clear();
 		const start = Date.UTC(2024, 6, 15);
+		kk_date.checkTimezone('America/New_York'); // (the first use of a name asks Intl whether it knows it)
 		const intl = countIntlCalls();
 		try {
 			for (let i = 0; i < 1000; i++) {
@@ -571,14 +574,23 @@ describe('caches stay bounded', () => {
 	});
 
 	test('repeated dates are answered from the table of cached texts', () => {
+		// Dates that share a slot of the table replace each other. How many do depends on the number of the template, and so on
+		// everything that was formatted before: usually some 30 of 500, for one template in a thousand 150. Hence several.
+		const templates = Array.from({ length: 10 }, (_, i) => `HH:mm z [${i}]`);
 		const dates = Array.from({ length: 500 }, (_, i) => new kk_date(Date.UTC(2024, 0, 1) + i * 3600000).tz('America/New_York'));
-		const texts = dates.map((date) => date.format('HH:mm z'));
 		const intl = countIntlCalls(); // z asks Intl for every date
 		try {
-			expect(dates.map((date) => date.format('HH:mm z'))).toEqual(texts);
-			expect(intl.count()).toBeLessThan(50); // some share a slot with another date
+			let calls = 0;
+			for (const template of templates) {
+				const texts = dates.map((date) => date.format(template));
+				intl.reset();
+				expect(dates.map((date) => date.format(template))).toEqual(texts);
+				calls += intl.count();
+			}
+			expect(calls).toBeLessThan(0.2 * templates.length * dates.length);
+			intl.reset();
 			dates.map((date) => date.format('HH:mm:ss z'));
-			expect(intl.count()).toBeGreaterThan(500);
+			expect(intl.count()).toBeGreaterThanOrEqual(500); // (the counter works)
 		} finally {
 			intl.restore();
 		}
