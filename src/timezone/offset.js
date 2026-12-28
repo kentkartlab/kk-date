@@ -153,13 +153,10 @@ function boundedTimezoneCacheSet(key, value) {
 const OFFSET_REGEX = /^([+-])(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/;
 
 /**
- * Offset of `timezone` at exactly `date` from Intl (longOffset), with the Hermes fallback.
- *
  * @param {string} timezone
- * @param {Date} date
- * @returns {number}
+ * @returns {Intl.DateTimeFormat|null} null when the engine has no longOffset
  */
-function exactTimezoneOffset(timezone, date) {
+function longOffsetFormatter(timezone) {
 	let formatter = long_timezone_cache.get(timezone);
 	if (formatter === undefined) {
 		try {
@@ -173,6 +170,59 @@ function exactTimezoneOffset(timezone, date) {
 		}
 		boundedSet(long_timezone_cache, timezone, formatter);
 	}
+	return formatter;
+}
+
+/**
+ * The offset in the parts of a date, for Hermes: "GMT" is a part of its own there, e.g. [timeZoneName: "GMT"], [literal: "+"],
+ * [literal: "03"], [literal: ":"], [timeZoneName: "00"].
+ *
+ * @param {Array<{type: string, value: string}>} parts
+ * @returns {string} "+03:00"; '' when there is none
+ */
+function offsetInParts(parts) {
+	const first = parts.findIndex((part) => part.type === 'timeZoneName');
+	if (first === -1) {
+		return '';
+	}
+	const own = parts[first].value.replace('GMT', '');
+	if (own !== '') {
+		return own;
+	}
+	let text = '';
+	for (const { type, value } of parts.slice(first + 1)) {
+		// Stop at another name of a timezone
+		if (type === 'timeZoneName' && !/^\d+$/.test(value)) {
+			break;
+		}
+		// Collect literals (+, -, :, digits) and numeric timeZoneName parts
+		if (type === 'literal' || type === 'timeZoneName') {
+			text += value;
+		}
+	}
+	return text;
+}
+
+/**
+ * @param {string} text - "+03:00", "-3", "+01:55:52"
+ * @returns {number} in milliseconds, NaN for another text
+ */
+function offsetOfText(text) {
+	// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
+	const [hours, minutes = 0, seconds = 0] = text === '' ? [Number.NaN] : text.replace(/[+-]/, '').split(':').map(Number);
+	const total = (hours * 3600 + minutes * 60 + seconds) * 1000;
+	return text.startsWith('-') ? -total : total;
+}
+
+/**
+ * Offset of `timezone` at exactly `date` from Intl (longOffset), with the Hermes fallback.
+ *
+ * @param {string} timezone
+ * @param {Date} date
+ * @returns {number} in milliseconds: -5 hours for "GMT-05:00", which is behind UTC
+ */
+function exactTimezoneOffset(timezone, date) {
+	const formatter = longOffsetFormatter(timezone);
 	if (formatter === null) {
 		return getTimezoneOffsetFallback(timezone, date);
 	}
@@ -183,62 +233,13 @@ function exactTimezoneOffset(timezone, date) {
 			const text = format(date);
 			const match = OFFSET_REGEX.exec(text.slice(text.lastIndexOf('GMT') + 3));
 			if (match !== null) {
-				// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
+				// (with the seconds of local mean time, see offsetOfText())
 				const seconds = +match[2] * 3600 + (+match[3] || 0) * 60 + (+match[4] || 0);
 				return (match[1] === '-' ? -seconds : seconds) * 1000;
 			}
 		}
-		const parts = formatter.formatToParts(date);
-		const offsetPart = parts.find((part) => part.type === 'timeZoneName');
-
-		if (!offsetPart) {
-			throw new Error('Could not determine timezone offset');
-		}
-
-		let offsetStr = offsetPart.value.replace('GMT', '');
-
-		// Handle Hermes/React Native where GMT offset is split into multiple parts
-		// e.g., [timeZoneName: "GMT"], [literal: "+"], [literal: "03"], [literal: ":"], [timeZoneName: "00"]
-		if (offsetStr === '') {
-			// Try to reconstruct offset from split parts
-			let reconstructed = '';
-			for (const part of parts.slice(parts.indexOf(offsetPart) + 1)) {
-				const isNumber = /^\d+$/.test(part.value);
-				// Stop at another name of a timezone
-				if (part.type === 'timeZoneName' && !isNumber) {
-					break;
-				}
-				// Collect literals (+, -, :, digits) and numeric timeZoneName parts
-				if (part.type === 'literal' || part.type === 'timeZoneName') {
-					reconstructed += part.value;
-				}
-			}
-			offsetStr = reconstructed;
-		}
-
-		// If still empty or invalid, fallback
-		if (offsetStr === '') {
-			throw new Error('Invalid offset parsing - falling back');
-		}
-
-		const isNegative = offsetStr.startsWith('-');
-		const timeStr = offsetStr.replace(/[+-]/, '');
-		// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
-		const [hours, minutes = 0, seconds = 0] = timeStr.split(':').map(Number);
-
-		const totalSeconds = hours * 3600 + minutes * 60 + seconds;
-
-		// Check for NaN (Hermes splits timeZoneName into multiple parts)
-		if (Number.isNaN(totalSeconds)) {
-			throw new Error('Invalid offset parsing - falling back');
-		}
-
-		// For timezone conversion, we need the offset from UTC to the target timezone
-		// GMT-05:00 means the timezone is 5 hours behind UTC, so offset should be -5
-		// GMT+08:00 means the timezone is 8 hours ahead of UTC, so offset should be +8
-		const offsetMs = (isNegative ? -totalSeconds : totalSeconds) * 1000;
-
-		return offsetMs;
+		const offset = offsetOfText(offsetInParts(formatter.formatToParts(date)));
+		return Number.isNaN(offset) ? getTimezoneOffsetFallback(timezone, date) : offset;
 	} catch {
 		// Fallback: Use date comparison method (Hermes/React Native compatible)
 		return getTimezoneOffsetFallback(timezone, date);

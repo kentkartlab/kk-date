@@ -268,12 +268,17 @@ class LooseText {
 	constructor(text, tokens, read, monthOfWord) {
 		this.text = text;
 		this.tokens = tokens;
+		this.kinds = tokens.kinds;
+		this.values = tokens.values;
+		this.lengths = tokens.lengths;
+		this.starts = tokens.starts;
 		this.read = read;
 		this.monthOfWord = monthOfWord;
 		this.hasNumber = read.numbers.length > 0;
 		this.named = 0; // the month, from its name
 		this.halfDay = -1; // 0: AM, 12: PM
-		this.time = [];
+		this.time = [0, 0, 0, 0]; // hour, minute, second, millisecond
+		this.timeLength = 0; // how many of them the text has
 		this.sign = 0;
 		this.zoneHour = -1;
 		this.zoneMinute = -1;
@@ -281,24 +286,25 @@ class LooseText {
 
 	// Whether a number can be the next one of the time
 	isExpected(n) {
-		const count = this.time.length;
+		const count = this.timeLength;
 		return count === 1 || count === 2 ? n <= 59 : count === 3 && n <= 999;
 	}
 
+	addTime(n) {
+		this.time[this.timeLength++] = n;
+	}
+
 	endTime(n) {
-		const { time } = this;
-		if (time.length < 4) {
-			time.push(n); // (what follows milliseconds is dropped)
+		if (this.timeLength < 4) {
+			this.addTime(n); // (what follows milliseconds is dropped)
 		}
-		while (time.length < 4) {
-			time.push(0);
-		}
+		this.timeLength = 4;
 	}
 
 	// The first number or month name of the text begins here
 	noteStart(at) {
 		if (!this.hasNumber && this.named === 0) {
-			this.read.start = this.tokens.starts[at];
+			this.read.start = this.starts[at];
 		}
 	}
 
@@ -315,12 +321,12 @@ class LooseText {
 		}
 		// a point after a number is skipped, unless it is the one in front of milliseconds
 		const hasPoint = isSymbolAt(tokens, at + 1, DOT);
-		if (hasPoint && this.isExpected(tokens.values[at])) {
-			this.time.push(tokens.values[at]);
-			if (tokens.kinds[at + 2] !== NUMBER) {
+		if (hasPoint && this.isExpected(this.values[at])) {
+			this.addTime(this.values[at]);
+			if (this.kinds[at + 2] !== NUMBER) {
 				return REJECTED;
 			}
-			this.endTime(milliseconds(tokens.values[at + 2], tokens.lengths[at + 2]));
+			this.endTime(milliseconds(this.values[at + 2], this.lengths[at + 2]));
 			return at + 3;
 		}
 		return this.readLastNumber(at, hasPoint ? at + 2 : at + 1);
@@ -328,25 +334,26 @@ class LooseText {
 
 	// a number in front of a colon
 	readHourOrMinute(at) {
-		const { tokens, time } = this;
+		const { tokens } = this;
 		if (isSymbolAt(tokens, at + 2, COLON)) {
-			if (time.length > 0) {
+			if (this.timeLength > 0) {
 				return REJECTED;
 			}
-			time.push(tokens.values[at], 0);
+			this.addTime(this.values[at]);
+			this.addTime(0);
 			return at + 3;
 		}
-		if (time.length === 4) {
+		if (this.timeLength === 4) {
 			return REJECTED;
 		}
-		time.push(tokens.values[at]);
+		this.addTime(this.values[at]);
 		return isSymbolAt(tokens, at + 2, DOT) ? at + 3 : at + 2;
 	}
 
 	// a number with no colon behind it: the minutes of an offset, the end of the time, or a part of the date
 	readLastNumber(at, next) {
 		const { tokens, read } = this;
-		const { kinds, values } = tokens;
+		const { kinds, values } = this;
 		const n = values[at];
 		if (this.zoneHour !== -1 && this.zoneMinute === -1 && n <= 59) {
 			this.zoneMinute = n;
@@ -368,9 +375,9 @@ class LooseText {
 
 	readWord(at) {
 		const { tokens, read } = this;
-		const n = tokens.values[at];
-		const isShort = tokens.lengths[at] <= 3;
-		if (isShort && (n === AM || n === PM) && this.time.length > 0) {
+		const n = this.values[at];
+		const isShort = this.lengths[at] <= 3;
+		if (isShort && (n === AM || n === PM) && this.timeLength > 0) {
 			this.halfDay = n === PM ? 12 : 0;
 			read.hasWrongTime = read.hasWrongTime || this.sign !== 0; // "2:30PM-4:30PM"
 			return at + 1;
@@ -379,19 +386,19 @@ class LooseText {
 		if (month !== 0) {
 			return this.readMonth(at, month);
 		}
-		if (isShort && this.hasNumber && ZONE_WORDS.has(n)) {
-			const offset = ZONE_WORDS.get(n);
+		const offset = isShort && this.hasNumber ? ZONE_WORDS.get(n) : undefined;
+		if (offset !== undefined) {
 			this.sign = offset < 0 ? -1 : 1;
 			this.zoneHour = Math.abs(offset);
 			this.zoneMinute = 0;
 			return at + 1;
 		}
 		// unknown words are only skipped in front of the first number, and not next to it
-		return this.hasNumber || tokens.kinds[at + 1] === NUMBER ? REJECTED : at + 1;
+		return this.hasNumber || this.kinds[at + 1] === NUMBER ? REJECTED : at + 1;
 	}
 
 	monthAt(at) {
-		const { lengths, values, starts } = this.tokens;
+		const { lengths, values, starts } = this;
 		const length = lengths[at];
 		const month = length >= 3 ? (MONTH_WORDS.get(values[at]) ?? 0) : 0;
 		if (month === 0 || length === 3 || this.monthOfWord === undefined) {
@@ -406,27 +413,27 @@ class LooseText {
 		this.named = month;
 		read.months++;
 		read.monthIndex = read.numbers.length;
-		read.monthStart = tokens.starts[at];
-		read.monthLength = tokens.lengths[at];
+		read.monthStart = this.starts[at];
+		read.monthLength = this.lengths[at];
 		return isSymbolAt(tokens, at + 1, DASH) ? at + 2 : at + 1;
 	}
 
 	readSymbol(at) {
 		const { tokens } = this;
 		const isSign = isSignAt(tokens, at);
-		if (isSign && ((this.zoneHour === 0 && this.zoneMinute === 0) || this.time.length > 0)) {
+		if (isSign && ((this.zoneHour === 0 && this.zoneMinute === 0) || this.timeLength > 0)) {
 			return this.readOffset(at);
 		}
-		return (isSign || tokens.values[at] === CLOSING) && this.hasNumber ? REJECTED : at + 1;
+		return (isSign || this.values[at] === CLOSING) && this.hasNumber ? REJECTED : at + 1;
 	}
 
 	readOffset(at) {
 		const { tokens } = this;
-		const hasDigits = tokens.kinds[at + 1] === NUMBER;
-		const value = hasDigits ? tokens.values[at + 1] : 0;
-		const length = hasDigits ? tokens.lengths[at + 1] : 0;
+		const hasDigits = this.kinds[at + 1] === NUMBER;
+		const value = hasDigits ? this.values[at + 1] : 0;
+		const length = hasDigits ? this.lengths[at + 1] : 0;
 		const next = hasDigits ? at + 2 : at + 1;
-		this.sign = tokens.values[at] === PLUS ? 1 : -1;
+		this.sign = this.values[at] === PLUS ? 1 : -1;
 		this.hasNumber = true;
 		if (isSymbolAt(tokens, next, COLON)) {
 			if (value > 99) {
@@ -606,16 +613,15 @@ function setDate(read, named) {
 
 /**
  * @param {DateText} read
- * @param {number[]} time - up to four numbers
+ * @param {number[]} time - hour, minute, second and millisecond; 0 for one the text does not have
  * @param {number} halfDay - 0: AM, 12: PM, -1: neither
  * @returns {boolean} false when there is no such time
  */
 function setTime(read, time, halfDay) {
-	const count = time.length;
-	let hour = count > 0 ? time[0] : 0;
-	const minute = count > 1 ? time[1] : 0;
-	const second = count > 2 ? time[2] : 0;
-	const ms = count > 3 ? time[3] : 0;
+	let hour = time[0];
+	const minute = time[1];
+	const second = time[2];
+	const ms = time[3];
 	if (halfDay !== -1) {
 		if (hour > 12) {
 			return false;

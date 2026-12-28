@@ -65,8 +65,27 @@ function withUnit(date, unit, value, timezone) {
 	return hasLocalSetters(date, timezone) ? withLocalUnit(date, unit, value) : withWallUnit(date, unit, value, timezone);
 }
 
+// How many months away another month, quarter or year is; undefined for the other units. Integer parts like the native setters (and
+// withWallUnit()): -0.5 is month 0
+function monthsUntil(date, unit, value) {
+	switch (unit) {
+		case 'months':
+			return Math.trunc(value) - date.getMonth();
+		case 'quarters':
+			return monthInQuarter(value, date.getMonth()) - date.getMonth();
+		case 'years':
+			return (Math.trunc(value) - date.getFullYear()) * 12;
+		default:
+			return undefined;
+	}
+}
+
 // withUnit() with a single local-time setter (one resolution, like wallClockToInstant)
 function withLocalUnit(date, unit, value) {
+	const months = monthsUntil(date, unit, value);
+	if (months !== undefined) {
+		return addMonthsLocal(date, months);
+	}
 	const local = new Date(date.getTime());
 	let wallDelta;
 	switch (unit) {
@@ -90,13 +109,6 @@ function withLocalUnit(date, unit, value) {
 			wallDelta = (Math.trunc(value) - date.getDate()) * DAY_MS;
 			local.setDate(value);
 			break;
-		case 'months':
-			// integer parts like the native setters (and withWallUnit()): -0.5 is month 0
-			return addMonthsLocal(date, Math.trunc(value) - date.getMonth());
-		case 'quarters':
-			return addMonthsLocal(date, monthInQuarter(value, date.getMonth()) - date.getMonth());
-		case 'years':
-			return addMonthsLocal(date, (Math.trunc(value) - date.getFullYear()) * 12);
 		default:
 			throw invalidUnit('set', unit);
 	}

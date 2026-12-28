@@ -1,11 +1,19 @@
-// Which parses the constructor's cache may store and reuse, and the settings of caching().
+// The cache of parsed texts: which parses the constructor may store and reuse, and caching().
 
 const { cc2 } = require('../core/digits');
 const { DASH, COLON } = require('../core/characters');
 const { isGiven, settingNames, checkSpelling } = require('../core/settings');
-const { configuredLanguage } = require('../locale/names');
-const { ensureToday } = require('./capture');
+const { configuredLanguage, takeLocaleNamesUsed } = require('../locale/names');
+const { system, followSystemTimezone } = require('../timezone/system');
+const { ensureToday, usedDisambiguation, takeParsedToday } = require('./capture');
 const { isTimeText } = require('./numeric');
+const nopeRedis = require('../../nope-redis');
+
+nopeRedis.config({ defaultTtl: 1300 });
+
+// Mirrors nope-redis service status. When caching is disabled (the default), we skip all
+// cache reads/writes so no cache-key string, Date clone, or Promise is allocated on the hot path.
+let cachingEnabled = false;
 
 // Parses that are never cached: bare times are cheaper to parse than a date-checked cache lookup,
 // and a bare weekday name also depends on the global weekStartDay.
@@ -79,6 +87,73 @@ function isCacheableInput(date, template) {
 	return !(date.length === 10 && date.charCodeAt(4) === DASH && date.charCodeAt(7) === DASH && cc2(date, 5) <= 12);
 }
 
+/**
+ * The key of a parse in the cache. The forced template is part of it: the same text is a different instant under a
+ * different template ('2024-05-03' is May 3 auto-detected but March 5 as YYYY-DD-MM).
+ *
+ * @param {*} input - of the constructor
+ * @param {string|null} template - the forced template (null: auto-detected)
+ * @returns {string|null} null when it is not cached
+ */
+function cacheKeyOf(input, template) {
+	if (!cachingEnabled || typeof input !== 'string' || !isCacheableInput(input, template)) {
+		return null;
+	}
+	return template === null ? input : `${template}\u0001${input}`;
+}
+
+/**
+ * @param {string} key - see cacheKeyOf()
+ * @param {string|null} template
+ * @param {boolean} strict
+ * @param {string} disambiguation
+ * @returns {Object|null} what keepParse() stored, null when there is none that still holds
+ */
+function cachedParse(key, template, strict, disambiguation) {
+	const cached = nopeRedis.getItem(key);
+	if (!cached) {
+		return null;
+	}
+	// (a parse notices it itself, see localFromFields)
+	followSystemTimezone();
+	if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict, disambiguation)) {
+		nopeRedis.countAsMiss(key);
+		return null;
+	}
+	return cached;
+}
+
+/**
+ * Stores a parse, unless its format is one that is never cached.
+ *
+ * @param {string} key - see cacheKeyOf()
+ * @param {KkDate} kk - with the date of the parse
+ * @param {number} wall - its wall clock
+ * @param {string|null} template
+ * @param {boolean} strict
+ */
+function keepParse(key, kk, wall, template, strict) {
+	if (UNCACHED_FORMATS.has(kk.detected_format)) {
+		return;
+	}
+	// z: the timezone of the system the instant was read in, by the number of its changes.
+	// p: the forced template (null: auto-detected), s: whether it was parsed strictly, a: the option disambiguation, when
+	// it chose the instant (null if not: a text with a timezone in it), d: the date a parse took as "today"
+	// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
+	// were resolved in (null if none).
+	nopeRedis.setItemSync(key, {
+		t: kk.date.getTime(),
+		f: kk.detected_format,
+		w: wall,
+		z: system.changes,
+		p: template,
+		s: strict,
+		a: usedDisambiguation(),
+		d: takeParsedToday(),
+		l: takeLocaleNamesUsed() ? configuredLanguage() : null,
+	});
+}
+
 const rightName = settingNames(['status', 'defaultTtl']);
 
 /**
@@ -105,4 +180,36 @@ function readCachingOptions(options) {
 	return { status, defaultTtl };
 }
 
-module.exports = { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput, readCachingOptions };
+/**
+ * Turns the cache of parsed texts on or off, and sets its time to live. A setting that is not given (or null) stays
+ * as it is. Without any argument it turns the cache off.
+ *
+ * @param {object} [options]
+ * @param {boolean|null} [options.status]
+ * @param {number|null} [options.defaultTtl] - whole seconds, at least 1 (Infinity: entries never expire)
+ * @returns {boolean}
+ * @throws {Error} when a setting is wrong; nothing changes then
+ */
+function caching(options = { status: false }) {
+	const { status, defaultTtl } = readCachingOptions(options);
+	if (status === true) {
+		nopeRedis.SERVICE_START();
+		cachingEnabled = true;
+	} else if (status === false) {
+		nopeRedis.SERVICE_KILL_SYNC();
+		cachingEnabled = false;
+	}
+	nopeRedis.config({ defaultTtl });
+	return true;
+}
+
+/**
+ * The state of the cache of parsed texts.
+ *
+ * @returns {object}
+ */
+function cachingStatus() {
+	return nopeRedis.stats({ showKeys: false, showTotal: true, showSize: true });
+}
+
+module.exports = { cacheKeyOf, cachedParse, keepParse, caching, cachingStatus, cachingFlush: nopeRedis.flushAll };

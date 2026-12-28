@@ -503,6 +503,49 @@ function readTextDate(text, isQuick = false) {
 const IRREGULAR_SPACE_REGEX = /[^\S ]|\s\s/;
 
 /**
+ * UTC ISO strings, nearly always of one of two lengths. Other texts with a T and a Z ("Tue 1.4.2024 10:00Z") are not claimed.
+ *
+ * @param {KkDate} kk
+ * @param {string} text - with a T, and a Z at its end
+ * @returns {boolean}
+ */
+function parseUtcIso(kk, text) {
+	const len = text.length;
+	if ((len === 20 || len === 24) && parseIsoExact(kk, text, len, true)) {
+		kk.detected_format = 'ISO8601';
+		return true;
+	}
+	if (parseIso(kk, text)) {
+		return true;
+	}
+	const read = readDateText(text);
+	if (!read?.iso) {
+		return false;
+	}
+	assignDate(kk, text, read);
+	kk.detected_format = 'ISO8601';
+	return true;
+}
+
+/**
+ * "YYYY-MM-DDT…" with another end: no other parser is asked. Without an offset, detected_format stays null.
+ *
+ * @param {KkDate} kk
+ * @param {string} text
+ */
+function parseLocalIso(kk, text) {
+	if ((text.length === 19 && parseIsoExact(kk, text, 19, false)) || parseIso(kk, text)) {
+		return;
+	}
+	const read = readDateText(text);
+	if (read?.iso) {
+		assignDate(kk, text, read);
+	} else {
+		kk.date = new Date(Number.NaN);
+	}
+}
+
+/**
  * Auto-detects and parses a string input, assigning kk.date and kk.detected_format.
  *
  * @param {KkDate} kk
@@ -530,34 +573,12 @@ function parseStringInput(kk, date) {
 	if (probe2 === COLON && len <= 15 && parseTimeOnly(kk, date, len)) {
 		return true;
 	}
-	if (date.charCodeAt(len - 1) === UPPER_Z && date.indexOf('T') !== -1) {
-		// UTC ISO strings, nearly always of these two lengths. Other texts with a T and a Z ("Tue 1.4.2024
-		// 10:00Z") go on below.
-		if ((len === 20 || len === 24) && parseIsoExact(kk, date, len, true)) {
-			kk.detected_format = 'ISO8601';
-			return true;
-		}
-		if (parseIso(kk, date)) {
-			return true;
-		}
-		const read = readDateText(date);
-		if (read?.iso) {
-			assignDate(kk, date, read);
-			kk.detected_format = 'ISO8601';
-			return true;
-		}
+	if (date.charCodeAt(len - 1) === UPPER_Z && date.indexOf('T') !== -1 && parseUtcIso(kk, date)) {
+		return true;
 	}
 	if (probe4 === DASH && date.charCodeAt(7) === DASH && date.charCodeAt(10) === UPPER_T) {
-		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" is not caught. Without an
-		// offset, detected_format stays null.
-		if (!(len === 19 && parseIsoExact(kk, date, len, false)) && !parseIso(kk, date)) {
-			const read = readDateText(date);
-			if (read?.iso) {
-				assignDate(kk, date, read);
-			} else {
-				kk.date = new Date(Number.NaN);
-			}
-		}
+		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" is not caught
+		parseLocalIso(kk, date);
 		return true;
 	}
 	if (parseNumericDate(kk, date, len, probe2, probe4)) {

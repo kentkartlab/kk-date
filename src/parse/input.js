@@ -1,0 +1,73 @@
+// The parse of the constructor: from an input to a date and the wall clock its text names.
+
+const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
+const { isValid } = require('../validate');
+const { captureWallForParse, takeParsedWall, hasMismatch } = require('./capture');
+const { cacheKeyOf, cachedParse, keepParse } = require('./cache');
+const { parseTimestampNumber } = require('./numeric');
+const { parseStringInput } = require('./detect');
+const { parseForcedTemplate } = require('./forced-template');
+const { parseTemporalFields } = require('./temporal');
+
+/**
+ * Gives an instance the date of an input, and its detected_format.
+ *
+ * @param {KkDate} kk
+ * @param {string|number|number[]} input - see readInput()
+ * @param {string|null} template - the forced template (null: auto-detected)
+ * @returns {boolean} whether the parse may be cached
+ */
+function parse(kk, input, template) {
+	if (typeof input === 'object') {
+		parseTemporalFields(kk, input);
+	} else if (template !== null) {
+		parseForcedTemplate(kk, input, template);
+	} else if (typeof input === 'string') {
+		return parseStringInput(kk, input);
+	} else {
+		parseTimestampNumber(kk, input);
+	}
+	return true;
+}
+
+/**
+ * parse(), with the cache and the option strict.
+ *
+ * @param {KkDate} kk
+ * @param {string|number|number[]} input
+ * @param {string|null} template
+ * @param {{strict: boolean, disambiguation: string}} options - of the parse
+ * @param {boolean} needsWall - whether the instant is still to be chosen from the wall clock
+ * @returns {number} the wall clock the text names, UTC-encoded; NaN for an instant, and when nobody needs it
+ * @throws {Error} 'Invalid Date' when the input is none
+ */
+function parseInput(kk, input, template, { strict, disambiguation }, needsWall) {
+	const cacheKey = cacheKeyOf(input, template);
+	const cached = cacheKey === null ? null : cachedParse(cacheKey, template, strict, disambiguation);
+	if (cached !== null) {
+		// Restore detected_format and the wall clock alongside the instant: they drive timezone
+		// reinterpretation and UTC formatting, so a hit must behave like the parse it cached.
+		kk.date = new Date(cached.t);
+		kk.detected_format = cached.f;
+		return cached.w;
+	}
+	if (cacheKey !== null || needsWall) {
+		captureWallForParse();
+	}
+	const isCacheable = parse(kk, input, template);
+	if (strict && (hasMismatch() || (template !== null && typeof input !== 'object' && !isValid(input, template, true)))) {
+		throw new Error('Invalid Date');
+	}
+	const wall = takeParsedWall();
+	// (On the first and the last day of the range of Date, a wall clock that lies beyond it in the
+	// system timezone can lie in it in the one it is read in: the constructor looks again.)
+	if (!kk.date || (Number.isNaN(kk.date.getTime()) && !(Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
+		throw new Error('Invalid Date');
+	}
+	if (cacheKey !== null && isCacheable) {
+		keepParse(cacheKey, kk, wall, template, strict);
+	}
+	return wall;
+}
+
+module.exports = { parseInput };

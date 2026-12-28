@@ -13,7 +13,6 @@ const {
 	hasWeekStartDay,
 } = require('./core/instance');
 const { civilFromDays } = require('./calendar/fields');
-const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
 const { relativeFormatter, relativeText, localeText } = require('./locale/formatters');
 const { resolveLocale } = require('./locale/resolve');
 const { prepare, prepareInBackground } = require('./prepare');
@@ -27,32 +26,15 @@ const { addCalendarUnits, withUnit, calendarSteps } = require('./math/units');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
-const {
-	setWallCapture,
-	captureWallForParse,
-	usedDisambiguation,
-	takeParsedWall,
-	takeParsedToday,
-	hasMismatch,
-	resetParseCapture,
-} = require('./parse/capture');
-const { timestampToMs, parseTimestampNumber } = require('./parse/numeric');
-const { parseStringInput } = require('./parse/detect');
-const { parseForcedTemplate } = require('./parse/forced-template');
-const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput, readCachingOptions } = require('./parse/cache');
+const { setWallCapture, resetParseCapture } = require('./parse/capture');
+const { timestampToMs } = require('./parse/numeric');
+const { parseInput } = require('./parse/input');
+const { caching, cachingStatus, cachingFlush } = require('./parse/cache');
 const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
-const { parseTemporalFields } = require('./parse/temporal');
 const { readObject } = require('./parse/object');
 const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
-const nopeRedis = require('../nope-redis');
 const { global_config, format_types, timeInMilliseconds } = require('../constants');
-
-nopeRedis.config({ defaultTtl: 1300 });
-
-// Mirrors nope-redis service status. When caching is disabled (the default), we skip all
-// cache reads/writes so no cache-key string, Date clone, or Promise is allocated on the hot path.
-let cachingEnabled = false;
 
 // True only while the global timezone differs from the system timezone — the single case where
 // the constructor's parseWithTimezone() call can change the date. Kept in sync by config(),
@@ -93,94 +75,31 @@ class KkDate {
 	 * instant a wall clock stands for that a clock change repeats or skips.
 	 */
 	constructor(...params) {
-		let isCanCache = true;
-		let cached = null;
-		let cacheKey = null;
-		let wall = Number.NaN;
 		this.detected_format = null;
 		this.temp_config = EMPTY_TEMP_CONFIG;
-		const { strict, disambiguation, ownTimezone } = params.length > 1 ? readParseOptions(params) : global_config;
-		const choosesInstant = disambiguation !== 'compatible';
+		const options = params.length > 1 ? readParseOptions(params) : global_config;
+		const { strict, disambiguation, ownTimezone } = options;
 		// What there is to parse; null for an instant, which has no text a format could match either. This comes
 		// before the parse starts, because the methods of an object may use kk-date themselves.
-		const date = params.length === 0 ? null : readInput(this, params[0]);
+		const input = params.length === 0 ? null : readInput(this, params[0]);
 		// Start the parse capture afresh (also discards what a construction that threw left behind).
 		resetParseCapture(strict, ownTimezone, disambiguation);
+		// whether the instant of a wall clock is chosen here, below
+		const choosesInstant = ownTimezone !== undefined || disambiguation !== 'compatible';
+		let wall = Number.NaN;
 		if (params.length === 0) {
 			this.date = new Date();
 			this.detected_format = 'now';
-		} else if (date !== null) {
-			const template = typeof params[1] === 'string' ? params[1] : null;
-			if (cachingEnabled && typeof date === 'string' && isCacheableInput(date, template)) {
-				// The forced template is part of the key: the same text is a different instant under a
-				// different template ('2024-05-03' is May 3 auto-detected but March 5 as YYYY-DD-MM).
-				cacheKey = template === null ? date : `${template}\u0001${date}`;
-				cached = nopeRedis.getItem(cacheKey);
-				if (cached) {
-					// (a parse notices it itself, see localFromFields)
-					followSystemTimezone();
-					if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict, disambiguation)) {
-						nopeRedis.countAsMiss(cacheKey);
-						cached = null;
-					}
-				}
-			}
-			if (cached) {
-				// Restore detected_format and the wall clock alongside the instant: they drive timezone
-				// reinterpretation and UTC formatting, so a hit must behave like the parse it cached.
-				this.date = new Date(cached.t);
-				this.detected_format = cached.f;
-				wall = cached.w;
-			} else {
-				if (cacheKey !== null || choosesInstant || ownTimezone !== undefined) {
-					captureWallForParse();
-				}
-				if (typeof date === 'object') {
-					parseTemporalFields(this, date);
-				} else if (template !== null) {
-					parseForcedTemplate(this, date, template);
-				} else if (typeof date === 'string') {
-					isCanCache = parseStringInput(this, date);
-				} else {
-					parseTimestampNumber(this, date);
-				}
-				if (strict && (hasMismatch() || (template !== null && typeof date !== 'object' && !isValid(date, template, true)))) {
-					throw new Error('Invalid Date');
-				}
-				wall = takeParsedWall();
-				// Inline isInvalid(): this.date is always a Date here, so the helper's
-				// try/catch adds nothing. The thrown error must stay byte-identical.
-				// (On the first and the last day of the range of Date, a wall clock that lies beyond it in the
-				// system timezone can lie in it in the one it is read in, below.)
-				if (!this.date || (Number.isNaN(this.date.getTime()) && !(Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
-					throw new Error('Invalid Date');
-				}
-				if (cacheKey !== null && isCanCache && !UNCACHED_FORMATS.has(this.detected_format)) {
-					// z: the timezone of the system the instant was read in, by the number of its changes.
-					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, a: the option disambiguation, when
-					// it chose the instant (null if not: a text with a timezone in it), d: the date a parse took as "today"
-					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
-					// were resolved in (null if none).
-					nopeRedis.setItemSync(cacheKey, {
-						t: this.date.getTime(),
-						f: this.detected_format,
-						w: wall,
-						z: system.changes,
-						p: template,
-						s: strict,
-						a: usedDisambiguation(),
-						d: takeParsedToday(),
-						l: takeLocaleNamesUsed() ? configuredLanguage() : null,
-					});
-				}
-			}
+		} else if (input !== null) {
+			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, options, choosesInstant);
 		}
 		// parseWithTimezone() can only change the date while the global timezone differs from
 		// the system timezone (a fresh instance never has temp_config.timezone) — skip it otherwise.
-		if (choosesInstant || ownTimezone !== undefined) {
+		if (choosesInstant) {
 			if (!ABSOLUTE_FORMATS.has(this.detected_format)) {
 				const timezone = ownTimezone ?? global_config.timezone;
-				this.date = new Date(choosesInstant ? resolveWallClock(timezone, wall, disambiguation) : wallClockToInstant(timezone, wall));
+				const isCompatible = disambiguation === 'compatible';
+				this.date = new Date(isCompatible ? wallClockToInstant(timezone, wall) : resolveWallClock(timezone, wall, disambiguation));
 			}
 			if (ownTimezone !== undefined) {
 				this.temp_config = settingsOf(ownTimezone, undefined, undefined);
@@ -984,38 +903,6 @@ function setGlobalTimezone(timezone) {
 }
 
 /**
- * Turns the cache of parsed texts on or off, and sets its time to live. A setting that is not given (or null) stays
- * as it is. Without any argument it turns the cache off.
- *
- * @param {object} [options]
- * @param {boolean|null} [options.status]
- * @param {number|null} [options.defaultTtl] - whole seconds, at least 1 (Infinity: entries never expire)
- * @returns {boolean}
- * @throws {Error} when a setting is wrong; nothing changes then
- */
-function caching(options = { status: false }) {
-	const { status, defaultTtl } = readCachingOptions(options);
-	if (status === true) {
-		nopeRedis.SERVICE_START();
-		cachingEnabled = true;
-	} else if (status === false) {
-		nopeRedis.SERVICE_KILL_SYNC();
-		cachingEnabled = false;
-	}
-	nopeRedis.config({ defaultTtl });
-	return true;
-}
-
-/**
- * The state of the cache of parsed texts.
- *
- * @returns {object}
- */
-function caching_status() {
-	return nopeRedis.stats({ showKeys: false, showTotal: true, showSize: true });
-}
-
-/**
  * The date argument of the static timezone functions: everything the constructor takes. All of them ask for it first, so
  * this is where they notice that the timezone of the system has changed.
  *
@@ -1039,8 +926,8 @@ module.exports.config = config;
 module.exports.immutable = createImmutable(KkDate);
 module.exports.duration = duration;
 module.exports.caching = caching;
-module.exports.caching_status = caching_status;
-module.exports.caching_flush = nopeRedis.flushAll;
+module.exports.caching_status = cachingStatus;
+module.exports.caching_flush = cachingFlush;
 module.exports.isValid = isValid;
 module.exports.getTimezoneInfo = (timezone, date) => getTimezoneInfo(timezone, toDate(date));
 module.exports.convertToTimezone = (date, targetTimezone, sourceTimezone) => convertToTimezone(toDate(date), targetTimezone, sourceTimezone);

@@ -332,6 +332,31 @@ function isBeforeNewMonth(ms) {
 }
 
 /**
+ * @param {string} text
+ * @param {number} at - a T or a space, behind the date
+ * @returns {number} where it goes on, -1 when this is no time
+ */
+function readTimeAndOffset(text, at) {
+	const hasSpace = text.charCodeAt(at) === SPACE;
+	const behindTime = readTime(text, at + 1, hasSpace);
+	if (behindTime === -1) {
+		return -1;
+	}
+	// "2024-08-23 10:30:00 +0300"
+	const start = hasSpace && text.charCodeAt(behindTime) === SPACE ? behindTime + 1 : behindTime;
+	const end = readOffset(text, start);
+	return end === start && start !== behindTime ? -1 : end;
+}
+
+function readNoTime() {
+	read.hour = 0;
+	read.minute = 0;
+	read.second = 0;
+	read.ms = 0;
+	read.offset = null;
+}
+
+/**
  * Reads a text in one of these notations. With an offset or a timezone it is an instant ('ISO8601'), else a wall clock.
  * A leap second is the one before it, which Date and Temporal do not tell apart.
  *
@@ -350,30 +375,18 @@ function parseIso(kk, text) {
 		return false;
 	}
 	const separator = text.charCodeAt(at);
-	const hasSpace = separator === SPACE && read.takesSpace;
-	const hasTime = hasSpace || isLetter(separator, UPPER_T);
+	const hasTime = (separator === SPACE && read.takesSpace) || isLetter(separator, UPPER_T);
 	let zone = null;
 	if (hasTime) {
-		at = readTime(text, at + 1, hasSpace);
+		at = readTimeAndOffset(text, at);
 		if (at === -1) {
 			return false;
 		}
-		// "2024-08-23 10:30:00 +0300"
-		const start = hasSpace && text.charCodeAt(at) === SPACE ? at + 1 : at;
-		const end = readOffset(text, start);
-		if (end === -1 || (end === start && start !== at)) {
-			return false;
-		}
-		at = end;
 	} else {
-		read.hour = 0;
-		read.minute = 0;
-		read.second = 0;
-		read.ms = 0;
-		read.offset = null;
 		if (!read.isComplete && separator !== OPENING_BRACKET) {
 			return false;
 		}
+		readNoTime();
 	}
 	if (at !== text.length) {
 		zone = text.charCodeAt(at) === OPENING_BRACKET && read.isCalendarDate ? readSuffix(text.slice(at)) : undefined;
