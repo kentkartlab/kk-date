@@ -282,6 +282,8 @@ const displayed_names = new Map();
 
 const global_config = {
 	locale: 'en',
+	// what is asked for to get the names of that locale, null until it is needed (see src/locale/resolve.js)
+	language: 'en',
 	// true once config({ locale }) ran: toLocale*() then use the configured locale instead of
 	// the runtime default (which they used before any configuration, and still do)
 	localeConfigured: false,
@@ -350,6 +352,7 @@ const format_part_types = Object.freeze({
 	TZ_LONG: 46, // zzz
 	UNIX_SECONDS: 47, // X (in-template)
 	UNIX_MS: 48, // x (in-template)
+	ISO_YEAR: 49, // the year of format() without a template (no token)
 });
 
 // Derived values a compiled template needs the formatter core to precompute

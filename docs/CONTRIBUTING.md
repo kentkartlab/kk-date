@@ -35,8 +35,10 @@ There is no build: the source is published as it is.
 What kk-date promises, so a change must not break it:
 
 - An input that is no date throws `'Invalid Date'`; a method that throws leaves the instance as it was.
-- The same input with the same settings gives the same result on every machine. (The data of the timezones and the names
-  of a language are those of the engine.)
+- The same input with the same settings gives the same result on every machine, whatever the language of its system is. The
+  data of the timezones and the names of a language are those of the engine: where it has no names of a language, a text in
+  it is invalid, never another date, and what is displayed is in the global language or in English
+  (`src/locale/resolve.js`).
 - There are no dependencies.
 - `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working.
 

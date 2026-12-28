@@ -3,7 +3,7 @@
 const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
 const { getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
-const { format_token_regex } = require('../format/compile');
+const { tokensOf } = require('../format/compile');
 const { format_types_regex_cache } = require('../../constants');
 
 /*
@@ -48,9 +48,7 @@ function compileFieldParser(template, name_src) {
 	const slots = [];
 	let lastIndex = 0;
 	const literal = (text) => escapeForRegex(text).replace(/ /g, '\\s+');
-	format_token_regex.lastIndex = 0;
-	let match = format_token_regex.exec(template);
-	while (match !== null) {
+	for (const match of tokensOf(template)) {
 		if (match.index > lastIndex) {
 			src += literal(template.slice(lastIndex, match.index));
 		}
@@ -65,8 +63,7 @@ function compileFieldParser(template, name_src) {
 			ordinal = groupIndex;
 		}
 		slots.push({ g: group, kind: spec.kind, ordinal, token });
-		lastIndex = format_token_regex.lastIndex;
-		match = format_token_regex.exec(template);
+		lastIndex = match.index + token.length;
 	}
 	if (template === 'HH:mm') {
 		src += '(?::(\\d{2}))?';

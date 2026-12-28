@@ -2,7 +2,8 @@
 
 const { boundedSet } = require('../core/bounded-set');
 const { nameFormatter, monthNames, minWeekdayNames } = require('./printed-names');
-const { iso6391_languages, other_languages, global_config, month_numbers, day_numbers } = require('../../constants');
+const { isSupported, configuredLanguage } = require('./resolve');
+const { iso6391_languages, other_languages, month_numbers, day_numbers } = require('../../constants');
 
 const REGULAR_NAME_REGEX = /^[\p{L}\p{M}.]+$/u;
 const LETTER_REGEX = /\p{L}/u;
@@ -55,17 +56,6 @@ function emptyTable() {
 		forms: { MMMM: new Set(), MMM: new Set(), dddd: new Set(), ddd: new Set() },
 		irregular: new Map(),
 	};
-}
-
-/**
- * Whether the engine has the names of a language (for others, Intl answers in the language of the system).
- *
- * @param {string} language
- * @returns {boolean}
- */
-function isSupported(language) {
-	const { supportedLocalesOf } = Intl.DateTimeFormat;
-	return typeof supportedLocalesOf !== 'function' || supportedLocalesOf.call(Intl.DateTimeFormat, [language]).length > 0;
 }
 
 /**
@@ -283,15 +273,6 @@ const other_table = inSteps(tableOfOthers);
 function sharedTable(folded) {
 	const common = common_table.get();
 	return knows(common, folded) ? common : other_table.get();
-}
-
-/**
- * The global locale: its month and weekday names win when parsing.
- *
- * @returns {string}
- */
-function configuredLanguage() {
-	return global_config.locale;
 }
 
 // locale -> the names of that locale alone (bounded)

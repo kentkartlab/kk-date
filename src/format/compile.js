@@ -9,6 +9,8 @@ const { format_derived_flags, format_part_types, compiled_templates } = require(
 // Single g, G, Y, o, q, T are deliberately not tokens and stay literal.
 const format_token_regex =
 	/(\[[^\]]*\])|YYYY|YY|MMMM|MMM|MM|Mo|M|Qo|Q|DDDD|DDDo|DDD|Do|DD|D|dddd|ddd|dd|do|d|E|e|wo|ww|w|Wo|WW|W|gggg|gg|GGGG|GG|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|X|x|zzz|zz|z|ZZ|Z/g;
+// The same without brackets
+const unbracketed_token_regex = new RegExp(format_token_regex.source.replace(/^\(.*?\)\|/, ''), 'g');
 
 // Token compile table: part kind + the derived-value bits the formatter core
 // must precompute. name: locale-aware name token (the NAME part keeps the
@@ -68,6 +70,29 @@ const token_parts = {
 	ZZ: { t: format_part_types.OFFSET_BASIC },
 	Z: { t: format_part_types.OFFSET_COLON },
 };
+
+/**
+ * The tokens and [bracketed] literals of a template, in order. A "[" without a "]" behind it is a character like any
+ * other. To see that, the pattern reads up to the end of the template, for each of them: so it only gets the part up to
+ * the last "]", and a long template takes no longer than its length.
+ *
+ * @param {string} template
+ * @returns {Array<RegExpExecArray>} matches of format_token_regex
+ */
+function tokensOf(template) {
+	const tokens = [];
+	const end = template.lastIndexOf(']') + 1;
+	const find = (regex, text, start) => {
+		regex.lastIndex = 0;
+		for (let match = regex.exec(text); match !== null; match = regex.exec(text)) {
+			match.index += start;
+			tokens.push(match);
+		}
+	};
+	find(format_token_regex, template.slice(0, end), 0);
+	find(unbracketed_token_regex, template.slice(end), end);
+	return tokens;
+}
 
 function pushLiteral(parts, text) {
 	if (text === '') {
@@ -155,9 +180,7 @@ function compileFormat(template) {
 	let explicitMeridiem = false;
 	let derived = 0;
 	let lastIndex = 0;
-	format_token_regex.lastIndex = 0;
-	let match = format_token_regex.exec(template);
-	while (match !== null) {
+	for (const match of tokensOf(template)) {
 		if (match.index > lastIndex) {
 			pushLiteral(parts, template.slice(lastIndex, match.index));
 		}
@@ -187,8 +210,7 @@ function compileFormat(template) {
 				parts.push({ t: format_part_types.MS_FRACTION, v: token });
 			}
 		}
-		lastIndex = format_token_regex.lastIndex;
-		match = format_token_regex.exec(template);
+		lastIndex = match.index + token.length;
 	}
 	if (lastIndex < template.length) {
 		pushLiteral(parts, template.slice(lastIndex));
@@ -223,4 +245,4 @@ function getCompiledTemplate(template) {
 	return compiled;
 }
 
-module.exports = { format_token_regex, compileFormat, getCompiledTemplate };
+module.exports = { format_token_regex, tokensOf, compileFormat, getCompiledTemplate };

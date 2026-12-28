@@ -14,6 +14,7 @@ const {
 const { daysInMonth, daysFromCivil, civilFromDays } = require('./calendar/fields');
 const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
 const { relativeFormatter, relativeText, localeText } = require('./locale/formatters');
+const { resolveLocale } = require('./locale/resolve');
 const { prepare, prepareInBackground } = require('./prepare');
 const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, isSystemZone } = require('./timezone/offset');
 const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
@@ -759,7 +760,7 @@ class KkDate {
 	 * A template with no recognizable token throws `Error('template is not right')`.
 	 * Returns a `number` for the whole templates `'X'` (Unix seconds) and `'x'` (Unix
 	 * milliseconds); inside larger templates X/x render as digit strings.
-	 * Passing `null` or calling with no argument returns an ISO-style string with timezone offset (e.g. "2024-01-15T10:30:00+03:00").
+	 * Passing `null` or calling with no argument returns ISO 8601 with timezone offset (e.g. "2024-01-15T10:30:00+03:00"), which the constructor reads.
 	 *
 	 * @param {string|null} [template] - Format template, e.g. 'YYYY-MM-DD', '[Week] w [of] gggg', 'DD.MM.YYYY HH:mm Z'
 	 * @returns {string|number}
@@ -936,7 +937,7 @@ class KkDate {
 	fromNow() {
 		isInvalid(this.date);
 
-		const formatter = relativeFormatter(this.temp_config.locale || global_config.locale);
+		const formatter = relativeFormatter(resolveLocale(this.temp_config.locale));
 		if (formatter === null) {
 			throw new Error('fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.');
 		}
@@ -1102,6 +1103,7 @@ function config(options = {}) {
 
 	if (locale) {
 		global_config.locale = locale;
+		global_config.language = null;
 		global_config.localeConfigured = true;
 	}
 	if (has_week_start) {

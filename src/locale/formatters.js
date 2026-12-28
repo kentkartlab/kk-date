@@ -3,6 +3,7 @@
 const { boundedSet } = require('../core/bounded-set');
 const { effectiveTimezone } = require('../core/instance');
 const { GREEK_REGEX, nameFormatter, monthNames, monthsAmong, weekdayNames } = require('./printed-names');
+const { resolveLocale } = require('./resolve');
 const { displayed_names, global_config } = require('../../constants');
 
 // Intl options per locale-aware name token. dd is a formatting-only token (never in
@@ -121,7 +122,7 @@ function dateTimeFormat(orj_this, template) {
 	if (options === undefined) {
 		throw new Error('unkown template for dateTimeFormat !');
 	}
-	const locale = orj_this.temp_config.locale || global_config.locale;
+	const locale = resolveLocale(orj_this.temp_config.locale);
 	const timeZone = effectiveTimezone(orj_this);
 	return { value: nameFormatter(locale, { ...options, timeZone }), id: `${locale}_${timeZone}_${template}` };
 }
@@ -190,7 +191,8 @@ function relativeText(formatter, value, unit, inWords) {
  * @returns {string|undefined}
  */
 function displayLocale(kk) {
-	return kk.temp_config.locale || (global_config.localeConfigured ? global_config.locale : undefined);
+	const { locale } = kk.temp_config;
+	return locale || global_config.localeConfigured ? resolveLocale(locale) : undefined;
 }
 
 const DATE_FIELDS = ['weekday', 'year', 'month', 'day'];

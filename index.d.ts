@@ -230,7 +230,7 @@ declare class KkDate {
 	 * - timezone: `Z` `ZZ` `z` `zz` `zzz` — unix: `X` `x`
 	 * A template without any token throws. Unbracketed token letters are
 	 * interpreted — always bracket literal words.
-	 * @param template - Format template (null returns ISO format with timezone offset)
+	 * @param template - Format template (null returns ISO 8601 with timezone offset; the constructor reads it)
 	 * @example
 	 * date.format('YYYY-MM-DD')       // → "2024-01-15"
 	 * date.format('[Week] w [of] gggg') // → "Week 3 of 2024"
@@ -573,7 +573,7 @@ declare namespace KkDate {
 	 */
 	interface GlobalConfigOptions extends ParseOptions {
 		/**
-		 * BCP 47 language tag for locale
+		 * BCP 47 language tag for locale. Without the data of a language in the engine: English
 		 */
 		locale?: string | null;
 		/**
@@ -591,7 +591,7 @@ declare namespace KkDate {
 	 */
 	interface InstanceConfigOptions {
 		/**
-		 * BCP 47 language tag for locale
+		 * BCP 47 language tag for locale. Without the data of a language in the engine: the global one, else English
 		 */
 		locale?: string | null;
 		/**
@@ -716,7 +716,7 @@ declare namespace KkDate {
 	 * language, and the offsets of timezones from a year ago to a year ahead. In Node.js this happens on its
 	 * own for the global settings after the application has started
 	 * @param options - Timezones and locales that will be displayed, besides the global ones
-	 * @throws Error if a timezone or a locale does not exist
+	 * @throws Error if a timezone does not exist or a locale is not a language tag
 	 */
 	function prepare(options?: { timezones?: string[]; locales?: string[] }): boolean;
 

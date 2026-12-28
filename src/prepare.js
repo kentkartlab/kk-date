@@ -2,6 +2,7 @@
 
 const { prepareNames } = require('./locale/names');
 const { displayed_tokens, displayedName, relativeFormatter } = require('./locale/formatters');
+const { resolveLocale } = require('./locale/resolve');
 const { BLOCK_MS, checkTimezone, zoneOffsetMs, isUtcZone } = require('./timezone/offset');
 const { getTimezoneAbbreviation } = require('./timezone/info');
 const { getCompiledTemplate } = require('./format/compile');
@@ -25,7 +26,7 @@ function* prepareSteps({ timezones = [], locales = [] } = {}) {
 	// What is displayed first, as it is needed most
 	for (const locale of all_locales) {
 		for (const token of displayed_tokens) {
-			displayedName(locale, token, 0);
+			displayedName(resolveLocale(locale), token, 0);
 		}
 		yield;
 	}

@@ -136,7 +136,8 @@ new kk_date('23 Ağustos 2024', 'DD MMMM YYYY').format('MM-DD'); // '08-23'
 ## Languages
 
 `MMMM`, `MMM`, `dddd`, `ddd`, `dd` and `zzz` print the names of the engine (`Intl`) in the language of the instance, or else
-the global one. Months are always those of the Gregorian calendar. AM and PM, ordinals and `z` are the same in every
+the global one. (For one the engine does not have, see the [Configuration Guide](CONFIGURATION-GUIDE.md#language).) Months
+are always those of the Gregorian calendar. AM and PM, ordinals and `z` are the same in every
 language.
 
 In some languages a name depends on its place:

@@ -6,7 +6,8 @@ const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require(
 const { irregularNamesIn, isNameOfForm, getWeekdayIndex, getMonthNumber, isMinWeekday } = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
 const { checkHour } = require('./numeric');
-const { format_token_regex } = require('../format/compile');
+const { isAmbiguous, matchParts } = require('./ambiguous');
+const { tokensOf } = require('../format/compile');
 const { global_config } = require('../../constants');
 
 /*
@@ -139,7 +140,8 @@ const minNameSource = (name_src) => `(${irregularMinWeekdays().map(anyCase).join
  *
  * @param {string} template
  * @param {string} [name_src=NAME_TOKEN_SRC] - pattern of the name tokens
- * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, zeroless: boolean, ordinal: number}>, names: boolean}}
+ * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Array<{g: number, kind: string, zeroless: boolean,
+ * ordinal: number}>, names: boolean}}
  */
 function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 	if (typeof template !== 'string') {
@@ -149,19 +151,22 @@ function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 	let tokenCount = 0;
 	let groupIndex = 0;
 	const slots = [];
+	// src, cut behind every token
+	const parts = [];
+	let literals = 0;
 	let names = false;
 	let hour12 = false;
 	let meridiem = false;
 	let lastIndex = 0;
-	format_token_regex.lastIndex = 0;
-	let match = format_token_regex.exec(template);
-	while (match !== null) {
+	for (const match of tokensOf(template)) {
 		if (match.index > lastIndex) {
 			src += escapeForRegex(template.slice(lastIndex, match.index));
+			literals += match.index - lastIndex;
 		}
 		const token = match[0];
 		if (match[1] !== undefined) {
 			src += escapeForRegex(token.slice(1, -1));
+			literals += token.length - 2;
 		} else {
 			tokenCount++;
 			hour12 = hour12 || token === 'h' || token === 'hh';
@@ -184,20 +189,27 @@ function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 			if (spec.kind !== '' || spec.zeroless === true) {
 				slots.push({ g: group, kind: spec.kind, zeroless: spec.zeroless === true, ordinal, token });
 			}
+			parts.push(src);
+			src = '';
 		}
-		lastIndex = format_token_regex.lastIndex;
-		match = format_token_regex.exec(template);
+		lastIndex = match.index + token.length;
 	}
 	if (lastIndex < template.length) {
 		src += escapeForRegex(template.slice(lastIndex));
+		literals += template.length - lastIndex;
 	}
 	if (tokenCount === 0) {
 		throw new Error('Invalid template !');
 	}
+	if (tokenCount + literals > MAX_VALIDATION_INPUT_LENGTH) {
+		return { regex: NEVER_REGEX, slots, names: false }; // (every token takes at least one character)
+	}
 	if (hour12 && !meridiem) {
 		src += '(?: [AP]M)?'; // format() adds it
 	}
-	return { regex: new RegExp(`^${src}$`, 'u'), slots, names };
+	parts.push(src);
+	const regex = isAmbiguous(template) ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
+	return { regex, slots, names };
 }
 
 const compiled_validators = new Map();
@@ -206,8 +218,11 @@ const compiled_name_validators = new Map();
 
 // No date string any template describes comes close to this length; longer inputs are rejected
 // before the regex runs, so templates with adjacent free-form tokens (e.g. two name tokens
-// without a separator) cannot be driven into super-linear backtracking by long inputs.
+// without a separator) cannot be driven into super-linear backtracking by long inputs. (For more of them see
+// ambiguous.js.)
 const MAX_VALIDATION_INPUT_LENGTH = 256;
+// for a template that is longer
+const NEVER_REGEX = /(?!)/;
 
 /**
  * Validates an input against an arbitrary display-token template (compiled and

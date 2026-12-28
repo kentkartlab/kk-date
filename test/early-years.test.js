@@ -2,6 +2,7 @@ const { describe, test, expect, afterAll, beforeEach } = require('@jest/globals'
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { clearTexts } = require('../src/format/result-cache');
+const { implementations } = require('./helpers/temporal');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const DAY = 86400000;
@@ -117,8 +118,61 @@ describe('years below 1000 and before year 1', () => {
 	});
 
 	test('the default format keeps the sign too', () => {
-		expect(new kk_date(utc(-90)).format()).toBe('-0090-06-15T12:00:00+00:00');
+		expect(new kk_date(utc(-90)).format()).toBe('-000090-06-15T12:00:00+00:00');
 		expect(new kk_date(utc(-90)).tz('Asia/Kolkata').format('YYYY-MM-DD')).toBe('-0090-06-15');
 		expect(new kk_date(utc(0)).format()).toBe('0000-06-15T12:00:00+00:00');
+	});
+});
+
+// format() without a template is ISO 8601, whose years have four digits, or a sign and six (as in Date#toISOString()).
+// Reference: Temporal, which writes the offset like kk-date where it has no seconds.
+describe('format() without a template', () => {
+	const at = (iso) => new Date(iso).getTime();
+	const LIMITS = [
+		['+275760-09-13T00:00:00.000Z', '+275760-09-13T00:00:00+00:00'],
+		['+012024-05-06T07:08:09.000Z', '+012024-05-06T07:08:09+00:00'],
+		['+010000-01-01T00:00:00.000Z', '+010000-01-01T00:00:00+00:00'],
+		['9999-12-31T23:59:59.000Z', '9999-12-31T23:59:59+00:00'],
+		['2024-05-06T07:08:09.000Z', '2024-05-06T07:08:09+00:00'],
+		['0999-05-06T07:08:09.000Z', '0999-05-06T07:08:09+00:00'],
+		['0000-01-01T00:00:00.000Z', '0000-01-01T00:00:00+00:00'],
+		['-000001-12-31T23:59:59.000Z', '-000001-12-31T23:59:59+00:00'],
+		['-000089-05-06T07:08:09.000Z', '-000089-05-06T07:08:09+00:00'],
+		['-271821-04-20T00:00:00.000Z', '-271821-04-20T00:00:00+00:00'],
+	];
+
+	test.each(LIMITS)('%s', (iso, expected) => {
+		for (const template of [undefined, null]) {
+			expect(new kk_date(at(iso)).format(template)).toBe(expected);
+		}
+		expect(new kk_date(expected).toISOString()).toBe(iso);
+		// YYYY in a template stays as in moment, also in this one
+		for (const template of ['YYYY-MM-DDTHH:mm:ssZ', 'YYYY']) {
+			expect(new kk_date(at(iso)).format(template)).toBe(moment.utc(at(iso)).format(template));
+		}
+	});
+
+	test('the year is the one of the timezone', () => {
+		const newYear = at('+010000-01-01T00:00:00.000Z');
+		expect(new kk_date(newYear).tz('America/New_York').format()).toBe('9999-12-31T19:00:00-05:00');
+		expect(new kk_date(newYear - 1000).tz('Asia/Kolkata').format()).toBe('+010000-01-01T05:29:59+05:30');
+		// beyond the last instant of a Date
+		expect(new kk_date(at('+275760-09-13T00:00:00.000Z')).tz('Asia/Tokyo').format()).toBe('+275760-09-13T09:00:00+09:00');
+	});
+
+	test.each(implementations)('every century, as Temporal (%s) writes it, and read back', (_name, Temporal) => {
+		// (offsets without seconds: the text has the whole instant)
+		const zones = ['UTC', 'Etc/GMT+12', 'Etc/GMT-14'];
+		let count = 0;
+		for (let year = -271800; year <= 275700; year += 97) {
+			const ms = utc(year, (count * 5) % 12, 1 + (count % 28), count % 24);
+			for (const zone of zones) {
+				const text = new kk_date(ms).tz(zone).format();
+				expect(text).toBe(Temporal.Instant.fromEpochMilliseconds(ms).toString({ timeZone: zone, smallestUnit: 'second' }));
+				expect(new kk_date(text).getTime()).toBe(ms);
+			}
+			count++;
+		}
+		expect(count).toBe(5645);
 	});
 });

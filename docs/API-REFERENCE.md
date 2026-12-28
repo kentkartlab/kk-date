@@ -75,7 +75,9 @@ A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `GMT`, `EST`, …), a
 other input is a wall clock, which is read in the global timezone or in that of the [options](#options): texts, and
 `Temporal.PlainDateTime`, `PlainDate`, `PlainYearMonth` and `PlainTime`.
 
-A text means the same in every engine; kk-date does not use the parser of `Date`.
+A text is the same date in every engine; kk-date does not use the parser of `Date`. Only the names of months and weekdays
+come from the engine: where it does not have a language, a text in it is invalid (see
+[Language](CONFIGURATION-GUIDE.md#language)).
 
 White space around a text is ignored, and tabs, no-break and repeated spaces are read like single spaces, unless a
 format is given.
@@ -186,20 +188,23 @@ belong to another year than the date. The [tokens](FORMATTING-GUIDE.md#tokens) `
 #### `format(template?)`
 
 The date as text. A template is any combination of the [tokens](FORMATTING-GUIDE.md#tokens); other text goes in
-brackets. Without a template, the result is ISO 8601 with the offset. The templates `'X'` and `'x'` alone return
-numbers.
+brackets. Without a template, the result is ISO 8601 with the offset; as in `toISOString()`, a year before 0 or after 9999
+then has a sign and six digits. The constructor reads it back to the second, except where the offset has seconds, as that of a
+place before it had standard time: the text only has its minutes. The templates `'X'` and `'x'` alone return numbers.
 
 ```javascript
 const date = new kk_date('2024-08-23 10:30:45');
 date.format('DD.MM.YYYY HH:mm');  // '23.08.2024 10:30'
 date.format('[Today is] dddd');   // 'Today is Friday'
 date.format();                    // '2024-08-23T10:30:45+00:00'
+new kk_date(new Date('+012024-08-23T10:30:45Z')).format(); // '+012024-08-23T10:30:45+00:00'
 date.format('X');                 // 1724409045
 ```
 
 #### `fromNow()`
 
-The distance to now in words, in the language of the instance or else the global one (`Intl.RelativeTimeFormat`).
+The distance to now in words, in the [language](CONFIGURATION-GUIDE.md#language) of the instance or else the global one
+(`Intl.RelativeTimeFormat`).
 
 ```javascript
 new kk_date().add(-5, 'minutes').fromNow();                         // '5 minutes ago'

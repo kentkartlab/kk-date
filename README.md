@@ -14,8 +14,8 @@ dependencies, no plugins, no timezone files to load.
 <!-- BENCH:readme-why -->
 - **⚡ Fast** - The fastest library, or within 5% of it, in 29 of 29 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
-- **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and a text means the same in
-  every engine
+- **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and none is another date in
+  another engine
 - **🕐 Timezones and daylight saving time built in** - From the engine, for parsing, display and calculations
 - **🧩 Ready for Temporal** - Takes its objects wherever a date is expected, and gives a `Temporal.Instant`
 
@@ -37,7 +37,7 @@ The results are those with the global timezone UTC; by default it is the timezon
 const kk_date = require('kk-date');
 kk_date.setTimezone('UTC');
 
-// Read: day first with dots and dashes, names of months in every language
+// Read: day first with dots and dashes, names of months in every language of the engine
 new kk_date('2024-08-23 10:30').format('DD MMMM YYYY');     // '23 August 2024'
 new kk_date('23.08.2024 10:30').format('YYYY-MM-DD HH:mm'); // '2024-08-23 10:30'
 new kk_date('23 Ağustos 2024').format('dddd');              // 'Friday'

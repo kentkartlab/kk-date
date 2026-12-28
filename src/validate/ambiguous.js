@@ -1,0 +1,102 @@
+// Matching of templates whose tokens can share the same text in very many ways ("MMMMddddMMMM", "HmHmHmHm…").
+
+const { tokensOf } = require('../format/compile');
+
+// The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two)
+const VARIABLE_TOKENS = [
+	[/^(?:MMMM?|dddd?|dd)$/, /[\p{L}\p{M}.]/u, 8],
+	[/^zzz$/, /[\p{L}\p{M} ]/u, 8],
+	[/^zz?$/, /[\p{L}\p{M}+\-:\d]/u, 8],
+	[/^[Xx]$/, /[+\-.\d]/, 4],
+	[/o$/, /[\p{L}\p{M}\d.ºª-]/u, 3],
+	[/^ZZ?$/, /[+\-:\dZ]/, 2],
+	[/^[Aa]$/, /[APMapm.]/, 2],
+	[/^(?:DDD|[MDHhkmswW])$/, /\d/, 2],
+];
+const NAME_TOKEN_REGEX = VARIABLE_TOKENS[0][0];
+// A regular expression tries every way when a text does not match: up to about a hundred thousand
+const MAX_WAYS = 15;
+const MAX_NAMES = 12;
+
+/**
+ * Whether a regular expression could need very long for a text that does not match the template. Two tokens share a
+ * text when the first one can consist of everything between them: "MMMMdddd", but not "MMMM dddd".
+ *
+ * @param {string} template
+ * @returns {boolean}
+ */
+function isAmbiguous(template) {
+	let ways = 0;
+	let names = 0;
+	// the last token of variable length, until something comes that it cannot contain
+	let open = null;
+	const pass = (text) => {
+		if (open !== null && [...text].some((character) => !open[1].test(character))) {
+			open = null;
+		}
+	};
+	let end = 0;
+	for (const match of tokensOf(template)) {
+		const token = match[0];
+		pass(template.slice(end, match.index));
+		end = match.index + token.length;
+		if (match[1] !== undefined) {
+			pass(token.slice(1, -1));
+			continue;
+		}
+		const variable = VARIABLE_TOKENS.find(([name]) => name.test(token));
+		if (variable === undefined) {
+			pass('0'); // (all others are numbers)
+			continue;
+		}
+		ways += open === null ? 0 : open[2];
+		names += NAME_TOKEN_REGEX.test(token) ? 1 : 0;
+		open = variable;
+	}
+	return ways > MAX_WAYS || names > MAX_NAMES;
+}
+
+/**
+ * The same as new RegExp(`^${parts.join('')}$`, 'u').exec(text), as an array. That one tries the ends of the first part one
+ * after the other, for each of them those of the second part, and so on. Here it is first found out, from the last part to the
+ * first, from where the rest of the text can match at all: no part is tried twice at the same place.
+ *
+ * @param {string[]} parts - patterns
+ * @param {string} text
+ * @returns {Array<string|undefined>|null}
+ */
+function matchParts(parts, text) {
+	// where the characters start (one can be two units long)
+	const places = [];
+	for (let at = 0; at < text.length; at += text.codePointAt(at) > 0xffff ? 2 : 1) {
+		places.push(at);
+	}
+	places.push(text.length);
+
+	const patterns = new Map();
+	// starts[i]: the places from which the parts from i on match the rest of the text
+	const starts = [];
+	starts[parts.length] = [text.length];
+	for (let i = parts.length - 1; i >= 0; i--) {
+		if (!patterns.has(parts[i])) {
+			patterns.set(parts[i], new RegExp(`^(?:${parts[i]})$`, 'u'));
+		}
+		const pattern = patterns.get(parts[i]);
+		starts[i] = places.filter((from) => starts[i + 1].some((to) => to >= from && pattern.test(text.slice(from, to))));
+	}
+	if (starts[0][0] !== 0) {
+		return null;
+	}
+	const match = [text];
+	let from = 0;
+	for (let i = 0; i < parts.length; i++) {
+		// Of all these ends, the pattern itself says which one it prefers
+		const rests = starts[i + 1].filter((to) => to >= from).map((to) => `[^]{${places.length - 1 - places.indexOf(to)}}`);
+		const [whole, ...groups] = new RegExp(`^${parts[i]}(?=(?:${rests.join('|')})$)`, 'u').exec(text.slice(from));
+		match.push(...groups);
+		from += whole.length;
+	}
+	return match;
+}
+
+module.exports = { isAmbiguous, matchParts };

@@ -41,6 +41,7 @@ describe('no formatter is created twice', () => {
 	test.each([
 		['config({ locale }) of an instance', "new kk_date(i * 1e9).config({ locale: 'tr' }).format('DD MMMM')"],
 		['config({ locale }) of all', "kk_date.config({ locale: i % 2 ? 'tr' : 'de' })"],
+		['a language the engine does not have', "new kk_date(i * 1e9).config({ locale: i % 2 ? 'xx' : 'jp' }).format('DD MMMM')"],
 		['fromNow()', "new kk_date(i * 1e9).config({ locale: 'de' }).fromNow()"],
 		['toLocaleDateString()', 'new kk_date(i * 1e9).toLocaleDateString()'],
 		['toLocaleTimeString()', "new kk_date(i * 1e9).tz('Asia/Tokyo').toLocaleTimeString()"],
