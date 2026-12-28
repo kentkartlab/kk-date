@@ -453,3 +453,14 @@ describe('isValid() with what is neither a text nor a number', () => {
 		expect(kk_date.isValid(new String('2024-08-23'), 'YYYY-MM-DD')).toBe(true);
 	});
 });
+
+// Like a LocalDate of a library that has toDate(): its Date is midnight in a timezone that can be 26 hours from the one texts are read in
+test('a calendar date stays its day, in whatever timezone its toDate() has made a Date of it', () => {
+	const at = (hours) => ({ toString: () => '2024-08-23', toDate: () => new Date(Date.UTC(2024, 7, 23) - hours * 3600000) });
+	for (const timezone of ['UTC', 'Pacific/Kiritimati', 'Etc/GMT+12']) {
+		kk_date.config({ timezone });
+		for (const hours of [-12, -5, 0, 3, 9, 13, 14]) {
+			expect(`${timezone} ${hours} ${new kk_date(at(hours)).format('YYYY-MM-DD HH:mm')}`).toBe(`${timezone} ${hours} 2024-08-23 00:00`);
+		}
+	}
+});

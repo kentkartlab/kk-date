@@ -854,3 +854,22 @@ test('the seconds of an old offset, in the timezone of the system', () => {
 	];
 	expect(runInZone('Africa/Monrovia', body)).toEqual(expected);
 });
+
+test('the timezone of the option is noticed to be that of the system no more', () => {
+	const instant = iso(moment.tz(TEXT, 'Europe/Istanbul'));
+	const result = runInZone(
+		'Europe/Istanbul',
+		`const read = (options) => new kk_date('${TEXT}', { timezone: 'Europe/Istanbul', ...options }).toISOString();
+		const time = () => new kk_date('10:30', { timezone: 'Europe/Istanbul' }).format('HH:mm Z');
+		kk_date.setTimezone('Asia/Tokyo'); // (so that the global timezone does not notice it first)
+		const out = [read()];
+		process.env.TZ = 'America/New_York';
+		out.push(read(), read({ disambiguation: 'later' }));
+		process.env.TZ = 'UTC';
+		out.push(time());
+		process.env.TZ = 'Asia/Kolkata';
+		out.push(time());
+		return out;`,
+	);
+	expect(result).toEqual([instant, instant, instant, '10:30 +03:00', '10:30 +03:00']);
+});

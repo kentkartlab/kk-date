@@ -330,3 +330,17 @@ describe('nope-redis', () => {
 		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${2 * (6 + 16) + 8} bytes`);
 	});
 });
+
+// 1073748534.758 * 1000 is 1073748534757.9999 in floating point, and Date takes the integer part
+test('a timestamp in seconds with a fraction keeps its milliseconds', () => {
+	const wrong = [];
+	for (let i = 0; i < 20000; i++) {
+		const ms = 1073748534758 + i * 86413;
+		const seconds = Number(`${Math.floor(ms / 1000)}.${String(ms % 1000).padStart(3, '0')}`);
+		if (new kk_date(seconds).getTime() !== ms) {
+			wrong.push(seconds);
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(Math.trunc(1073748534.758 * 1000)).toBe(1073748534757);
+});
