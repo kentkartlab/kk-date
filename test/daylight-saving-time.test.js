@@ -75,6 +75,10 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['Africa/Windhoek', '2010-07-15', false, 1, 2],
 		// no daylight saving time, but the weeks of Ramadan with an hour less
 		['Africa/Casablanca', '2024-07-15', false, 1, 1],
+		// (Ramadan ended on 9 June 2019: the 5th and the 15th of that month have other offsets)
+		['Africa/Casablanca', '2018-07-15', true, 0, 1],
+		['Africa/Casablanca', '2018-12-15', false, 1, 1],
+		...['07', '08', '09', '10', '11'].flatMap((month) => ['05', '15'].map((day) => ['Africa/Casablanca', `2019-${month}-${day}`, false, 1, 1])),
 		['Africa/Casablanca', '2025-01-15', false, 1, 1],
 		['Asia/Tokyo', '2024-07-15', false, 9, 9],
 		['UTC', '2024-07-15', false, 0, 0],

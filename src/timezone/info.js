@@ -49,6 +49,11 @@ function offsetsInStandardTime(timezone, date, offset) {
 	return { standardOffset: offset, daylightOffset: hasDaylightTime ? larger : offset };
 }
 
+// Morocco has kept its summer time since 28 October 2018, and puts the clocks back for Ramadan. That is in another month every year, so
+// the offsets look like daylight time whenever it falls into the days isLargerOffset() compares with.
+const MOROCCO = new Set(['Africa/Casablanca', 'Africa/El_Aaiun']);
+const MOROCCO_KEEPS_SUMMER_TIME = Date.UTC(2018, 9, 28, 2);
+
 /**
  * Whether `offset`, which is in force at `ms`, is daylight saving time.
  *
@@ -78,7 +83,7 @@ function isDaylightOffset(timezone, ms, offset) {
 	const wall = new Date(ms + offset);
 	const year = wall.getUTCFullYear();
 	const isWarTime = year >= 1939 && year <= 1946;
-	if (!isWarTime && !isLargerOffset(timezone, wall, offset)) {
+	if ((!isWarTime && !isLargerOffset(timezone, wall, offset)) || (MOROCCO.has(timezone) && ms >= MOROCCO_KEEPS_SUMMER_TIME)) {
 		return false;
 	}
 	const january = 2 * year;
