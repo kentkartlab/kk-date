@@ -344,8 +344,9 @@ describe('what the cache can take of the memory', () => {
 	test('the size has the texts in it', () => {
 		kk_date.caching({ status: true });
 		new kk_date(TEXT);
-		// the text and its format: 16 characters of 2 bytes each; hits and expiry, date, wall clock, "today": 8 each; strict: 4
-		expect(kk_date.caching_status().size).toBe(`${2 * 32 + 5 * 8 + 4} bytes`);
+		// the text and its format: 16 characters of 2 bytes each; hits and expiry, date, wall clock, number of the timezone of the
+		// system, "today": 8 each; strict: 4
+		expect(kk_date.caching_status().size).toBe(`${2 * 32 + 6 * 8 + 4} bytes`);
 	});
 
 	test('a text that was cut out of a large one does not keep the large one in memory', () => {
