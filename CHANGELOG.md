@@ -46,6 +46,8 @@ text, check this list.**
 - **`config({ timezone: '' })` throws** like every other value that is no timezone or no language (`0`, `false`, `NaN`).
 - **`caching()` and `prepare()` throw for a wrong setting**: `status: 'true'`, `defaultTtl: 0` and `prepare('tr')` were
   ignored.
+- **`config()` with something that is no object of settings throws** (`config('tr')`).
+- **`add()`, `set()`, `startOf()` and `endOf()` of a frozen instance throw**, like `tz()`. They gave the unchanged date.
 - **`set()` with a value that is no number throws**, as documented. `null` and `''` counted as 0. A text has to be a
   number (`'5'`, `' 5 '`); every other one throws, also an empty one.
 

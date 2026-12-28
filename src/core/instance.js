@@ -1,3 +1,6 @@
+// biome-ignore lint/suspicious/noRedundantUseStrict: a CommonJS file is not strict by itself, and a frozen instance would ignore its new date without a word
+'use strict';
+
 // Helpers around a KkDate instance: its config, validity and effective timezone.
 
 const { system, followSystemTimezone } = require('../timezone/system');

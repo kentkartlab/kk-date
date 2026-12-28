@@ -260,3 +260,30 @@ test('a symbol is no unit', () => {
 	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow(/^Invalid unit type\. Must be one of: milliseconds, /);
 	expect(() => kk_date.duration(1, value)).toThrow(new Error('Invalid type'));
 });
+
+// Without strict mode, an assignment to a frozen object is ignored without a word: add(1, 'days') gave the same day
+test('a frozen instance cannot be changed, and says so', () => {
+	const date = Object.freeze(new kk_date('2024-08-23 10:30'));
+	const changes = {
+		add: () => date.add(1, 'days'),
+		set: () => date.set('days', 1),
+		startOf: () => date.startOf('days'),
+		endOf: () => date.endOf('days'),
+		tz: () => date.tz('Asia/Tokyo'),
+		config: () => date.config({ locale: 'tr' }),
+	};
+	for (const [method, change] of Object.entries(changes)) {
+		let error = 'no error';
+		try {
+			change();
+		} catch ({ name, message }) {
+			error = `${name} ${message}`;
+		}
+		// (the class of the error is that of another realm in Jest)
+		expect(`${method}: ${error}`).toMatch(/: TypeError .*read only property/);
+	}
+	expect(date.format('YYYY-MM-DD HH:mm')).toBe('2024-08-23 10:30');
+	// the immutable class gives new instances
+	const immutable = Object.freeze(new kk_date.immutable('2024-08-23 10:30'));
+	expect(immutable.add(1, 'days').format('YYYY-MM-DD HH:mm')).toBe('2024-08-24 10:30');
+});
