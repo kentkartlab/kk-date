@@ -5,7 +5,7 @@ const { isNameOfForm } = require('../locale/names');
 const { format_validators } = require('./numeric');
 const { validateDynamicTemplate } = require('./dynamic');
 const { strictTemplateCheck } = require('./strict');
-const { matchesTemplate } = require('./template-fields');
+const { matchingInput } = require('./template-fields');
 const { format_types, format_types_regex_cache } = require('../../constants');
 
 // Hoisted 'dddd' sentinel so the static isValid fast path is a single identity compare
@@ -33,7 +33,7 @@ function isValid(date_string, template, is_strict = false) {
 		if (typeof date_string !== 'string') {
 			return false;
 		}
-		return is_strict ? isNameOfForm(date_string, TEMPLATE_DDDD) : matchesTemplate('ddd', date_string);
+		return is_strict ? isNameOfForm(date_string, TEMPLATE_DDDD) : matchingInput(template, date_string) !== null;
 	}
 
 	// Hot path: hand-written charCode validators for the predefined numeric templates.
@@ -46,12 +46,12 @@ function isValid(date_string, template, is_strict = false) {
 	}
 
 	// Remaining predefined templates (name/unicode based, 12-hour times, 'YYYY-MM-DD HH' family)
-	// keep their legacy regexes (see matchesTemplate); is_strict adds the moment-strict field checks
+	// keep their legacy regexes (see matchingInput); is_strict adds the moment-strict field checks
 	// on top (known month/weekday names, real calendar days, 4-digit years, wall-clock hours, ordinal
 	// on Do).
 	if (format_types_regex_cache.has(template)) {
-		const input = asString(date_string);
-		return matchesTemplate(template, input) && (!is_strict || strictTemplateCheck(template, input));
+		const input = matchingInput(template, asString(date_string));
+		return input !== null && (!is_strict || strictTemplateCheck(template, input));
 	}
 
 	// Any other display-token template is compiled into a validator on first use.

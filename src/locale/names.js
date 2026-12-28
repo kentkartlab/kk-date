@@ -12,12 +12,29 @@ const LETTER_REGEX = /\p{L}/u;
 const TIME_WORDS = new Set(['t', 'am', 'pm', 'z', 'ut', 'utc', 'gmt', 'est', 'edt', 'cst', 'cdt', 'mst', 'mdt', 'pst', 'pdt']);
 // "out", "no", "ok", "tom": the short names of many languages are everyday words in others
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/;
-const SPECIAL_LETTER_REGEX = /ı|ß|\u0307/;
+// The accents and other characters Unicode joins with the letter in front of them ("g" + U+0306 is "ğ"), and the letters
+// it always takes apart. A text without any of them is composed; the names of Intl have none, except in languages of India.
+const COMPOSABLE = [
+	'\u0300-\u036f\u0653-\u0655\u093c\u0958-\u095f\u09be\u09d7\u09dc-\u09df\u0a33\u0a36\u0a59-\u0a5e\u0b3e\u0b56-\u0b5d\u0bbe\u0bd7',
+	'\u0c56\u0cc2\u0cd5\u0cd6\u0d3e\u0d57\u0dca\u0dcf\u0ddf\u0f43-\u0fb9\u102e\u1161-\u11c2\u1b35\u3099\u309a\ufb1d-\ufb4e\ud804-\ud806',
+].join('');
+const COMPOSABLE_REGEX = new RegExp(`[${COMPOSABLE}]`);
 
 /**
- * The form names are compared in: lower case, with one kind of i. Upper-casing a Turkish or Azeri
- * name turns ı into I and i into İ, whose lower case is i and i + U+0307 ("KASIM", "NİSAN"). Greek has no
- * accents in capitals ("ΑΥΓΟΥΣΤΟΥ"), so they are left out, and ß becomes SS.
+ * A text with every accent as part of its letter (Unicode NFC). In file names of macOS, for example, accents are
+ * characters of their own ("g" + U+0306), which looks the same.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function composed(text) {
+	return COMPOSABLE_REGEX.test(text) ? text.normalize('NFC') : text;
+}
+
+/**
+ * The form names are compared in: lower case, with accents as part of the letters, one kind of i and one of space.
+ * Upper-casing a Turkish or Azeri name turns ı into I and i into İ, whose lower case is i and i + U+0307 ("KASIM",
+ * "NİSAN"). Greek has no accents in capitals ("ΑΥΓΟΥΣΤΟΥ"), so they are left out, and ß becomes SS.
  *
  * @param {string} name
  * @returns {string}
@@ -31,7 +48,27 @@ function foldName(name) {
 			.replace(/\u0301/g, '')
 			.normalize('NFC');
 	}
-	return SPECIAL_LETTER_REGEX.test(lower) ? lower.replace(/ı|i\u0307/g, 'i').replace(/ß/g, 'ss') : lower;
+	// (a loop: a regular expression would compare every letter that is not Latin with all ranges of COMPOSABLE)
+	let has_letter = false;
+	let has_space = false;
+	let has_accent = false;
+	for (let i = 0; i < lower.length; i++) {
+		const code = lower.charCodeAt(i);
+		if (code < 0x300) {
+			has_letter = has_letter || code === 0x131 || code === 0xdf; // ı, ß
+			has_space = has_space || code === 0xa0;
+		} else if (code < 0x370) {
+			has_letter = true; // (i + U+0307)
+			has_accent = true;
+		} else if (code > 0x652) {
+			has_accent = true; // perhaps. Greek, Cyrillic, Armenian, Hebrew and the common Arabic letters are below
+		}
+	}
+	let folded = has_accent ? composed(lower) : lower;
+	if (has_letter) {
+		folded = folded.replace(/ı|i\u0307/g, 'i').replace(/ß/g, 'ss');
+	}
+	return has_space ? folded.replace(/\u00a0/g, ' ') : folded;
 }
 
 /**
@@ -73,8 +110,26 @@ function eachMonthName(language, add) {
 	}
 }
 
+// What is written as one word with a month: "ב" in front of it, "ren" behind
+const PREFIX_REGEX = /\s(\S+)$/;
+const SUFFIX_REGEX = /^(\S+)(?=\s|$)/;
+
 /**
- * Like eachMonthName(), for the form a month has in a date: "15 января", not "15 январь".
+ * The letters of the text next to a month that are in the same word.
+ *
+ * @param {{value: string}|undefined} part - of formatToParts()
+ * @param {RegExp} regex
+ * @returns {string} '' when there are none
+ */
+function lettersIn(part, regex) {
+	const text = part === undefined ? null : regex.exec(part.value);
+	return text !== null && LETTER_REGEX.test(text[1]) && REGULAR_NAME_REGEX.test(text[1]) ? text[1] : '';
+}
+
+/**
+ * Like eachMonthName(), for the form a month has in a date: "15 января", not "15 январь". Some languages have a
+ * preposition or an ending in the same word, which is no part of the month for Intl: "15 בינואר" in Hebrew,
+ * "urtarrilaren 15" in Basque.
  *
  * @param {string} language
  * @param {(name: string, month: number, token: string) => void} add
@@ -89,9 +144,15 @@ function eachMonthNameInDate(language, add) {
 			return;
 		}
 		for (let month = 1; month < 13; month++) {
-			const part = formatter.formatToParts(new Date(2021, month, 0)).find(({ type }) => type === 'month');
-			if (part !== undefined) {
-				add(part.value, month, token);
+			const parts = formatter.formatToParts(new Date(2021, month, 0));
+			const i = parts.findIndex(({ type }) => type === 'month');
+			if (i !== -1) {
+				const name = parts[i].value;
+				const word = lettersIn(parts[i - 1], PREFIX_REGEX) + name + lettersIn(parts[i + 1], SUFFIX_REGEX);
+				add(name, month, token);
+				if (word !== name && LETTER_REGEX.test(name)) {
+					add(word, month, token);
+				}
 			}
 		}
 	}
@@ -313,6 +374,16 @@ function* prepareNames() {
 let locale_names_used = false;
 
 /**
+ * The names of the global locale, for a parse.
+ *
+ * @returns {Object} see emptyTable()
+ */
+function ownTable() {
+	locale_names_used = true;
+	return languageTable(configuredLanguage());
+}
+
+/**
  * What a name means: in the global language, else in English, else in any other.
  *
  * @param {string} name
@@ -321,8 +392,7 @@ let locale_names_used = false;
  */
 function numberOfName(name, kind) {
 	const folded = foldName(name);
-	locale_names_used = true;
-	const own = languageTable(configuredLanguage())[kind].get(folded);
+	const own = ownTable()[kind].get(folded);
 	if (own !== undefined) {
 		return own;
 	}
@@ -363,7 +433,7 @@ function getMonthNumber(monthName) {
  */
 function isCommonMonth(monthName) {
 	const folded = foldName(monthName);
-	return languageTable(configuredLanguage()).months.has(folded) || common_table.get().months.has(folded);
+	return ownTable().months.has(folded) || common_table.get().months.has(folded);
 }
 
 /**
@@ -378,7 +448,7 @@ function isNameOfForm(name, token) {
 	if (token === 'dd') {
 		return minWeekdays(folded) !== 0;
 	}
-	return languageTable(configuredLanguage()).forms[token].has(folded) || sharedTable(folded).forms[token].has(folded);
+	return ownTable().forms[token].has(folded) || sharedTable(folded).forms[token].has(folded);
 }
 
 // The last answers of irregularNamesIn(): a text is matched against several templates in a row
@@ -393,6 +463,7 @@ const last_irregular = { text: null, locale: null, common: null, all: null };
  */
 function irregularNamesIn(text, everyLanguage) {
 	const locale = configuredLanguage();
+	locale_names_used = true;
 	if (last_irregular.text !== text || last_irregular.locale !== locale) {
 		last_irregular.text = text;
 		last_irregular.locale = locale;
@@ -439,17 +510,29 @@ function isValidMonth(monthName) {
 }
 
 /**
- * Whether a word is a weekday name (long or short, any language) that does not stand for the given day in
- * any of them.
+ * The days a weekday name (long or short) stands for in any language: "so" is Sunday in German and Saturday in Czech.
  *
- * @param {string} word
- * @param {number} weekday - 0-6, Sunday = 0
- * @returns {boolean} false for a word that is no weekday name
+ * @param {string} name
+ * @returns {number} as bits (Sunday = 1 << 0), 0 for a word that is no weekday name
  */
-function namesOtherWeekday(word, weekday) {
-	const folded = foldName(word);
-	const possible = (languageTable(configuredLanguage()).weekday_sets.get(folded) ?? 0) | (sharedTable(folded).weekday_sets.get(folded) ?? 0);
-	return possible !== 0 && (possible & (1 << weekday)) === 0;
+function weekdaysOfName(name) {
+	const folded = foldName(name);
+	return (ownTable().weekday_sets.get(folded) ?? 0) | (sharedTable(folded).weekday_sets.get(folded) ?? 0);
+}
+
+/**
+ * Whether a weekday name can be that of a date: in the global language when it has the name, else in English, else in
+ * any other.
+ *
+ * @param {string} name
+ * @param {number} weekday - 0-6, Sunday = 0
+ * @returns {boolean}
+ */
+function canBeWeekday(name, weekday) {
+	const folded = foldName(name);
+	const english = languageTable('en').weekday_sets;
+	const days = ownTable().weekday_sets.get(folded) ?? english.get(folded) ?? sharedTable(folded).weekday_sets.get(folded) ?? 0;
+	return (days & (1 << weekday)) !== 0;
 }
 
 /**
@@ -483,7 +566,7 @@ function takeLocaleNamesUsed() {
  * @returns {number} as bits (Sunday = 1 << 0), 0 when it is none
  */
 function minWeekdays(folded) {
-	const own = languageTable(configuredLanguage()).min_weekday_sets.get(folded);
+	const own = ownTable().min_weekday_sets.get(folded);
 	return own ?? common_table.get().min_weekday_sets.get(folded) ?? other_table.get().min_weekday_sets.get(folded) ?? 0;
 }
 
@@ -499,8 +582,11 @@ function isMinWeekday(name, weekday) {
 }
 
 module.exports = {
+	REGULAR_NAME_REGEX,
 	TIME_WORDS,
 	nameFormatter,
+	composed,
+	foldName,
 	isCommonMonth,
 	prepareNames,
 	irregularNamesIn,
@@ -510,7 +596,8 @@ module.exports = {
 	getMonthNumber,
 	isValidMonth,
 	isValidDayName,
-	namesOtherWeekday,
+	weekdaysOfName,
+	canBeWeekday,
 	takeLocaleNamesUsed,
 	isMinWeekday,
 };

@@ -192,6 +192,46 @@ test('the form a name has in a date', () => {
 	expect(kk_date.isValid('31 апреля 2024', 'DD MMMM YYYY', true)).toBe(false);
 });
 
+test('a month with a preposition or an ending in the same word, as in the dates of its language', () => {
+	// "15 בינואר 2024" is "15 in-January 2024": for Intl, the month is only a part of the word
+	const wordAround = (parts, i) => {
+		const before = /\s([\p{L}\p{M}]+)$/u.exec(parts[i - 1]?.value ?? '');
+		const behind = /^([\p{L}\p{M}]+)(?=\s|$)/u.exec(parts[i + 1]?.value ?? '');
+		return `${before?.[1] ?? ''}${parts[i].value}${behind?.[1] ?? ''}`;
+	};
+	const problems = [];
+	const languages = new Set();
+	for (const language of LANGUAGES) {
+		for (const [style, format] of [
+			['long', 'DD MMMM YYYY'],
+			['short', 'DD MMM YYYY'],
+		]) {
+			const formatter = new Intl.DateTimeFormat(language, { day: 'numeric', month: style, year: 'numeric', calendar: 'gregory' });
+			DATES.forEach((date, month) => {
+				const parts = formatter.formatToParts(date);
+				const i = parts.findIndex(({ type }) => type === 'month');
+				const word = wordAround(parts, i);
+				if (word === parts[i].value || !HAS_LETTER.test(parts[i].value)) {
+					return;
+				}
+				languages.add(language);
+				for (const locale of [language, 'en']) {
+					kk_date.config({ locale });
+					const text = `15 ${word} 2024`;
+					const results = [read(text), read(text, format), read(text, format, { strict: true }), kk_date.isValid(text, format, true)];
+					if (String(results) !== String([...Array(3).fill(`2024-${pad(month + 1)}-15`), true])) {
+						problems.push(`${locale} ${language} "${text}": ${results}`);
+					}
+				}
+			});
+		}
+	}
+	expect(problems.slice(0, 10)).toEqual([]);
+	expect([...languages]).toEqual(expect.arrayContaining(['eu', 'he', 'ku', 'mn']));
+	expect(read('יום שני, 15 בינואר 2024')).toBe('2024-01-15'); // (what Intl prints with dateStyle: 'full')
+	expect(read('2024 urtarrilaren 15')).toBe('2024-01-15');
+});
+
 test('a name that is a different month in two languages follows the global one', () => {
 	// Croatian "listopad" is October, in Polish and Czech it is November; "mac" is March, and May in Basaa
 	expect(read('15 listopada 2024')).toBe('2024-11-15');

@@ -126,7 +126,8 @@ new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsuppo
 - `timezone` (string): the text is read in this timezone instead of the global one, and the instance is displayed
   in it. An instant stays the same.
 - `strict` (boolean, default `false`): the text has to name a date that exists, and a weekday in it has to be that
-  of the date. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
+  of the date. (A name that is another day or a month in a second language is no contradiction: `So` is Sunday in German
+  and Saturday in Czech.) With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
   `true` alone is short for `{ strict: true }`. The default can be changed with [`kk_date.config()`](#configoptions-1).
 - `disambiguation` (`'compatible'`, `'earlier'`, `'later'` or `'reject'`, default `'compatible'`): which instant a
   wall clock stands for when the clocks change, see the

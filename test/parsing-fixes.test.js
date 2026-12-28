@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { format_types } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const F = 'YYYY-MM-DD HH:mm:ss.SSS';
@@ -149,6 +150,84 @@ describe('constructor format argument (every predefined template)', () => {
 			expect(new kk_date(text, template).format('YYYY-MM-DD')).toBe('2024-01-05');
 			expect(new kk_date(text).format('YYYY-MM-DD')).toBe('2024-01-05');
 		}
+	});
+});
+
+describe('a day outside 1-31 is no day', () => {
+	beforeEach(() => {
+		jest.useFakeTimers({ now: NOW }); // (what a format does not have is of January 2024, too)
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	const DAYS = Array.from({ length: 100 }, (_, day) => day);
+	const texts = (format, day) => {
+		const written = { DD: [String(day).padStart(2, '0')], D: [String(day)], Do: [`${day}th`, `${day}.`] };
+		const token = /Do|DD|D(?![a-z])/.exec(format)[0];
+		const rest = { YYYY: '2024', MMMM: 'January', MMM: 'Jan', MM: '01', dddd: 'Friday', HH: '10', mm: '20', ss: '30' };
+		return written[token].map((number) => format.replace(/YYYY|MMMM|MMM|MM|dddd|HH|mm|ss|Do|DD|D/g, (part) => rest[part] ?? number));
+	};
+
+	test('with every predefined format that has one, in the constructor and isValid()', () => {
+		const formats = Object.keys(format_types).filter((format) => format.includes('D'));
+		const wrong = [];
+		for (const format of formats) {
+			for (const day of DAYS) {
+				for (const text of texts(format, day)) {
+					const exists = day >= 1 && day <= 31;
+					let read = null;
+					try {
+						read = new kk_date(text, format).get('days');
+					} catch (error) {
+						expect(error.message).toBe(`Invalid format ! ${format} !`);
+					}
+					if (read !== (exists ? day : null) || kk_date.isValid(text, format) !== exists) {
+						wrong.push(`${format} "${text}": ${read}, ${kk_date.isValid(text, format)}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(formats.length).toBe(37);
+	});
+
+	test('without a format, with the name of the month', () => {
+		const wrong = [];
+		for (const spelling of [
+			(day) => `${day} January Friday 2024`,
+			(day) => `${day} January Friday, 2024`,
+			(day) => `${day} January 2024 Friday`,
+			(day) => `Friday, ${day} January 2024`,
+			(day) => `${day}th Jan 2024`,
+			(day) => `${day}. Januar 2024`,
+			(day) => `${day} January 2024`,
+			(day) => `${day} janv. 2024`,
+			(day) => `${day} tháng 1 2024`,
+			(day) => `${day} January 2024 10:20`,
+		]) {
+			for (const day of DAYS) {
+				for (const text of new Set([spelling(day), spelling(String(day).padStart(2, '0'))])) {
+					let read = null;
+					try {
+						read = new kk_date(text).format('YYYY-MM-DD');
+					} catch (error) {
+						expect(error.message).toBe('Invalid Date');
+					}
+					if (read !== (day >= 1 && day <= 31 ? `2024-01-${String(day).padStart(2, '0')}` : null)) {
+						wrong.push(`"${text}": ${read}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('a day the month does not have still rolls over', () => {
+		expect(new kk_date('31 June Monday 2024').format('YYYY-MM-DD')).toBe('2024-07-01');
+		expect(new kk_date('30th Feb 2024', 'Do MMM YYYY').format('YYYY-MM-DD')).toBe('2024-03-01');
+		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY')).toBe(true);
+		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY', true)).toBe(false);
 	});
 });
 

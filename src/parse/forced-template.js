@@ -2,15 +2,27 @@
 
 const { cc2, cc4 } = require('../core/digits');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
-const { getWeekdayIndex, getMonthNumber, isValidDayName } = require('../locale/names');
-const { parseTemplateFields, matchesTemplate } = require('../validate/template-fields');
-const { TEMPLATE_DDDD } = require('../validate');
+const { getWeekdayIndex, getMonthNumber, isValidDayName, weekdaysOfName } = require('../locale/names');
+const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
-const { namesWrongWeekday } = require('./weekday');
 const { format_types, global_config, format_types_regex_cache } = require('../../constants');
 
 // Forced templates whose weekday word is validated (see parseForcedTemplate).
 const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', 'DD MMMM dddd YYYY']);
+
+/**
+ * The text of an input that is none.
+ *
+ * @param {*} value
+ * @returns {string} '' for one that has no text (a Symbol, an object without prototype)
+ */
+function textOf(value) {
+	try {
+		return `${value}`;
+	} catch {
+		return '';
+	}
+}
 
 /**
  * Constructor forced-format parsing: the input must match the template (the default-mode isValid
@@ -26,30 +38,23 @@ const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', '
  * @param {string} template
  */
 function parseForcedTemplate(kk, date, template) {
-	const input = typeof date === 'string' ? date : `${date}`;
-	if (template === TEMPLATE_DDDD) {
-		// A bare weekday name identifies no date: it resolves to today, like moment('Monday', 'dddd').
-		if (!isValidDayName(input)) {
-			throw new Error(`Invalid format ! ${template} !`);
-		}
-	} else {
-		if (!format_types_regex_cache.has(template)) {
-			throw new Error(`Unsupported Format! ${template} !`);
-		}
-		if (!matchesTemplate(template, input)) {
-			throw new Error(`Invalid format ! ${format_types[template]} !`);
-		}
-		// Hot shapes keep their charCode fast paths.
-		if (input.length === 10 && template === 'YYYY-MM-DD') {
-			kk.date = localFromFields(cc4(input, 0), cc2(input, 5) - 1, cc2(input, 8), 0, 0, 0, 0);
-			kk.detected_format = 'YYYY-MM-DD';
-			return;
-		}
-		if (template === 'YYYY-DD-MM') {
-			kk.date = localFromFields(cc4(input, 0), cc2(input, 8) - 1, cc2(input, 5), 0, 0, 0, 0);
-			kk.detected_format = 'YYYY-DD-MM';
-			return;
-		}
+	if (!format_types_regex_cache.has(template)) {
+		throw new Error(`Unsupported Format! ${template} !`);
+	}
+	const input = matchingInput(template, typeof date === 'string' ? date : textOf(date));
+	if (input === null) {
+		throw new Error(`Invalid format ! ${format_types[template]} !`);
+	}
+	// Hot shapes keep their charCode fast paths.
+	if (input.length === 10 && template === 'YYYY-MM-DD') {
+		kk.date = localFromFields(cc4(input, 0), cc2(input, 5) - 1, cc2(input, 8), 0, 0, 0, 0);
+		kk.detected_format = 'YYYY-MM-DD';
+		return;
+	}
+	if (template === 'YYYY-DD-MM') {
+		kk.date = localFromFields(cc4(input, 0), cc2(input, 8) - 1, cc2(input, 5), 0, 0, 0, 0);
+		kk.detected_format = 'YYYY-DD-MM';
+		return;
 	}
 	const fields = parseTemplateFields(template, input);
 	if (fields.yearDigits === 2) {
@@ -102,8 +107,11 @@ function parseForcedTemplate(kk, date, template) {
 	if (fields.hour12 !== -1) {
 		hour = (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
 	}
-	if (fields.weekday !== null && isStrictParse() && namesWrongWeekday(input, year, month, day)) {
-		noteMismatch();
+	if (fields.weekday !== null && isStrictParse()) {
+		const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
+		if ((weekdaysOfName(fields.weekday) & (1 << weekday)) === 0) {
+			noteMismatch();
+		}
 	}
 	kk.date = localFromFields(
 		year,

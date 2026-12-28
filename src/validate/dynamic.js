@@ -3,7 +3,7 @@
 const { asString } = require('../core/digits');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
-const { irregularNamesIn, isNameOfForm, getWeekdayIndex, getMonthNumber, isMinWeekday } = require('../locale/names');
+const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
 const { checkHour } = require('./numeric');
 const { isAmbiguous, matchParts } = require('./ambiguous');
@@ -92,19 +92,27 @@ function escapeForRegex(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const WHITE_SPACE_REGEX = /^\s$/;
+
 /**
- * A pattern for a text in any case. (The i flag would also ignore the case of the literal text and of
- * the other tokens of a template.)
+ * A pattern for a name in any case, with any white space between its words. (The i flag would also ignore the case of the
+ * literal text and of the other tokens of a template.)
  *
- * @param {string} text
+ * @param {string} name
  * @returns {string}
  */
-function anyCase(text) {
+function anyCase(name) {
 	let src = '';
-	for (const character of text) {
+	for (const character of name) {
 		const lower = character.toLowerCase();
 		const upper = character.toUpperCase();
-		src += lower === upper ? escapeForRegex(character) : `(?:${lower}|${upper})`;
+		if (WHITE_SPACE_REGEX.test(character)) {
+			src += '\\s';
+		} else if (foldName(character) === 'i') {
+			src += '[iıIİ]\u0307?'; // (see foldName: "BAZAR ERTƏSİ" is Azeri for "bazar ertəsi")
+		} else {
+			src += lower === upper ? escapeForRegex(character) : `(?:${lower}|${upper})`;
+		}
 	}
 	return src;
 }
@@ -267,7 +275,8 @@ function validateDynamicTemplate(template, input, is_strict) {
 		}
 	}
 	if (m === null) {
-		return false;
+		const text = composed(s);
+		return text !== s && validateDynamicTemplate(template, text, is_strict);
 	}
 	const slots = compiled.slots;
 	let year = -1;
@@ -429,11 +438,8 @@ function isWeekdayConsistent(name, token, year, month, day) {
 	if (year === -1 || month === -1 || day === -1) {
 		return true;
 	}
-	if (token === 'dd') {
-		return isMinWeekday(name, getDayOfWeek(year, month, day));
-	}
-	const index = getWeekdayIndex(name);
-	return index === -1 || index === getDayOfWeek(year, month, day);
+	const weekday = getDayOfWeek(year, month, day);
+	return token === 'dd' ? isMinWeekday(name, weekday) : canBeWeekday(name, weekday);
 }
 
 /**

@@ -1,0 +1,469 @@
+const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
+const kk_date = require('../index');
+const { iso6391_languages } = require('../constants');
+const { namesWrongWeekday } = require('../src/parse/weekday');
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const reset = () => kk_date.config({ timezone: 'UTC', locale: 'en', weekStartDay: 0 });
+beforeEach(reset);
+afterAll(() => {
+	reset();
+	kk_date.config({ timezone: SYSTEM_TIMEZONE });
+});
+
+// Every language the engine has names in: it is asked for all codes of two and three letters. The names, and with them
+// the expected dates, are those of Intl.
+const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
+const CODES = LETTERS.flatMap((a) => LETTERS.flatMap((b) => [a + b, ...LETTERS.map((c) => a + b + c)]));
+const LANGUAGES = [...new Set(Intl.DateTimeFormat.supportedLocalesOf(CODES))];
+const COMMON = new Set(Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages)));
+
+const pad = (n) => String(n).padStart(2, '0');
+const HAS_LETTER = /\p{L}/u;
+const IS_WORD = /^[\p{L}\p{M}.]+$/u;
+const namesOf = (language, options, dates) => {
+	const formatter = new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC', calendar: 'gregory' });
+	return dates.map((date) => formatter.format(date));
+};
+// 18 August 2024 was a Sunday
+const WEEK = Array.from({ length: 7 }, (_, i) => Date.UTC(2024, 7, 18 + i));
+const MONTHS = Array.from({ length: 12 }, (_, i) => Date.UTC(2024, i, 15));
+const WEEKDAYS = new Map(LANGUAGES.map((language) => [language, namesOf(language, { weekday: 'long' }, WEEK)]));
+const SHORT_WEEKDAYS = new Map(LANGUAGES.map((language) => [language, namesOf(language, { weekday: 'short' }, WEEK)]));
+// The month as it is written behind a day, and alone
+const MONTH_NAMES = new Map(
+	LANGUAGES.map((language) => [
+		language,
+		['long', 'short'].map((style) => {
+			const inDate = new Intl.DateTimeFormat(language, { day: 'numeric', month: style, year: 'numeric', timeZone: 'UTC', calendar: 'gregory' });
+			return {
+				alone: namesOf(language, { month: style }, MONTHS),
+				inDate: MONTHS.map((date) => inDate.formatToParts(date).find(({ type }) => type === 'month').value),
+			};
+		}),
+	]),
+);
+
+const read = (...args) => {
+	try {
+		return new kk_date(...args).format('YYYY-MM-DD');
+	} catch (error) {
+		return error.message;
+	}
+};
+
+// What a name says, whatever its case
+const meanings = (tables) => {
+	const found = new Map();
+	for (const names of tables) {
+		for (const [i, name] of names.entries()) {
+			found.set(name.toLowerCase(), (found.get(name.toLowerCase()) ?? new Set()).add(i));
+		}
+	}
+	return found;
+};
+const DAYS_OF_NAME = meanings([...WEEKDAYS.values(), ...SHORT_WEEKDAYS.values()]);
+const COMMON_DAYS_OF_NAME = meanings([...COMMON].flatMap((language) => [WEEKDAYS.get(language), SHORT_WEEKDAYS.get(language)]));
+const ALL_MONTHS = new Set([...MONTH_NAMES.values()].flat().flatMap(({ alone, inDate }) => [...alone, ...inDate].map((name) => name.toLowerCase())));
+
+test('there are names of several words, and of characters that are no letters', () => {
+	const irregular = LANGUAGES.filter((language) => WEEKDAYS.get(language).some((name) => !IS_WORD.test(name)));
+	expect(irregular).toEqual(expect.arrayContaining(['az', 'fa', 'he', 'mt', 'pt', 'sq', 'vi']));
+	expect(irregular.length).toBeGreaterThan(40);
+});
+
+describe('the name of a weekday alone', () => {
+	// Sunday 20 to Saturday 26 December 2026
+	const NOW = Date.UTC(2026, 11, 23, 12);
+	const inWeek = (weekday) => `2026-12-${20 + weekday}`;
+	beforeEach(() => {
+		jest.useFakeTimers({ now: NOW });
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	test.each(['dddd', 'ddd'])('is read with %s in every language', (format) => {
+		const problems = [];
+		let names = 0;
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			(format === 'dddd' ? WEEKDAYS : SHORT_WEEKDAYS).get(language).forEach((name, i, all) => {
+				names++;
+				// (some languages have the same short name for two days)
+				const possible = all.flatMap((other, day) => (other === name ? [inWeek(day)] : []));
+				for (const args of [
+					[name, format],
+					[name, format, { strict: true }],
+				]) {
+					const result = read(...args);
+					if (!possible.includes(result)) {
+						problems.push(`${language} "${name}" ${inWeek(i)}: ${result}`);
+					}
+				}
+			});
+		}
+		expect(problems).toEqual([]);
+		expect(names).toBeGreaterThan(1700);
+	});
+
+	test('and whatever the global language is', () => {
+		for (const [name, weekday] of [
+			['segunda-feira', 1],
+			['SEGUNDA-FEIRA', 1],
+			['thứ hai', 1],
+			['Chủ Nhật', 0],
+			['יום שני', 1],
+			['çərşənbə axşamı', 2],
+			['ÇƏRŞƏNBƏ AXŞAMI', 2],
+			['BAZAR ERTƏSİ', 1],
+			['سه‌شنبه', 2],
+			['Monday', 1],
+			['Pazartesi', 1],
+		]) {
+			expect(`${name} ${read(name, 'dddd')}`).toBe(`${name} ${inWeek(weekday)}`);
+			expect(`${name} ${kk_date.isValid(name, 'dddd', true)}`).toBe(`${name} true`);
+		}
+	});
+
+	test('anything else does not match', () => {
+		for (const text of ['segunda-feirax', 'segunda feira', 'feira', 'thứ', 'thứ hai ba', 'Monday Tuesday', 'Foo', '', ' ', '1', '-']) {
+			expect(`"${text}" ${read(text, 'dddd')}`).toBe(`"${text}" Invalid format ! dddd !`);
+		}
+	});
+});
+
+describe('strict: the weekday has to be that of the date, also when its name has several words', () => {
+	const SPELLINGS = [
+		(weekday, day) => `${weekday}, ${day} August 2024`,
+		(weekday, day) => `${day} August 2024 ${weekday}`,
+		(weekday, day) => `${weekday}, ${day} Ağustos 2024 14:30`,
+	];
+
+	test.each(['the language of the name', 'en'])('in every language, without a format, the global one being %s', (locale) => {
+		const wrong = [];
+		let accepted = 0;
+		let rejected = 0;
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: locale === 'en' ? 'en' : language });
+			WEEKDAYS.get(language).forEach((name, i) => {
+				const folded = name.toLowerCase();
+				const is_common = COMMON_DAYS_OF_NAME.has(folded);
+				if (locale === 'en' && !is_common && /^[a-z]{1,3}\.?$/.test(folded)) {
+					return; // (short names of rare languages are everyday words elsewhere)
+				}
+				// Names of the common languages win: "Ahad" is Sunday in Malay, and Wednesday in Kabyle
+				const days = locale === 'en' && is_common ? COMMON_DAYS_OF_NAME.get(folded) : DAYS_OF_NAME.get(folded);
+				// its own day, and two others
+				for (const other of [0, 1, 4]) {
+					const day = 18 + ((i + other) % 7);
+					const text = SPELLINGS[(i + other) % 3](name, day);
+					if (read(text) !== `2024-08-${day}`) {
+						continue; // (not every spelling is read in every language)
+					}
+					const isAccepted = read(text, { strict: true }) === `2024-08-${day}`;
+					accepted += isAccepted ? 1 : 0;
+					rejected += isAccepted ? 0 : 1;
+					// a name that is that day or a month somewhere else is not taken for a contradiction
+					const canBe = days.has(day - 18) || ALL_MONTHS.has(folded);
+					if (other === 0 && days.has(i) ? !isAccepted : isAccepted && !canBe) {
+						wrong.push(`${language} "${text}": ${isAccepted}`);
+					}
+				}
+			});
+		}
+		expect(wrong).toEqual([]);
+		expect(accepted).toBeGreaterThan(1600);
+		expect(rejected).toBeGreaterThan(3200);
+	});
+
+	test('in every language, with a format, and isValid() agrees', () => {
+		const wrong = [];
+		let rejected = 0;
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			const august = MONTH_NAMES.get(language)[0].inDate[7];
+			if (!HAS_LETTER.test(august)) {
+				continue;
+			}
+			WEEKDAYS.get(language).forEach((name, i, names) => {
+				for (const day of [18 + i, 18 + ((i + 1) % 7), 18 + ((i + 5) % 7)]) {
+					const text = `${name}, ${day} ${august} 2024`;
+					const isRight = names[day - 18] === name;
+					rejected += isRight ? 0 : 1;
+					const results = [
+						kk_date.isValid(text, 'dddd, DD MMMM YYYY'),
+						kk_date.isValid(text, 'dddd, DD MMMM YYYY', true),
+						read(text, 'dddd, DD MMMM YYYY'),
+						read(text, 'dddd, DD MMMM YYYY', { strict: true }),
+					];
+					if (String(results) !== String([true, isRight, `2024-08-${day}`, isRight ? `2024-08-${day}` : 'Invalid Date'])) {
+						wrong.push(`${language} ${i} "${text}": ${results}`);
+					}
+				}
+			});
+		}
+		expect(wrong.slice(0, 20)).toEqual([]);
+		expect(rejected).toBeGreaterThan(3200);
+	});
+
+	test('examples', () => {
+		for (const [text, expected] of [
+			// "çərşənbə" alone is Wednesday in Azeri, "çərşənbə axşamı" Tuesday
+			['çərşənbə axşamı, 03 sentyabr 2024', '2024-09-03'],
+			['çərşənbə axşamı, 04 sentyabr 2024', 'Invalid Date'],
+			['çərşənbə, 04 sentyabr 2024', '2024-09-04'],
+			['çərşənbə, 03 sentyabr 2024', 'Invalid Date'],
+			['segunda-feira, 23 agosto 2024', 'Invalid Date'],
+			['sexta-feira, 23 agosto 2024', '2024-08-23'],
+			['SEXTA-FEIRA, 23 AGOSTO 2024', '2024-08-23'],
+			['Thứ Hai, 23 tháng 8 2024', 'Invalid Date'],
+			['Thứ Sáu, 23 tháng 8 2024', '2024-08-23'],
+			// "سه‌شنبه" (Tuesday in Persian) has a zero width non-joiner, "شنبه" is Saturday
+			['سه‌شنبه, 27 اوت 2024', '2024-08-27'],
+			['سه‌شنبه, 24 اوت 2024', 'Invalid Date'],
+			// "B.E." is Monday in Azeri, "Ç.A." Tuesday
+			['B.E., 19 August 2024', '2024-08-19'],
+			['Ç.A., 20 August 2024', '2024-08-20'],
+			['Ç.A., 21 August 2024', 'Invalid Date'],
+			['Fri.Aug.23.2024', '2024-08-23'],
+			['Mon.Aug.23.2024', 'Invalid Date'],
+		]) {
+			expect(`${text} ${read(text, { strict: true })}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	test('a name is not looked for inside of a longer word or number', () => {
+		// "Thứ 2" is Monday in Vietnamese; 23 August 2024 was a Friday
+		for (const [text, isWrong] of [
+			['Thứ 2, 23 August 2024', true],
+			['Thứ 6, 23 August 2024', false],
+			['Thứ 23 August 2024', false],
+			['segunda-feira, 23 August 2024', true],
+			['segunda-feiras, 23 August 2024', false],
+			['xsegunda-feira, 23 August 2024', false],
+		]) {
+			expect(`${text} ${namesWrongWeekday(text, 2024, 8, 23)}`).toBe(`${text} ${isWrong}`);
+		}
+	});
+
+	test('the words of a month are no weekdays', () => {
+		// "saba", the last word of July in Bena, is Saturday in Swahili; 5 July 2024 was a Friday
+		kk_date.config({ locale: 'bez' });
+		expect(MONTH_NAMES.get('bez')[0].alone[6]).toBe('pa mwedzi gwa saba');
+		for (const text of ['05 pa mwedzi gwa saba 2024', '05 pa mwedzi gwa saba 2024 14:30', '05 pa mwedzi gwa saba 2024 14:30 GMT']) {
+			expect(`${text} ${read(text, { strict: true })}`).toBe(`${text} 2024-07-05`);
+			expect(`Mon ${text} ${read(`Mon, ${text}`, { strict: true })}`).toBe(`Mon ${text} Invalid Date`);
+		}
+	});
+});
+
+describe('strict isValid() with a name that is another weekday in another language', () => {
+	test('"So" is Sunday in German and Saturday in Czech', () => {
+		// 8 December 2024 was a Sunday
+		const valid = (text, format = 'ddd DD.MM.YYYY') => kk_date.isValid(text, format, true);
+		expect([valid('So 07.12.2024'), valid('So 08.12.2024'), valid('So 09.12.2024')]).toEqual([true, true, false]);
+		// the global language decides when it has the name (moment)
+		for (const locale of ['de', 'cs']) {
+			kk_date.config({ locale });
+			for (const day of ['07', '08', '09']) {
+				const text = `So ${day}.12.2024`;
+				const expected = moment.utc(text.toLowerCase(), 'ddd DD.MM.YYYY', locale, true).isValid();
+				expect(`${locale} ${text} ${valid(text)}`).toBe(`${locale} ${text} ${locale === 'de' ? day === '08' : day === '07'}`);
+				expect(expected).toBe(locale === 'de' ? false : expected);
+			}
+		}
+	});
+
+	test('every short name of the common languages is valid with its own date, whatever the global language is', () => {
+		const wrong = [];
+		let compared = 0;
+		for (const language of COMMON) {
+			SHORT_WEEKDAYS.get(language).forEach((name, i) => {
+				for (let day = 18; day < 25; day++) {
+					const text = `${name} ${day}.08.2024`;
+					const expected = DAYS_OF_NAME.get(name.toLowerCase()).has(day - 18);
+					const result = kk_date.isValid(text, 'ddd DD.MM.YYYY', true);
+					compared++;
+					// its own day always, another one only when the name stands for it as well
+					if ((day - 18 === i && !result) || (result && !expected)) {
+						wrong.push(`${language} "${text}": ${result}`);
+					}
+				}
+			});
+		}
+		expect(wrong).toEqual([]);
+		expect(compared).toBeGreaterThan(3000);
+	});
+});
+
+// "ğ" can also be written as "g" and U+0306, which looks the same: file names of macOS are
+describe('names whose accents are characters of their own (Unicode NFD)', () => {
+	const DATES = Array.from({ length: 12 }, (_, month) => Date.UTC(2024, month, 5 + 2 * month)); // (every weekday)
+
+	test('every name of every language is read like in its usual form', () => {
+		const problems = [];
+		let compared = 0;
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			const [long, short] = MONTH_NAMES.get(language);
+			DATES.forEach((date, i) => {
+				const [month, day] = [new Date(date).getUTCMonth(), new Date(date).getUTCDate()];
+				const weekday = WEEKDAYS.get(language)[new Date(date).getUTCDay()];
+				const abbreviation = SHORT_WEEKDAYS.get(language)[new Date(date).getUTCDay()];
+				const texts = [
+					['D MMMM YYYY', `${day} ${long.inDate[month]} 2024`],
+					['DD MMMM YYYY', `${pad(day)} ${long.alone[month]} 2024`],
+					['DD MMM YYYY', `${pad(day)} ${short.alone[month]} 2024`],
+					['YYYY MMM DD', `2024 ${short.alone[month]} ${pad(day)}`],
+					['MMMM YYYY', `${long.alone[month]} 2024`],
+					['dddd, DD MMMM YYYY', `${weekday}, ${pad(day)} ${long.inDate[month]} 2024`],
+					['DD MMMM YYYY dddd', `${pad(day)} ${long.inDate[month]} 2024 ${weekday}`],
+					['dddd', weekday],
+					['ddd', abbreviation],
+					// (no predefined format)
+					['ddd DD/MM/YYYY', `${abbreviation} ${pad(day)}/${pad(month + 1)}/2024`],
+					['D-MMMM-YYYY', `${day}-${long.inDate[month]}-2024`],
+				];
+				// (four of them for each month)
+				for (const [format, text] of [0, 3, 6, 9].map((step) => texts[(i + step) % texts.length])) {
+					for (const other of new Set(['NFD', 'NFKD', 'NFKC'].map((form) => text.normalize(form)))) {
+						if (other === text) {
+							continue;
+						}
+						compared++;
+						const isPredefined = !format.includes('/') && !format.includes('-');
+						const results = (written) => [
+							kk_date.isValid(written, format),
+							kk_date.isValid(written, format, true),
+							...(isPredefined ? [read(written, format), read(written, format, { strict: true })] : []),
+							...(format.includes('YYYY') && isPredefined ? [read(written), read(written, { strict: true })] : []),
+						];
+						const expected = results(text.normalize('NFC'));
+						if (String(results(other)) !== String(expected)) {
+							problems.push(`${language} ${format} "${text}": ${results(other)}, not ${expected}`);
+						}
+						if (HAS_LETTER.test(text.replace(/\d/g, '')) && expected[0] !== true) {
+							problems.push(`${language} ${format} "${text}" is not valid`);
+						}
+					}
+				}
+			});
+		}
+		expect(problems.slice(0, 20)).toEqual([]);
+		expect(compared).toBeGreaterThan(2000);
+	});
+
+	test('examples', () => {
+		for (const [text, expected] of [
+			['23 Ağustos 2024', '2024-08-23'],
+			['15 août 2024', '2024-08-15'],
+			['15 AOÛT 2024', '2024-08-15'],
+			['1 März 2024', '2024-03-01'],
+			['2ème août 2024', '2024-08-02'],
+			['15 févr. 2024', '2024-02-15'],
+			['Çarşamba 14.08.2024 10:30', '2024-08-14'],
+			['23 Ağustos 2024 14:30 GMT', '2024-08-23'],
+			['15 \u095eरवरी 2024', '2024-02-15'], // (Unicode never writes this letter as one, keyboards do)
+			['15 ফেব্রু\u09dfারি 2024', '2024-02-15'],
+			['15 Μαΐου 2024', '2024-05-15'],
+			['15 Foö 2024', 'Invalid Date'],
+		]) {
+			const forms = [text, text.normalize('NFC'), text.normalize('NFD')];
+			expect(new Set(forms).size).toBeGreaterThan(1);
+			for (const written of forms) {
+				expect(`${text} ${read(written)}`).toBe(`${text} ${expected}`);
+			}
+		}
+	});
+
+	test('isValid(): what is no name has the same shape in both forms', () => {
+		for (const format of ['D MMMM YYYY', 'DD MMM YYYY', 'DD.MMMM.YYYY']) {
+			const text = format.includes('.') ? '15.Foö.2024' : '15 Foö 2024';
+			for (const written of [text, text.normalize('NFD')]) {
+				expect([format, kk_date.isValid(written, format), kk_date.isValid(written, format, true)]).toEqual([format, true, false]);
+			}
+		}
+		// literal text of a template: either form matches the other
+		expect(kk_date.isValid('23 août', 'DD [août]')).toBe(true);
+		expect(kk_date.isValid('23 août'.normalize('NFD'), 'DD [août]')).toBe(true);
+		expect(kk_date.isValid('23 août'.normalize('NFD'), 'DD [août]'.normalize('NFD'))).toBe(true);
+	});
+});
+
+describe('a month and a day without a year, when the name of the month has several words or a number', () => {
+	// '21 tháng 10' has the shape of '21 January 10', '05 Meán Fómhair' that of '05 January Monday'
+	const NOW = Date.UTC(2026, 11, 23, 12);
+	beforeEach(() => {
+		jest.useFakeTimers({ now: NOW });
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	test.each([
+		['vi', 10],
+		['ar-LB', 4],
+		['ar-IQ', 4],
+		['ar-JO', 4],
+		['mn', 12],
+		['ga', 2],
+		['kw', 12],
+		['ckb', 4],
+	])('%s', (locale, count) => {
+		kk_date.config({ locale });
+		const formatter = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC', calendar: 'gregory' });
+		const months = MONTHS.map((date) => formatter.format(date));
+		expect(months.filter((name) => !IS_WORD.test(name)).length).toBeGreaterThanOrEqual(count);
+		months.forEach((name, i) => {
+			for (const day of [1, 5, 12, 28]) {
+				const text = `${pad(day)} ${name}`;
+				for (const args of [[text], [text, 'DD MMMM'], [text, { strict: true }], [`${text} 14:30`], [`${text} 2026`]]) {
+					expect(`${args} ${read(...args)}`).toBe(`${args} 2026-${pad(i + 1)}-${pad(day)}`);
+				}
+			}
+		});
+	});
+
+	test('of a common language also when another one is the global one, of a rare one not', () => {
+		for (const locale of ['en', 'tr']) {
+			kk_date.config({ locale });
+			for (const [text, expected] of [
+				['05 tháng 10', '2026-10-05'],
+				['05 Tháng 12', '2026-12-05'],
+				['5 tháng 1', '2026-01-05'],
+				['05 thg 11', '2026-11-05'],
+				['05 tháng 13', 'Invalid Date'],
+				['32 tháng 10', 'Invalid Date'],
+				['05 tháng 10 24', '2024-10-05'],
+				['05 Meán Fómhair', 'Invalid Date'],
+				['05 Meán Fómhair 2026', '2026-09-05'],
+				['05 хоёрдугаар сар', 'Invalid Date'],
+				['05 хоёрдугаар сар 2026', '2026-02-05'],
+			]) {
+				expect(`${text} ${read(text)}`).toBe(`${text} ${expected}`);
+			}
+		}
+	});
+
+	test('in every language that is the global one', () => {
+		const problems = [];
+		let read_back = 0;
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			// (a third of the months, others in each language)
+			for (const month of [0, 3, 6, 9].map((step) => (step + LANGUAGES.indexOf(language)) % 12)) {
+				const text = new kk_date(MONTHS[month]).format('DD MMMM');
+				const result = read(text);
+				read_back += result === `2026-${pad(month + 1)}-15` ? 1 : 0;
+				if (result === 'Invalid Date') {
+					problems.push(`${language} ${text}`);
+				}
+			}
+		}
+		expect(problems).toEqual([]);
+		expect(read_back).toBeGreaterThan(4 * 240);
+	});
+});

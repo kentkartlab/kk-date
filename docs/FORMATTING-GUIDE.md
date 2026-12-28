@@ -168,7 +168,8 @@ For the order and the punctuation a language uses, take
 [`toLocaleDateString()`](API-REFERENCE.md#tolocaledatestringlocales-options).
 
 Names are read in every language the engine knows (about 250 in Node.js), whatever language is set: as `format()` prints
-them, in the form they have in a date (`15 января 2024`), and in capitals. A word that is a month in one language and
+them, in the form they have in a date (`15 января 2024`, `15 בינואר 2024`), in capitals, and with accents that are
+characters of their own (Unicode NFD, as in the names of files in macOS). A word that is a month in one language and
 another month in a second one is read in the global language, if it is one of them. If not, the more common languages
 come first; between two rare ones kk-date does not guess, and the text is invalid.
 
@@ -178,6 +179,7 @@ to three Latin letters, and dates without a year, are therefore only read when t
 ```javascript
 new kk_date('15 KASIM 2024').format('YYYY-MM-DD');    // '2024-11-15'
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-11-15' (Polish)
+new kk_date('segunda-feira', 'dddd').format('dddd');  // 'Monday' (Portuguese)
 kk_date.config({ locale: 'hr' });
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-10-15' (Croatian)
 kk_date.config({ locale: 'de-AT' });

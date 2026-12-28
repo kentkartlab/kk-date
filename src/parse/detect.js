@@ -7,7 +7,7 @@
 
 const { cc2, cc4 } = require('../core/digits');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
-const { isValidDayName } = require('../locale/names');
+const { composed, irregularNamesIn, isCommonMonth, isValidDayName } = require('../locale/names');
 const { isValid } = require('../validate');
 const { matchesWithKnownNames } = require('../validate/template-fields');
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
@@ -30,6 +30,9 @@ const TEXT_TEMPLATES = [
 	'dddd, DD MMMM YYYY',
 	'DD MMMM',
 ];
+// Those that also fit a date without a year whose month has several words: "05 tháng 10" looks like "05 January 24", "05
+// Meán Fómhair" like "05 January Monday"
+const CAN_HIDE_MONTH = new Set(['D MMMM YYYY', 'DD MMMM dddd']);
 // "Saturday, 06 …": a weekday name, a comma and a zero-padded day
 const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
 
@@ -37,6 +40,7 @@ const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
  * Texts tryParseTextDate declined. One with the shape of a text template names a month kk-date does
  * not know: it is invalid, except after a weekday name and before a zero-padded day, which 5.0
  * handed to the engine ("Saturday, 06 Mayis 2022": the first three letters are those of an English month).
+ * Or it is a date without a year (see CAN_HIDE_MONTH).
  *
  * @param {KkDate} kk
  * @param {string} date
@@ -44,11 +48,18 @@ const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
  * @returns {boolean} always true (kk.date is always assigned, possibly an Invalid Date)
  */
 function parseOtherText(kk, date, has_space) {
+	const text = composed(date);
+	if (text !== date) {
+		return parseStringInput(kk, text);
+	}
 	const template = has_space ? TEXT_TEMPLATES.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
 	if (template === undefined || (template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date))) {
 		parseLooseText(kk, date);
 	} else {
 		kk.date = new Date(Number.NaN);
+		if (CAN_HIDE_MONTH.has(template) && irregularNamesIn(date, false).some(isCommonMonth)) {
+			parseIrregularNames(kk, date);
+		}
 	}
 	return true;
 }

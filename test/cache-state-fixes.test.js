@@ -135,6 +135,114 @@ describe('constructor parse cache', () => {
 		}
 	});
 
+	test('a strict parse is not reused when the weekday is checked in another language', () => {
+		// "Ati" is Monday in Koyra Chiini. With English it is no name at all, so there is nothing to check; 7 August 2024
+		// was a Wednesday
+		const text = 'Ati, 2024-08-07';
+		const read = () => {
+			try {
+				return new kk_date(text, { strict: true }).format('YYYY-MM-DD');
+			} catch (error) {
+				return error.message;
+			}
+		};
+		expect(new Intl.DateTimeFormat('khq', { weekday: 'short' }).format(new Date(2024, 7, 5))).toBe('Ati');
+		try {
+			const expected = ['en', 'khq', 'en'].map((locale) => {
+				kk_date.config({ locale });
+				kk_date.caching({ status: false });
+				const uncached = read();
+				kk_date.caching({ status: true });
+				return uncached;
+			});
+			const cached = ['en', 'khq', 'en'].map((locale) => {
+				kk_date.config({ locale });
+				read();
+				return read();
+			});
+			expect(cached).toEqual(expected);
+			expect(cached[1]).toBe('Invalid Date');
+		} finally {
+			kk_date.config({ locale: 'en' });
+		}
+	});
+
+	test('a cached text means what it means without the cache, after any change of the settings', () => {
+		// a small generator of random numbers, the same in every run
+		let seed = 20261228;
+		const random = (n) => {
+			seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+			return (seed >> 8) % n;
+		};
+		const pick = (list) => list[random(list.length)];
+		const LOCALES = ['en', 'de', 'cs', 'hr', 'pl', 'az', 'pt', 'vi', 'fa', 'khq', 'luo', 'ga', 'ar-LB', 'de-AT', 'br', 'el'];
+		const names = LOCALES.flatMap((locale) => {
+			const name = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC', calendar: 'gregory' });
+			return ['long', 'short'].flatMap((style) =>
+				[0, 1, 2, 3, 4, 5, 6].map((i) => [
+					name({ weekday: style }).format(Date.UTC(2024, 7, 5 + i)),
+					name({ month: style }).format(Date.UTC(2024, i + random(6), 15)),
+				]),
+			);
+		});
+		const SPELLINGS = [
+			([weekday], [, month], day) => [`${weekday}, ${day} ${month} 2024`],
+			([weekday], [, month], day) => [`${weekday}, ${day} ${month} 2024`, 'dddd, DD MMMM YYYY'],
+			([weekday], _, day) => [`${weekday}, 2024-08-${day}`],
+			([weekday], _, day) => [`${weekday} ${day}.08.2024 10:30`],
+			(_, [, month], day) => [`${day} ${month}`],
+			(_, [, month], day) => [`${day} ${month}`, 'DD MMM'],
+			(_, [, month]) => [`${month} 2024`],
+			([weekday], [, month], day) => [`${day} ${month} ${weekday}`],
+			([weekday]) => [weekday, 'dddd'],
+		];
+		const inputs = Array.from({ length: 80 }, () => pick(SPELLINGS)(pick(names), pick(names), 10 + random(19)));
+		// a copy of the library that never uses the cache
+		let uncached_kk;
+		jest.isolateModules(() => {
+			uncached_kk = require('../index');
+		});
+		const read = (Kk, args) => {
+			try {
+				const date = new Kk(...args);
+				return `${date.getTime()} ${date.detected_format}`;
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const wrong = [];
+		let valid = 0;
+		const hits = kk_date.caching_status().totalHits;
+		try {
+			for (let i = 0; i < 4000; i++) {
+				if (i % 3 === 0) {
+					const setting = pick([
+						() => ({ locale: pick(LOCALES) }),
+						() => ({ locale: pick(LOCALES) }),
+						() => ({ timezone: pick(['UTC', 'Europe/Istanbul', 'America/Santiago', 'Pacific/Apia']) }),
+						() => ({ strict: random(2) === 0 }),
+						() => ({ weekStartDay: random(7) }),
+						() => ({ disambiguation: pick(['compatible', 'earlier', 'later']) }),
+					])();
+					kk_date.config(setting);
+					uncached_kk.config(setting);
+				}
+				const args = pick(inputs);
+				const cached = read(kk_date, args);
+				const uncached = read(uncached_kk, args);
+				valid += uncached.startsWith('Invalid') ? 0 : 1;
+				if (cached !== uncached) {
+					wrong.push(`${args}: ${cached}, without the cache ${uncached}`);
+				}
+			}
+		} finally {
+			kk_date.config({ locale: 'en', timezone: SYSTEM_TIMEZONE, strict: false, weekStartDay: 0, disambiguation: 'compatible' });
+		}
+		expect(wrong).toEqual([]);
+		expect(valid).toBeGreaterThan(700);
+		expect(kk_date.caching_status().totalHits - hits).toBeGreaterThan(300);
+	});
+
 	test('cloning a KkDate never consults the text cache (no toString() lookup)', () => {
 		const a = new kk_date('2024-01-15T10:00:00.500Z');
 		new kk_date(a.toString()); // caches the second-precision text of a

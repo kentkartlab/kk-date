@@ -1,7 +1,7 @@
 // Reads the fields of a predefined template from a text (forced templates, strict validation).
 
 const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
-const { getMonthNumber, isValidDayName } = require('../locale/names');
+const { composed, getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
 const { tokensOf } = require('../format/compile');
 const { format_types_regex_cache } = require('../../constants');
@@ -112,6 +112,21 @@ function parseTemplateFields(template, input) {
  */
 function matchesTemplate(template, input) {
 	return format_types_regex_cache.get(template).test(input) || matchesWithKnownNames(template, input);
+}
+
+/**
+ * An input as it matches a predefined template: as it is, or else with composed accents (see composed()).
+ *
+ * @param {string} template - a key of format_types_regex
+ * @param {string} input
+ * @returns {string|null} null when it does not match
+ */
+function matchingInput(template, input) {
+	if (matchesTemplate(template, input)) {
+		return input;
+	}
+	const text = composed(input);
+	return text !== input && matchesTemplate(template, text) ? text : null;
 }
 
 /**
@@ -243,4 +258,4 @@ function readFields(parser, input) {
 	return fields;
 }
 
-module.exports = { parseTemplateFields, matchesTemplate, matchesWithKnownNames };
+module.exports = { parseTemplateFields, matchingInput, matchesWithKnownNames };

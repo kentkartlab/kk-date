@@ -1,5 +1,6 @@
 const { describe, test, expect, afterAll, beforeEach } = require('@jest/globals');
 const kk_date = require('../index');
+const { format_types } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 // the system timezone takes the local-Date fast paths, any other zone the generic wall-clock path
@@ -151,5 +152,60 @@ describe('an invalid native Date as the other date', () => {
 		expect(date.isSame(new Date(date.getTime()))).toBe(true);
 		expect(date.isBefore(new Date(date.getTime() + 1))).toBe(true);
 		expect(date.isAfter(new Date(date.getTime() + 1))).toBe(false);
+	});
+});
+
+describe('an input that does not match the format', () => {
+	// names of one word, of several, with a digit, a hyphen or a joiner; what is no text; what looks like the pattern of a name
+	const NAMES = [
+		'Monday',
+		'Foo',
+		'segunda-feira',
+		'thứ hai',
+		'Th 2',
+		'יום שני',
+		'سه‌شنبه',
+		'1月',
+		'tháng 10',
+		'févr.',
+		'e hënë',
+		'P1',
+		'constructor',
+		'__proto__',
+	];
+	const NUMBERS = ['', '0', '15', '2024', '15.', '99th', '2024-08-23', '10:30', '\u0660\u0661'];
+	const OTHERS = [undefined, null, Number.NaN, 0, -1, 20240823, true, {}, [], ['Monday'], Symbol('Monday'), Object.create(null), () => 'Monday'];
+	const THROWING = {
+		toString() {
+			throw new RangeError('no text');
+		},
+	};
+
+	test.each(Object.keys(format_types))('%s throws an error of kk-date, or is read', (format) => {
+		const texts = NAMES.flatMap((name) =>
+			NUMBERS.flatMap((number) => [name, `${number} ${name}`, `${name} ${number}`, `${number} ${name} 2024`, `${name}, 15 ${name} ${number}`]),
+		);
+		const messages = new Set();
+		for (const input of [
+			...texts,
+			...texts.map((text) => text.normalize('NFD')),
+			...NUMBERS,
+			'x'.repeat(200),
+			`${'e hënë '.repeat(40)}2024`,
+			...OTHERS,
+			THROWING,
+		]) {
+			for (const options of [undefined, { strict: true }]) {
+				try {
+					expect(new kk_date(input, format, options).getTime()).not.toBeNaN();
+				} catch (error) {
+					messages.add(`${error.name}: ${error.message}`);
+				}
+			}
+		}
+		expect([...messages].filter((message) => !['Error: Invalid Date', `Error: Invalid format ! ${format} !`].includes(message))).toEqual([]);
+		expect(messages.size).toBeGreaterThan(0);
+		// the format reads what it prints
+		expect(new kk_date(String(new kk_date('2024-08-05 10:20:30').format(format)), format).getTime()).not.toBeNaN();
 	});
 });
