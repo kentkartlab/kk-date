@@ -92,7 +92,7 @@ function readDate(text) {
 		count++;
 	}
 	if (count === 3 && !isExpanded) {
-		return readOrdinalDate(text, at, year, hasDashes);
+		return readOrdinalDate(text, at, year);
 	}
 	if (count !== (hasDashes ? 2 : 4) || (hasDashes && text.charCodeAt(at + 2) !== MINUS)) {
 		return -1;
@@ -124,8 +124,7 @@ function setDay(days, isComplete) {
 	read.takesSpace = false;
 }
 
-// A week or the day of a year alone: the years of the other formats of numbers (YYYY-MM, YYYYMMDD). "1250-123" is rather a number
-// of something else.
+// A week alone: the years of the other formats of numbers (YYYY-MM, YYYYMMDD). "1250W12" is rather a number of something else.
 const isUsualYear = (year) => year >= 1700 && year <= 2199;
 
 function readWeekDate(text, at, year, hasDashes) {
@@ -152,14 +151,14 @@ function readWeekDate(text, at, year, hasDashes) {
 	return end;
 }
 
-function readOrdinalDate(text, at, year, hasDashes) {
+function readOrdinalDate(text, at, year) {
 	const day = numberAt(text, at, at + 3);
 	const january_1 = daysFromCivil(year, 0, 1);
 	if (day < 1 || day > daysFromCivil(year + 1, 0, 1) - january_1) {
 		return -1;
 	}
-	// (seven digits alone are a number, as they always were)
-	setDay(january_1 + day - 1, hasDashes && isUsualYear(year));
+	// (without a time, "2024-001" is rather the number of an order or an invoice)
+	setDay(january_1 + day - 1, false);
 	return at + 3;
 }
 

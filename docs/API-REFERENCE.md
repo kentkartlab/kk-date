@@ -101,7 +101,7 @@ format is given.
 | Hours alone | `2024-08-23T10`, `2024-08-23T10:30+03` | |
 | Fractions of a second | `2024-08-23T10:30:00.123456789Z`, `2024-08-23 10:30:00,123` | Any number of digits; those after the milliseconds are cut off |
 | Weeks | `2024-W34-5`, `2024W345`, `2024-W34` | ISO weeks (Monday is 1). A week alone is its Monday |
-| Days of the year | `2024-236`, `2024-236T10:30`, `2024236T1030` | Seven digits alone are invalid: they can be any number |
+| Days of the year | `2024-236T10:30`, `2024236T1030` | Only with a time: `2024-236` alone is invalid, because the numbers of orders and invoices look like it |
 | Leap seconds | `2016-12-31T23:59:60Z` | The second before it, as in Temporal. Only at the end of a month in UTC |
 | Offsets with seconds | `1800-01-01T10:00:00+01:55:52` | java.time and Python write them for the time before timezones |
 | With the name of the timezone | `2024-08-23T10:30:00+03:00[Europe/Istanbul]` | RFC 9557: `Temporal.ZonedDateTime`, java.time |
@@ -109,7 +109,7 @@ format is given.
 | Photos | `2024:08:23 10:30:00` | Exif |
 | Certificates, LDAP | `20240823103000Z` | GeneralizedTime |
 
-Alone, a week or a day of the year is only read in the years 1700 to 2199, like most formats.
+A week alone is only read in the years 1700 to 2199, like most formats.
 
 A **timezone in brackets** belongs to the text like an offset. The instance is an instant and displayed in the global timezone,
 and the option `timezone` does not change how the text is read.
@@ -123,7 +123,7 @@ and the option `timezone` does not change how the text is read.
 
 ```javascript
 new kk_date('2024-W34-5').format('YYYY-MM-DD');                    // '2024-08-23'
-new kk_date('2024-236').format('YYYY-MM-DD');                      // '2024-08-23'
+new kk_date('2024-236T10:30').format('YYYY-MM-DD HH:mm');          // '2024-08-23 10:30'
 new kk_date('2024-08-23 10:30:00,123').format('HH:mm:ss.SSS');     // '10:30:00.123'
 new kk_date('2016-12-31T23:59:60Z').toISOString();                 // '2016-12-31T23:59:59.000Z'
 new kk_date('23/Aug/2024:10:30:00 +0300').toISOString();           // '2024-08-23T07:30:00.000Z'

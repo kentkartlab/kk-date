@@ -230,7 +230,8 @@ describe('weeks and days of the year', () => {
 		expect(DAYS.length).toBe(11688);
 		const wrong = [];
 		for (const day of DAYS) {
-			for (const format of ['GGGG-[W]WW-E', 'GGGG[W]WWE', 'YYYY-DDDD']) {
+			// (the day of the year needs a time, see below)
+			for (const format of ['GGGG-[W]WW-E', 'GGGG[W]WWE', 'YYYY-DDDD[T00]', 'YYYYDDDD[T00]']) {
 				const text = day.format(format);
 				const expected = DateTime.fromISO(text, { zone: 'utc' }).toMillis();
 				if (expected !== day.valueOf() || moment.utc(text, moment.ISO_8601, true).valueOf() !== expected || read(text) !== iso(expected)) {
@@ -267,7 +268,7 @@ describe('weeks and days of the year', () => {
 
 	test('they are read in the global timezone', () => {
 		kk_date.config({ timezone: 'America/New_York' });
-		for (const text of ['2024-W34-5', '2024W345', '2024-236']) {
+		for (const text of ['2024-W34-5', '2024W345', '2024-236T00']) {
 			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD HH:mm Z')}`).toBe(`${text} 2024-08-23 00:00 -04:00`);
 			expect(new kk_date(text, { timezone: 'Asia/Tokyo' }).format('YYYY-MM-DD HH:mm Z')).toBe('2024-08-23 00:00 +09:00');
 		}
@@ -275,8 +276,19 @@ describe('weeks and days of the year', () => {
 
 	test('what format() prints is read back', () => {
 		const date = new kk_date('2024-12-30');
-		for (const template of ['GGGG-[W]WW-E', 'GGGG[W]WWE', 'YYYY-DDDD']) {
+		for (const template of ['GGGG-[W]WW-E', 'GGGG[W]WWE', 'YYYY-DDDD[T]HH:mm']) {
 			expect(new kk_date(date.format(template)).format('YYYY-MM-DD')).toBe('2024-12-30');
+		}
+	});
+
+	// Luxon and moment read "2024-001" as 1 January. Alone, a year and three digits are much more often the number of an order or an
+	// invoice, and a wrong date is worse than an error.
+	test('the day of the year needs a time', () => {
+		for (const text of ['2024-001', '2024-236', '2024-366', '1700-001', '2199-365', '2024236']) {
+			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
+			expect(`${text} ${read(text, { strict: true })}`).toBe(`${text} Invalid Date`);
+			expect(kk_date.isValid(text, 'YYYY-MM-DD')).toBe(false);
+			expect(read(`${text}T00:00Z`)).toBe(iso(DateTime.fromISO(`${text}T00:00Z`).toMillis()));
 		}
 	});
 
@@ -289,9 +301,9 @@ describe('weeks and days of the year', () => {
 			'2024-W34-0',
 			'2024-W34-8',
 			'2024W348',
-			'2023-366',
-			'2024-367',
-			'2024-000',
+			'2023-366T10:30',
+			'2024-367T10:30',
+			'2024-000T10:30',
 			'2024-W3',
 			'2024-W34-',
 			'2024-W34-55',
@@ -314,11 +326,9 @@ describe('weeks and days of the year', () => {
 			'W34',
 			'2024 W34',
 			// alone, a year is one of 1700 to 2199, like in the formats: these are rather numbers of something else
-			'1250-123',
-			'0532-236',
 			'1250-W10',
 			'1250W12',
-			'2200-001',
+			'2200-W01',
 			'Order 2024-236',
 			'2024-236-1',
 		];
@@ -326,8 +336,8 @@ describe('weeks and days of the year', () => {
 			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
 		}
 		expect(read('2020-W53-5')).toBe('2021-01-01T00:00:00.000Z');
-		expect(read('1700-001')).toBe('1700-01-01T00:00:00.000Z');
-		expect(read('2199-365')).toBe('2199-12-31T00:00:00.000Z');
+		expect(read('1700-W01')).toBe('1700-01-04T00:00:00.000Z');
+		expect(read('2199-W52')).toBe('2199-12-23T00:00:00.000Z');
 	});
 });
 
@@ -764,7 +774,7 @@ describe('everywhere', () => {
 		'20240823T1030',
 		'2024-W34-5',
 		'2024W34',
-		'2024-236',
+		'2024-236T10:30',
 		'2024-08-23 10:30:00,123',
 		'2016-12-31T23:59:60Z',
 		'2024-08-23T10:30:00+03:00[Europe/Istanbul]',
@@ -817,7 +827,7 @@ describe('everywhere', () => {
 		expect(date.add(1, 'days').toISOString()).toBe('2024-08-24T07:30:00.000Z');
 		expect(date.toISOString()).toBe('2024-08-23T07:30:00.000Z');
 		expect(date.isSame('20240823T073000Z')).toBe(true);
-		expect(date.isBetween('2024-W34-5', '2024-237')).toBe(true);
+		expect(date.isBetween('2024-W34-5', '2024-237T00:00')).toBe(true);
 		expect(new kk_date('2024-W34-1').diff('2024-W35-1', 'days')).toBe(7);
 		expect(kk_date.getTimezoneOffset('Europe/Berlin', '20240823T073000Z')).toBe(2 * 3600000);
 	});
