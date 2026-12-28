@@ -318,12 +318,18 @@ describe('constructor parse cache', () => {
 		expect(capture.takeParsedWall()).toBeNaN();
 		expect(capture.takeParsedToday()).toBeNaN();
 		expect(takeLocaleNamesUsed()).toBe(false);
-		// and the wall clock is not noted any more: the timezone of the system is the global one here
-		kk_date.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-		capture.captureWallForParse();
-		capture.resetParseCapture(false, undefined, 'compatible');
-		capture.localFromFields(2024, 0, 15, 10, 30, 0, 0);
-		expect(capture.takeParsedWall()).toBeNaN();
+		// and the wall clock is not noted any more, unless it is for each parse
+		try {
+			for (const isForEach of [true, false]) {
+				capture.setWallCapture(isForEach);
+				capture.captureWallForParse();
+				capture.resetParseCapture(false, undefined, 'compatible');
+				capture.localFromFields(2024, 0, 15, 10, 30, 0, 0);
+				expect(capture.takeParsedWall()).toBe(isForEach ? Date.UTC(2024, 0, 15, 10, 30) : Number.NaN);
+			}
+		} finally {
+			kk_date.setTimezone('UTC'); // (decides it again)
+		}
 	});
 
 	test('uncached shapes are not looked up, so they do not count as misses', () => {

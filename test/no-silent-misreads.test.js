@@ -466,7 +466,10 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 			return error.message;
 		}
 	};
-	const YEAR = new Date().getFullYear();
+	const YEAR = 2026;
+	// (a clock that stands still: the year could change between this line and a test)
+	beforeEach(() => jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) }));
+	afterEach(() => jest.useRealTimers());
 
 	test.each([
 		['the year', '10 August (1955)', `${YEAR}-08-10 00:00`],
@@ -945,11 +948,15 @@ describe('texts that are no dates', () => {
 	});
 
 	test('an apostrophe is only the sign of a year behind the month', () => {
-		const year = new Date().getFullYear();
 		expect(new kk_date("Apr '28").format('YYYY-MM-DD')).toBe('2028-04-01');
 		// what a spreadsheet writes in front of a text
-		expect(new kk_date("'28-Apr").format('YYYY-MM-DD')).toBe(`${year}-04-28`);
-		expect(new kk_date("'28 April").format('YYYY-MM-DD')).toBe(`${year}-04-28`);
+		jest.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) });
+		try {
+			expect(new kk_date("'28-Apr").format('YYYY-MM-DD')).toBe('2026-04-28');
+			expect(new kk_date("'28 April").format('YYYY-MM-DD')).toBe('2026-04-28');
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	test('a month and a year have no time: the day has been taken for something else', () => {

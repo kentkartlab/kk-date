@@ -5,8 +5,8 @@
  * Usage: node scripts/coverage.js [--json <file>]
  *
  * kk-date takes other ways through its code in other timezones of the system: one with clock changes uses the local
- * time of Date, in UTC nothing has to be converted, and in Recife Date cannot be trusted. A single run therefore
- * never sees all of it. The tests run in each of these timezones, and what they cover is added up.
+ * time of Date, in UTC nothing has to be converted, and in Recife Date cannot be trusted. What a test of a way
+ * covers in one of them, it may not in the others. The tests run in each of these timezones, and what they cover is added up.
  *
  * --json writes { tests, lines, branches, functions, statements } (percentages), for the badges in README.md.
  */

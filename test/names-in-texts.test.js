@@ -268,15 +268,16 @@ describe('strict isValid() with a name that is another weekday in another langua
 		// 8 December 2024 was a Sunday
 		const valid = (text, format = 'ddd DD.MM.YYYY') => kk_date.isValid(text, format, true);
 		expect([valid('So 07.12.2024'), valid('So 08.12.2024'), valid('So 09.12.2024')]).toEqual([true, true, false]);
-		// the global language decides when it has the name (moment)
-		for (const locale of ['de', 'cs']) {
+		// the global language decides when it has the name, like in moment, which writes it "So." in German and "so" in Czech
+		for (const [locale, name, expected] of [
+			['de', 'So.', [false, true, false]],
+			['cs', 'so', [true, false, false]],
+		]) {
 			kk_date.config({ locale });
-			for (const day of ['07', '08', '09']) {
-				const text = `So ${day}.12.2024`;
-				const expected = moment.utc(text.toLowerCase(), 'ddd DD.MM.YYYY', locale, true).isValid();
-				expect(`${locale} ${text} ${valid(text)}`).toBe(`${locale} ${text} ${locale === 'de' ? day === '08' : day === '07'}`);
-				expect(expected).toBe(locale === 'de' ? false : expected);
-			}
+			const days = ['07.12.2024', '08.12.2024', '09.12.2024'];
+			expect(days.map((day) => moment.utc(`${name} ${day}`, 'ddd DD.MM.YYYY', locale, true).isValid())).toEqual(expected);
+			expect([locale, ...days.map((day) => valid(`${name} ${day}`))]).toEqual([locale, ...expected]);
+			expect([locale, ...days.map((day) => valid(`So ${day}`))]).toEqual([locale, ...expected]);
 		}
 	});
 

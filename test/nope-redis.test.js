@@ -29,6 +29,7 @@ describe('nope-redis cache layer', () => {
 		nopeRedis.setItemSync('exp', 'v', 1);
 		expect(nopeRedis.getItem('exp')).toBe('v');
 		expect(nopeRedis.stats().cacheSize).toBe(1);
+		expect(nopeRedis.stats()).not.toHaveProperty('size'); // (it takes a while, and has to be asked for)
 		jest.advanceTimersByTime(6000); // killer runs every 5s; 6s passes the 1s TTL
 		expect(nopeRedis.stats().cacheSize).toBe(0); // (first: getItem() would remove it, too)
 		expect(nopeRedis.getItem('exp')).toBe(null);
