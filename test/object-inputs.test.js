@@ -405,3 +405,30 @@ describe('an instant and a format', () => {
 		expect(new kk_date(new LocalDate(), 'YYYY-DD-MM').getTime()).toBe(Date.UTC(2024, 2, 5));
 	});
 });
+
+describe('isValid() with what is neither a text nor a number', () => {
+	const inputs = [
+		['a symbol', Symbol('2024-08-23')],
+		['an object without a prototype', Object.create(null)],
+		['a list with one text', ['2024-08-23']],
+		['an object whose toString() throws', { toString: () => JSON.parse('') }],
+		['undefined', undefined],
+		['null', null],
+		['a Date', new Date(0)],
+	];
+
+	// a predefined format, one with names, one of its own, and a weekday alone take different ways
+	test.each(inputs)('%s is not valid, as in the constructor', (_, input) => {
+		for (const format of ['YYYY-MM-DD', 'DD MMMM YYYY', 'YYYY-MM-DD HH:mm Z', 'dddd']) {
+			expect(kk_date.isValid(input, format)).toBe(false);
+			expect(kk_date.isValid(input, format, true)).toBe(false);
+		}
+		expect(() => new kk_date(input, 'DD MMMM YYYY')).toThrow();
+	});
+
+	test('a number and a boxed text still are what they say', () => {
+		expect(kk_date.isValid(20240823, 'YYYYMMDD')).toBe(true);
+		expect(kk_date.isValid(2024, 'YYYY')).toBe(true);
+		expect(kk_date.isValid(new String('2024-08-23'), 'YYYY-MM-DD')).toBe(true);
+	});
+});

@@ -32,9 +32,22 @@ function num4(s, i) {
 	return a * 1000 + b * 100 + c * 10 + d;
 }
 
-// regex.test() coerces its argument with ToString; validators must match that.
+/**
+ * The text of an input that is to be validated. A list and what has no text have none that could be valid, as in the
+ * constructor.
+ *
+ * @param {*} input
+ * @returns {string}
+ */
 function asString(input) {
-	return typeof input === 'string' ? input : String(input);
+	if (typeof input === 'string') {
+		return input;
+	}
+	try {
+		return typeof input === 'symbol' || Array.isArray(input) ? '' : String(input);
+	} catch {
+		return '';
+	}
 }
 
 /**
