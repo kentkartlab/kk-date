@@ -696,3 +696,52 @@ test('a text does not depend on the one that was read before', () => {
 		expect([before, texts.map((text) => [read(before), read(text)][1])]).toEqual([before, alone]);
 	}
 });
+
+// "mar" is Tuesday in French, Spanish, Italian and Romanian, and March in three of them
+describe('a weekday between the month and the year, with a time behind it', () => {
+	beforeEach(() => kk_date.config({ timezone: 'UTC', locale: 'en' }));
+
+	test.each([
+		['mars', 'lun.', 'mar.'],
+		['mars', 'lundi', 'mardi'],
+		['marzo', 'lun', 'mar'],
+		['marzo', 'lunes', 'martes'],
+		['martie', 'lun.', 'mar.'],
+	])('%s: %s and %s', (month, monday, tuesday) => {
+		for (const [time, expected] of [
+			['4:16 AM', '04:16'],
+			['4:16 PM', '16:16'],
+			['10:30', '10:30'],
+			['10:30 UTC', '10:30'],
+		]) {
+			// 5 March 1990 was a Monday
+			for (const [day, weekday] of [
+				[5, monday],
+				[6, tuesday],
+			]) {
+				const text = `${day} ${month} ${weekday} 1990 ${time}`;
+				expect(read(text)).toBe(`1990-03-0${day}`);
+				expect(`${text} = ${new kk_date(text).tz('UTC').format('YYYY-MM-DD HH:mm')}`).toBe(`${text} = 1990-03-0${day} ${expected}`);
+			}
+		}
+	});
+
+	test('a word that is a month as well has to be the weekday of the date', () => {
+		// 7 March 1990 was a Wednesday, 6 January a Saturday ("jan" and "mar" are January and Tuesday in Albanian)
+		for (const text of ['7 marzo mar 1990 4:16 AM', '6 Jan Mar 1990 4:16 AM', '6 May Mar 1990 10:30 UTC', '6 Dec Mar 1990 4:16 AM']) {
+			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
+		}
+	});
+
+	test('two months are no date there either', () => {
+		for (const text of [
+			'6 Jan Mar 1990 4:16 AM',
+			'6 marzo mayo 1990 4:16 AM',
+			'6 May Mar 1990 10:30 UTC',
+			'Jan - Mar 1990 4:16 AM',
+			'6 mars avril 1990 4:16 PM',
+		]) {
+			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
+		}
+	});
+});

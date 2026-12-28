@@ -262,6 +262,19 @@ function parseLooseText(kk, text) {
 }
 
 /**
+ * Whether one of the words of a text is a name of the weekday of a date, in any language.
+ *
+ * @param {string} text
+ * @param {{year: number, month: number, day: number}} date - month: 1-12
+ * @returns {boolean}
+ */
+function namesWeekdayOf(text, { year, month, day }) {
+	const bit = 1 << weekdayOf(daysFromCivil(year, month - 1, day));
+	const words = text.match(/[\p{L}\p{M}]+/gu) ?? [];
+	return words.some((word) => ((weekdaysOfName(word) | weekdaysOfName(`${word}.`)) & bit) !== 0);
+}
+
+/**
  * @param {string} text - as it was written
  * @param {string} source - after dayFirstText()
  * @param {DateText|null} first - what readDateText() makes of it
@@ -281,8 +294,18 @@ function readLooseText(text, source, first) {
 	}
 	if (read !== null && read.months === 2 && (read.numbers.length === 2 || (read.lengths[0] <= 2 && !named.includes("'")))) {
 		// "mar, 2 jul 2024 10:30 GMT", "mar, 2 jul" (but neither "Mar, Jul 2024" nor "Mar, Jul '24")
-		named = withoutWeekday(named);
-		read = readDateText(named, monthOfWord);
+		const rest = withoutWeekday(named);
+		if (rest === named) {
+			// or between them: "6 marzo mar 1990 4:16 AM" (a Tuesday, but 6 January 1990 was none: "6 Jan Mar 1990 4:16 AM")
+			named = withEnglishDate(text) ?? text;
+			read = named === text ? null : readDateText(named, monthOfWord);
+			if (read === null || !namesWeekdayOf(text, read)) {
+				return null;
+			}
+		} else {
+			named = rest;
+			read = readDateText(named, monthOfWord);
+		}
 	}
 	const missing = read === null ? 'date' : missingDatePart(named, read, text);
 	if (missing === 'date') {
