@@ -42,7 +42,11 @@ declare class KkDate {
 	 * @param options - How a text is read; true is short for { strict: true }
 	 * @throws Error if date is invalid, the template is unsupported, the input does not match it or an option is wrong
 	 */
-	constructor(date: KkDate.DateInput, format?: KkDate.ParseFormatType | (string & {}) | null, options?: boolean | KkDate.OrNull<KkDate.ConstructorOptions> | null);
+	constructor(
+		date: KkDate.DateInput,
+		format?: KkDate.ParseFormatType | (string & {}) | null,
+		options?: boolean | KkDate.OrNull<KkDate.ConstructorOptions> | null,
+	);
 	/**
 	 * Only for `new KkDate(...args)` with a list of any: no other argument has this type, whose name is there for the
 	 * messages of TypeScript
