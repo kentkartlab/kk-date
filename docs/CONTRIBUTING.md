@@ -41,7 +41,8 @@ What kk-date promises, so a change must not break it:
   it is invalid, never another date, and what is displayed is in the global language or in English
   (`src/locale/resolve.js`).
 - There are no dependencies.
-- `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working.
+- `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working. `test/package-contents.test.js` has the list of their names: one
+  that goes is named in the changelog, and what a function answers for a text `isValid()` never gives it counts, too.
 
 ## Source
 
