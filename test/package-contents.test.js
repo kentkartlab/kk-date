@@ -85,6 +85,22 @@ describe('the npm package', () => {
 		expect(packed.length).toBeGreaterThan(30);
 	});
 
+	// Node.js reads the names of a CommonJS file without running it, and stops at the first value it does not understand
+	test('every name of an entry point can be imported on its own', () => {
+		const script = `
+			import { createRequire } from 'node:module';
+			import { pathToFileURL } from 'node:url';
+			const require = createRequire(import.meta.url);
+			const missing = {};
+			for (const file of ${JSON.stringify(ENTRY_POINTS)}) {
+				const names = Object.keys(await import(pathToFileURL(${JSON.stringify(installed)} + '/' + file)));
+				missing[file] = Object.keys(require(${JSON.stringify(installed)} + '/' + file)).filter((name) => !names.includes(name));
+			}
+			process.stdout.write(JSON.stringify(missing));`;
+		const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', cwd: directory });
+		expect(JSON.parse(output)).toEqual(Object.fromEntries(ENTRY_POINTS.map((file) => [file, []])));
+	});
+
 	test('can be imported by its name, from an ES module and from CommonJS', () => {
 		const project = path.join(directory, 'project');
 		fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });

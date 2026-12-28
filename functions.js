@@ -14,22 +14,15 @@ const {
 } = require('./src/locale/names');
 const { dateTimeFormat } = require('./src/locale/formatters');
 const { followSystemTimezone } = require('./src/timezone/system');
-const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, systemOffsetAt } = require('./src/timezone/offset');
-const { toWallClock, wallClockToInstant, keepSystemOffset } = require('./src/timezone/wall-clock');
-const {
-	getTimezoneInfo,
-	convertToTimezone,
-	getAvailableTimezones,
-	isDST,
-	getTimezoneAbbreviation,
-	getTimezoneLongName,
-} = require('./src/timezone/info');
+const offsets = require('./src/timezone/offset');
+const wall_clock = require('./src/timezone/wall-clock');
+const info = require('./src/timezone/info');
 const { duration } = require('./src/math/duration');
 const { format_validators } = require('./src/validate/numeric');
 const { validateDynamicTemplate, compileValidator } = require('./src/validate/dynamic');
 const { parseTemplateFields } = require('./src/validate/template-fields');
 const { strictTemplateCheck } = require('./src/validate/strict');
-const { converter } = require('./src/format/converter');
+const fields = require('./src/format/converter');
 const { compileFormat, getCompiledTemplate } = require('./src/format/compile');
 const {
 	ensureToday,
@@ -42,7 +35,7 @@ const {
 	captureWallForParse,
 } = require('./src/parse/capture');
 const { tryParseTextDate } = require('./src/parse/text-date');
-const { parseWithTimezone, ABSOLUTE_FORMATS } = require('./src/parse/global-timezone');
+const global_timezone = require('./src/parse/global-timezone');
 
 // These rely on the timezone of the system. The class notices that it has changed before it uses them; here they do it.
 const following =
@@ -51,21 +44,37 @@ const following =
 		followSystemTimezone();
 		return call(...args);
 	};
+const { getTimezoneOffset, checkTimezone, systemOffsetAt } = offsets;
+const offsetAt = following(offsets.offsetAt);
+const isUtcZone = following(offsets.isUtcZone);
+const toWallClock = following(wall_clock.toWallClock);
+const wallClockToInstant = following(wall_clock.wallClockToInstant);
+const keepSystemOffset = following(wall_clock.keepSystemOffset);
+const { getAvailableTimezones, getTimezoneAbbreviation, getTimezoneLongName } = info;
+const getTimezoneInfo = following(info.getTimezoneInfo);
+const convertToTimezone = following(info.convertToTimezone);
+const isDST = following(info.isDST);
+const converter = following(fields.converter);
+const { ABSOLUTE_FORMATS } = global_timezone;
+const parseWithTimezone = following(global_timezone.parseWithTimezone);
+
+// Only names here, no calls: Node.js looks for them without running the file, for `import { duration } from 'kk-date/functions.js'`,
+// and stops at the first value that is anything else.
 
 module.exports = {
 	getTimezoneOffset,
-	parseWithTimezone: following(parseWithTimezone),
+	parseWithTimezone,
 	checkTimezone,
-	getTimezoneInfo: following(getTimezoneInfo),
-	convertToTimezone: following(convertToTimezone),
+	getTimezoneInfo,
+	convertToTimezone,
 	getAvailableTimezones,
-	isDST: following(isDST),
+	isDST,
 	getTimezoneAbbreviation,
 	padZero,
 	absFloor,
 	duration,
 	dateTimeFormat,
-	converter: following(converter),
+	converter,
 	compileFormat,
 	getCompiledTemplate,
 	isValidMonth,
@@ -84,11 +93,11 @@ module.exports = {
 	validateDynamicTemplate,
 	compileValidator,
 	isRealDate,
-	offsetAt: following(offsetAt),
-	isUtcZone: following(isUtcZone),
-	toWallClock: following(toWallClock),
-	wallClockToInstant: following(wallClockToInstant),
-	keepSystemOffset: following(keepSystemOffset),
+	offsetAt,
+	isUtcZone,
+	toWallClock,
+	wallClockToInstant,
+	keepSystemOffset,
 	systemOffsetAt,
 	daysInMonth,
 	ensureToday,
