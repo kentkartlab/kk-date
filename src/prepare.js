@@ -2,7 +2,7 @@
 
 const { settingNames, checkSpelling } = require('./core/settings');
 const { prepareNames } = require('./locale/names');
-const { displayed_tokens, displayedName, relativeFormatter } = require('./locale/formatters');
+const { displayedTokens, displayedName, relativeFormatter } = require('./locale/formatters');
 const { resolveLocale } = require('./locale/resolve');
 const { datesOf, timePatterns, dayPeriods } = require('./locale/date-patterns');
 const { BLOCK_MS, checkTimezone, zoneOffsetMs, isUtcZone } = require('./timezone/offset');
@@ -37,21 +37,21 @@ function listOf(options, name) {
  */
 function* prepareSteps(options, everyLanguage = true) {
 	followSystemTimezone();
-	const all_timezones = new Set([global_config.timezone, ...listOf(options, 'timezones')]);
-	const all_locales = new Set([global_config.locale, ...listOf(options, 'locales')]);
-	all_timezones.forEach(checkTimezone);
-	all_locales.forEach(relativeFormatter); // throws for a tag Intl rejects
+	const allTimezones = new Set([global_config.timezone, ...listOf(options, 'timezones')]);
+	const allLocales = new Set([global_config.locale, ...listOf(options, 'locales')]);
+	allTimezones.forEach(checkTimezone);
+	allLocales.forEach(relativeFormatter); // throws for a tag Intl rejects
 	yield;
 
 	// What is displayed first, as it is needed most
-	for (const locale of all_locales) {
-		for (const token of displayed_tokens) {
+	for (const locale of allLocales) {
+		for (const token of displayedTokens) {
 			displayedName(resolveLocale(locale), token, 0);
 		}
 		yield;
 	}
 	const now = Date.now();
-	for (const timezone of all_timezones) {
+	for (const timezone of allTimezones) {
 		if (!isUtcZone(timezone)) {
 			for (let ms = now - YEAR_MS; ms <= now + YEAR_MS; ms += BLOCK_MS) {
 				zoneOffsetMs(timezone, ms);
@@ -63,7 +63,7 @@ function* prepareSteps(options, everyLanguage = true) {
 	Object.keys(format_types).forEach(getCompiledTemplate);
 	yield* prepareNames(everyLanguage);
 	if (everyLanguage) {
-		for (const locale of new Set(['en', ...[...all_locales].map(resolveLocale)])) {
+		for (const locale of new Set(['en', ...[...allLocales].map(resolveLocale)])) {
 			datesOf(locale);
 			timePatterns(locale);
 			dayPeriods(locale);

@@ -6,7 +6,7 @@
 const { system, followSystemTimezone } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
-let last_settings_number = 0;
+let lastSettingsNumber = 0;
 
 /**
  * `number` belongs to this object alone and is never given again: with it, format() finds what it has
@@ -14,18 +14,18 @@ let last_settings_number = 0;
  * to anybody who compares or prints an instance.
  */
 function createSettings(timezone, locale, weekStartDay) {
-	last_settings_number++;
-	return Object.freeze(Object.defineProperty({ timezone, locale, weekStartDay }, 'number', { value: last_settings_number }));
+	lastSettingsNumber++;
+	return Object.freeze(Object.defineProperty({ timezone, locale, weekStartDay }, 'number', { value: lastSettingsNumber }));
 }
 
 // Instances with equal settings share one frozen object, and a change gives an instance another one. Most
 // have no settings of their own, and those of a list or a table mostly the same.
 const EMPTY_TEMP_CONFIG = createSettings(undefined, undefined, undefined);
 const MAX_SETTINGS = 1024;
-const shared_settings = new Map(); // timezone -> locale -> [one for each week start, and one without]
+const sharedSettings = new Map(); // timezone -> locale -> [one for each week start, and one without]
 const WITHOUT_WEEK_START = 7;
-let settings_count = 0;
-let last_settings = EMPTY_TEMP_CONFIG;
+let settingsCount = 0;
+let lastSettings = EMPTY_TEMP_CONFIG;
 
 /**
  * The settings of an instance (its temp_config); undefined stands for the global one.
@@ -37,34 +37,34 @@ let last_settings = EMPTY_TEMP_CONFIG;
  */
 function settingsOf(timezone, locale, weekStartDay) {
 	// (a list or a table asks for the same ones again and again)
-	if (last_settings.timezone !== timezone || last_settings.locale !== locale || last_settings.weekStartDay !== weekStartDay) {
-		last_settings = findSettings(timezone, locale, weekStartDay);
+	if (lastSettings.timezone !== timezone || lastSettings.locale !== locale || lastSettings.weekStartDay !== weekStartDay) {
+		lastSettings = findSettings(timezone, locale, weekStartDay);
 	}
-	return last_settings;
+	return lastSettings;
 }
 
 function findSettings(timezone, locale, weekStartDay) {
-	let of_timezone = shared_settings.get(timezone);
-	if (of_timezone === undefined) {
-		of_timezone = new Map();
-		shared_settings.set(timezone, of_timezone);
+	let ofTimezone = sharedSettings.get(timezone);
+	if (ofTimezone === undefined) {
+		ofTimezone = new Map();
+		sharedSettings.set(timezone, ofTimezone);
 	}
-	let of_locale = of_timezone.get(locale);
-	if (of_locale === undefined) {
-		of_locale = [];
-		of_timezone.set(locale, of_locale);
+	let ofLocale = ofTimezone.get(locale);
+	if (ofLocale === undefined) {
+		ofLocale = [];
+		ofTimezone.set(locale, ofLocale);
 	}
 	const index = weekStartDay ?? WITHOUT_WEEK_START;
-	if (of_locale[index] === undefined) {
-		if (settings_count === MAX_SETTINGS) {
+	if (ofLocale[index] === undefined) {
+		if (settingsCount === MAX_SETTINGS) {
 			// (the instances keep theirs: two equal ones are only a little more work)
-			shared_settings.clear();
-			settings_count = 0;
+			sharedSettings.clear();
+			settingsCount = 0;
 		}
-		settings_count++;
-		of_locale[index] = createSettings(timezone, locale, weekStartDay);
+		settingsCount++;
+		ofLocale[index] = createSettings(timezone, locale, weekStartDay);
 	}
-	return of_locale[index];
+	return ofLocale[index];
 }
 
 /**

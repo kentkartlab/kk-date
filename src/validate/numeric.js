@@ -8,13 +8,13 @@ const { isRealDate } = require('../calendar/fields');
  * Template validators (static isValid hot path).
  *
  * Every validator replicates its legacy regex in `constants.format_types_regex`
- * bit-for-bit when `is_strict` is false — including the deliberate quirks
+ * bit-for-bit when `isStrict` is false — including the deliberate quirks
  * (hour 20-29 day-overflow support, `HH:mm` accepting an optional `:ss` tail,
  * the empty-year-alternative that also matches 2-digit years). They are plain
  * charCode/integer checks so they beat the multi-alternation regexes without
  * allocating.
  *
- * `is_strict` layers wall-clock semantics on top of the shape check (moment
+ * `isStrict` layers wall-clock semantics on top of the shape check (moment
  * strict parity): 4-digit years only (1700-2199), real calendar days with leap
  * years, hours 00-23 plus exactly `24:00[:00[.000]]`, and no `:ss` tail on
  * `HH:mm`. Strict always accepts a subset of the default mode.
@@ -27,18 +27,18 @@ const { isRealDate } = require('../calendar/fields');
  * 23 for the compact/ISO ones). Strict additionally enforces wall-clock hours,
  * allowing hour 24 only when every finer field is absent (-1) or zero.
  */
-function checkHour(hour, minute, second, ms, is_strict, hourMax) {
+function checkHour(hour, minute, second, ms, isStrict, hourMax) {
 	if (hour < 0 || hour > hourMax) {
 		return false;
 	}
-	if (is_strict && hour > 23) {
+	if (isStrict && hour > 23) {
 		return hour === 24 && minute <= 0 && second <= 0 && ms <= 0;
 	}
 	return true;
 }
 
 // "YYYY(sep)MM(sep)DD" occupying s[0..9] (4-digit year 1700-2199).
-function ymd4At(s, sep, is_strict) {
+function ymd4At(s, sep, isStrict) {
 	if (s.charCodeAt(4) !== sep || s.charCodeAt(7) !== sep) {
 		return false;
 	}
@@ -51,7 +51,7 @@ function ymd4At(s, sep, is_strict) {
 	if (m < 1 || m > 12 || d < 1 || d > 31) {
 		return false;
 	}
-	return !is_strict || isRealDate(y, m, d);
+	return !isStrict || isRealDate(y, m, d);
 }
 
 // Legacy 2-digit-year "YY(sep)MM(sep)DD" occupying s[0..7] (default mode only).
@@ -68,7 +68,7 @@ function ymd2At(s, sep) {
 }
 
 // "DD(sep)MM(sep)YYYY" occupying s[0..9].
-function dmy4At(s, sep, is_strict) {
+function dmy4At(s, sep, isStrict) {
 	if (s.charCodeAt(2) !== sep || s.charCodeAt(5) !== sep) {
 		return false;
 	}
@@ -81,7 +81,7 @@ function dmy4At(s, sep, is_strict) {
 	if (m < 1 || m > 12 || d < 1 || d > 31) {
 		return false;
 	}
-	return !is_strict || isRealDate(y, m, d);
+	return !isStrict || isRealDate(y, m, d);
 }
 
 // Legacy 2-digit-year "DD(sep)MM(sep)YY" occupying s[0..7] (default mode only).
@@ -98,7 +98,7 @@ function dmy2At(s, sep) {
 }
 
 // "HH:mm:ss" at offset i, optionally followed by ".SSS".
-function hmsAt(s, i, is_strict, hourMax, hasMs) {
+function hmsAt(s, i, isStrict, hourMax, hasMs) {
 	if (s.charCodeAt(i + 2) !== 58 || s.charCodeAt(i + 5) !== 58) {
 		return false;
 	}
@@ -120,11 +120,11 @@ function hmsAt(s, i, is_strict, hourMax, hasMs) {
 		}
 		ms = hiMs * 10 + loMs;
 	}
-	return checkHour(h, mi, se, ms, is_strict, hourMax);
+	return checkHour(h, mi, se, ms, isStrict, hourMax);
 }
 
 // "HH:mm" at offset i.
-function hmAt(s, i, is_strict, hourMax) {
+function hmAt(s, i, isStrict, hourMax) {
 	if (s.charCodeAt(i + 2) !== 58) {
 		return false;
 	}
@@ -133,7 +133,7 @@ function hmAt(s, i, is_strict, hourMax) {
 	if (mi < 0 || mi > 59) {
 		return false;
 	}
-	return checkHour(h, mi, -1, -1, is_strict, hourMax);
+	return checkHour(h, mi, -1, -1, isStrict, hourMax);
 }
 
 const format_validators = new Map();
@@ -145,19 +145,19 @@ const format_validators = new Map();
 	const COLON = 58;
 	const UPPER_T = 84;
 
-	const dateYmd = (sep) => (input, is_strict) => {
+	const dateYmd = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 10) {
-			return ymd4At(s, sep, is_strict);
+			return ymd4At(s, sep, isStrict);
 		}
-		return s.length === 8 && !is_strict && ymd2At(s, sep);
+		return s.length === 8 && !isStrict && ymd2At(s, sep);
 	};
-	const dateDmy = (sep) => (input, is_strict) => {
+	const dateDmy = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 10) {
-			return dmy4At(s, sep, is_strict);
+			return dmy4At(s, sep, isStrict);
 		}
-		return s.length === 8 && !is_strict && dmy2At(s, sep);
+		return s.length === 8 && !isStrict && dmy2At(s, sep);
 	};
 	// Rare legacy shape: 2-digit year datetime ("YY?MM?DD HH:mm[:ss]" / "DD?MM?YY ..."), kept out
 	// of the hot validators so their primary path stays straight-line. Default mode only.
@@ -189,10 +189,10 @@ const format_validators = new Map();
 	// The four space-separated datetime families are the longest hot inputs; each gets its own
 	// straight-line literal (single length check, unconditional field reads, one range gate) —
 	// that structure is what keeps them ahead of the legacy regexes.
-	const dateTimeYmdSec = (sep) => (input, is_strict) => {
+	const dateTimeYmdSec = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 19) {
-			return s.length === 17 && !is_strict && shortYearDateTime(s, sep, false, true);
+			return s.length === 17 && !isStrict && shortYearDateTime(s, sep, false, true);
 		}
 		if (
 			s.charCodeAt(4) !== sep ||
@@ -212,7 +212,7 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 29 || mi < 0 || mi > 59 || se < 0 || se > 59) {
 			return false;
 		}
-		if (is_strict) {
+		if (isStrict) {
 			if (h > 23 && !(h === 24 && mi === 0 && se === 0)) {
 				return false;
 			}
@@ -220,10 +220,10 @@ const format_validators = new Map();
 		}
 		return true;
 	};
-	const dateTimeYmdMin = (sep) => (input, is_strict) => {
+	const dateTimeYmdMin = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 16) {
-			return s.length === 14 && !is_strict && shortYearDateTime(s, sep, false, false);
+			return s.length === 14 && !isStrict && shortYearDateTime(s, sep, false, false);
 		}
 		if (s.charCodeAt(4) !== sep || s.charCodeAt(7) !== sep || s.charCodeAt(10) !== SPACE || s.charCodeAt(13) !== COLON) {
 			return false;
@@ -236,7 +236,7 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 29 || mi < 0 || mi > 59) {
 			return false;
 		}
-		if (is_strict) {
+		if (isStrict) {
 			if (h > 23 && !(h === 24 && mi === 0)) {
 				return false;
 			}
@@ -244,10 +244,10 @@ const format_validators = new Map();
 		}
 		return true;
 	};
-	const dateTimeDmySec = (sep) => (input, is_strict) => {
+	const dateTimeDmySec = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 19) {
-			return s.length === 17 && !is_strict && shortYearDateTime(s, sep, true, true);
+			return s.length === 17 && !isStrict && shortYearDateTime(s, sep, true, true);
 		}
 		if (
 			s.charCodeAt(2) !== sep ||
@@ -267,7 +267,7 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 29 || mi < 0 || mi > 59 || se < 0 || se > 59) {
 			return false;
 		}
-		if (is_strict) {
+		if (isStrict) {
 			if (h > 23 && !(h === 24 && mi === 0 && se === 0)) {
 				return false;
 			}
@@ -275,10 +275,10 @@ const format_validators = new Map();
 		}
 		return true;
 	};
-	const dateTimeDmyMin = (sep) => (input, is_strict) => {
+	const dateTimeDmyMin = (sep) => (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 16) {
-			return s.length === 14 && !is_strict && shortYearDateTime(s, sep, true, false);
+			return s.length === 14 && !isStrict && shortYearDateTime(s, sep, true, false);
 		}
 		if (s.charCodeAt(2) !== sep || s.charCodeAt(5) !== sep || s.charCodeAt(10) !== SPACE || s.charCodeAt(13) !== COLON) {
 			return false;
@@ -291,7 +291,7 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 29 || mi < 0 || mi > 59) {
 			return false;
 		}
-		if (is_strict) {
+		if (isStrict) {
 			if (h > 23 && !(h === 24 && mi === 0)) {
 				return false;
 			}
@@ -312,7 +312,7 @@ const format_validators = new Map();
 	format_validators.set('DD-MM-YYYY HH:mm:ss', dateTimeDmySec(DASH));
 	format_validators.set('DD.MM.YYYY HH:mm', dateTimeDmyMin(DOT));
 	format_validators.set('DD-MM-YYYY HH:mm', dateTimeDmyMin(DASH));
-	format_validators.set('MM/DD/YYYY', (input, is_strict) => {
+	format_validators.set('MM/DD/YYYY', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 10 || s.charCodeAt(2) !== SLASH || s.charCodeAt(5) !== SLASH) {
 			return false;
@@ -323,13 +323,13 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
 			return false;
 		}
-		return !is_strict || isRealDate(y, m, d);
+		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('DD/MM/YYYY', (input, is_strict) => {
+	format_validators.set('DD/MM/YYYY', (input, isStrict) => {
 		const s = asString(input);
-		return s.length === 10 && dmy4At(s, SLASH, is_strict);
+		return s.length === 10 && dmy4At(s, SLASH, isStrict);
 	});
-	format_validators.set('YYYY-DD-MM', (input, is_strict) => {
+	format_validators.set('YYYY-DD-MM', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 10 || s.charCodeAt(4) !== DASH || s.charCodeAt(7) !== DASH) {
 			return false;
@@ -340,7 +340,7 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
 			return false;
 		}
-		return !is_strict || isRealDate(y, m, d);
+		return !isStrict || isRealDate(y, m, d);
 	});
 	format_validators.set('YYYY-MM', (input) => {
 		const s = asString(input);
@@ -351,7 +351,7 @@ const format_validators = new Map();
 		const m = num2(s, 5);
 		return y >= 1700 && y <= 2199 && m >= 1 && m <= 12;
 	});
-	format_validators.set('YYYYMMDD', (input, is_strict) => {
+	format_validators.set('YYYYMMDD', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 8) {
 			const y = num4(s, 0);
@@ -360,9 +360,9 @@ const format_validators = new Map();
 			if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
 				return false;
 			}
-			return !is_strict || isRealDate(y, m, d);
+			return !isStrict || isRealDate(y, m, d);
 		}
-		if (s.length === 6 && !is_strict) {
+		if (s.length === 6 && !isStrict) {
 			if (num2(s, 0) < 0) {
 				return false;
 			}
@@ -372,7 +372,7 @@ const format_validators = new Map();
 		}
 		return false;
 	});
-	format_validators.set('YYYYMMDDHHmmss', (input, is_strict) => {
+	format_validators.set('YYYYMMDDHHmmss', (input, isStrict) => {
 		const s = asString(input);
 		let timeAt;
 		let y;
@@ -386,7 +386,7 @@ const format_validators = new Map();
 				return false;
 			}
 			timeAt = 8;
-		} else if (s.length === 12 && !is_strict) {
+		} else if (s.length === 12 && !isStrict) {
 			y = num2(s, 0);
 			m = num2(s, 2);
 			d = num2(s, 4);
@@ -406,9 +406,9 @@ const format_validators = new Map();
 		if (h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 59) {
 			return false;
 		}
-		return !is_strict || isRealDate(y, m, d);
+		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('YYYY-MM-DDTHH:mm:ss', (input, is_strict) => {
+	format_validators.set('YYYY-MM-DDTHH:mm:ss', (input, isStrict) => {
 		const s = asString(input);
 		if (
 			s.length !== 19 ||
@@ -430,32 +430,32 @@ const format_validators = new Map();
 		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 59) {
 			return false;
 		}
-		return !is_strict || isRealDate(y, m, d);
+		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('HH:mm:ss', (input, is_strict) => {
+	format_validators.set('HH:mm:ss', (input, isStrict) => {
 		const s = asString(input);
-		return s.length === 8 && hmsAt(s, 0, is_strict, 29, false);
+		return s.length === 8 && hmsAt(s, 0, isStrict, 29, false);
 	});
-	format_validators.set('HH:mm:ss.SSS', (input, is_strict) => {
+	format_validators.set('HH:mm:ss.SSS', (input, isStrict) => {
 		const s = asString(input);
-		return s.length === 12 && hmsAt(s, 0, is_strict, 29, true);
+		return s.length === 12 && hmsAt(s, 0, isStrict, 29, true);
 	});
-	format_validators.set('HH:mm', (input, is_strict) => {
+	format_validators.set('HH:mm', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 5) {
-			return hmAt(s, 0, is_strict, 29);
+			return hmAt(s, 0, isStrict, 29);
 		}
 		// Legacy quirk: the HH:mm regex tolerates an optional :ss tail (default mode only).
-		return s.length === 8 && !is_strict && hmsAt(s, 0, false, 29, false);
+		return s.length === 8 && !isStrict && hmsAt(s, 0, false, 29, false);
 	});
-	format_validators.set('HH', (input, is_strict) => {
+	format_validators.set('HH', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 2) {
 			return false;
 		}
 		const h = num2(s, 0);
 		// strict: wall-clock hours plus a bare 24 (= 24:00, every finer field absent) like moment
-		return h >= 0 && h <= (is_strict ? 24 : 29);
+		return h >= 0 && h <= (isStrict ? 24 : 29);
 	});
 	format_validators.set('mm:ss', (input) => {
 		const s = asString(input);

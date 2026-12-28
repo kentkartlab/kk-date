@@ -258,17 +258,17 @@ function defaultMemory(withConfig) {
  */
 function roughSizeOfStore() {
 	try {
-		function formatSizeUnits(unit_bytes) {
-			if (unit_bytes >= 1073741824) {
-				return `${(unit_bytes / 1073741824).toFixed(2)} GB`;
+		function formatSizeUnits(unitBytes) {
+			if (unitBytes >= 1073741824) {
+				return `${(unitBytes / 1073741824).toFixed(2)} GB`;
 			}
-			if (unit_bytes >= 1048576) {
-				return `${(unit_bytes / 1048576).toFixed(2)} MB`;
+			if (unitBytes >= 1048576) {
+				return `${(unitBytes / 1048576).toFixed(2)} MB`;
 			}
-			if (unit_bytes >= 1024) {
-				return `${(unit_bytes / 1024).toFixed(2)} KB`;
+			if (unitBytes >= 1024) {
+				return `${(unitBytes / 1024).toFixed(2)} KB`;
 			}
-			return `${unit_bytes} bytes`;
+			return `${unitBytes} bytes`;
 		}
 		const seen = new Set();
 		const stack = [];

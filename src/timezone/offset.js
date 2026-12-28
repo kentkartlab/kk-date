@@ -96,7 +96,7 @@ function edgeOffset(timezone, zone, number) {
 	if (known !== undefined) {
 		// It was kept for this block, the one on the other side: nobody will ask for it again
 		zone.edges.delete(number);
-		zone_offset_entries--;
+		zoneOffsetEntries--;
 		return known;
 	}
 	const offset = instantOffset(timezone, number * BLOCK_MS);
@@ -114,26 +114,26 @@ function instantOffset(timezone, ms) {
 // Entries held by the per-zone records (blocks and edges, all zones together), at most about 4 MB. The two years
 // of prepare() take 187: every timezone (420, or 600 with their other names) fits in.
 const ZONE_OFFSET_ENTRY_LIMIT = 120000;
-let zone_offset_entries = 0;
+let zoneOffsetEntries = 0;
 
 /**
  * Counts one new per-zone entry. When the limit is passed, the timezones with the most entries are forgotten
  * until a quarter is free: one that is asked for in every century does not cost the others theirs.
  */
 function countZoneOffsetEntry() {
-	if (++zone_offset_entries <= ZONE_OFFSET_ENTRY_LIMIT) {
+	if (++zoneOffsetEntries <= ZONE_OFFSET_ENTRY_LIMIT) {
 		return;
 	}
 	const sizes = Array.from(timezone_cache, ([timezone, { blocks, edges }]) => ({ timezone, size: blocks.size + edges.size }));
 	// (counted anew: entries of a record that was forgotten while it was used are in no record)
-	zone_offset_entries = sizes.reduce((sum, { size }) => sum + size, 1);
+	zoneOffsetEntries = sizes.reduce((sum, { size }) => sum + size, 1);
 	sizes.sort((a, b) => b.size - a.size);
 	for (const { timezone, size } of sizes) {
-		if (zone_offset_entries <= ZONE_OFFSET_ENTRY_LIMIT * 0.75) {
+		if (zoneOffsetEntries <= ZONE_OFFSET_ENTRY_LIMIT * 0.75) {
 			break;
 		}
 		timezone_cache.delete(timezone);
-		zone_offset_entries -= size;
+		zoneOffsetEntries -= size;
 	}
 }
 

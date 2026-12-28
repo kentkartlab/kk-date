@@ -6,7 +6,7 @@ const { getOrdinal, getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInf
 const { isValidDayName, getMonthNumber, takeLocaleNamesUsed, configuredLanguage, isNameOfForm, getWeekdayIndex } = require('./src/locale/names');
 const { followSystemTimezone } = require('./src/timezone/system');
 const offsets = require('./src/timezone/offset');
-const wall_clock = require('./src/timezone/wall-clock');
+const wallClock = require('./src/timezone/wall-clock');
 const info = require('./src/timezone/info');
 const { duration } = require('./src/math/duration');
 const { format_validators } = require('./src/validate/numeric');
@@ -25,7 +25,7 @@ const {
 	captureWallForParse,
 } = require('./src/parse/capture');
 const { tryParseTextDate } = require('./src/parse/text-date');
-const global_timezone = require('./src/parse/global-timezone');
+const globalTimezone = require('./src/parse/global-timezone');
 
 // These rely on the timezone of the system. The class notices that it has changed before it uses them; here they do it.
 const following =
@@ -37,15 +37,15 @@ const following =
 const { getTimezoneOffset, checkTimezone, systemOffsetAt } = offsets;
 const offsetAt = following(offsets.offsetAt);
 const isUtcZone = following(offsets.isUtcZone);
-const toWallClock = following(wall_clock.toWallClock);
-const wallClockToInstant = following(wall_clock.wallClockToInstant);
-const keepSystemOffset = following(wall_clock.keepSystemOffset);
+const toWallClock = following(wallClock.toWallClock);
+const wallClockToInstant = following(wallClock.wallClockToInstant);
+const keepSystemOffset = following(wallClock.keepSystemOffset);
 const { getAvailableTimezones, getTimezoneAbbreviation, getTimezoneLongName } = info;
 const getTimezoneInfo = following(info.getTimezoneInfo);
 const convertToTimezone = following(info.convertToTimezone);
 const isDST = following(info.isDST);
-const { ABSOLUTE_FORMATS } = global_timezone;
-const parseWithTimezone = following(global_timezone.parseWithTimezone);
+const { ABSOLUTE_FORMATS } = globalTimezone;
+const parseWithTimezone = following(globalTimezone.parseWithTimezone);
 
 // Only names here, no calls: Node.js looks for them without running the file, for `import { duration } from 'kk-date/functions.js'`,
 // and stops at the first value that is anything else.

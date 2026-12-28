@@ -57,7 +57,7 @@ let cachingEnabled = false;
 // the constructor's parseWithTimezone() call can change the date. Kept in sync by config(),
 // setTimezone() and a change of the system timezone, so the constructor can skip that call entirely in the
 // default configuration.
-let timezone_shift_enabled = false;
+let timezoneShiftEnabled = false;
 
 /**
  * Parsers record the requested wall clock (see localFromFields) only while it can be needed: when
@@ -65,8 +65,8 @@ let timezone_shift_enabled = false;
  * parse must still reinterpret exactly if the global timezone changes later; see the constructor).
  */
 function updateTimezoneShift() {
-	timezone_shift_enabled = global_config.timezone !== system.dateTimezone;
-	setWallCapture(timezone_shift_enabled);
+	timezoneShiftEnabled = global_config.timezone !== system.dateTimezone;
+	setWallCapture(timezoneShiftEnabled);
 }
 updateTimezoneShift();
 onSystemTimezoneChange(updateTimezoneShift);
@@ -92,9 +92,9 @@ class KkDate {
 	 * instant a wall clock stands for that a clock change repeats or skips.
 	 */
 	constructor(...params) {
-		let is_can_cache = true;
+		let isCanCache = true;
 		let cached = null;
-		let cache_key = null;
+		let cacheKey = null;
 		let wall = Number.NaN;
 		this.detected_format = null;
 		this.temp_config = EMPTY_TEMP_CONFIG;
@@ -113,13 +113,13 @@ class KkDate {
 			if (cachingEnabled && typeof date === 'string' && isCacheableInput(date, template)) {
 				// The forced template is part of the key: the same text is a different instant under a
 				// different template ('2024-05-03' is May 3 auto-detected but March 5 as YYYY-DD-MM).
-				cache_key = template === null ? date : `${template}\u0001${date}`;
-				cached = nopeRedis.getItem(cache_key);
+				cacheKey = template === null ? date : `${template}\u0001${date}`;
+				cached = nopeRedis.getItem(cacheKey);
 				if (cached) {
 					// (a parse notices it itself, see localFromFields)
 					followSystemTimezone();
 					if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict, disambiguation)) {
-						nopeRedis.countAsMiss(cache_key);
+						nopeRedis.countAsMiss(cacheKey);
 						cached = null;
 					}
 				}
@@ -131,7 +131,7 @@ class KkDate {
 				this.detected_format = cached.f;
 				wall = cached.w;
 			} else {
-				if (cache_key !== null || choosesInstant || ownTimezone !== undefined) {
+				if (cacheKey !== null || choosesInstant || ownTimezone !== undefined) {
 					captureWallForParse();
 				}
 				if (typeof date === 'object') {
@@ -139,7 +139,7 @@ class KkDate {
 				} else if (template !== null) {
 					parseForcedTemplate(this, date, template);
 				} else if (typeof date === 'string') {
-					is_can_cache = parseStringInput(this, date);
+					isCanCache = parseStringInput(this, date);
 				} else {
 					parseTimestampNumber(this, date);
 				}
@@ -154,13 +154,13 @@ class KkDate {
 				if (!this.date || (Number.isNaN(this.date.getTime()) && !(Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
 					throw new Error('Invalid Date');
 				}
-				if (cache_key !== null && is_can_cache && !UNCACHED_FORMATS.has(this.detected_format)) {
+				if (cacheKey !== null && isCanCache && !UNCACHED_FORMATS.has(this.detected_format)) {
 					// z: the timezone of the system the instant was read in, by the number of its changes.
 					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, a: the option disambiguation, when
 					// it chose the instant (null if not: a text with a timezone in it), d: the date a parse took as "today"
 					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
 					// were resolved in (null if none).
-					nopeRedis.setItemSync(cache_key, {
+					nopeRedis.setItemSync(cacheKey, {
 						t: this.date.getTime(),
 						f: this.detected_format,
 						w: wall,
@@ -184,7 +184,7 @@ class KkDate {
 			if (ownTimezone !== undefined) {
 				this.temp_config = settingsOf(ownTimezone, undefined, undefined);
 			}
-		} else if (timezone_shift_enabled) {
+		} else if (timezoneShiftEnabled) {
 			this.date = parseWithTimezone(this, wall);
 		}
 		if (Number.isNaN(this.date.getTime())) {
@@ -294,10 +294,10 @@ class KkDate {
 		isInvalid(this.date);
 		const starts = isKkDate(start) ? start.getTime() : new KkDate(start).getTime();
 		const ends = isKkDate(end) ? end.getTime() : new KkDate(end).getTime();
-		const date_time = this.date.getTime();
+		const dateTime = this.date.getTime();
 
 		if (unit === 'milliseconds') {
-			return date_time >= starts && date_time <= ends;
+			return dateTime >= starts && dateTime <= ends;
 		}
 
 		if (typeof unit !== 'string' || typeof timeInMilliseconds[unit] !== 'number') {
@@ -308,7 +308,7 @@ class KkDate {
 		// period containing this date must lie between the periods containing start and end.
 		const timezone = effectiveTimezone(this);
 		const weekStartDay = effectiveWeekStartDay(this);
-		const period = startOfPeriod(date_time, unit, timezone, weekStartDay);
+		const period = startOfPeriod(dateTime, unit, timezone, weekStartDay);
 		return period >= startOfPeriod(starts, unit, timezone, weekStartDay) && period <= startOfPeriod(ends, unit, timezone, weekStartDay);
 	}
 
@@ -442,11 +442,11 @@ class KkDate {
 		// is called, and the global one at the target instant itself (DST-safe).
 		const utc = this.date.getTime();
 		followSystemTimezone();
-		const global_timezone = global_config.timezone;
-		if (!global_timezone || global_timezone === system.timezone || Number.isNaN(utc)) {
+		const globalTimezone = global_config.timezone;
+		if (!globalTimezone || globalTimezone === system.timezone || Number.isNaN(utc)) {
 			return utc;
 		}
-		return wallClockToInstant(global_timezone, toWallClock(system.timezone, utc));
+		return wallClockToInstant(globalTimezone, toWallClock(system.timezone, utc));
 	}
 
 	/**
@@ -803,7 +803,7 @@ class KkDate {
 		if (isGiven(timezone)) {
 			checkTimezone(timezone);
 		}
-		const has_week_start = hasWeekStartDay(weekStartDay);
+		const hasWeekStart = hasWeekStartDay(weekStartDay);
 		if (isGiven(locale)) {
 			try {
 				checkLocale(locale);
@@ -812,7 +812,7 @@ class KkDate {
 			}
 		}
 		const own = this.temp_config;
-		this.temp_config = settingsOf(timezone || own.timezone, locale || own.locale, has_week_start ? weekStartDay : own.weekStartDay);
+		this.temp_config = settingsOf(timezone || own.timezone, locale || own.locale, hasWeekStart ? weekStartDay : own.weekStartDay);
 		return this;
 	}
 
@@ -1126,7 +1126,7 @@ function config(options = {}) {
 	if (isGiven(locale)) {
 		checkLocale(locale); // throws for a tag Intl rejects
 	}
-	const has_week_start = hasWeekStartDay(weekStartDay);
+	const hasWeekStart = hasWeekStartDay(weekStartDay);
 	checkParseOptions(strict, disambiguation);
 	if (isGiven(timezone) && global_config.timezone !== timezone) {
 		checkTimezone(timezone);
@@ -1137,7 +1137,7 @@ function config(options = {}) {
 		global_config.language = null;
 		global_config.localeConfigured = true;
 	}
-	if (has_week_start) {
+	if (hasWeekStart) {
 		global_config.weekStartDay = weekStartDay;
 	}
 	global_config.strict = strict ?? global_config.strict;
@@ -1145,7 +1145,7 @@ function config(options = {}) {
 	if (isGiven(timezone)) {
 		setGlobalTimezone(timezone);
 	}
-	if (locale || timezone || has_week_start) {
+	if (locale || timezone || hasWeekStart) {
 		// What format() has found for settings without a timezone, a locale or a week start of their own
 		// stands for the old global ones.
 		invalidateFormatSignatures();

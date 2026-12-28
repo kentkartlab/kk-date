@@ -107,8 +107,8 @@ function dayStartToInstant(timezone, midnight) {
 }
 
 // By the year: 1 when it has plain midnights (see below), 2 when it has not, 0 when nobody has asked yet
-const plain_midnights = new Uint8Array(10000);
-onSystemTimezoneChange(() => plain_midnights.fill(0));
+const plainMidnights = new Uint8Array(10000);
+onSystemTimezoneChange(() => plainMidnights.fill(0));
 
 /**
  * Whether the days and the other periods with a date of `year` in them start at the local midnight that the Date
@@ -121,7 +121,7 @@ onSystemTimezoneChange(() => plain_midnights.fill(0));
  * 1900-1999, and after 9999
  */
 function hasPlainMidnights(year) {
-	const known = plain_midnights[year];
+	const known = plainMidnights[year];
 	return known === 1 || (known === 0 && year >= 100 && readMidnights(year));
 }
 
@@ -147,7 +147,7 @@ function readMidnights(year) {
 		from = to;
 		before = after;
 	}
-	plain_midnights[year] = plain ? 1 : 2;
+	plainMidnights[year] = plain ? 1 : 2;
 	return plain;
 }
 

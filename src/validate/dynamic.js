@@ -13,7 +13,7 @@ const { global_config } = require('../../constants');
 /*
  * ---------------------------------------------------------------------------
  * Dynamic template validation: compiles any display-token template (the same
- * moment/dayjs vocabulary the formatter accepts, see format_token_regex) into
+ * moment/dayjs vocabulary the formatter accepts, see formatTokenRegex) into
  * an anchored RegExp plus semantic slots for the post-match checks. This is
  * what lets the static isValid accept arbitrary templates beyond the
  * predefined format_types_regex table. Templates with no recognizable token
@@ -30,7 +30,7 @@ const NAME_TOKEN_SRC = '([\\p{L}\\p{M}.]+)';
 // token -> { src: pattern, kind: semantic slot ('' = shape-only), ordinal: src carries a second
 // group capturing the ordinal suffix, zeroless: strict mode rejects a zero-padded two-digit value
 // (moment 2.30 strict: match1to2NoLeadingZero / match1to2HasZero) }
-const validator_token_map = {
+const validatorTokenMap = {
 	YYYY: { src: '(\\d{4})', kind: 'year' },
 	YY: { src: '(\\d{2})', kind: 'shortYear' },
 	MMMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
@@ -144,7 +144,7 @@ function* knownNameSources(text) {
 
 const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
 // the same for dd, with its own names of other characters ("T2")
-const minNameSource = (name_src) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${name_src.slice(1)}`;
+const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${nameSrc.slice(1)}`;
 
 /**
  * Compiles a display-token template into an anchored validation RegExp plus
@@ -154,11 +154,11 @@ const minNameSource = (name_src) => `(${irregularMinWeekdays().map(anyCase).join
  * the legacy isValid contract for unknown templates.
  *
  * @param {string} template
- * @param {string} [name_src=NAME_TOKEN_SRC] - pattern of the name tokens
+ * @param {string} [nameSrc=NAME_TOKEN_SRC] - pattern of the name tokens
  * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Array<{g: number, kind: string, zeroless: boolean,
  * ordinal: number}>, names: boolean}}
  */
-function compileValidator(template, name_src = NAME_TOKEN_SRC) {
+function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 	if (typeof template !== 'string') {
 		throw new Error('Invalid template !');
 	}
@@ -187,10 +187,10 @@ function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 			hour12 = hour12 || token === 'h' || token === 'hh';
 			meridiem = meridiem || token === 'A' || token === 'a';
 			// S-runs other than SSS (S, SS, SSSS..SSSSSSSSS) are the only tokens missing from the map.
-			const spec = validator_token_map[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
+			const spec = validatorTokenMap[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
 			if (spec.src === NAME_TOKEN_SRC) {
 				names = true;
-				src += token === 'dd' ? minNameSource(name_src) : name_src;
+				src += token === 'dd' ? minNameSource(nameSrc) : nameSrc;
 			} else {
 				src += spec.src;
 			}
@@ -227,9 +227,9 @@ function compileValidator(template, name_src = NAME_TOKEN_SRC) {
 	return { regex, slots, names };
 }
 
-const compiled_validators = new Map();
+const compiledValidators = new Map();
 // the same templates with a pattern of knownNameSources(), by both
-const compiled_name_validators = new Map();
+const compiledNameValidators = new Map();
 
 // No date string any template describes comes close to this length; longer inputs are rejected
 // before the regex runs, so templates with adjacent free-form tokens (e.g. two name tokens
@@ -252,18 +252,18 @@ const NEVER_REGEX = /(?!)/;
  *
  * @param {string} template
  * @param {*} input
- * @param {boolean} is_strict
+ * @param {boolean} isStrict
  * @returns {boolean}
  */
-function validateDynamicTemplate(template, input, is_strict) {
-	let compiled = compiled_validators.get(template);
+function validateDynamicTemplate(template, input, isStrict) {
+	let compiled = compiledValidators.get(template);
 	if (compiled === undefined) {
 		compiled = compileValidator(template);
-		if (compiled_validators.size > 1000) {
-			compiled_validators.clear();
+		if (compiledValidators.size > 1000) {
+			compiledValidators.clear();
 		}
 		if (template.length <= MAX_KEPT_TEMPLATE_LENGTH) {
-			compiled_validators.set(template, compiled);
+			compiledValidators.set(template, compiled);
 		}
 	}
 	const s = asString(input);
@@ -274,10 +274,10 @@ function validateDynamicTemplate(template, input, is_strict) {
 	if (m === null && compiled.names) {
 		for (const names of knownNameSources(s)) {
 			const key = `${names}\u0001${template}`;
-			let extended = compiled_name_validators.get(key);
+			let extended = compiledNameValidators.get(key);
 			if (extended === undefined) {
 				extended = compileValidator(template, names);
-				boundedSet(compiled_name_validators, key, extended);
+				boundedSet(compiledNameValidators, key, extended);
 			}
 			m = extended.regex.exec(s);
 			if (m !== null) {
@@ -287,7 +287,7 @@ function validateDynamicTemplate(template, input, is_strict) {
 	}
 	if (m === null) {
 		const text = composed(s);
-		return text !== s && validateDynamicTemplate(template, text, is_strict);
+		return text !== s && validateDynamicTemplate(template, text, isStrict);
 	}
 	const slots = compiled.slots;
 	let year = -1;
@@ -312,7 +312,7 @@ function validateDynamicTemplate(template, input, is_strict) {
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i];
 		const raw = m[slot.g];
-		if (is_strict) {
+		if (isStrict) {
 			if (slot.zeroless && raw.length === 2 && raw.charCodeAt(0) === 48) {
 				return false;
 			}
@@ -384,10 +384,10 @@ function validateDynamicTemplate(template, input, is_strict) {
 	if (doy !== -1 && (doy < 1 || doy > 366)) {
 		return false;
 	}
-	if (hour !== -1 && !checkHour(hour, minute, second, ms, is_strict, 29)) {
+	if (hour !== -1 && !checkHour(hour, minute, second, ms, isStrict, 29)) {
 		return false;
 	}
-	if (is_strict) {
+	if (isStrict) {
 		if (year === -1 && shortYear !== -1) {
 			year = shortYear + (shortYear > 68 ? 1900 : 2000);
 		}

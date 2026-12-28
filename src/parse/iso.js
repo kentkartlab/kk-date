@@ -97,15 +97,15 @@ function readDate(text) {
 	if (count !== (hasDashes ? 2 : 4) || (hasDashes && text.charCodeAt(at + 2) !== MINUS)) {
 		return -1;
 	}
-	const day_at = hasDashes ? at + 3 : at + 2;
+	const dayAt = hasDashes ? at + 3 : at + 2;
 	read.year = year;
 	read.month = numberAt(text, at, at + 2);
-	read.day = numberAt(text, day_at, day_at + 2);
+	read.day = numberAt(text, dayAt, dayAt + 2);
 	read.isCalendarDate = true;
 	read.isComplete = false; // (they have been read before, those with digits only from 1700 to 2199)
 	// "53240811 10:30" is rather a number and a time, and "0023-10-11 12:13" is in 2023 for Date, but in the year 23 for Temporal
 	read.takesSpace = isExpanded || (hasDashes ? year >= 100 : isUsualYear(year));
-	return isRealDate(year, read.month, read.day) ? day_at + 2 : -1;
+	return isRealDate(year, read.month, read.day) ? dayAt + 2 : -1;
 }
 
 /**
@@ -145,20 +145,20 @@ function readWeekDate(text, at, year, hasDashes) {
 		return -1; // a time needs a day
 	}
 	// 4 January is always in the first week
-	const january_4 = daysFromCivil(year, 0, 4);
-	const monday = january_4 - ((weekdayOf(january_4) + 6) % 7);
+	const january4 = daysFromCivil(year, 0, 4);
+	const monday = january4 - ((weekdayOf(january4) + 6) % 7);
 	setDay(monday + (week - 1) * 7 + weekday - 1, isUsualYear(year));
 	return end;
 }
 
 function readOrdinalDate(text, at, year) {
 	const day = numberAt(text, at, at + 3);
-	const january_1 = daysFromCivil(year, 0, 1);
-	if (day < 1 || day > daysFromCivil(year + 1, 0, 1) - january_1) {
+	const january1 = daysFromCivil(year, 0, 1);
+	if (day < 1 || day > daysFromCivil(year + 1, 0, 1) - january1) {
 		return -1;
 	}
 	// (without a time, "2024-001" is rather the number of an order or an invoice)
-	setDay(january_1 + day - 1, false);
+	setDay(january1 + day - 1, false);
 	return at + 3;
 }
 

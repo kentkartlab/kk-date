@@ -33,7 +33,7 @@ function findLocale(locale) {
 }
 
 // locale -> findLocale() of it: the tags Intl accepts (bounded)
-const found_locales = new Map();
+const foundLocales = new Map();
 // The last one that was asked for: a template asks for every name, and mostly for the same language as the one before
 const last = { locale: '', found: null };
 
@@ -51,10 +51,10 @@ function resolveLocale(locale) {
 	}
 	if (last.locale !== locale) {
 		const tag = String(locale); // (it can be an Intl.Locale)
-		let found = found_locales.get(tag);
+		let found = foundLocales.get(tag);
 		if (found === undefined) {
 			found = findLocale(tag);
-			boundedSet(found_locales, tag, found);
+			boundedSet(foundLocales, tag, found);
 		}
 		last.locale = locale;
 		last.found = found;

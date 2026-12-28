@@ -7,16 +7,16 @@ const { format_derived_flags, format_part_types, compiled_templates } = require(
 // DDD > Do > DD > D, ...). The leading group captures [bracketed] literals,
 // dayjs/moment style. S{1,9} greedily matches fractional-second runs.
 // Single g, G, Y, o, q, T are deliberately not tokens and stay literal.
-const format_token_regex =
+const formatTokenRegex =
 	/(\[[^\]]*\])|YYYY|YY|MMMM|MMM|MM|Mo|M|Qo|Q|DDDD|DDDo|DDD|Do|DD|D|dddd|ddd|dd|do|d|E|e|wo|ww|w|Wo|WW|W|gggg|gg|GGGG|GG|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|X|x|zzz|zz|z|ZZ|Z/g;
 // The same without brackets
-const unbracketed_token_regex = new RegExp(format_token_regex.source.replace(/^\(.*?\)\|/, ''), 'g');
+const unbracketedTokenRegex = new RegExp(formatTokenRegex.source.replace(/^\(.*?\)\|/, ''), 'g');
 
 // Token compile table: part kind + the derived-value bits the formatter core
 // must precompute. name: locale-aware name token (the NAME part keeps the
 // token itself in v); hour12/meridiem decide appendMeridiem. S{1,9} runs
 // other than SSS are handled in compileFormat (MS_FRACTION keeps the run in v).
-const token_parts = {
+const tokenParts = {
 	YYYY: { t: format_part_types.YEAR },
 	YY: { t: format_part_types.YEAR2 },
 	MMMM: { t: format_part_types.NAME, name: true },
@@ -77,7 +77,7 @@ const token_parts = {
  * the last "]", and a long template takes no longer than its length.
  *
  * @param {string} template
- * @returns {Array<RegExpExecArray>} matches of format_token_regex
+ * @returns {Array<RegExpExecArray>} matches of formatTokenRegex
  */
 function tokensOf(template) {
 	const tokens = [];
@@ -89,8 +89,8 @@ function tokensOf(template) {
 			tokens.push(match);
 		}
 	};
-	find(format_token_regex, template.slice(0, end), 0);
-	find(unbracketed_token_regex, template.slice(end), end);
+	find(formatTokenRegex, template.slice(0, end), 0);
+	find(unbracketedTokenRegex, template.slice(end), end);
 	return tokens;
 }
 
@@ -154,7 +154,7 @@ function markMonthsBeforeDay(parts) {
 // Longer templates, and longer texts of short ones, are not kept: 8,000 texts of 10 KB would take 80 MB
 const MAX_KEPT_LENGTH = 256;
 // Every compiled template has a number of its own, also one that is compiled again
-let next_template_id = 0;
+let nextTemplateId = 0;
 
 /**
  * Compiles a format template into parts consumable by the formatter core.
@@ -191,21 +191,21 @@ function compileFormat(template) {
 			pushLiteral(parts, token.slice(1, -1));
 		} else {
 			tokenCount++;
-			const token_part = token_parts[token];
-			if (token_part !== undefined) {
-				let name = token_part.name === true ? token : '';
+			const tokenPart = tokenParts[token];
+			if (tokenPart !== undefined) {
+				let name = tokenPart.name === true ? token : '';
 				if ((token === 'MMMM' || token === 'MMM') && followsDay(parts)) {
 					name += ' in date';
 				}
-				parts.push({ t: token_part.t, v: name });
-				if (token_part.hour12 === true) {
+				parts.push({ t: tokenPart.t, v: name });
+				if (tokenPart.hour12 === true) {
 					usedHour12 = true;
 				}
-				if (token_part.meridiem === true) {
+				if (tokenPart.meridiem === true) {
 					explicitMeridiem = true;
 				}
-				if (token_part.derived !== undefined) {
-					derived |= token_part.derived;
+				if (tokenPart.derived !== undefined) {
+					derived |= tokenPart.derived;
 				}
 			} else {
 				// Only S{1,9} runs of length 1, 2, 4..9 reach here (SSS is in the map).
@@ -222,7 +222,7 @@ function compileFormat(template) {
 	}
 	markMonthsBeforeDay(parts);
 	return Object.freeze({
-		id: next_template_id++,
+		id: nextTemplateId++,
 		parts,
 		appendMeridiem: usedHour12 && !explicitMeridiem,
 		derived,
@@ -249,4 +249,4 @@ function getCompiledTemplate(template) {
 	return compiled;
 }
 
-module.exports = { MAX_KEPT_LENGTH, format_token_regex, tokensOf, compileFormat, getCompiledTemplate };
+module.exports = { MAX_KEPT_LENGTH, formatTokenRegex, tokensOf, compileFormat, getCompiledTemplate };

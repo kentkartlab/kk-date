@@ -3,14 +3,14 @@
 const { tokensOf } = require('../format/compile');
 
 const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
-let variable_tokens = null;
+let keptVariableTokens = null;
 
 // The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two). Not made
 // before a template needs them: a set of all letters takes as long as loading a file.
 function variableTokens() {
-	if (variable_tokens === null) {
+	if (keptVariableTokens === null) {
 		const anyOf = (characters) => new RegExp(`[\\p{L}\\p{M}${characters}]`, 'u');
-		variable_tokens = [
+		keptVariableTokens = [
 			[NAME_TOKEN_REGEX, anyOf('.'), 8],
 			[/^zzz$/, anyOf(' '), 8],
 			[/^zz?$/, anyOf('+\\-:\\d'), 8],
@@ -21,7 +21,7 @@ function variableTokens() {
 			[/^(?:DDD|[MDHhkmswW])$/, /\d/, 2],
 		];
 	}
-	return variable_tokens;
+	return keptVariableTokens;
 }
 
 // A regular expression tries every way when a text does not match: up to about a hundred thousand

@@ -249,7 +249,7 @@ function clockToInstant(timezone, wallMs) {
 }
 
 // The list and the function of the engine it came from
-let available_timezones = null;
+let availableTimezones = null;
 
 /**
  * Get all available timezones (if supported by the environment)
@@ -257,10 +257,10 @@ let available_timezones = null;
  * @returns {string[]} - Array of available timezone identifiers
  */
 function getAvailableTimezones() {
-	if (available_timezones === null || available_timezones.source !== Intl.supportedValuesOf) {
-		available_timezones = { source: Intl.supportedValuesOf, names: listTimezones() };
+	if (availableTimezones === null || availableTimezones.source !== Intl.supportedValuesOf) {
+		availableTimezones = { source: Intl.supportedValuesOf, names: listTimezones() };
 	}
-	return available_timezones.names.slice();
+	return availableTimezones.names.slice();
 }
 
 function listTimezones() {

@@ -17,7 +17,7 @@ const { format_types_regex_cache } = require('../../constants');
  * ---------------------------------------------------------------------------
  */
 
-const forced_parse_tokens = {
+const forcedParseTokens = {
 	YYYY: { src: '(\\d{4}|\\d{2})', kind: 'year' },
 	MMMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
@@ -40,10 +40,10 @@ const forced_parse_tokens = {
  * accepts an optional ':ss' tail, and the 12-hour templates carry a trailing ' AM'/' PM'.
  *
  * @param {string} template
- * @param {string} name_src - pattern of the name tokens
+ * @param {string} nameSrc - pattern of the name tokens
  * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, ordinal: number}>}}
  */
-function compileFieldParser(template, name_src) {
+function compileFieldParser(template, nameSrc) {
 	let src = '';
 	let groupIndex = 0;
 	const slots = [];
@@ -54,8 +54,8 @@ function compileFieldParser(template, name_src) {
 			src += literal(template.slice(lastIndex, match.index));
 		}
 		const token = match[0];
-		const spec = forced_parse_tokens[token];
-		src += spec.src === NAME_TOKEN_SRC ? name_src : spec.src;
+		const spec = forcedParseTokens[token];
+		src += spec.src === NAME_TOKEN_SRC ? nameSrc : spec.src;
 		groupIndex++;
 		const group = groupIndex;
 		let ordinal = 0;
@@ -78,9 +78,9 @@ function compileFieldParser(template, name_src) {
 	return { regex: new RegExp(`^${src}$`, 'u'), slots };
 }
 
-const compiled_field_parsers = new Map();
+const compiledFieldParsers = new Map();
 // the same templates with a pattern of knownNameSources(), by both (bounded)
-const compiled_name_parsers = new Map();
+const compiledNameParsers = new Map();
 // No text date comes close to this length (bounds the regular expressions with free-form names).
 const MAX_TEXT_DATE_LENGTH = 128;
 
@@ -94,10 +94,10 @@ const MAX_TEXT_DATE_LENGTH = 128;
  * minute: number, second: number, ms: number}|null} null when the input does not fit the template
  */
 function parseTemplateFields(template, input) {
-	let parser = compiled_field_parsers.get(template);
+	let parser = compiledFieldParsers.get(template);
 	if (parser === undefined) {
 		parser = compileFieldParser(template, NAME_TOKEN_SRC);
-		compiled_field_parsers.set(template, parser);
+		compiledFieldParsers.set(template, parser);
 	}
 	return readFields(parser, input) ?? fieldsWithKnownNames(template, input);
 }
@@ -157,10 +157,10 @@ function fieldsWithKnownNames(template, input) {
 	}
 	for (const names of knownNameSources(input)) {
 		const key = `${names}\u0001${template}`;
-		let parser = compiled_name_parsers.get(key);
+		let parser = compiledNameParsers.get(key);
 		if (parser === undefined) {
 			parser = compileFieldParser(template, names);
-			boundedSet(compiled_name_parsers, key, parser);
+			boundedSet(compiledNameParsers, key, parser);
 		}
 		const fields = readFields(parser, input);
 		if (

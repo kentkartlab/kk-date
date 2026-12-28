@@ -45,11 +45,11 @@ function isDayNameBehind(word, month, year = -1, day = 0) {
 	if (haveCommonLanguage(month, word) || (!isShort && (isDayName(word) || isDayName(other)))) {
 		return true;
 	}
-	const month_number = getMonthNumber(month);
-	if (year === -1 || month_number === 0 || (word.length < 3 && isEnglishMonth(month, month_number))) {
+	const monthNumber = getMonthNumber(month);
+	if (year === -1 || monthNumber === 0 || (word.length < 3 && isEnglishMonth(month, monthNumber))) {
 		return false;
 	}
-	const weekday = weekdayOf(daysFromCivil(year, month_number - 1, day));
+	const weekday = weekdayOf(daysFromCivil(year, monthNumber - 1, day));
 	return ((weekdaysOfName(word) | weekdaysOfName(other)) & (1 << weekday)) !== 0;
 }
 

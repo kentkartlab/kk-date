@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const kk_date = require('../index');
 const { format_types, timeInMilliseconds } = require('../constants');
-const { format_token_regex } = require('../src/format/compile');
+const { formatTokenRegex } = require('../src/format/compile');
 const { implementations } = require('./helpers/temporal');
 
 // The documentation against the code. A ```javascript block is run, in the order of its lines and with the
@@ -218,7 +218,7 @@ describe('the reference is complete', () => {
 	test('every token, and no other', () => {
 		const [, table] = contents['docs/FORMATTING-GUIDE.md'].split('\n## Tokens\n');
 		const tokens = [...table.split('\n## ')[0].matchAll(/^\| `([^|]+)` \|/gm)].flatMap((match) => match[1].split('` `'));
-		const known = format_token_regex.source
+		const known = formatTokenRegex.source
 			.replace(/^\(.*?\)\|/, '')
 			.replace('S{1,9}', 'S|SS|SSS|SSSS')
 			.split('|');

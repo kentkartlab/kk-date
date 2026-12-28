@@ -111,8 +111,8 @@ const NOON_IN_1900 = Date.UTC(1900, 0, 1, 12);
 // (test/system-timezone.test.js tries all timezones of the engine.)
 const SHARED_LOCAL_MEAN_TIMES = new Set([4920, 10660]);
 const later = [NOON_IN_2005, Date.UTC(1965, 0, 15, 12), Date.UTC(1955, 0, 15, 12)].map((ms) => new Date(ms));
-const later_fields = [0, 0, 0];
-let later_count = 0;
+const laterFields = [0, 0, 0];
+let laterCount = 0;
 
 const dayAndHour = (date) => date.getDate() * 24 + date.getHours();
 
@@ -125,7 +125,7 @@ function keepFields() {
 	first.setFullYear(1811, 6, 23);
 	first.setHours(12, 0, 0, 0);
 	const offset = (Date.UTC(1811, 6, 23, 12) - first.getTime()) / 1000;
-	later_count = 0;
+	laterCount = 0;
 	if (offset === 0 && later[0].getHours() === 12) {
 		first.setTime(NOON_IN_2005);
 		second.setTime(NOON_IN_1900);
@@ -133,16 +133,16 @@ function keepFields() {
 	}
 	second.setTime(first.getTime() + 3599999);
 	if (offset % 3600 === 0 || SHARED_LOCAL_MEAN_TIMES.has(offset)) {
-		later_count = offset === 0 ? later.length : 1;
-		for (let i = 0; i < later_count; i++) {
-			later_fields[i] = dayAndHour(later[i]);
+		laterCount = offset === 0 ? later.length : 1;
+		for (let i = 0; i < laterCount; i++) {
+			laterFields[i] = dayAndHour(later[i]);
 		}
 	}
 }
 
 function areLaterFieldsKept() {
-	for (let i = 0; i < later_count; i++) {
-		if (dayAndHour(later[i]) !== later_fields[i]) {
+	for (let i = 0; i < laterCount; i++) {
+		if (dayAndHour(later[i]) !== laterFields[i]) {
 			return false;
 		}
 	}
@@ -153,7 +153,7 @@ function areLaterFieldsKept() {
  * @returns {boolean} whether Date still is in the timezone keepFields() has seen
  */
 function areFieldsKept() {
-	return first.getHours() === 12 && second.getHours() === 12 && (later_count === 0 || areLaterFieldsKept());
+	return first.getHours() === 12 && second.getHours() === 12 && (laterCount === 0 || areLaterFieldsKept());
 }
 
 const acceptsTimezone = (timezone) => {
@@ -166,7 +166,7 @@ const acceptsTimezone = (timezone) => {
 
 const OFFSET_NAME_REGEX = /^([+-])(\d\d):?(\d\d)$/;
 // The answer of Intl, which is not always system.timezone
-let intl_name;
+let intlName;
 
 /**
  * The timezone of the system as Intl calls it. For some values of TZ it has no name that it accepts itself ('Etc/Unknown'
@@ -176,13 +176,13 @@ let intl_name;
  * @returns {string|undefined}
  */
 function readTimezone() {
-	intl_name = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	const offset = OFFSET_NAME_REGEX.exec(intl_name);
+	intlName = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const offset = OFFSET_NAME_REGEX.exec(intlName);
 	if (offset === null) {
-		return typeof intl_name === 'string' && acceptsTimezone(intl_name) ? intl_name : fixedOffsetName();
+		return typeof intlName === 'string' && acceptsTimezone(intlName) ? intlName : fixedOffsetName();
 	}
 	const minutes = (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]);
-	return minutes === -new Date().getTimezoneOffset() ? intl_name : fixedOffsetName();
+	return minutes === -new Date().getTimezoneOffset() ? intlName : fixedOffsetName();
 }
 
 /**
@@ -235,15 +235,15 @@ function changeSystemTimezone() {
 // a Date again (up to 2026), and Firefox only when the standard offset is another one, so not from Berlin to Lagos. Intl knows the
 // timezone; it is asked again when it was not for ten seconds. (There is no TZ to assign in any of them: the device has to travel.)
 const INTL_INTERVAL_MS = 10000;
-let intl_asked_at = Date.now();
+let intlAskedAt = Date.now();
 
 function hasIntlNameChanged() {
 	const now = Date.now();
-	if (Math.abs(now - intl_asked_at) < INTL_INTERVAL_MS) {
+	if (Math.abs(now - intlAskedAt) < INTL_INTERVAL_MS) {
 		return false;
 	}
-	intl_asked_at = now;
-	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intl_name;
+	intlAskedAt = now;
+	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intlName;
 }
 
 const isTimezoneKept = IS_HERMES || IS_FIREFOX || IS_SAFARI ? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged() : areFieldsKept;

@@ -68,10 +68,10 @@ function isWhiteSpaceCode(code) {
 // plus the end marker); a longer string gets buffers of its own, so memory never stays proportional
 // to the longest input seen.
 const TOKEN_BUFFER_SIZE = 128;
-const token_kinds = new Int32Array(TOKEN_BUFFER_SIZE);
-const token_values = new Int32Array(TOKEN_BUFFER_SIZE);
-const token_lengths = new Int32Array(TOKEN_BUFFER_SIZE);
-const token_starts = new Int32Array(TOKEN_BUFFER_SIZE);
+const tokenKinds = new Int32Array(TOKEN_BUFFER_SIZE);
+const tokenValues = new Int32Array(TOKEN_BUFFER_SIZE);
+const tokenLengths = new Int32Array(TOKEN_BUFFER_SIZE);
+const tokenStarts = new Int32Array(TOKEN_BUFFER_SIZE);
 
 // (the parser takes the two line separators above ASCII for letters)
 const isWordCode = (code) => code >= 65 && (!isWhiteSpaceCode(code) || code === 0x2028 || code === 0x2029);
@@ -184,10 +184,10 @@ function milliseconds(value, length) {
  */
 function readDateText(text, monthOfWord) {
 	const shared = text.length < TOKEN_BUFFER_SIZE;
-	const kinds = shared ? token_kinds : new Int32Array(text.length + 1);
-	const values = shared ? token_values : new Int32Array(text.length + 1);
-	const lengths = shared ? token_lengths : new Int32Array(text.length + 1);
-	const starts = shared ? token_starts : new Int32Array(text.length + 1);
+	const kinds = shared ? tokenKinds : new Int32Array(text.length + 1);
+	const values = shared ? tokenValues : new Int32Array(text.length + 1);
+	const lengths = shared ? tokenLengths : new Int32Array(text.length + 1);
+	const starts = shared ? tokenStarts : new Int32Array(text.length + 1);
 	tokenize(text, kinds, values, lengths, starts);
 
 	const read = {

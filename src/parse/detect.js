@@ -63,16 +63,16 @@ const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
  *
  * @param {KkDate} kk
  * @param {string} date
- * @param {boolean} has_space
+ * @param {boolean} hasSpace
  * @returns {boolean} always true (kk.date is always assigned, possibly an Invalid Date)
  */
-function parseOtherText(kk, date, has_space) {
+function parseOtherText(kk, date, hasSpace) {
 	const text = composed(date);
 	if (text !== date) {
 		return parseStringInput(kk, text);
 	}
 	const templates = isDigitCode(date.charCodeAt(0)) ? TEXT_TEMPLATES : TEXT_TEMPLATES_WITH_WEEKDAY;
-	const template = has_space ? templates.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
+	const template = hasSpace ? templates.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
 	const isLoose =
 		template === undefined ||
 		(template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date)) ||
@@ -115,7 +115,7 @@ const ONE_NAME_REGEX = /^(?:(?:\D+ )?\d{1,2} (?:[^\s\d,]+|\D+ \d{1,2})(?: \d{4})
 const ENGLISH_REGEX = /\d(?:st|nd|rd|th)(?![a-z])| (?:of|at) /i;
 
 // What parseWords() has read, null for a text something else has read
-let last_words = null;
+let lastWords = null;
 
 /**
  * A date in the order and with the words of its language (see word-order.js), and with a time as the language writes it.
@@ -140,7 +140,7 @@ function parseWords(kk, text, languages) {
 		}
 	}
 	kk.date = localFromFields(year, month - 1, day, ...(time ?? [0, 0, 0]), 0);
-	last_words = read;
+	lastWords = read;
 	return true;
 }
 
@@ -249,12 +249,12 @@ function parseLooseText(kk, text) {
 	const weekday = WEEKDAY_WITHOUT_COMMA_REGEX.exec(text);
 	if (weekday !== null && !isRangeOfMonths(text) && (isValidDayName(weekday[1]) || isValidDayName(`${weekday[1]}.`))) {
 		// "Cuma 23 Ağustos 2024", "ven. 23 août 2024": like "Fri 23 August 2024"
-		last_words = null;
+		lastWords = null;
 		parseStringInput(kk, text.replace(' ', ', '));
-		if (!Number.isNaN(kk.date.getTime()) && last_words === null) {
+		if (!Number.isNaN(kk.date.getTime()) && lastWords === null) {
 			return;
 		}
-		last_words = null;
+		lastWords = null;
 		// (or the word is the name of a month as well: "Kam. 2024" is June in Kinyarwanda)
 	}
 	kk.date = new Date(Number.NaN);
@@ -493,9 +493,9 @@ function readTextDate(text, isQuick = false) {
 	if (isQuick) {
 		return tryParseTextDate(day, text) ? lastParsedDay() : null;
 	}
-	last_words = null;
+	lastWords = null;
 	parseStringInput(day, text);
-	const isDay = last_words === null ? TEXT_DATE_FORMATS.has(day.detected_format) : last_words.day !== 0 && last_words.time === null;
+	const isDay = lastWords === null ? TEXT_DATE_FORMATS.has(day.detected_format) : lastWords.day !== 0 && lastWords.time === null;
 	return isDay && !Number.isNaN(day.date.getTime()) ? lastParsedDay() : null;
 }
 
@@ -506,7 +506,7 @@ const IRREGULAR_SPACE_REGEX = /[^\S ]|\s\s/;
  *
  * @param {KkDate} kk
  * @param {string} date
- * @returns {boolean} the constructor's is_can_cache flag (auto-detected YYYY-MM-DD is not
+ * @returns {boolean} the constructor's isCanCache flag (auto-detected YYYY-MM-DD is not
  * cached; every other claim — including parseLooseText() — is; legacy behavior)
  */
 function parseStringInput(kk, date) {
@@ -574,11 +574,11 @@ function parseStringInput(kk, date) {
 		// tabs, no-break spaces, more than one space: none of the templates has them
 		return parseStringInput(kk, date.replace(/\s+/g, ' '));
 	}
-	const has_space = date.indexOf(' ') !== -1;
-	if (has_space && tryParseTextDate(kk, date)) {
+	const hasSpace = date.indexOf(' ') !== -1;
+	if (hasSpace && tryParseTextDate(kk, date)) {
 		return true;
 	}
-	return parseOtherText(kk, date, has_space);
+	return parseOtherText(kk, date, hasSpace);
 }
 
 module.exports = { parseStringInput };

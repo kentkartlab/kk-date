@@ -1,6 +1,6 @@
 // The names of months and weekdays as format() prints them, and as they are read.
 
-const { min_weekdays } = require('./min-weekdays');
+const { minWeekdays } = require('./min-weekdays');
 
 const NAME_STYLES = { MMMM: 'long', MMM: 'short', dddd: 'long', ddd: 'short', dd: 'short' };
 const MONTHS = Array.from({ length: 12 }, (_, month) => Date.UTC(2024, month, 15));
@@ -11,7 +11,7 @@ const GREEK_REGEX = /^[\u0370-\u03ff]/;
 const STARTS_INSIDE_LETTER = /^[\p{M}\u200c\u200d]/u;
 // The two languages in which Intl has only the number of the month ("08") for the short name, as CLDR has a pattern
 // with numbers for it. These are the abbreviations of CLDR.
-const short_months = {
+const shortMonths = {
 	bg: 'яну фев март апр май юни юли авг сеп окт ное дек',
 	lt: 'saus. vas. kov. bal. geg. birž. liep. rugp. rugs. spal. lapkr. gruod.',
 };
@@ -60,7 +60,7 @@ function monthNames(locale, token) {
 	if (token === 'MMMM') {
 		return GREEK_REGEX.test(names[0]) ? standAlone(locale, names) : names;
 	}
-	return LETTER_REGEX.test(names[0]) ? names : (short_months[formatter.resolvedOptions().locale.split('-')[0]]?.split(' ') ?? names);
+	return LETTER_REGEX.test(names[0]) ? names : (shortMonths[formatter.resolvedOptions().locale.split('-')[0]]?.split(' ') ?? names);
 }
 
 /**
@@ -119,8 +119,8 @@ function weekdayNames(locale, token) {
 function minWeekdayNames(locale, names) {
 	// "pt-PT", "pt": the tag without its last part, until there is an entry
 	for (let tag = locale; tag !== ''; tag = tag.slice(0, Math.max(tag.lastIndexOf('-'), 0))) {
-		if (min_weekdays[tag] !== undefined) {
-			return min_weekdays[tag].split(' ');
+		if (minWeekdays[tag] !== undefined) {
+			return minWeekdays[tag].split(' ');
 		}
 	}
 	return firstLetters(names);
@@ -147,7 +147,7 @@ function firstLetters(names) {
  * @returns {string[]}
  */
 function irregularMinWeekdays() {
-	const names = Object.values(min_weekdays).flatMap((text) => text.split(' '));
+	const names = Object.values(minWeekdays).flatMap((text) => text.split(' '));
 	return [...new Set([...names, 'པ་'])].filter((name) => !/^[\p{L}\p{M}.]+$/u.test(name));
 }
 

@@ -8,7 +8,7 @@ const { displayed_names, global_config } = require('../../constants');
 
 // Intl options per locale-aware name token. dd is a formatting-only token (never in
 // format_types), made of the short weekday name (see weekdayNames()).
-const name_token_options = {
+const nameTokenOptions = {
 	dddd: { weekday: 'long' },
 	ddd: { weekday: 'short' },
 	dd: { weekday: 'short' },
@@ -19,13 +19,13 @@ const LETTER_REGEX = /\p{L}/u;
 // A month next to a day, see compileFormat()
 const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM' };
 const BEFORE_DAY = { 'MMMM before day': 'MMMM', 'MMM before day': 'MMM' };
-const displayed_tokens = [...Object.keys(name_token_options), ...Object.keys(IN_DATE), ...Object.keys(BEFORE_DAY)];
+const displayedTokens = [...Object.keys(nameTokenOptions), ...Object.keys(IN_DATE), ...Object.keys(BEFORE_DAY)];
 
 /**
  * The name of a month or a weekday as format() prints it.
  *
  * @param {string} locale
- * @param {string} token - one of displayed_tokens
+ * @param {string} token - one of displayedTokens
  * @param {number} index - month 0-11, or weekday 0-6 (0 = Sunday)
  * @returns {string}
  */
@@ -37,7 +37,7 @@ function displayedName(locale, token, index) {
  * All names of a token. They depend on nothing but the language: Intl is asked once.
  *
  * @param {string} locale
- * @param {string} token - one of displayed_tokens
+ * @param {string} token - one of displayedTokens
  * @returns {string[]}
  */
 function displayedNames(locale, token) {
@@ -73,15 +73,15 @@ function displayedNames(locale, token) {
  * @returns {string[]}
  */
 function monthsInDate(locale, token) {
-	const formatter = nameFormatter(locale, { ...name_token_options[token], day: 'numeric', timeZone: 'UTC' });
+	const formatter = nameFormatter(locale, { ...nameTokenOptions[token], day: 'numeric', timeZone: 'UTC' });
 	const names = displayedNames(locale, token);
 	if (typeof formatter.formatToParts !== 'function') {
 		return names;
 	}
-	const full_names = displayedNames(locale, 'MMMM');
+	const fullNames = displayedNames(locale, 'MMMM');
 	return monthsAmong(formatter).map(({ name, behind }, month) => {
 		const alone = names[month];
-		if (alone !== full_names[month] || !LETTER_REGEX.test(name)) {
+		if (alone !== fullNames[month] || !LETTER_REGEX.test(name)) {
 			return alone;
 		}
 		// (Japanese numbers can be letters, too: "八", with a separate "月")
@@ -110,7 +110,7 @@ function isInflectedBeforeDay(locale) {
 }
 
 // locale tag -> what relativeFormatter() returns: the tags Intl accepts (bounded)
-const relative_formatters = new Map();
+const relativeFormatters = new Map();
 const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 5 };
 
 /**
@@ -124,7 +124,7 @@ const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 
  * @throws {Error} the one of Intl for a tag it rejects
  */
 function relativeFormatter(locale) {
-	let formatter = relative_formatters.get(locale);
+	let formatter = relativeFormatters.get(locale);
 	// (null is asked for again: an app can load a polyfill later)
 	if (formatter === undefined || (formatter === null && typeof Intl.RelativeTimeFormat === 'function')) {
 		if (typeof Intl.Locale === 'function') {
@@ -136,7 +136,7 @@ function relativeFormatter(locale) {
 				? { locale, words: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), numbers: null, texts: new Map() }
 				: null;
 		if (typeof locale === 'string') {
-			boundedSet(relative_formatters, locale, formatter);
+			boundedSet(relativeFormatters, locale, formatter);
 		}
 	}
 	return formatter;
@@ -213,7 +213,7 @@ const INTL_OPTIONS = [
 const TIMEZONE = INTL_OPTIONS.indexOf('timeZone');
 const NO_OPTIONS = {};
 // method, locale and options -> formatter (bounded)
-const locale_formatters = new Map();
+const localeFormatters = new Map();
 
 /**
  * Whether the only argument of a toLocale*() method is the language: options are neither a text nor a list.
@@ -295,7 +295,7 @@ function localeText(kk, method, locales, options = null) {
 			isKept = false; // an object: Intl asks it for its text, which can be another one each time
 		}
 	}
-	let formatter = isKept ? locale_formatters.get(key) : undefined;
+	let formatter = isKept ? localeFormatters.get(key) : undefined;
 	if (formatter === undefined) {
 		const given = {};
 		INTL_OPTIONS.forEach((name, i) => {
@@ -312,10 +312,10 @@ function localeText(kk, method, locales, options = null) {
 			return kk.date[method](locale, given); // throws the error of Date
 		}
 		if (isKept) {
-			boundedSet(locale_formatters, key, formatter);
+			boundedSet(localeFormatters, key, formatter);
 		}
 	}
 	return formatter.format(kk.date);
 }
 
-module.exports = { displayed_tokens, displayedName, relativeFormatter, relativeText, localeText };
+module.exports = { displayedTokens, displayedName, relativeFormatter, relativeText, localeText };

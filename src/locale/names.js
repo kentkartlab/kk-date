@@ -52,38 +52,38 @@ function foldName(name) {
 			.normalize('NFC');
 	}
 	// (a loop: a regular expression would compare every letter that is not Latin with all ranges of COMPOSABLE)
-	let has_letter = false;
-	let has_space = false;
-	let has_accent = false;
+	let hasLetter = false;
+	let hasSpace = false;
+	let hasAccent = false;
 	for (let i = 0; i < lower.length; i++) {
 		const code = lower.charCodeAt(i);
 		if (code < 0x300) {
-			has_letter = has_letter || code === 0x131 || code === 0xdf; // ı, ß
-			has_space = has_space || code === 0xa0;
+			hasLetter = hasLetter || code === 0x131 || code === 0xdf; // ı, ß
+			hasSpace = hasSpace || code === 0xa0;
 		} else if (code < 0x370) {
-			has_letter = true; // (i + U+0307)
-			has_accent = true;
+			hasLetter = true; // (i + U+0307)
+			hasAccent = true;
 		} else if (code > 0x652) {
-			has_accent = true; // perhaps. Greek, Cyrillic, Armenian, Hebrew and the common Arabic letters are below
+			hasAccent = true; // perhaps. Greek, Cyrillic, Armenian, Hebrew and the common Arabic letters are below
 		}
 	}
-	let folded = has_accent ? composed(lower) : lower;
-	if (has_letter) {
+	let folded = hasAccent ? composed(lower) : lower;
+	if (hasLetter) {
 		folded = folded.replace(/ı|i\u0307/g, 'i').replace(/ß/g, 'ss');
 	}
-	return has_space ? folded.replace(/\u00a0/g, ' ') : folded;
+	return hasSpace ? folded.replace(/\u00a0/g, ' ') : folded;
 }
 
 /**
  * Names by their folded form. Asking Intl for them costs about a tenth of a millisecond for each kind of
  * name, so nothing is asked for before a text needs it.
  *
- * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekday_sets: Map<string, number>,
- * min_weekday_sets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Map<string, string>>,
+ * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekdaySets: Map<string, number>,
+ * minWeekdaySets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Map<string, string>>,
  * languages: Map<string, string>, disputed: Set<string>}} months:
- * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekday_sets:
+ * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekdaySets:
  * the days a name stands for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in
- * Czech; min_weekday_sets: the same for the names of dd, which only a template with dd reads; forms: the names format()
+ * Czech; minWeekdaySets: the same for the names of dd, which only a template with dd reads; forms: the names format()
  * prints for a token, for strict validation (like moment: MMMM and dddd long, MMM and ddd short); irregular: names of
  * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), with their folded form, by the first two
  * characters of that; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
@@ -93,8 +93,8 @@ function emptyTable() {
 	return {
 		months: new Map(),
 		weekdays: new Map(),
-		weekday_sets: new Map(),
-		min_weekday_sets: new Map(),
+		weekdaySets: new Map(),
+		minWeekdaySets: new Map(),
 		forms: { MMMM: new Set(), MMM: new Set(), dddd: new Set(), ddd: new Set() },
 		irregular: new Map(),
 		languages: new Map(),
@@ -175,21 +175,21 @@ function eachMonthNameInDate(language, add) {
 function eachWeekdayName(language, add) {
 	const long = nameFormatter(language, { weekday: 'long' });
 	const short = nameFormatter(language, { weekday: 'short' });
-	const short_names = [];
+	const shortNames = [];
 	for (let weekday = 1; weekday < 8; weekday++) {
 		const date = Date.UTC(2021, 1, weekday); // 1 February 2021 was a Monday
 		const name = printedBy(short, date);
 		add(printedBy(long, date), weekday, 'dddd');
 		add(name, weekday, 'ddd');
-		short_names[weekday % 7] = name;
+		shortNames[weekday % 7] = name;
 	}
 	// Up to 5.2.0, dd was the first two letters in every language. They are still read ("Pz", Monday in Turkish), unless
 	// they are another day now ("B." is Sunday in Azeri, "B.E." Monday).
-	const min_names = minWeekdayNames(short.resolvedOptions().locale, short_names);
-	short_names.forEach((name, i) => {
+	const minNames = minWeekdayNames(short.resolvedOptions().locale, shortNames);
+	shortNames.forEach((name, i) => {
 		const letters = name.slice(0, 2);
-		add(min_names[i], i || 7, 'dd', name);
-		if (!min_names.includes(letters)) {
+		add(minNames[i], i || 7, 'dd', name);
+		if (!minNames.includes(letters)) {
 			add(letters, i || 7, 'dd', name);
 		}
 	});
@@ -213,7 +213,7 @@ function addForm(table, name, folded, token) {
 
 function addWeekday(table, name, weekday, token) {
 	const folded = foldName(name);
-	const sets = token === 'dd' ? table.min_weekday_sets : table.weekday_sets;
+	const sets = token === 'dd' ? table.minWeekdaySets : table.weekdaySets;
 	sets.set(folded, (sets.get(folded) ?? 0) | (1 << (weekday % 7)));
 	if (token !== 'dd') {
 		table.weekdays.set(folded, weekday);
@@ -268,7 +268,7 @@ function* tableOf(languages) {
 		if (language === 'en') {
 			for (const [name, weekday] of Object.entries(ENGLISH_WEEKDAYS)) {
 				table.weekdays.set(name, weekday);
-				table.weekday_sets.set(name, 1 << weekday);
+				table.weekdaySets.set(name, 1 << weekday);
 			}
 		}
 		yield;
@@ -322,7 +322,7 @@ function inSteps(calculate) {
 }
 
 // The names of the common languages
-const common_table = inSteps(() => tableOf(Object.keys(iso6391_languages).filter(isSupported)));
+const commonTable = inSteps(() => tableOf(Object.keys(iso6391_languages).filter(isSupported)));
 
 const knows = (table, folded) => table.months.has(folded) || table.weekdays.has(folded);
 
@@ -358,7 +358,7 @@ function* tableOfOthers() {
 	return table;
 }
 
-const other_table = inSteps(tableOfOthers);
+const otherTable = inSteps(tableOfOthers);
 
 /**
  * The table that says what a name means when the global language does not have it. A name the common
@@ -368,12 +368,12 @@ const other_table = inSteps(tableOfOthers);
  * @returns {Object} see emptyTable()
  */
 function sharedTable(folded) {
-	const common = common_table.get();
-	return knows(common, folded) ? common : other_table.get();
+	const common = commonTable.get();
+	return knows(common, folded) ? common : otherTable.get();
 }
 
 // locale -> the names of that locale alone (bounded)
-const language_tables = new Map();
+const languageTables = new Map();
 
 /**
  * The names of one locale, which can be other ones than those of its language: "Jänner" in de-AT.
@@ -382,10 +382,10 @@ const language_tables = new Map();
  * @returns {Object} see emptyTable()
  */
 function languageTable(locale) {
-	let table = language_tables.get(locale);
+	let table = languageTables.get(locale);
 	if (table === undefined) {
 		table = inSteps(() => tableOf([locale])).get();
-		boundedSet(language_tables, locale, table);
+		boundedSet(languageTables, locale, table);
 	}
 	return table;
 }
@@ -400,7 +400,7 @@ function* prepareNames(everyLanguage) {
 	languageTable('en');
 	languageTable(configuredLanguage());
 	yield;
-	for (const table of everyLanguage ? [common_table, other_table] : [common_table]) {
+	for (const table of everyLanguage ? [commonTable, otherTable] : [commonTable]) {
 		while (table.step()) {
 			yield;
 		}
@@ -409,7 +409,7 @@ function* prepareNames(everyLanguage) {
 
 // Set whenever a name is resolved with the global language's preference: such a parse depends on the
 // global locale, so the constructor's parse cache records it (see takeLocaleNamesUsed).
-let locale_names_used = false;
+let localeNamesUsed = false;
 
 /**
  * The names of the global locale, for a parse.
@@ -417,7 +417,7 @@ let locale_names_used = false;
  * @returns {Object} see emptyTable()
  */
 function ownTable() {
-	locale_names_used = true;
+	localeNamesUsed = true;
 	return languageTable(configuredLanguage());
 }
 
@@ -427,7 +427,7 @@ function ownTable() {
  * @returns {string}
  */
 function languageOfParse() {
-	locale_names_used = true;
+	localeNamesUsed = true;
 	return configuredLanguage();
 }
 
@@ -497,7 +497,7 @@ function getMonthNumber(monthName) {
  */
 function isCommonMonth(monthName) {
 	const folded = foldName(monthName);
-	return ownTable().months.has(folded) || common_table.get().months.has(folded);
+	return ownTable().months.has(folded) || commonTable.get().months.has(folded);
 }
 
 /**
@@ -508,7 +508,7 @@ function isCommonMonth(monthName) {
  */
 function endsWithCommonName(text) {
 	const folded = foldName(text.slice(text.lastIndexOf(' ') + 1));
-	return knows(ownTable(), folded) || knows(languageTable('en'), folded) || knows(common_table.get(), folded);
+	return knows(ownTable(), folded) || knows(languageTable('en'), folded) || knows(commonTable.get(), folded);
 }
 
 /**
@@ -525,10 +525,10 @@ function haveCommonLanguage(monthName, dayName) {
 		const folded = foldName(name);
 		return [folded, folded.endsWith('.') ? folded.slice(0, -1) : `${folded}.`];
 	};
-	const [months_of_text, days_of_text] = [spellings(monthName), spellings(dayName)];
-	const day = days_of_text[0];
-	const hasBoth = ({ months, weekdays, min_weekday_sets }) =>
-		months_of_text.some((name) => months.has(name)) && days_of_text.some((name) => weekdays.has(name) || min_weekday_sets.has(name));
+	const [monthsOfText, daysOfText] = [spellings(monthName), spellings(dayName)];
+	const day = daysOfText[0];
+	const hasBoth = ({ months, weekdays, minWeekdaySets }) =>
+		monthsOfText.some((name) => months.has(name)) && daysOfText.some((name) => weekdays.has(name) || minWeekdaySets.has(name));
 	if (!canBeName(day)) {
 		return false;
 	}
@@ -536,11 +536,11 @@ function haveCommonLanguage(monthName, dayName) {
 		return true;
 	}
 	// Only the languages that have the month are asked for their own names, and none for a word that is a weekday nowhere
-	const common = common_table.get();
-	if (!days_of_text.some((name) => common.weekday_sets.has(name) || common.min_weekday_sets.has(name))) {
+	const common = commonTable.get();
+	if (!daysOfText.some((name) => common.weekdaySets.has(name) || common.minWeekdaySets.has(name))) {
 		return false;
 	}
-	const languages = months_of_text.flatMap((name) => common.languages.get(name)?.split(' ') ?? []);
+	const languages = monthsOfText.flatMap((name) => common.languages.get(name)?.split(' ') ?? []);
 	return languages.some((language) => hasBoth(languageTable(language)));
 }
 
@@ -552,8 +552,8 @@ function haveCommonLanguage(monthName, dayName) {
  * @returns {string[]}
  */
 function languagesOfMonths(text, areCommon) {
-	const common = common_table.get();
-	const { languages } = areCommon ? common : other_table.get();
+	const common = commonTable.get();
+	const { languages } = areCommon ? common : otherTable.get();
 	const words = text.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu) ?? []; // ("ม.ค.")
 	const names = [...words, ...irregularNamesIn(text, !areCommon)].map(foldName);
 	const found = new Set();
@@ -577,7 +577,7 @@ function languagesOfMonths(text, areCommon) {
  * @returns {boolean}
  */
 function isDisputedMonth(folded, areCommon) {
-	return (areCommon ? common_table : other_table).get().disputed.has(folded);
+	return (areCommon ? commonTable : otherTable).get().disputed.has(folded);
 }
 
 /**
@@ -599,7 +599,7 @@ function isNameOfForm(name, token) {
 // MAX_VALIDATION_INPUT_LENGTH in validate/dynamic.js).
 const MAX_TEXT_LENGTH = 256;
 // The last answers of irregularNamesIn(): a text is matched against several templates in a row
-const last_irregular = { text: null, locale: null, common: null, all: null };
+const lastIrregular = { text: null, locale: null, common: null, all: null };
 
 /**
  * The names in a text that are not a single word of letters, longest first.
@@ -613,20 +613,20 @@ function irregularNamesIn(text, everyLanguage) {
 		return [];
 	}
 	const locale = configuredLanguage();
-	locale_names_used = true;
-	if (last_irregular.text !== text || last_irregular.locale !== locale) {
-		last_irregular.common = findIrregularNames(text, [common_table.get(), languageTable(locale)]);
-		last_irregular.all = null;
-		last_irregular.text = text; // (after them: Intl can fail)
-		last_irregular.locale = locale;
+	localeNamesUsed = true;
+	if (lastIrregular.text !== text || lastIrregular.locale !== locale) {
+		lastIrregular.common = findIrregularNames(text, [commonTable.get(), languageTable(locale)]);
+		lastIrregular.all = null;
+		lastIrregular.text = text; // (after them: Intl can fail)
+		lastIrregular.locale = locale;
 	}
 	if (!everyLanguage) {
-		return last_irregular.common;
+		return lastIrregular.common;
 	}
-	if (last_irregular.all === null) {
-		last_irregular.all = findIrregularNames(text, [common_table.get(), languageTable(locale), other_table.get()]);
+	if (lastIrregular.all === null) {
+		lastIrregular.all = findIrregularNames(text, [commonTable.get(), languageTable(locale), otherTable.get()]);
 	}
-	return last_irregular.all;
+	return lastIrregular.all;
 }
 
 function findIrregularNames(text, tables) {
@@ -637,8 +637,8 @@ function findIrregularNames(text, tables) {
 		for (const table of tables) {
 			const candidates = table.irregular.get(start);
 			if (candidates !== undefined) {
-				for (const [name, folded_name] of candidates) {
-					if (folded.startsWith(folded_name, i)) {
+				for (const [name, foldedName] of candidates) {
+					if (folded.startsWith(foldedName, i)) {
 						names.add(name);
 					}
 				}
@@ -659,7 +659,7 @@ function weekdaysOfName(name) {
 	if (!canBeName(folded)) {
 		return 0;
 	}
-	return (ownTable().weekday_sets.get(folded) ?? 0) | (sharedTable(folded).weekday_sets.get(folded) ?? 0);
+	return (ownTable().weekdaySets.get(folded) ?? 0) | (sharedTable(folded).weekdaySets.get(folded) ?? 0);
 }
 
 /**
@@ -672,8 +672,8 @@ function weekdaysOfName(name) {
  */
 function canBeWeekday(name, weekday) {
 	const folded = foldName(name);
-	const english = languageTable('en').weekday_sets;
-	const days = ownTable().weekday_sets.get(folded) ?? english.get(folded) ?? sharedTable(folded).weekday_sets.get(folded) ?? 0;
+	const english = languageTable('en').weekdaySets;
+	const days = ownTable().weekdaySets.get(folded) ?? english.get(folded) ?? sharedTable(folded).weekdaySets.get(folded) ?? 0;
 	return (days & (1 << weekday)) !== 0;
 }
 
@@ -695,8 +695,8 @@ function isValidDayName(dayname) {
  * @returns {boolean}
  */
 function takeLocaleNamesUsed() {
-	const used = locale_names_used;
-	locale_names_used = false;
+	const used = localeNamesUsed;
+	localeNamesUsed = false;
 	return used;
 }
 
@@ -708,8 +708,8 @@ function takeLocaleNamesUsed() {
  * @returns {number} as bits (Sunday = 1 << 0), 0 when it is none
  */
 function minWeekdays(folded) {
-	const own = ownTable().min_weekday_sets.get(folded);
-	return own ?? common_table.get().min_weekday_sets.get(folded) ?? other_table.get().min_weekday_sets.get(folded) ?? 0;
+	const own = ownTable().minWeekdaySets.get(folded);
+	return own ?? commonTable.get().minWeekdaySets.get(folded) ?? otherTable.get().minWeekdaySets.get(folded) ?? 0;
 }
 
 /**
@@ -720,7 +720,7 @@ function minWeekdays(folded) {
  */
 function isOwnMinWeekday(word) {
 	const folded = foldName(word);
-	return ownTable().min_weekday_sets.has(folded) || languageTable('en').min_weekday_sets.has(folded);
+	return ownTable().minWeekdaySets.has(folded) || languageTable('en').minWeekdaySets.has(folded);
 }
 
 /**

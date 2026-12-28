@@ -290,7 +290,7 @@ const toMs = (text) =>
 // name -> its periods as they are above; made when it is asked for the first time
 let texts = null;
 // timezone as it is spelt -> [from, to, whether it is daylight saving time, from…] in ms, null when it has none (bounded)
-const periods_of = new Map();
+const foundPeriods = new Map();
 
 function periodsOf(timezone) {
 	if (texts === null) {
@@ -312,10 +312,10 @@ function periodsOf(timezone) {
  * @returns {boolean|undefined} whether it is daylight saving time then; undefined where the rule finds it out
  */
 function daylightException(timezone, ms) {
-	let periods = periods_of.get(timezone);
+	let periods = foundPeriods.get(timezone);
 	if (periods === undefined) {
 		periods = periodsOf(timezone);
-		boundedSet(periods_of, timezone, periods);
+		boundedSet(foundPeriods, timezone, periods);
 	}
 	if (periods !== null) {
 		for (let i = 0; i < periods.length; i += 3) {

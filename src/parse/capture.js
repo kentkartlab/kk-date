@@ -8,19 +8,19 @@ const { global_config } = require('../../constants');
 
 // Date (UTC-encoded midnight) the most recent parse took as "today" (see parseToday), NaN when it
 // used no current date: the constructor's parse cache only reuses such a parse on that date.
-let parsed_today = Number.NaN;
+let parsedToday = Number.NaN;
 
 // Wall clock (UTC-encoded ms) of the most recent local construction by a parser. Parsers build
 // system-local Dates; when the global timezone differs from the system zone the constructor
 // reinterprets that wall clock in the global zone, and reading it back from the local Date would
 // be wrong whenever the reading falls in a system-zone DST gap (the local Date shifts forward).
-let parsed_wall = Number.NaN;
+let parsedWall = Number.NaN;
 // The day (month 0-based) the most recent local construction was asked for, whatever the timezone of the system made of it
-const parsed_day = { year: 0, month: 0, day: 0 };
+const parsedDay = { year: 0, month: 0, day: 0 };
 // Needed while the global timezone differs from the system one (the default, kept in sync by
 // kk-date.js) and for a parse the constructor caches (enabled for that parse, see captureWallForParse).
-let capture_default = false;
-let capture_wall = false;
+let captureDefault = false;
+let captureWall = false;
 
 /**
  * Sets whether parses record their wall clock by default (see takeParsedWall).
@@ -28,8 +28,8 @@ let capture_wall = false;
  * @param {boolean} enabled
  */
 function setWallCapture(enabled) {
-	capture_default = enabled;
-	capture_wall = enabled;
+	captureDefault = enabled;
+	captureWall = enabled;
 }
 
 /**
@@ -38,23 +38,23 @@ function setWallCapture(enabled) {
  * the default.
  */
 function captureWallForParse() {
-	capture_wall = true;
+	captureWall = true;
 }
 
 // The timezone the current parse reads its text in, whose date "today" is (see ensureToday).
-let parse_timezone;
+let parseTimezone;
 
 // Which instant a wall clock stands for that a clock change repeats or skips, when the text itself names its timezone, and
 // whether the current parse has asked. (For every other text the constructor decides, when it is read in a timezone.)
-let parse_disambiguation = 'compatible';
-let disambiguation_used = false;
+let parseDisambiguation = 'compatible';
+let disambiguationUsed = false;
 
 /**
  * @returns {'compatible'|'earlier'|'later'|'reject'} the option of the current parse, on which its result now depends
  */
 function disambiguationOfParse() {
-	disambiguation_used = true;
-	return parse_disambiguation;
+	disambiguationUsed = true;
+	return parseDisambiguation;
 }
 
 /**
@@ -63,14 +63,14 @@ function disambiguationOfParse() {
  * @returns {string|null} null when it is the same with every one
  */
 function usedDisambiguation() {
-	return disambiguation_used ? parse_disambiguation : null;
+	return disambiguationUsed ? parseDisambiguation : null;
 }
 
 // Whether the current parse is strict, and whether its date is not the one the text names: a day or an
 // hour that does not exist was rolled over (30 February, 25:30), or the weekday is another one. Only a
 // strict parse looks for it.
-let strict_parse = false;
-let parse_mismatch = false;
+let strictParse = false;
+let parseMismatch = false;
 
 /**
  * Whether the current parse has to be checked (see noteMismatch).
@@ -78,14 +78,14 @@ let parse_mismatch = false;
  * @returns {boolean}
  */
 function isStrictParse() {
-	return strict_parse;
+	return strictParse;
 }
 
 /**
  * Records that the date of the current parse is not the one its text names: a strict parse fails.
  */
 function noteMismatch() {
-	parse_mismatch = true;
+	parseMismatch = true;
 }
 
 /**
@@ -94,7 +94,7 @@ function noteMismatch() {
  * @returns {boolean}
  */
 function hasMismatch() {
-	return parse_mismatch;
+	return parseMismatch;
 }
 
 /**
@@ -111,11 +111,11 @@ function rollsOver(y, mo, d, h, mi, s, ms) {
  * followSystemTimezone(), for a parse that reads its text in the timezone of the system.
  */
 function followInParse() {
-	if (global_config.timezone === system.timezone || parse_timezone === system.timezone) {
+	if (global_config.timezone === system.timezone || parseTimezone === system.timezone) {
 		// (a change sets the default of the wall-clock capture again, which must not end that of the current parse)
-		const capturing = capture_wall;
+		const capturing = captureWall;
 		if (followSystemTimezone() && capturing) {
-			capture_wall = true;
+			captureWall = true;
 		}
 	}
 }
@@ -136,28 +136,28 @@ const GREGORIAN_CYCLE_MS = 146097 * 86400000;
  * @returns {Date}
  */
 function localFromFields(y, mo, d, h, mi, s, ms) {
-	if (capture_wall || global_config.timezoneConfigured) {
+	if (captureWall || global_config.timezoneConfigured) {
 		followInParse();
 	}
-	if (strict_parse && (d > 28 || h > 23) && rollsOver(y, mo, d, h, mi, s, ms)) {
-		parse_mismatch = true;
+	if (strictParse && (d > 28 || h > 23) && rollsOver(y, mo, d, h, mi, s, ms)) {
+		parseMismatch = true;
 	}
-	parsed_day.year = y;
-	parsed_day.month = mo;
-	parsed_day.day = d;
+	parsedDay.year = y;
+	parsedDay.month = mo;
+	parsedDay.day = d;
 	if (y >= 0 && y < 100) {
 		const local = new Date(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms);
 		local.setFullYear(local.getFullYear() - GREGORIAN_CYCLE_YEARS);
-		if (capture_wall) {
-			parsed_wall = Date.UTC(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms) - GREGORIAN_CYCLE_MS;
+		if (captureWall) {
+			parsedWall = Date.UTC(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms) - GREGORIAN_CYCLE_MS;
 		}
 		return local;
 	}
-	if (capture_wall) {
-		parsed_wall = Date.UTC(y, mo, d, h, mi, s, ms);
-		if (Number.isNaN(parsed_wall)) {
+	if (captureWall) {
+		parsedWall = Date.UTC(y, mo, d, h, mi, s, ms);
+		if (Number.isNaN(parsedWall)) {
 			// beyond the range of Date, where the instant can still lie in it: Tokyo reaches the last one at 09:00
-			parsed_wall = daysFromCivil(y, mo, d) * 86400000 + h * 3600000 + mi * 60000 + s * 1000 + ms;
+			parsedWall = daysFromCivil(y, mo, d) * 86400000 + h * 3600000 + mi * 60000 + s * 1000 + ms;
 		}
 	}
 	return new Date(y, mo, d, h, mi, s, ms);
@@ -169,7 +169,7 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
  * @returns {{year: number, month: number, day: number}} month is 0-based; a copy
  */
 function lastParsedDay() {
-	return { year: parsed_day.year, month: parsed_day.month, day: parsed_day.day };
+	return { year: parsedDay.year, month: parsedDay.month, day: parsedDay.day };
 }
 
 /**
@@ -178,8 +178,8 @@ function lastParsedDay() {
  * @returns {number}
  */
 function takeParsedWall() {
-	const wall = parsed_wall;
-	parsed_wall = Number.NaN;
+	const wall = parsedWall;
+	parsedWall = Number.NaN;
 	return wall;
 }
 
@@ -189,8 +189,8 @@ function takeParsedWall() {
  * @returns {number}
  */
 function takeParsedToday() {
-	const stamp = parsed_today;
-	parsed_today = Number.NaN;
+	const stamp = parsedToday;
+	parsedToday = Number.NaN;
 	return stamp;
 }
 
@@ -203,15 +203,15 @@ function takeParsedToday() {
  * @param {'compatible'|'earlier'|'later'|'reject'} disambiguation - see disambiguationOfParse
  */
 function resetParseCapture(strict, timezone, disambiguation) {
-	strict_parse = strict;
-	parse_timezone = timezone;
-	parse_disambiguation = disambiguation;
-	disambiguation_used = false;
-	parse_mismatch = false;
-	parsed_wall = Number.NaN;
+	strictParse = strict;
+	parseTimezone = timezone;
+	parseDisambiguation = disambiguation;
+	disambiguationUsed = false;
+	parseMismatch = false;
+	parsedWall = Number.NaN;
 	takeLocaleNamesUsed();
-	parsed_today = Number.NaN;
-	capture_wall = capture_default;
+	parsedToday = Number.NaN;
+	captureWall = captureDefault;
 }
 
 // Today's date in the global timezone, the zone naive inputs are interpreted in (a server running
@@ -246,7 +246,7 @@ function refreshToday(nowMs, zone) {
 function ensureToday() {
 	const nowMs = Date.now();
 	followInParse();
-	const zone = parse_timezone ?? global_config.timezone;
+	const zone = parseTimezone ?? global_config.timezone;
 	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
 		refreshToday(nowMs, zone);
 	}
@@ -262,7 +262,7 @@ function ensureToday() {
  */
 function parseToday() {
 	ensureToday();
-	parsed_today = today.stamp;
+	parsedToday = today.stamp;
 	return today;
 }
 

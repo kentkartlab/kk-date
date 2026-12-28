@@ -4,7 +4,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const kk_date = require('../index');
 const { format_types } = require('../constants');
-const { format_token_regex } = require('../src/format/compile');
+const { formatTokenRegex } = require('../src/format/compile');
 const { implementations } = require('./helpers/temporal');
 
 // Every function of index.d.ts is called the way it is declared: with all arguments, with the necessary ones only,
@@ -352,7 +352,7 @@ describe('the results', () => {
 	test('the formats that are proposed are all there are', () => {
 		const alias = checker.getExportsOfModule(root).find((member) => member.getName() === 'FormatType');
 		const proposed = literalsOf(checker.getDeclaredTypeOfSymbol(alias));
-		const tokens = format_token_regex.source
+		const tokens = formatTokenRegex.source
 			.replace(/^\(.*?\)\|/, '')
 			.replace('S{1,9}', 'S|SS|SSS')
 			.split('|');

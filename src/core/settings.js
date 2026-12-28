@@ -20,8 +20,8 @@ const foldSetting = (name) => name.replace(/[-_]/g, '').toLowerCase();
  * @returns {(name: string) => string|undefined} which of them a name stands for, however it is spelt
  */
 function settingNames(names) {
-	const right_names = new Map(names.map((name) => (Array.isArray(name) ? [foldSetting(name[0]), name[1]] : [foldSetting(name), name])));
-	return (name) => right_names.get(foldSetting(name));
+	const rightNames = new Map(names.map((name) => (Array.isArray(name) ? [foldSetting(name[0]), name[1]] : [foldSetting(name), name])));
+	return (name) => rightNames.get(foldSetting(name));
 }
 
 /**

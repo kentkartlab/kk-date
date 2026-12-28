@@ -38,10 +38,10 @@ function compareWeekday(word, weekday) {
 	}
 	const plain = word.endsWith('.') ? word.slice(0, -1) : word;
 	const days = weekdaysOfName(word);
-	const plain_days = plain === word ? days : weekdaysOfName(plain);
+	const plainDays = plain === word ? days : weekdaysOfName(plain);
 	const bit = 1 << weekday;
-	const differs = (days !== 0 && (days & bit) === 0) || (plain_days !== 0 && (plain_days & bit) === 0);
-	if (!differs && (days !== 0 || plain_days !== 0)) {
+	const differs = (days !== 0 && (days & bit) === 0) || (plainDays !== 0 && (plainDays & bit) === 0);
+	if (!differs && (days !== 0 || plainDays !== 0)) {
 		return FITS;
 	}
 	if (isMinWeekday(plain, weekday)) {

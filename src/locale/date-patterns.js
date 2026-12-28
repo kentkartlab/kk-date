@@ -162,9 +162,9 @@ function inOtherHours(items, isInFront) {
 }
 
 // locale -> what is known of it (bounded)
-const known_dates = new Map();
-const known_times = new Map();
-const known_periods = new Map();
+const knownDates = new Map();
+const knownTimes = new Map();
+const knownPeriods = new Map();
 
 function keep(map, calculate) {
 	return (locale) => {
@@ -202,7 +202,7 @@ const DATES = [
  * @returns {{patterns: Array<Array<number|string>>, weekdays: Map<string, number>, words: Set<string>}} weekdays: as bits (Sunday =
  * 1 << 0); words: those between the parts. Nothing for an engine without formatToParts()
  */
-const datesOf = keep(known_dates, (locale) => {
+const datesOf = keep(knownDates, (locale) => {
 	const patterns = new Map();
 	const add = (pattern) => patterns.set(pattern.join('\u0001'), pattern);
 	const weekdays = new Map();
@@ -238,7 +238,7 @@ const datesOf = keep(known_dates, (locale) => {
  * @returns {{names: Map<string, Map<number, number>>, isInFront: boolean}} names: the hours by the name and their number, -1 for two
  * hours of the same name; isInFront: whether the name is in front of the time
  */
-const dayPeriods = keep(known_periods, (locale) => {
+const dayPeriods = keep(knownPeriods, (locale) => {
 	const names = new Map();
 	let isInFront = false;
 	const format = nameFormatter(locale, { timeStyle: 'short', hour12: true });
@@ -272,17 +272,17 @@ const DATES_WITH_TIME = [
  * @param {string} locale
  * @returns {{patterns: Array<{isFront: boolean, items: Array<number|string>}>, words: Set<string>}}
  */
-const timePatterns = keep(known_times, (locale) => {
+const timePatterns = keep(knownTimes, (locale) => {
 	const times = new Map();
 	const { months } = languageTable(locale);
 	const read = (options) => {
 		const format = nameFormatter(locale, options);
 		return typeof format.formatToParts === 'function' ? patternOf(format.formatToParts(SAMPLE), months) : null;
 	};
-	for (const [date_options, ...time_options] of DATES_WITH_TIME) {
-		const date = read(date_options);
-		for (const options of time_options) {
-			const pattern = read({ ...date_options, ...options });
+	for (const [dateOptions, ...timeOptions] of DATES_WITH_TIME) {
+		const date = read(dateOptions);
+		for (const options of timeOptions) {
+			const pattern = read({ ...dateOptions, ...options });
 			const time = pattern === null || date === null ? null : timeOf(pattern, date);
 			if (time !== null) {
 				for (const items of [time.items, inOtherHours(time.items, dayPeriods(locale).isInFront)]) {

@@ -102,31 +102,31 @@ function searchedNames(names) {
 }
 
 // language -> its names (bounded)
-const searched_months = new Map();
-const searched_weekdays = new Map();
-const searched_periods = new Map();
+const searchedMonths = new Map();
+const searchedWeekdays = new Map();
+const searchedPeriods = new Map();
 
 function monthsOf(language) {
-	let months = searched_months.get(language);
+	let months = searchedMonths.get(language);
 	if (months === undefined) {
 		months = searchedNames(languageTable(language).months);
-		boundedSet(searched_months, language, months);
+		boundedSet(searchedMonths, language, months);
 	}
 	return months;
 }
 
 function weekdaysOf(language) {
-	let weekdays = searched_weekdays.get(language);
+	let weekdays = searchedWeekdays.get(language);
 	if (weekdays === undefined) {
-		weekdays = searchedNames(new Map([...languageTable(language).weekday_sets, ...datesOf(language).weekdays]));
-		boundedSet(searched_weekdays, language, weekdays);
+		weekdays = searchedNames(new Map([...languageTable(language).weekdaySets, ...datesOf(language).weekdays]));
+		boundedSet(searchedWeekdays, language, weekdays);
 	}
 	return weekdays;
 }
 
 // The names of the parts of the day, "am" and "pm" in every spelling: "p.m." in Mexico, "p. m." in Colombia
 function periodsOf(language) {
-	let periods = searched_periods.get(language);
+	let periods = searchedPeriods.get(language);
 	if (periods === undefined) {
 		const names = new Map();
 		for (const [name, hours] of dayPeriods(language).names) {
@@ -136,7 +136,7 @@ function periodsOf(language) {
 			}
 		}
 		periods = searchedNames(names);
-		boundedSet(searched_periods, language, periods);
+		boundedSet(searchedPeriods, language, periods);
 	}
 	return periods;
 }
@@ -276,14 +276,14 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 	}
 	const weekdays = weekdaysOf(language).filter(isInText);
 	const hasTime = TIME_IN_TEXT_REGEX.test(text);
-	const { patterns: times, words: time_words } = hasTime ? timePatterns(language) : NO_TIMES;
+	const { patterns: times, words: timeWords } = hasTime ? timePatterns(language) : NO_TIMES;
 	const periods = hasTime ? periodsOf(language).filter(isInText) : [];
-	const { patterns: own_orders, words: date_words } = datesOf(language);
+	const { patterns: ownOrders, words: dateWords } = datesOf(language);
 	// Most texts that are no dates have a word that is none of these: "19 Mayıs Mahallesi"
 	const names = [...months, ...weekdays, ...periods];
 	const isOfDate = (word) =>
-		date_words.has(word) ||
-		time_words.has(word) ||
+		dateWords.has(word) ||
+		timeWords.has(word) ||
 		OTHER_WORDS.has(word) ||
 		isUnspaced(word.charCodeAt(0)) ||
 		names.some((name) => name.text.includes(word) || word.includes(name.text));
@@ -292,7 +292,7 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 	}
 	const found = [];
 	const reading = { text, isExact, canBeCut: isKnown, names: { [MONTH]: months, [WEEKDAY]: weekdays, [DAY_PERIOD]: periods }, found };
-	const orders = isRare ? own_orders : own_orders.concat(OTHER_ORDERS[language.split('-')[0]] ?? [], COMMON_ORDERS);
+	const orders = isRare ? ownOrders : ownOrders.concat(OTHER_ORDERS[language.split('-')[0]] ?? [], COMMON_ORDERS);
 	for (const pattern of orders) {
 		const hasYear = pattern.includes(YEAR);
 		if ((isRare && !hasYear) || !isDateOf(reading, pattern, times)) {
@@ -300,7 +300,7 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		}
 		const day = pattern.indexOf(DAY);
 		const isMonthFirst = day > pattern.indexOf(MONTH);
-		const isOwn = own_orders.includes(pattern);
+		const isOwn = ownOrders.includes(pattern);
 		const weekday = pattern.includes(WEEKDAY) ? found[WEEKDAY] : null;
 		const { name, value: month } = found[MONTH];
 		if (day === -1 && !isKnown && TIME_WORDS.has(name)) {
@@ -372,7 +372,7 @@ function readInOthers(source, plain, areCommon) {
 }
 
 // The last text that is not English: every text is tried in English first, and most invalid ones come back
-let not_english = '';
+let notEnglish = '';
 
 /**
  * Reads a date in the order and with the words of its language: the global one first, then English, then all others.
@@ -398,7 +398,7 @@ function readWords(source, languages) {
 	if (languages === 'en') {
 		const read = readIn(plain, 'en', KNOWN);
 		if (read === null) {
-			not_english = source;
+			notEnglish = source;
 			return null;
 		}
 		// (the name can be another month in the global language)
@@ -406,7 +406,7 @@ function readWords(source, languages) {
 	}
 	return (
 		(language === 'en' ? null : readIn(plain, language, KNOWN)) ??
-		(source === not_english ? null : readIn(plain, 'en', KNOWN)) ??
+		(source === notEnglish ? null : readIn(plain, 'en', KNOWN)) ??
 		readInOthers(source, plain, true) ??
 		(languages === 'all' ? readInOthers(source, plain, false) : null)
 	);
