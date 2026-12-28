@@ -330,20 +330,10 @@ module.exports.SERVICE_START = () => {
 	if (memory.config.status) {
 		return false;
 	}
-	return runner();
-};
-
-/**
- * init runner
- *
- * @returns {boolean}
- */
-function runner() {
-	stopCleaner();
 	memory.config.status = true;
 	startCleaner();
 	return true;
-}
+};
 
 /**
  * Starts the timer that removes expired entries. It only gives their memory back while the cache is not used: they

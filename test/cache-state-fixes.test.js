@@ -639,6 +639,11 @@ describe('caches stay bounded', () => {
 		const again = settings('Asia/Tokyo', 1);
 		expect(again).not.toBe(first);
 		expect(again).toMatchObject({ timezone: 'Asia/Tokyo', weekStartDay: 1 });
+		// and once more, after another 1,024
+		for (let i = 0; i < 1100; i++) {
+			settings(`+${String(4 + Math.floor(i / 420)).padStart(2, '0')}:${String(Math.floor(i / 7) % 60).padStart(2, '0')}`, i % 7);
+		}
+		expect(settings('Asia/Tokyo', 1)).not.toBe(again);
 	});
 
 	test('more than 1,024 templates in several settings do not mix', () => {
