@@ -2,8 +2,8 @@
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
 [![CI](https://img.shields.io/github/actions/workflow/status/kentkartlab/kk-date/publish.yml?branch=main&label=CI)](https://github.com/kentkartlab/kk-date/actions/workflows/publish.yml)
-[![Tests](https://img.shields.io/badge/tests-2294%20passed-brightgreen)](docs/TESTING-GUIDE.md)
-[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](docs/TESTING-GUIDE.md)
+[![Tests](https://img.shields.io/badge/tests-3900%20passed-brightgreen)](docs/TESTING-GUIDE.md)
+[![Coverage](https://img.shields.io/badge/coverage-99%25-brightgreen)](docs/TESTING-GUIDE.md)
 [![Downloads](https://img.shields.io/npm/dm/kk-date)](https://www.npmjs.com/package/kk-date)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -12,7 +12,7 @@ A fast date library for JavaScript: it reads, formats, compares and calculates w
 dependencies, no plugins, no timezone files to load.
 
 <!-- BENCH:readme-why -->
-- **⚡ Fast** - The fastest library, or within 5% of it, in 29 of 29 single operations and 4 of 4 sequential scenarios of our benchmarks
+- **⚡ Fast** - The fastest library, or within 5% of it, in 31 of 32 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
 - **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and none is another date in
   another engine
@@ -122,16 +122,16 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **96ms** | 997ms | 630ms | 752ms | **6.6x faster** than Day.js |
-| **Time Operations** | **136ms** | 1010ms | 419ms | 2118ms | **3.1x faster** than Day.js |
-| **Timezone Conversions** | **228ms** | 2097ms | 16928ms | 4157ms | **9.2x faster** than Moment.js |
-| **Complex Operations** | **167ms** | 2081ms | 964ms | 2289ms | **5.8x faster** than Day.js |
+| **Date Creation & Formatting** | **94ms** | 1013ms | 635ms | 783ms | **6.8x faster** than Day.js |
+| **Time Operations** | **83ms** | 1012ms | 413ms | 2142ms | **5.0x faster** than Day.js |
+| **Timezone Conversions** | **283ms** | 2076ms | 17311ms | 4049ms | **7.3x faster** than Moment.js |
+| **Complex Operations** | **152ms** | 2087ms | 947ms | 2327ms | **6.2x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
 | Library | Heap per instance | Size (gzipped, as loaded) |
 |---------|-------------------|---------------------------|
-| kk-date | ~160 bytes | 94 KB |
+| kk-date | ~144 bytes | 149 KB |
 | Moment.js | ~456 bytes | 78 KB |
 | Day.js | ~304 bytes | 7 KB |
 | Luxon | ~680 bytes | 58 KB |
