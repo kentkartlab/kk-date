@@ -427,13 +427,15 @@ Math.round(a.clone().startOf('days').diff(b.clone().startOf('days'), 'days', tru
 
 #### `diff_range(end, unit, template?)`
 
-The formatted dates (default `'YYYY-MM-DD'`) from this one to `end`, one for each unit. For days, weeks, months, quarters
-and years the time of day of `end` does not matter; an `end` before this date gives this date only.
+The formatted dates (default `'YYYY-MM-DD'`) from this one to `end`, one for each unit; numbers with the templates `'X'` and
+`'x'`, as in [`format()`](#formattemplate). For days, weeks, months, quarters and years the time of day of `end` does not
+matter; an `end` before this date gives this date only.
 
 ```javascript
 new kk_date('2024-08-20').diff_range('2024-08-23', 'days');            // ['2024-08-20', '2024-08-21', '2024-08-22', '2024-08-23']
 new kk_date('2024-01-31').diff_range('2024-04-30', 'months');          // ['2024-01-31', '2024-02-29', '2024-03-31', '2024-04-30']
 new kk_date('2024-08-23 10:00').diff_range('2024-08-23 12:00', 'hours', 'HH:mm'); // ['10:00', '11:00', '12:00']
+new kk_date('2024-08-23').diff_range('2024-08-24', 'days', 'X');       // [1724371200, 1724457600]
 ```
 
 With `'days'`, a date the timezone has skipped is left out (Samoa had no 30 December 2011).

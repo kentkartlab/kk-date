@@ -25,23 +25,39 @@ declare class KkDate {
 	temp_config: Readonly<Partial<KkDate.TempConfig>>;
 
 	/**
-	 * Creates a new KkDate instance
-	 * @param date - Date input (string, Date, KkDate, Temporal object, date of another library, or timestamp). Numbers with up to 10 digits
-	 * (sign included) are Unix seconds, longer ones milliseconds; fractional values follow the same
-	 * rule on their integer part. Numeric texts are day first ('4.1.2024', '04-01-24'), with slashes
-	 * month first ('1/4/2024'); a text that names no full date ('5', 'Foo 2024') is invalid.
-	 * @param format - Optional predefined template the input must match; its fields then define the
-	 * date (missing date fields: today / the current year or month; a bare weekday name: that day of
-	 * the current week; missing time fields: 0). Ignored for a Date, a KkDate, an object of Temporal and
-	 * a date of another library, which have no text.
-	 * @param options - How a text is read; true is short for { strict: true }
-	 * @throws Error if date is invalid, the template is unsupported or the input does not match it
+	 * The current time
 	 */
-	constructor(date?: KkDate.DateInput, format?: KkDate.ParseFormatType | (string & {}) | null, options?: boolean | KkDate.ConstructorOptions);
+	constructor();
+	/**
+	 * Creates a new KkDate instance
+	 * @param date - Date input (string, Date, KkDate, Temporal object, date of another library, or timestamp). For
+	 * now, leave it out: undefined and null throw. Numbers with up to 10 digits (sign included) are Unix
+	 * seconds, longer ones milliseconds; fractional values follow the same rule on their integer part. Numeric
+	 * texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024'); a text that names no
+	 * full date ('5', 'Foo 2024') is invalid.
+	 * @param format - Optional predefined template the input must match; its fields then define the date. Missing
+	 * ones are those of moment: the current year and month (January when the day is missing, too), the first of the
+	 * month, midnight; a time alone is today, a weekday alone that day of the current week. Ignored for a
+	 * Date, a KkDate, an object of Temporal and a date of another library, which have no text.
+	 * @param options - How a text is read; true is short for { strict: true }
+	 * @throws Error if date is invalid, the template is unsupported, the input does not match it or an option is wrong
+	 */
+	constructor(date: KkDate.DateInput, format?: KkDate.ParseFormatType | (string & {}) | null, options?: boolean | KkDate.ConstructorOptions | null);
+	/**
+	 * Only for `new KkDate(...args)` with a list of any: no other argument has this type, whose name is there for the
+	 * messages of TypeScript
+	 */
+	constructor(...args: { 'new KkDate(date, format, options)': never }[]);
+	/**
+	 * Creates a new KkDate instance, with options but without a format
+	 * @param date - Date input, see above
+	 * @param options - How a text is read; true is short for { strict: true }
+	 * @throws Error if date is invalid or an option is wrong
+	 */
 	constructor(date: KkDate.DateInput, options: boolean | KkDate.ConstructorOptions);
 
 	/**
-	 * An independent instance with the same date and settings (timezone, locale, week start day)
+	 * An independent instance of the same class with the same date and settings (timezone, locale, week start day)
 	 */
 	clone(): KkDate;
 
@@ -93,12 +109,12 @@ declare class KkDate {
 	isBetween(start: KkDate.DateInput, end: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
-	 * Returns string representation of the date
+	 * Returns the text of Date#toString(), in the timezone of the system whatever is configured
 	 */
 	toString(): string;
 
 	/**
-	 * Returns date string (date portion only)
+	 * Returns the date portion of toString(), in the timezone of the system
 	 */
 	toDateString(): string;
 
@@ -122,25 +138,25 @@ declare class KkDate {
 	 * `.config({ locale })`, else the global `KkDate.config({ locale })` once set, else the runtime default.
 	 * Time zone: the instance's `.tz()`/`.config({ timezone })`, else the global timezone, unless
 	 * `options.timeZone` is given.
-	 * @throws RangeError of Intl for an invalid locale or option
+	 * @throws the error of Intl for an invalid locale or option
 	 */
 	toLocaleDateString(options?: Intl.DateTimeFormatOptions): string;
-	toLocaleDateString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
+	toLocaleDateString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
 
 	/**
 	 * Returns locale-specific date and time string (locale and time zone as for toLocaleDateString).
 	 */
 	toLocaleString(options?: Intl.DateTimeFormatOptions): string;
-	toLocaleString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
+	toLocaleString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
 
 	/**
 	 * Returns locale-specific time string (locale and time zone as for toLocaleDateString).
 	 */
 	toLocaleTimeString(options?: Intl.DateTimeFormatOptions): string;
-	toLocaleTimeString(locales: string | readonly string[] | undefined, options?: Intl.DateTimeFormatOptions): string;
+	toLocaleTimeString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
 
 	/**
-	 * Returns time string (time portion only)
+	 * Returns the time portion of toString(), in the timezone of the system
 	 */
 	toTimeString(): string;
 
@@ -159,18 +175,19 @@ declare class KkDate {
 	/**
 	 * Adds time to the date (mutates and returns this instance). Milliseconds/seconds/minutes/hours are absolute
 	 * durations (fractions exact, DST-independent); days/weeks/months/quarters/years move the wall clock in this
-	 * instance's timezone (fractions rounded half away from zero, month ends clamped). A wall-clock
-	 * result skipped by a DST gap moves forward; a repeated one stays on the side of the change this
+	 * instance's timezone (fractions rounded to whole days or months, half away from zero; month ends clamped). A
+	 * wall-clock result skipped by a DST gap moves forward; a repeated one stays on the side of the change this
 	 * date was on (moment-timezone, Luxon) when that reading exists, else it is the earlier instant.
 	 * Throws `'Invalid Date'`, leaving the instance unchanged, when the result is outside the range of
 	 * `Date`.
 	 * @param amount - Amount to add (can be negative to subtract)
 	 * @param type - Unit of time
-	 * @returns This instance for chaining
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	add(amount: number, type: KkDate.PeriodUnit): this;
 	/**
 	 * Adds a duration created with `KkDate.duration()` (its exact length in milliseconds).
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	add(duration: KkDate.DurationObject): this;
 
@@ -195,9 +212,11 @@ declare class KkDate {
 	 * date the timezone skipped is not listed by days). Hours/minutes/seconds/milliseconds: every step up to `end`.
 	 * @param end - End date
 	 * @param type - Unit for stepping
-	 * @param template - Format template for output (default 'YYYY-MM-DD')
+	 * @param template - Format template for output (default 'YYYY-MM-DD'), with the results of format(): numbers for 'X'
+	 * and 'x', ISO 8601 with timezone offset for null
 	 */
-	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: KkDate.FormatType | (string & {})): string[];
+	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template: 'X' | 'x'): number[];
+	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: KkDate.FormatType | null): string[];
 
 	/**
 	 * Sets a unit of the date on the wall clock of this instance's timezone (mutates and returns this
@@ -207,7 +226,7 @@ declare class KkDate {
 	 * unchanged, when the value is not a finite number or the result is outside the range of `Date`.
 	 * @param type - Unit to set
 	 * @param value - Value to set, of which the integer part counts. A string has to be a number ('5')
-	 * @returns This instance for chaining
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	set(type: KkDate.TimeUnit, value: number | string): this;
 
@@ -220,7 +239,7 @@ declare class KkDate {
 	/**
 	 * Formats the date according to template.
 	 * Templates are compiled dynamically: any combination of the supported tokens
-	 * works, with [bracketed] literal text. The display tokens of moment, except Y, eras and localized formats:
+	 * works, with [bracketed] literal text. The display tokens of moment, except Y, YYYYYY, eras and localized formats:
 	 * - year: `YYYY` `YY` — month: `MMMM` `MMM` `MM` `Mo` `M` — quarter: `Q` `Qo`
 	 * - day: `DD` `Do` `D` — day of year: `DDDD` `DDDo` `DDD`
 	 * - weekday: `dddd` `ddd` `dd` `do` `d` `e` `E`
@@ -229,8 +248,12 @@ declare class KkDate {
 	 * - hour: `HH` `H` `hh` `h` `kk` `k` — minute: `mm` `m` — second: `ss` `s`
 	 * - fractional seconds: `S`..`SSSSSSSSS` — meridiem: `A` `a`
 	 * - timezone: `Z` `ZZ` `z` `zz` `zzz` — unix: `X` `x`
+	 *
 	 * A template without any token throws. Unbracketed token letters are
-	 * interpreted — always bracket literal words.
+	 * interpreted — always bracket literal words. `hh` and `h` add AM or PM at the end when there is no `A` or `a`.
+	 *
+	 * The result is a text, except for the templates 'X' and 'x' alone: they give numbers, also when TypeScript only
+	 * knows that the template is some string.
 	 * @param template - Format template (null returns ISO 8601 with timezone offset; the constructor reads it)
 	 * @example
 	 * date.format('YYYY-MM-DD')       // → "2024-01-15"
@@ -242,55 +265,61 @@ declare class KkDate {
 	 * date.format('[ts] X')           // → "ts 1705303800"  (in-template: string)
 	 * date.format()                   // → "2024-01-15T10:30:00+03:00"
 	 */
-	format(template: 'X'): number;
-	format(template: 'x'): number;
+	format(template: 'X' | 'x'): number;
 	format(template?: KkDate.FormatType | null): string;
 
 	/**
-	 * Configures this instance
+	 * Configures this instance: how it is displayed and calculates. The instant stays the same
 	 * @param options - Configuration options
-	 * @returns This instance for chaining
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
+	 * @throws Error if a setting is wrong or misspelt; nothing changes then
 	 */
-	config(options: KkDate.InstanceConfigOptions): this;
+	config(options?: KkDate.InstanceConfigOptions): this;
 
 	/**
-	 * Checks if the date is valid
+	 * Checks if the date is valid. It is, unless its Date was changed from outside: the constructor throws for an
+	 * invalid input. To check a text, use KkDate.isValid()
 	 */
 	isValid(): boolean;
 
 	/**
-	 * Returns the underlying Date object
+	 * Returns the underlying Date object itself (KkDate.immutable: a copy)
 	 */
 	getDate(): Date;
 
 	/**
 	 * Creates a duration object from time value (in seconds)
 	 * @param time - Time value in seconds: a whole number, also zero or negative
+	 * @throws Error('Invalid time') for a fraction or what is no number
 	 */
 	duration(time: number): KkDate.DurationResult;
 
 	/**
-	 * Sets display timezone for this instance
-	 * @param timezone - IANA timezone identifier
-	 * @returns This instance for chaining
+	 * Sets the timezone this instance is displayed and calculates in. The instant stays the same
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
+	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	tz(timezone: string): this;
 
 	/**
 	 * Gets timezone information for this instant
 	 * @param timezone - IANA timezone identifier (optional; defaults to the instance/global timezone)
+	 * @throws Error('Failed to get timezone info for …') for a timezone the engine does not know
 	 */
 	getTimezoneInfo(timezone?: string | null): KkDate.TimezoneInfo;
 
 	/**
 	 * Checks if date is in DST for given timezone
-	 * @param timezone - IANA timezone identifier (optional)
+	 * @param timezone - IANA timezone identifier (optional; defaults to the instance/global timezone). For one the
+	 * engine does not know, the result is false
 	 */
 	isDST(timezone?: string | null): boolean;
 
 	/**
-	 * Gets timezone abbreviation
-	 * @param timezone - IANA timezone identifier (optional)
+	 * Gets timezone abbreviation ('EDT'), for many timezones an offset ('GMT+3')
+	 * @param timezone - IANA timezone identifier (optional; defaults to the instance/global timezone). One the engine
+	 * does not know is returned as it is
 	 */
 	getTimezoneAbbreviation(timezone?: string | null): string;
 
@@ -300,14 +329,14 @@ declare class KkDate {
 	 * (clocks can go back from 00:01 to 23:01); seconds/minutes/hours periods never straddle an offset
 	 * change, and a millisecond is a period of its own.
 	 * @param unit - Time unit
-	 * @returns This instance for chaining
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	startOf(unit: KkDate.PeriodUnit): this;
 
 	/**
 	 * Sets the date to the end of the given unit: the last millisecond before the next period starts.
 	 * @param unit - Time unit
-	 * @returns This instance for chaining
+	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	endOf(unit: KkDate.PeriodUnit): this;
 
@@ -316,6 +345,7 @@ declare class KkDate {
 	 * Output language follows the active locale (set via `.config({ locale })` or `KkDate.config({ locale })`).
 	 * A word such as "yesterday" or "next month" is only used when it is true in the calendar of the instance's
 	 * timezone; otherwise the text counts: "1 day ago" for 35 hours that reach back two days.
+	 * @throws Error in engines without Intl.RelativeTimeFormat
 	 * @example
 	 * // date = 5 minutes ago
 	 * date.fromNow()                        // → "5 minutes ago"
@@ -352,15 +382,29 @@ declare namespace KkDate {
 		valueOf(): number;
 	}
 
-	/** What the constructor and every function with a date argument take */
+	/**
+	 * What the constructor and every function with a date argument take. undefined and null are no dates (only in the
+	 * static functions, undefined is now). An object that has nothing but the text of a date, such as a LocalDate, has
+	 * to be given as this text: String(localDate)
+	 */
 	type DateInput = string | Date | KkDate | number | TemporalInput | DateConvertible | JSDateConvertible;
+
+	/** Intl.Locale: a language tag as an object */
+	interface LocaleObject {
+		maximize(): LocaleObject;
+		minimize(): LocaleObject;
+		toString(): string;
+	}
+
+	/** One or more languages for toLocaleString() and the like, as for the methods of Date */
+	type Locales = string | LocaleObject | readonly (string | LocaleObject)[];
 
 	/** The options of the constructor. undefined and null stand for the global setting */
 	interface ConstructorOptions extends ParseOptions {
 		/**
 		 * The timezone the text is read in, instead of the global one, and the instance is displayed in
 		 */
-		timezone?: string | null;
+		timezone?: string | null | undefined;
 	}
 
 	/** How texts are read, for one text or (config()) for all */
@@ -370,19 +414,22 @@ declare namespace KkDate {
 		 * rolled over, a weekday has to be that of the date, and a format is matched like
 		 * isValid(text, format, true) does. Default: false.
 		 */
-		strict?: boolean | null;
+		strict?: boolean | null | undefined;
 		/**
 		 * Which instant a wall clock stands for that occurs twice or never because the clocks change, as in
 		 * Temporal. Default: 'compatible' (the first one; moved forward by the gap).
 		 */
-		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | null;
+		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | null | undefined;
 	}
 
 	/**
 	 * The same class, whose add(), set(), startOf(), endOf(), tz() and config() return a new instance
-	 * instead of changing theirs. The static functions and the global configuration are shared.
+	 * instead of changing theirs, and whose getDate() returns a copy. The static functions and the global
+	 * configuration are shared.
 	 */
 	const immutable: typeof KkDate;
+	/** An instance of KkDate.immutable. For TypeScript it is the same type as KkDate */
+	type immutable = KkDate;
 
 	/**
 	 * The units set() and get() take: the fields of a date
@@ -557,6 +604,7 @@ declare namespace KkDate {
 		| 'GGGG'
 		| 'H'
 		| 'h'
+		| 'hh'
 		| 'k'
 		| 'kk'
 		| 'm'
@@ -588,15 +636,15 @@ declare namespace KkDate {
 		/**
 		 * BCP 47 language tag for locale. Without the data of a language in the engine: English
 		 */
-		locale?: string | null;
+		locale?: string | null | undefined;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string | null;
+		timezone?: string | null | undefined;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay | null;
+		weekStartDay?: WeekStartDay | null | undefined;
 	}
 
 	/**
@@ -606,24 +654,24 @@ declare namespace KkDate {
 		/**
 		 * BCP 47 language tag for locale. Without the data of a language in the engine: the global one, else English
 		 */
-		locale?: string | null;
+		locale?: string | null | undefined;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string | null;
+		timezone?: string | null | undefined;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay | null;
+		weekStartDay?: WeekStartDay | null | undefined;
 	}
 
 	/**
-	 * The settings of an instance
+	 * The settings of an instance. undefined stands for the global one
 	 */
 	interface TempConfig {
-		locale?: string;
-		timezone?: string;
-		weekStartDay?: WeekStartDay;
+		locale?: string | undefined;
+		timezone?: string | undefined;
+		weekStartDay?: WeekStartDay | undefined;
 	}
 
 	/**
@@ -633,12 +681,26 @@ declare namespace KkDate {
 		/**
 		 * Enable or disable caching. Left out (or null), it stays as it is
 		 */
-		status?: boolean | null;
+		status?: boolean | null | undefined;
 		/**
 		 * Time to live in whole seconds, above 0 (Infinity: entries never expire). Left out (or null), it
 		 * stays as it is
 		 */
-		defaultTtl?: number | null;
+		defaultTtl?: number | null | undefined;
+	}
+
+	/**
+	 * What prepare() prepares besides the global settings
+	 */
+	interface PrepareOptions {
+		/**
+		 * IANA timezone identifiers
+		 */
+		timezones?: readonly string[] | null | undefined;
+		/**
+		 * BCP 47 language tags
+		 */
+		locales?: readonly string[] | null | undefined;
 	}
 
 	/**
@@ -713,14 +775,16 @@ declare namespace KkDate {
 	/**
 	 * Configure global settings
 	 * @param options - Configuration options
+	 * @returns true
+	 * @throws Error if a setting is wrong or misspelt; nothing changes then
 	 */
-	function config(options: GlobalConfigOptions): boolean;
+	function config(options?: GlobalConfigOptions): boolean;
 
 	/**
 	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
 	 * @param time - A whole number, also zero or negative
 	 * @param type - Time unit
-	 * @throws Error('Invalid time') for a fraction or what is no number
+	 * @throws Error('Invalid time') for a fraction or what is no number, Error('Invalid type') for an unknown unit
 	 */
 	function duration(time: number, type: PeriodUnit): DurationResult;
 
@@ -729,13 +793,15 @@ declare namespace KkDate {
 	 * language, and the offsets of timezones from a year ago to a year ahead. In Node.js most of this happens on
 	 * its own for the global settings after the application has started
 	 * @param options - Timezones and locales that will be displayed, besides the global ones
+	 * @returns true
 	 * @throws Error if a timezone does not exist or a locale is not a language tag
 	 */
-	function prepare(options?: { timezones?: string[]; locales?: string[] }): boolean;
+	function prepare(options?: PrepareOptions | null): boolean;
 
 	/**
 	 * Turns the cache of parsed texts on or off, and sets its time to live. Without options it turns it off
 	 * @param options - Caching options
+	 * @returns true
 	 * @throws Error if an option is wrong or misspelt; nothing changes then
 	 */
 	function caching(options?: CachingOptions): boolean;
@@ -756,7 +822,7 @@ declare namespace KkDate {
 	 * Accepts every predefined template plus any display-token template the formatter
 	 * understands (e.g. 'DD/MM/YYYY HH:mm'); templates with no recognizable token throw.
 	 *
-	 * @param date_string - Date string to validate
+	 * @param date_string - Date string to validate. A number is converted to one; undefined and null are not valid
 	 * @param template - Format template
 	 * @param is_strict - Adds moment-strict semantics on top of the shape check: 4-digit years
 	 * 1700-2199, real calendar days incl. leap years, hours 00-23 plus exactly 24:00[:00], no :ss tail
@@ -764,12 +830,13 @@ declare namespace KkDate {
 	 * matches the date (also as the number d), two-digit DD, no leading zero on D/M/H/h/m/s, the ordinal suffix on Do, week
 	 * numbers that exist in their week-year and UTC offsets within ±14:00. Defaults to false.
 	 */
-	function isValid(date_string: string | number, template: FormatType | (string & {}), is_strict?: boolean): boolean;
+	function isValid(date_string: string | number | null | undefined, template: FormatType | (string & {}), is_strict?: boolean): boolean;
 
 	/**
 	 * Get timezone information
 	 * @param timezone - IANA timezone identifier
-	 * @param date - Date for which to get info
+	 * @param date - Date for which to get info (optional; defaults to now)
+	 * @throws Error('Failed to get timezone info for …') for a timezone the engine does not know
 	 */
 	function getTimezoneInfo(timezone: string, date?: DateInput): TimezoneInfo;
 
@@ -792,29 +859,31 @@ declare namespace KkDate {
 	/**
 	 * Check if date is in DST for timezone: the offset is larger than the standard one, and the clocks go
 	 * back again (a change that stays is a new standard time)
-	 * @param timezone - IANA timezone identifier
+	 * @param timezone - IANA timezone identifier. For one the engine does not know, the result is false
 	 * @param date - Date to check (optional; defaults to now)
 	 */
 	function isDST(timezone: string, date?: DateInput): boolean;
 
 	/**
-	 * Get timezone abbreviation
-	 * @param timezone - IANA timezone identifier
-	 * @param date - Date for abbreviation
+	 * Get timezone abbreviation ('EDT'), for many timezones an offset ('GMT+3')
+	 * @param timezone - IANA timezone identifier. One the engine does not know is returned as it is
+	 * @param date - Date for abbreviation (optional; defaults to now)
 	 */
 	function getTimezoneAbbreviation(timezone: string, date?: DateInput): string;
 
 	/**
 	 * Check if timezone is valid
-	 * @param timezone - IANA timezone identifier
-	 * @throws Error if timezone is invalid
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
+	 * @returns true
+	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	function checkTimezone(timezone: string): boolean;
 
 	/**
 	 * Get timezone offset in milliseconds
 	 * @param timezone - IANA timezone identifier
-	 * @param date - Date for which to get offset
+	 * @param date - Date for which to get offset (optional; defaults to now)
+	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	function getTimezoneOffset(timezone: string, date?: DateInput): number;
 
@@ -838,6 +907,7 @@ declare namespace KkDate {
 	/**
 	 * Set the user timezone: the default source zone of convertToTimezone() (nothing else uses it)
 	 * @param timezone - IANA timezone identifier
+	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	function setUserTimezone(timezone: string): void;
 }
