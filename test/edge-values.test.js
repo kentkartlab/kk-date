@@ -267,10 +267,10 @@ test('fractions of a month next to the end of the range', () => {
 });
 
 test('getTimezoneInfo() looks at the year on the clock of the timezone', () => {
-	// Istanbul left daylight saving time on UTC+3 in 2016: 2017 has no other offset
-	const info = (iso) => kk_date.getTimezoneInfo('Europe/Istanbul', new Date(iso));
-	expect(info('2016-12-31T20:59:59Z')).toMatchObject({ standardOffset: 2 * 3600000, daylightOffset: 3 * 3600000 });
-	expect(info('2016-12-31T21:00:00Z')).toMatchObject({ standardOffset: 3 * 3600000, daylightOffset: 3 * 3600000 });
+	// The last daylight saving time of Brazil ended in February 2019: 2020 has none
+	const info = (iso) => kk_date.getTimezoneInfo('America/Sao_Paulo', new Date(iso));
+	expect(info('2020-01-01T02:59:59Z')).toMatchObject({ standardOffset: -3 * 3600000, daylightOffset: -2 * 3600000 });
+	expect(info('2020-01-01T03:00:00Z')).toMatchObject({ standardOffset: -3 * 3600000, daylightOffset: -3 * 3600000 });
 });
 
 test('getTimezoneInfo() of the years 0-99 does not look at 1900-1999', () => {

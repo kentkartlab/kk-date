@@ -1,0 +1,427 @@
+{
+	"about": "The isdst flag of the IANA time zone database, version 2026b, compiled with zic, for the years 1970-2022. types: [offset in minutes, isdst, isdst in the form rearguard when it is another one]. times: minutes since the entry before (base 36), index of the type",
+	"zones": {
+		"Africa/Algiers": {
+			"types": [[0, 0], [60, 1], [60, 0], [120, 1]],
+			"times": "0:0 etac:1 4r40:0 1r7lo:1 56mc:2 4r5o:3 5m9o:2 cb8o:0 5m9o:1 5u1o:0 5m6c:2"
+		},
+		"Africa/Bissau": { "types": [[-60, 0], [0, 0]], "times": "0:0 1kcxo:1" },
+		"Africa/Cairo": {
+			"types": [[120, 0], [180, 1]],
+			"times": "0:0 3pac:1 4q1o:0 6jic:1 4q1o:0 6kmc:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6kmc:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6kmc:1 4q1o:0 6jic:1 4q1o:0 95yc:1 23lo:0 8ric:1 2i1o:0 6kmc:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6kmc:1 4q1o:0 6p2c:1 4kho:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6kmc:1 4q1o:0 6jic:1 4q1o:0 6jic:1 4q1o:0 6g4o:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6p5o:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6p5o:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4jac:0 6p5o:1 43qc:0 74po:1 3vyc:0 7cho:1 3o6c:0 7s1o:1 36ec:0 xdo:1 nac:0 14u1o:1 1amc:0 12xo:1 1q6c:0"
+		},
+		"Africa/Casablanca": {
+			"types": [[0, 0], [60, 1], [60, 0], [60, 0, 1], [0, 1, 0]],
+			"times": "0:0 1ego0:1 24mc:0 irlo:1 2u6c:0 8fdo:1 4mmc:0 7ldo:1 1z2c:0 1raxo:2 k8uc:0 70opo:1 2u6c:0 8fdo:1 2hyc:0 7u9o:1 30uc:0 7cho:1 3o6c:0 8fh0:1 2j40:0 yg0:1 19k0:0 6hc0:1 25s0:0 11s0:1 2eo0:0 4r40:1 2s00:0 12w0:1 2mg0:0 4r40:1 2dk0:0 12w0:1 30w0:0 4r40:1 25s0:0 12w0:1 3gg0:0 4jc0:1 1q80:0 1ao0:1 3o80:0 4jc0:1 1ig0:0 12w0:1 43s0:3 5u00:4 12w0:3 9q00:4 1ao0:3 9q00:4 12w0:3 9q00:4 1ao0:3"
+		},
+		"Africa/Ceuta": {
+			"types": [[0, 0], [60, 1], [60, 0], [120, 1]],
+			"times": "0:0 1ego0:1 24mc:0 irlo:1 2u6c:0 8fdo:1 4mmc:0 7ldo:1 1z2c:0 1raxo:2 mypo:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5u00:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2"
+		},
+		"Africa/El_Aaiun": {
+			"types": [[-60, 0], [0, 0], [60, 1], [60, 0, 1], [0, 1, 0]],
+			"times": "0:0 1yu1o:1 iuc:2 2u6c:1 8fdo:2 4mmc:1 7ldo:2 1z2c:1 9c8ho:2 2u6c:1 8fdo:2 2hyc:1 7u9o:2 30uc:1 7cho:2 3o6c:1 8fh0:2 2j40:1 yg0:2 19k0:1 6hc0:2 25s0:1 11s0:2 2eo0:1 4r40:2 2s00:1 12w0:2 2mg0:1 4r40:2 2dk0:1 12w0:2 30w0:1 4r40:2 25s0:1 12w0:2 3gg0:1 4jc0:2 1q80:1 1ao0:2 3o80:1 4jc0:2 1ig0:1 12w0:2 43s0:3 5u00:4 12w0:3 9q00:4 1ao0:3 9q00:4 12w0:3 9q00:4 1ao0:3"
+		},
+		"Africa/Johannesburg": { "types": [[120, 0]], "times": "0:0" },
+		"Africa/Juba": {
+			"types": [[120, 0], [180, 1], [180, 0]],
+			"times": "0:0 3p8o:1 55ic:0 62xo:1 56mc:0 641o:1 56mc:0 61to:1 57qc:0 60po:1 58uc:0 5zlo:1 59yc:0 5yho:1 5c6c:0 5w9o:1 5dac:0 62xo:1 56mc:0 61to:1 57qc:0 60po:1 59yc:0 5yho:1 5b2c:0 5xdo:1 5c6c:0 5w9o:1 5dac:0 62xo:1 57qc:0 60po:1 58uc:0 4gnxo:2 6l9mc:0"
+		},
+		"Africa/Khartoum": {
+			"types": [[120, 0], [180, 1], [180, 0]],
+			"times": "0:0 3p8o:1 55ic:0 62xo:1 56mc:0 641o:1 56mc:0 61to:1 57qc:0 60po:1 58uc:0 5zlo:1 59yc:0 5yho:1 5c6c:0 5w9o:1 5dac:0 62xo:1 56mc:0 61to:1 57qc:0 60po:1 59yc:0 5yho:1 5b2c:0 5xdo:1 5c6c:0 5w9o:1 5dac:0 62xo:1 57qc:0 60po:1 58uc:0 4gnxo:2 5klmc:0"
+		},
+		"Africa/Tripoli": {
+			"types": [[120, 0], [60, 0], [120, 1]],
+			"times": "0:0 3r9wo:1 2s1o:2 5nac:1 5m9o:2 5nac:1 5ndo:2 5nac:1 5rto:2 5hqc:1 5plo:2 5m6c:1 5k1o:2 5nac:1 5ndo:2 5nac:1 5m9o:2 5nac:1 6mxo:0 2092c:1 5qpo:2 5nac:0 4q8zc:1 4ag0:2 6hc0:0"
+		},
+		"Africa/Tunis": {
+			"types": [[60, 0], [120, 1]],
+			"times": "0:0 2alac:1 4jc0:0 6rc0:1 4q00:0 30zc0:1 3kw0:0 5m80:1 5m80:0 6rc0:1 4ow0:0 4kew0:1 4oxo:0 5gpo:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0"
+		},
+		"Africa/Windhoek": {
+			"types": [[120, 0], [60, 1, 0], [120, 0, 1]],
+			"times": "0:0 7kzoo:1 55p0:2 6hac:1 4r5o:2 6p2c:1 4jdo:2 6p2c:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6p2c:1 4jdo:2 6p2c:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6p2c:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6p2c:1 4jdo:2 6p2c:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 6hac:1 4r5o:2 1kj0:0"
+		},
+		"America/Anchorage": {
+			"types": [[-600, 0], [-540, 1], [-540, 0], [-480, 1]],
+			"times": "0:0 3kc0:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:2 5m80:3 5m6c:2 5m9o:3 5m6c:2 5m9o:3 5m6c:2 4yxo:3 69ic:2 4yxo:3 6hac:2 4r5o:3 6hac:2 4r5o:3 6hac:2 4yxo:3 69ic:2 4yxo:3 69ic:2 4yxo:3 6hac:2 4r5o:3 6hac:2 4r5o:3 6hac:2 4yxo:3 69ic:2 4yxo:3 69ic:2 4yxo:3 69ic:2 4yxo:3 6hac:2 4r5o:3 6hac:2 4r5o:3 6hac:2 4yxo:3 69ic:2 4yxo:3 69ic:2 4yxo:3 6hac:2 4r5o:3 6hac:2 4r5o:3 6hac:2 43to:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 43to:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 43to:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 3w1o:3 7cec:2 43to:3 7cec:2 3w1o:3 7cec:2"
+		},
+		"America/Argentina/Buenos_Aires": {
+			"types": [[-180, 0], [-120, 1], [-180, 1]],
+			"times": "0:0 19rx0:1 30uc:0 4kg1o:1 2wec:0 6wxo:1 4bic:0 74po:1 43qc:0 74po:1 43qc:0 74po:1 4bic:0 223to:2 4ow0:0 2g7k0:1 2dic:0 6p5o:1 4jac:0"
+		},
+		"America/Argentina/San_Juan": {
+			"types": [[-180, 0], [-120, 1], [-240, 0], [-180, 1]],
+			"times": "0:0 19rx0:1 30uc:0 4kg1o:1 2wec:0 6wxo:1 4bic:0 74po:1 41ic:2 22jc:0 54ec:1 43qc:0 74po:1 4bic:0 223to:3 4ow0:0 1bu80:2 1p5o:0 12o6c:1 2dic:0"
+		},
+		"America/Asuncion": {
+			"types": [[-240, 0], [-180, 0], [-180, 1]],
+			"times": "0:0 uzqo:1 gvqc:0 gwxo:2 4ouc:0 6lto:2 4nqc:0 6lto:2 4nqc:0 6lto:2 5m6c:0 5ndo:2 5nac:0 5ndo:2 5m6c:0 5ndo:2 5m6c:0 5ndo:2 5m6c:0 5ndo:2 5nac:0 5ndo:2 5m6c:0 5ndo:2 5m6c:0 5ndo:2 5m6c:0 5ndo:2 5nac:0 5ndo:2 5m6c:0 6apo:2 4yuc:0 5ndo:2 5m6c:0 5sxo:2 4jac:0 6q9o:2 5gmc:0 5oho:2 4lic:0 6o1o:2 4kec:0 6p5o:2 4ouc:0 6rdo:2 4bic:0 6wxo:2 4jac:0 6p5o:2 4r2c:0 6hdo:2 4r2c:0 6hdo:2 4r2c:0 6p5o:2 5m6c:0 4jdo:2 6p2c:0 4r5o:2 6hac:0 61to:2 4jac:0 6p5o:2 4jac:0 6p5o:2 4jac:0 6wxo:2 4bic:0 6wxo:2 4bic:0 6wxo:2 5eec:0 5eho:2 5tyc:0 5eho:2 5tyc:0 5m9o:2 56mc:0 61to:2 56mc:0 61to:2 56mc:0 61to:2 5eec:0 5u1o:2 5eec:0 5u1o:2 5eec:0 61to:2 56mc:0 61to:2 56mc:0 61to:2 5eec:0 5u1o:2 5eec:0 5u1o:2"
+		},
+		"America/Cancun": {
+			"types": [[-360, 0], [-300, 0], [-300, 1], [-240, 1]],
+			"times": "0:0 3r3pc:1 bjf0:0 45g50:2 69ic:0 4yxo:2 69ic:1 4yw0:3 3o6c:2 2ldo:0 4yxo:2 6hac:0 4r5o:2 6hac:0 5u1o:2 4jac:0 5u1o:2 69ic:0 4yxo:2 69ic:0 4yxo:2 6hac:0 4r5o:2 6hac:0 4r5o:2 6hac:0 4r5o:2 6hac:0 4yxo:2 69ic:0 4yxo:2 69ic:0 4yxo:2 6hac:0 4r5o:2 6hac:0 4r5o:2 6hac:0 4yxo:2 69ic:0 4yxo:2 69ic:0 30xo:1"
+		},
+		"America/Caracas": {
+			"types": [[-240, 0], [-270, 0]],
+			"times": "0:0 bvnvo:1 2mmo0:0"
+		},
+		"America/Chicago": {
+			"types": [[-360, 0], [-300, 1]],
+			"times": "0:0 3k5c:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Ciudad_Juarez": {
+			"types": [[-360, 0], [-300, 1], [-360, 1], [-420, 0]],
+			"times": "0:0 8839c:1 69ic:0 4yxo:1 69ic:0 4yzc:2 69ic:3 4yxo:2 6hac:3 4r5o:2 6hac:3 5u1o:2 4jac:3 5u1o:2 69ic:3 4yxo:2 69ic:3 4yxo:2 6hac:3 4r5o:2 6hac:3 4r5o:2 6hac:3 4r5o:2 6hac:3 4yxo:2 69ic:3 4yxo:2 69ic:3 4blo:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 43to:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 43to:2 7cec:3 3w1o:2 74mc:0 yco:3"
+		},
+		"America/Costa_Rica": {
+			"types": [[-360, 0], [-300, 1]],
+			"times": "0:0 2v5m0:1 30uc:0 87lo:1 30uc:0 3bvlo:1 512c:0 67do:1 1rac:0"
+		},
+		"America/Dawson_Creek": {
+			"types": [[-480, 0], [-420, 1], [-420, 0]],
+			"times": "0:0 3k8o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 3ric:2"
+		},
+		"America/Denver": {
+			"types": [[-420, 0], [-360, 1]],
+			"times": "0:0 3k70:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Fort_Nelson": {
+			"types": [[-480, 0], [-420, 1], [-420, 0]],
+			"times": "0:0 3k8o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:2"
+		},
+		"America/Grand_Turk": {
+			"types": [[-300, 0], [-240, 1], [-240, 0]],
+			"times": "0:0 2x3no:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:2 xx40:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Halifax": {
+			"types": [[-240, 0], [-180, 1]],
+			"times": "0:0 3k20:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Havana": {
+			"types": [[-300, 0], [-240, 1]],
+			"times": "0:0 3k0c:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 4yuc:0 69lo:1 4zyc:0 68ho:1 512c:0 67do:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5u1o:1 4r2c:0 4yxo:1 6hac:0 4r5o:1 6hac:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4yuc:0 69lo:1 4yuc:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 5eho:1 61qc:0 5eho:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5m80:0 5m80:1 5u00:0 56o0:1 6hc0:0 4r40:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4yw0:1 69k0:0 4yw0:1 69k0:0 4r40:1 t600:0 43s0:1 74o0:0 4bk0:1 6ww0:0 43s0:1 74o0:0 4bk0:1 74o0:0 4bk0:1 7cg0:0 4bk0:1 6p40:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 43s0:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 43s0:1 7cg0:0 3w00:1 7cg0:0"
+		},
+		"America/Indiana/Vincennes": {
+			"types": [[-300, 0], [-240, 1], [-300, 1], [-360, 0]],
+			"times": "0:0 3k3o:1 5m6c:0 b3h5o:2 6hc0:3 43to:2 7cec:0 3w00:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Kentucky/Louisville": {
+			"types": [[-300, 0], [-240, 1], [-300, 1]],
+			"times": "0:0 3k3o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:2 92o0:0 3o80:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Los_Angeles": {
+			"types": [[-480, 0], [-420, 1]],
+			"times": "0:0 3k8o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Managua": {
+			"types": [[-360, 0], [-300, 0], [-300, 1]],
+			"times": "0:0 11je0:1 k8uc:0 1a0po:2 31yc:0 86ho:2 31yc:0 3lwwc:1 88fo:0 321o:1 193ac:0 2l8po:2 5eec:0 6hh0:2 4r0o:0"
+		},
+		"America/Mexico_City": {
+			"types": [[-360, 0], [-300, 1]],
+			"times": "0:0 8839c:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 5u1o:1 4jac:0 5u1o:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0"
+		},
+		"America/Montevideo": {
+			"types": [[-180, 0], [-120, 1], [-90, 1], [-150, 1]],
+			"times": "0:0 3it0:1 1jic:0 kyho:1 2lac:0 gupo:2 1q5i:3 5eho:0 3ggu:1 30uc:0 jg1o:1 2dic:0 8fdo:1 2t2c:0 8uxo:1 2dic:0 1q9o:1 9xqc:0 2fbdo:1 2cec:0 8uxo:1 2lac:0 7cho:1 3o6c:0 7cho:1 43qc:0 7cho:1 3vyc:0 74po:1 43qc:0 3ma1o:1 5u1o:0 61to:1 4r2c:0 69lo:1 4yuc:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4yuc:0 69lo:1 4yuc:0 69lo:1 4yuc:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0"
+		},
+		"America/New_York": {
+			"types": [[-300, 0], [-240, 1]],
+			"times": "0:0 3k3o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Nuuk": {
+			"types": [[-180, 0], [-120, 1]],
+			"times": "0:0 37ooc:1 5e9c:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"America/Ojinaga": {
+			"types": [[-360, 0], [-300, 1], [-360, 1], [-420, 0]],
+			"times": "0:0 8839c:1 69ic:0 4yxo:1 69ic:0 4yzc:2 69ic:3 4yxo:2 6hac:3 4r5o:2 6hac:3 5u1o:2 4jac:3 5u1o:2 69ic:3 4yxo:2 69ic:3 4yxo:2 6hac:3 4r5o:2 6hac:3 4r5o:2 6hac:3 4r5o:2 6hac:3 4yxo:2 69ic:3 4yxo:2 69ic:3 4blo:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 43to:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 3w1o:2 7cec:3 43to:2 7cec:3 3w1o:2 74mc:0"
+		},
+		"America/Port-au-Prince": {
+			"types": [[-300, 0], [-240, 1]],
+			"times": "0:0 46gwc:1 5eec:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yzc:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4yw0:1 69k0:0 4yw0:1 69k0:0 4yw0:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4yw0:1 69k0:0 4yw0:1 69k0:0 2btqc:1 6hac:0 4r5o:1 6hac:0 1ohx0:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 fc9o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Punta_Arenas": {
+			"types": [[-180, 1], [-240, 0], [-180, 0]],
+			"times": "0:0 2ot0:1 61to:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 69lo:0 4yuc:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 5m6c:1 5m9o:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 5u1o:0 5eec:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 56mc:1 61to:0 4r2c:1 61to:0 5tyc:1 5u1o:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 56mc:1 61to:0 4r2c:1 6hdo:0 5eec:1 5u1o:0 6hac:1 38po:0 7ryc:1 3w1o:0 7cec:1 43to:0 74mc:1 43to:0 j0ec:1 2t5o:0 3gec:2"
+		},
+		"America/Resolute": {
+			"types": [[-360, 0], [-300, 1], [-300, 0]],
+			"times": "0:0 q8tc:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:2 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:2 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Santiago": {
+			"types": [[-180, 1], [-240, 0]],
+			"times": "0:0 2ot0:1 61to:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 69lo:0 4yuc:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 5m6c:1 5m9o:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 5u1o:0 5eec:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 56mc:1 61to:0 4r2c:1 61to:0 5tyc:1 5u1o:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 56mc:1 61to:0 4r2c:1 6hdo:0 5eec:1 5u1o:0 6hac:1 38po:0 7ryc:1 3w1o:0 7cec:1 43to:0 74mc:1 43to:0 j0ec:1 2t5o:0 8fac:1 2t5o:0 8fac:1 2t5o:0 7cec:1 4r5o:0 6hac:1 4r5o:0 6hac:1 4r5o:0 6hac:1 4yxo:0"
+		},
+		"America/Sao_Paulo": {
+			"types": [[-180, 0], [-120, 1]],
+			"times": "0:0 4yit0:1 43qc:0 6wxo:1 3gec:0 7t5o:1 38mc:0 7s1o:1 38mc:0 7zto:1 3o6c:0 7s1o:1 3o6c:0 7k9o:1 3gec:0 7zto:1 30uc:0 7zto:1 3vyc:0 7cho:1 3vyc:0 7cho:1 3o6c:0 7cho:1 43qc:0 75to:1 4i6c:0 6wxo:1 43qc:0 6wxo:1 4jac:0 6wxo:1 43qc:0 7cho:1 3vyc:0 7zto:1 38mc:0 7k9o:1 3o6c:0 821o:1 3e6c:0 7cho:1 3vyc:0 7zto:1 3gec:0 74po:1 3vyc:0 7k9o:1 3o6c:0 7k9o:1 3vyc:0 7cho:1 3vyc:0 7cho:1 43qc:0 7cho:1 3o6c:0 7k9o:1 3o6c:0 7k9o:1 3vyc:0 7cho:1 3vyc:0 7cho:1 3vyc:0 7cho:1 3vyc:0 7zto:1 38mc:0"
+		},
+		"America/Scoresbysund": {
+			"types": [[-120, 0], [-60, 1], [0, 1], [-60, 0]],
+			"times": "0:0 37omo:1 5eg0:0 5m4o:2 5m6c:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5u00:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5u00:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3"
+		},
+		"America/St_Johns": {
+			"types": [[-210, 0], [-150, 1], [-90, 1]],
+			"times": "0:0 3k16:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yud:1 69ic:0 4yxo:2 6h8o:0 4r7c:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7chn:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Tijuana": {
+			"types": [[-480, 0], [-420, 1]],
+			"times": "0:0 3k8o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 25to:1 92mc:0 3o9o:1 7k6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4blo:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Toronto": {
+			"types": [[-300, 0], [-240, 1]],
+			"times": "0:0 3k3o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0"
+		},
+		"America/Whitehorse": {
+			"types": [[-480, 0], [-420, 1], [-420, 0]],
+			"times": "0:0 38c8o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5eho:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4yxo:1 69ic:0 4yxo:1 69ic:0 4yxo:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 43to:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cec:0 3w1o:1 7cb0:2"
+		},
+		"Antarctica/Mawson": {
+			"types": [[360, 0], [300, 0]],
+			"times": "0:0 cgltc:1"
+		},
+		"Antarctica/Macquarie": {
+			"types": [[660, 1], [600, 0]],
+			"times": "0:0 20yo:1 74o0:0 4bk0:1 74o0:0 3o80:1 7k80:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 43s0:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 7cg0:0 4r40:1 6p40:0 4jc0:1 6p40:0 3w00:1 7cg0:0 3w00:1 7cg0:0 3w00:1 74o0:0 4jc0:1 6ww0:0 4jc0:1 6ww0:0 4bk0:1 6ww0:0 4bk0:1 6ww0:0 4r40:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 4r40:0 6hc0:1 61s0:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5m80:0 5eg0:1 61s0:0 5m80:1 5m80:0 5m80:1 5m80:0 guo0:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0"
+		},
+		"Antarctica/Palmer": {
+			"types": [[-180, 0], [-120, 1], [-240, 0], [-180, 1]],
+			"times": "0:0 19rx0:1 30uc:0 2i6po:2 501o:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 5m6c:2 5m9o:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 5u1o:3 5eec:2 6p5o:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 56mc:2 61to:3 4r2c:2 61to:3 5tyc:2 5u1o:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 56mc:2 61to:3 4r2c:2 6hdo:3 5eec:2 5u1o:3 6hac:2 38po:3 7ryc:2 3w1o:3 7cec:2 43to:3 74mc:2 43to:3 j0ec:2 2t5o:3 3gec:0"
+		},
+		"Antarctica/Troll": {
+			"types": [[0, 0], [120, 1]],
+			"times": "0:0 b16xo:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Asia/Almaty": {
+			"types": [[360, 0], [420, 1], [360, 1], [300, 0]],
+			"times": "0:0 3is60:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0"
+		},
+		"Asia/Amman": {
+			"types": [[120, 0], [180, 1], [180, 0]],
+			"times": "0:0 12n0o:1 3lyc:0 6jlo:1 4pyc:0 6jlo:1 4pyc:0 6kpo:1 5oec:0 5l5o:1 4pyc:0 6iho:1 4pyc:0 21axo:1 5nac:0 5plo:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 6kpo:1 4nqc:0 69lo:1 4yuc:0 5zlo:1 512c:0 61to:1 5eec:0 5m9o:1 5m6c:0 5m9o:1 56mc:0 69lo:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 8ts0:1 2mg0:0 5sw0:1 5nc0:0 5l40:1 5nc0:0 5m80:1 5m80:0 5m80:1 6hc0:0 4r40:1 69k0:0 56o0:1 5m80:0 5m80:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 jfyc:0 30xo:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 3o80:1 7k80:2"
+		},
+		"Asia/Baghdad": {
+			"types": [[180, 0], [240, 1]],
+			"times": "0:0 3uz70:1 4pyc:0 5l5o:1 5oec:0 5ndo:1 5nac:0 5m9o:1 5l5o:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5nfc:1 5nc0:0 5nc0:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5nc0:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5nc0:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5nc0:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0 5m80:1 5nc0:0"
+		},
+		"Asia/Beirut": {
+			"types": [[120, 0], [180, 1]],
+			"times": "0:0 rv8o:1 346c:0 6jlo:1 4pyc:0 6jlo:1 4pyc:0 6jlo:1 4pyc:0 6kpo:1 4pyc:0 6jlo:1 4pyc:0 6iho:1 4pyc:0 1qypo:1 56mc:0 62xo:1 56mc:0 62xo:1 56mc:0 62xo:1 56mc:0 72ho:1 486c:0 6cxo:1 4wmc:0 62xo:1 56mc:0 62xo:1 56mc:0 641o:1 4tac:0 5eho:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5u1o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0"
+		},
+		"Asia/Damascus": {
+			"types": [[120, 0], [180, 1], [180, 0]],
+			"times": "0:0 3pc0:1 4pyc:0 6jlo:1 4pyc:0 6kpo:1 4pyc:0 6jlo:1 4pyc:0 6jlo:1 4pyc:0 6jlo:1 4pyc:0 6kpo:1 4pyc:0 6jlo:1 3smc:0 7gxo:1 3smc:0 1fvto:1 5eec:0 5w9o:1 5eec:0 fixo:1 792c:0 4exo:1 7j2c:0 475o:1 73ic:0 4nto:1 5oec:0 5m9o:1 5m6c:0 5nac:1 5nac:0 5v5o:1 5fic:0 5flo:1 5nac:0 5sxo:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5nac:0 5l5o:1 5oec:0 5k1o:1 5pic:0 5m9o:1 5nac:0 5ndo:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5dac:0 5u1o:1 6p2c:0 4r5o:1 6iec:0 4i9o:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:2"
+		},
+		"Asia/Dhaka": {
+			"types": [[360, 0], [420, 1]],
+			"times": "0:0 ccwcc:1 60o0:0"
+		},
+		"Asia/Dubai": { "types": [[240, 0]], "times": "0:0" },
+		"Asia/Famagusta": {
+			"types": [[120, 0], [180, 1], [180, 0]],
+			"times": "0:0 1ni4o:1 5m6c:0 6o1o:1 4lic:0 5ddo:1 5eec:0 5u1o:1 5nac:0 5l5o:1 5m6c:0 5u1o:1 5eec:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5u1o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 6hh0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 535c:2 cueo:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Asia/Gaza": {
+			"types": [[120, 0], [180, 1]],
+			"times": "0:0 1ev0o:1 30uc:0 5u1o:1 43qc:0 1jixo:1 1ao0:0 151s0:1 3gg0:0 74o0:1 4bic:0 7zto:1 3gec:0 6sho:1 4nqc:0 6hdo:1 4jac:0 7cho:1 3vyc:0 69lo:1 4r2c:0 6hdo:1 4yuc:0 6hdo:1 4yuc:0 6f5o:1 4tac:0 6f5o:1 4lic:0 6mxo:1 4tac:0 6mxo:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 6hc0:1 5m6c:0 5u1o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 56o0:0 61s0:1 5b5o:0 5iuc:1 5dac:0 5w9o:1 53do:0 62uc:1 4r2c:0 6hdo:1 4yw0:0 6ao1:1 486b:0 76xp:1 3rib:0 7gxo:1 5eg0:0 5u00:1 5m6c:0 5m9o:1 6hac:0 4s9o:1 6g80:0 4s9o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4q00:1 6iec:0 4r5o:1 6hc0:0 4r40:1 6o00:0 4lk0:1 6o1o:0"
+		},
+		"Asia/Hong_Kong": {
+			"types": [[480, 0], [540, 1]],
+			"times": "0:0 3bsi:1 5m6c:0 5m9o:1 5m6c:0 5m9o:1 5tyc:0 5m9o:1 5m6c:0 25to:1 92mc:0 5m9o:1 5m6c:0 5m9o:1 5m6c:0 sy9o:1 4yuc:0"
+		},
+		"Asia/Jerusalem": {
+			"types": [[120, 0], [180, 1]],
+			"times": "0:0 1ev0o:1 30uc:0 5u1o:1 43qc:0 1jixo:1 1ao0:0 151s0:1 3gg0:0 74o0:1 4bic:0 7zto:1 3gec:0 6sho:1 4nqc:0 6hdo:1 4jac:0 7cho:1 3vyc:0 69lo:1 4r2c:0 6hdo:1 4yuc:0 6hdo:1 4yuc:0 6f5o:1 4tac:0 6f5o:1 4lic:0 6mxo:1 4tac:0 5zlo:1 5pic:0 5qpo:1 5gmc:0 5rto:1 58uc:0 6f90:1 4r2c:0 6wxo:1 5eco:0 5plo:1 56mc:0 5qpo:1 5xac:0 5b5o:1 5tyc:0 5rto:1 56mc:0 5wbc:1 5w6c:0 5c9o:1 5oec:0 5k1o:1 58uc:0 5zlo:1 5w6c:0 5c9o:1 5oec:0 5k1o:1 58uc:0 67do:1 5oec:0 5k1o:1 5gmc:0 5rto:1 6jic:0 4oxo:1 6jic:0 4oxo:1 6jic:0 4oxo:1 6rac:0 4h5o:1 6rac:0 4h5o:1 6rac:0 4oxo:1 6jic:0 4oxo:1 6jic:0 4oxo:1 6rac:0 4h5o:1 6rac:0"
+		},
+		"Asia/Kamchatka": {
+			"types": [[720, 0], [780, 1], [720, 1], [660, 0]],
+			"times": "0:0 3irw0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:2 6p5o:3 4jc0:0"
+		},
+		"Asia/Karachi": {
+			"types": [[300, 0], [360, 1]],
+			"times": "0:0 a3p3o:1 5m6c:0 1rqho:1 4pyc:0 53do:1 666c:0"
+		},
+		"Asia/Kolkata": { "types": [[330, 0]], "times": "0:0" },
+		"Asia/Manila": {
+			"types": [[480, 0], [540, 1]],
+			"times": "0:0 29kao:1 5hqc:0 3ypto:1 24mc:0"
+		},
+		"Asia/Novosibirsk": {
+			"types": [[420, 0], [480, 1], [420, 1], [360, 0]],
+			"times": "0:0 3is4c:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 1q30:2 3w6o:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:0 14eec:3 jnto:0"
+		},
+		"Asia/Pyongyang": {
+			"types": [[540, 0], [510, 0]],
+			"times": "0:0 ea8x0:1 uog0:0"
+		},
+		"Asia/Qostanay": {
+			"types": [[300, 0], [360, 1], [360, 0], [300, 1], [240, 0]],
+			"times": "0:0 3is7o:1 5nac:2 5m80:1 5nc0:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:3 5m9o:4 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:2"
+		},
+		"Asia/Seoul": {
+			"types": [[540, 0], [600, 1]],
+			"times": "0:0 5flwc:1 4r40:0 6hc0:1 4r40:0"
+		},
+		"Asia/Shanghai": {
+			"types": [[480, 0], [540, 1]],
+			"times": "0:0 545q0:1 43qc:0 6hdo:1 4r2c:0 6p5o:1 4jac:0 6p5o:1 4r2c:0 6hdo:1 4r2c:0 6hdo:1 4r2c:0"
+		},
+		"Asia/Tbilisi": {
+			"types": [[240, 0], [300, 1], [240, 1], [180, 0]],
+			"times": "0:0 3is9c:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 5m4o:2 5m6c:3 5m9o:2 5m6c:3 5m9o:2 5m6c:0 5m80:1 5m6c:0 5u1o:1 hpqc:0 4r5o:1 6hac:0 4r5o:1 6p2c:0 4jdo:1 6p2c:0 4jdo:1 6p2c:0 4r5o:1 6hac:0 4r5o:1 6hac:0 4r5o:1 2t2c:2 3w6o:3 4jc0:0"
+		},
+		"Asia/Tehran": {
+			"types": [[210, 0], [270, 1], [240, 0], [300, 1]],
+			"times": "0:0 29dsi:1 6ko0:2 4s8u:3 43s0:2 30w0:0 62wu:1 3jqc:0 5oho:1 5qmc:0 3bkho:1 4dqc:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 s49o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5l5o:1 5oec:0 5m9o:1 5oec:0 5l5o:1 5oec:0"
+		},
+		"Asia/Tokyo": { "types": [[540, 0]], "times": "0:0" },
+		"Asia/Tomsk": {
+			"types": [[420, 0], [480, 1], [420, 1], [360, 0]],
+			"times": "0:0 3is4c:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 yg0:2 5ixo:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:0 14eec:3 hxlo:0"
+		},
+		"Asia/Ulaanbaatar": {
+			"types": [[420, 0], [480, 0], [540, 1]],
+			"times": "0:0 2i6cc:1 1n4uc:2 5nac:1 5ndo:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5tyc:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5u1o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 t510:2 4r2c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5m6c:1 5m9o:2 5tyc:1 2nplo:2 5m30:1 5md0:2 5m30:1"
+		},
+		"Asia/Vladivostok": {
+			"types": [[600, 0], [660, 1], [600, 1], [540, 0], [660, 0]],
+			"times": "0:0 3irzc:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:4 14eec:0"
+		},
+		"Asia/Yekaterinburg": {
+			"types": [[300, 0], [360, 1], [300, 1], [240, 0], [360, 0]],
+			"times": "0:0 3is7o:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:4 14eec:0"
+		},
+		"Atlantic/Azores": {
+			"types": [[-60, 0], [0, 1], [0, 0], [60, 1]],
+			"times": "0:0 3txlo:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 2t5o:2 2t2c:3 2i00:1 3480:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Atlantic/Stanley": {
+			"types": [[-240, 0], [-180, 0], [-120, 1], [-180, 1]],
+			"times": "0:0 4692o:1 4jac:2 6p2c:1 4blo:2 6wuc:1 4blo:3 6p40:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6wuc:0 4blo:3 6wuc:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6wuc:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p2c:0 4jdo:3 6p5o:0 4blo:3 74mc:0 43to:3 74mc:0 4blo:3 6wuc:0 4blo:3 6wuc:0 4blo:3 6wuc:0 4blo:3 6wuc:0 4blo:3 74mc:0 4blo:3 6wuc:0 4blo:3 6wuc:0 4blo:1"
+		},
+		"Australia/Adelaide": {
+			"types": [[570, 0], [630, 1]],
+			"times": "0:0 klvi:1 3o80:0 7k80:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 4bk0:0 6p40:1 4jc0:0 6ww0:1 4jc0:0 6ww0:1 4bk0:0 6ww0:1 4bk0:0 6ww0:1 3w00:0 7cg0:1 4jc0:0 6p40:1 43s0:0 7cg0:1 4bk0:0 6ww0:1 4jc0:0 6p40:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6p40:1 4jc0:0 6p40:1 4jc0:0 6p40:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6p40:1 4jc0:0 6p40:1 4r40:0 6hc0:1 4jc0:0 6p40:1 4yw0:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1"
+		},
+		"Australia/Brisbane": {
+			"types": [[600, 0], [660, 1]],
+			"times": "0:0 kluo:1 3o80:0 5j740:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0"
+		},
+		"Australia/Lord_Howe": {
+			"types": [[600, 0], [630, 0], [690, 1], [660, 1]],
+			"times": "0:0 3htjc:1 7cii:2 43qc:1 7cho:2 3vyc:1 7cho:2 3vyc:1 7cho:2 3vyc:1 7cho:3 4bj6:1 6p4u:3 4jb6:1 6wwu:3 4jb6:1 6wwu:3 4bj6:1 6wwu:3 3vz6:1 7cgu:3 3vz6:1 7cgu:3 3vz6:1 7cgu:3 43r6:1 7cgu:3 3vz6:1 7cgu:3 3vz6:1 7cgu:3 4r36:1 6hcu:3 4r36:1 6hcu:3 4r36:1 6hcu:3 4r36:1 6p4u:3 4jb6:1 4r4u:3 6hb6:1 6p4u:3 4r36:1 6hcu:3 4r36:1 6hcu:3 4r36:1 6p4u:3 4jb6:1 6p4u:3 4r36:1 6hcu:3 4jb6:1 6p4u:3 4yv6:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5u0u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5u0u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3 5m76:1 5m8u:3"
+		},
+		"Australia/Perth": {
+			"types": [[480, 0], [540, 1]],
+			"times": "0:0 1iba0:1 3w00:0 2pnk0:1 3w00:0 2euo0:1 38o0:0 4mcw0:1 3gg0:0 6p40:1 4r40:0 6hc0:1 4r40:0"
+		},
+		"Australia/Sydney": {
+			"types": [[600, 0], [660, 1]],
+			"times": "0:0 kluo:1 3o80:0 7k80:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 4yw0:0 6hc0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 4bk0:0 6p40:1 4jc0:0 6ww0:1 4jc0:0 6ww0:1 4bk0:0 6ww0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6p40:1 4jc0:0 4r40:1 6hc0:0 6p40:1 4r40:0 6hc0:1 4r40:0 6hc0:1 4r40:0 6p40:1 4jc0:0 6p40:1 4r40:0 6hc0:1 4jc0:0 6p40:1 4yw0:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1"
+		},
+		"Europe/Athens": {
+			"types": [[120, 0], [180, 1]],
+			"times": "0:0 1nh0o:1 71c0:0 48bc:1 5m80:0 5eg0:1 5fk0:0 5sw0:1 5eho:0 5ua0:1 5kqo:0 5pic:1 5jyc:0 5meo:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Europe/Berlin": {
+			"types": [[60, 0], [120, 1]],
+			"times": "0:0 37oho:1 5eg0:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Europe/Dublin": {
+			"types": [[60, 0], [0, 1, 0], [60, 0, 1]],
+			"times": "0:0 kmbc:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4r2c:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4yw0:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1"
+		},
+		"Europe/Istanbul": {
+			"types": [[120, 0], [180, 1], [180, 0], [240, 1]],
+			"times": "0:0 12jqc:1 4r40:0 4jdo:1 6p2c:0 4aho:1 6xyc:0 4blo:1 6wuc:0 4r5o:1 61qc:0 56po:1 2pn0:2 1lcjc:3 1xyc:2 c81o:0 58w0:1 4yw0:0 5nc0:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5eg0:1 5u00:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jfc:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4kg0:1 6o00:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4s80:1 6g80:0 4r40:1 6ww0:0 4bk0:1 521c:2"
+		},
+		"Europe/Kaliningrad": {
+			"types": [[180, 0], [240, 1], [180, 1], [120, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:2 5m9o:3 5m80:2 5u00:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:0 14eec:3"
+		},
+		"Europe/Kyiv": {
+			"types": [[180, 0], [240, 1], [180, 1], [120, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 30uc:2 e1nc:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hdo:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3"
+		},
+		"Europe/Lisbon": {
+			"types": [[60, 0], [0, 0], [60, 1], [120, 1]],
+			"times": "0:0 23xc0:1 5m80:2 5m80:1 5u1o:2 5m80:1 5m80:2 5m80:1 5u00:2 5eg0:1 5m6c:2 5m80:1 5m80:2 5m80:1 5m80:2 5m80:1 5m80:2 5u00:1 5m80:2 5m80:1 5m9o:2 5m80:1 5m80:2 5m80:1 5m80:2 5m80:1 5m80:2 5m80:1 5m80:2 5u00:1 5m80:2 5m80:1 5m80:2 5m80:0 5m80:3 5m80:0 5m80:3 5m80:0 5m80:3 5m80:0 5u00:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1"
+		},
+		"Europe/London": {
+			"types": [[60, 0], [0, 0], [60, 1]],
+			"times": "0:0 kmbc:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6ww0:1 4bk0:2 6ww0:1 4bk0:2 6ww0:1 4r2c:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4yw0:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1 4jc0:2 6p40:1 4r40:2 6hc0:1 4r40:2 6hc0:1 4r40:2 6p40:1 4jc0:2 6p40:1"
+		},
+		"Europe/Minsk": {
+			"types": [[180, 0], [240, 1], [180, 1], [120, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 h2g0:2 5m9o:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:0"
+		},
+		"Europe/Moscow": {
+			"types": [[180, 0], [240, 1], [180, 1], [120, 0], [240, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:2 5m9o:3 3gg0:0 25qc:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:4 14eec:0"
+		},
+		"Europe/Paris": {
+			"types": [[60, 0], [120, 1]],
+			"times": "0:0 1yb40:1 5m6c:0 5u3c:1 5eg0:0 5u00:1 5m80:0 5m80:1 5m80:0 5u00:1 5eg0:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5u00:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0"
+		},
+		"Europe/Samara": {
+			"types": [[240, 0], [300, 1], [240, 1], [180, 0], [180, 1]],
+			"times": "0:0 3is9c:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:2 5m9o:3 5m80:2 5u00:3 5m80:4 5m9o:3 nc0:0 4yso:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5u00:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4jc0:1 6p40:0 4r40:1 6hc0:0 4r40:1 6hc0:0 4r40:2 6p5o:3 4jc0:0"
+		},
+		"Europe/Simferopol": {
+			"types": [[180, 0], [240, 1], [120, 0], [180, 1], [240, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 8n40:2 jnto:3 5m80:2 5m80:3 5m80:2 5m80:3 12r0:1 4jfc:0 5m80:1 5m80:0 5two:1 6hh0:0 4r5o:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r40:3 6hc0:2 4r40:3 6p40:2 4jc0:3 6p40:2 4jc0:3 6p40:2 4r40:3 6hc0:2 4r2c:4 6h8o:0"
+		},
+		"Europe/Vilnius": {
+			"types": [[180, 0], [240, 1], [180, 1], [120, 0], [120, 1], [60, 0]],
+			"times": "0:0 3isb0:1 5nac:0 5m9o:1 5nac:0 5m9o:1 5nac:0 5ndo:1 5mbc:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:1 5m80:0 5m80:2 5m9o:3 5m80:2 5u00:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3 5u00:2 6hc0:3 4r40:2 6hc0:3 4r5o:4 6hc0:5 4r40:4 6p40:3 12gg0:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3 4jc0:2 6p40:3 4r40:2 6hc0:3 4r40:2 6hc0:3 4r40:2 6p40:3 4jc0:2 6p40:3"
+		},
+		"Indian/Mauritius": {
+			"types": [[240, 0], [300, 1]],
+			"times": "0:0 3zz5c:1 4zyc:0 80m50:1 4r2c:0"
+		},
+		"Pacific/Apia": {
+			"types": [[-660, 0], [-600, 1], [840, 1], [780, 0]],
+			"times": "0:0 cr7mc:1 5t10:0 5eg0:1 2zlc:2 2ueo:3 5m80:2 5u00:3 5eg0:2 5u00:3 5eg0:2 5u00:3 5eg0:2 5u00:3 5eg0:2 5u00:3 5eg0:2 5u00:3 5m80:2 5u00:3 5eg0:2 5u00:3 5eg0:2 5u00:3"
+		},
+		"Pacific/Auckland": {
+			"types": [[720, 0], [780, 1]],
+			"times": "0:0 1iivc:1 3gg0:0 7k80:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 6p40:1 4yw0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1"
+		},
+		"Pacific/Chatham": {
+			"types": [[765, 0], [825, 1]],
+			"times": "0:0 1iivc:1 3gg0:0 7k80:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 3w00:0 7cg0:1 43s0:0 7cg0:1 3w00:0 6p40:1 4yw0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 69k0:1 4yw0:0 69k0:1 4yw0:0 69k0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 56o0:0 61s0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5m80:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1 5u00:0 5eg0:1"
+		},
+		"Pacific/Easter": {
+			"types": [[-360, 1], [-420, 0], [-360, 0], [-300, 1]],
+			"times": "0:0 2ot0:1 61to:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 69lo:0 4yuc:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:1 6hdo:0 4r2c:1 6p5o:0 4jac:1 6p5o:0 4jac:1 6p5o:0 4r2c:1 6hdo:0 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 5m6c:2 5m9o:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 5u1o:3 5eec:2 6p5o:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 56mc:2 61to:3 4r2c:2 61to:3 5tyc:2 5u1o:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 4jac:2 6p5o:3 4r2c:2 6hdo:3 4r2c:2 6hdo:3 4r2c:2 6p5o:3 4jac:2 6p5o:3 56mc:2 61to:3 4r2c:2 6hdo:3 5eec:2 5u1o:3 6hac:2 38po:3 7ryc:2 3w1o:3 7cec:2 43to:3 74mc:2 43to:3 j0ec:2 2t5o:3 8fac:2 2t5o:3 8fac:2 2t5o:3 7cec:2 4r5o:3 6hac:2 4r5o:3 6hac:2 4r5o:3 6hac:2 4yxo:3"
+		},
+		"Pacific/Fakaofo": {
+			"types": [[-660, 0], [780, 0]],
+			"times": "0:0 d5eqc:1"
+		},
+		"Pacific/Fiji": {
+			"types": [[720, 0], [780, 1]],
+			"times": "0:0 910nc:1 3o80:0 7s00:1 3gg0:0 31yw0:1 3o80:0 6hc0:1 43s0:0 74o0:1 2t40:0 8fc0:1 2t40:0 8n40:1 2lac:0 8uxo:1 2dk0:0 8uw0:1 2dk0:0 92o0:1 25s0:0 92o0:1 25s0:0 92o0:1 25s0:0 9ag0:1 1y00:0 al40:1 v40:0"
+		},
+		"Pacific/Honolulu": { "types": [[-600, 0]], "times": "0:0" },
+		"Pacific/Kiritimati": {
+			"types": [[-640, 0], [-600, 0], [840, 0]],
+			"times": "0:0 31w1s:1 4rwuw:2"
+		},
+		"Pacific/Kwajalein": {
+			"types": [[-720, 0], [720, 0]],
+			"times": "0:0 7egs0:1"
+		},
+		"Pacific/Norfolk": {
+			"types": [[690, 0], [750, 1], [660, 0], [720, 1]],
+			"times": "0:0 1ib46:1 3w00:0 cplc0:2 195ku:3 5m80:2 5m80:3 5m80:2 5m80:3 5m80:2 5m80:3"
+		},
+		"Pacific/Tongatapu": {
+			"types": [[780, 0], [840, 1]],
+			"times": "0:0 9bido:1 5280:0 74o0:1 2lac:0 8n5o:1 2lac:0 4mkpo:1 25s0:0"
+		}
+	}
+}

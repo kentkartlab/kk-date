@@ -11,7 +11,7 @@
 
 | Setting | Values | Default | Global | Instance |
 |---------|--------|---------|--------|----------|
-| `timezone` | IANA name (`'Europe/Istanbul'`) | that of the system | ✓ | ✓ |
+| `timezone` | [name of a timezone](TIMEZONE-GUIDE.md#names-of-timezones) (`'Europe/Istanbul'`) | that of the system | ✓ | ✓ |
 | `locale` | BCP 47 language tag (`'tr'`, `'pt-BR'`) | `'en'` | ✓ | ✓ |
 | `weekStartDay` | `0` (Sunday) to `6` (Saturday) | `0` | ✓ | ✓ |
 | `strict` | `true`, `false` | `false` | ✓ | |

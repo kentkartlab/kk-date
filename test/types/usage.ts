@@ -106,6 +106,7 @@ kk_date.caching();
 const hits: number = kk_date.caching_status().totalHits;
 const offset: number = kk_date.getTimezoneOffset('UTC', '2024-08-23');
 const converted: Date = kk_date.convertToTimezone('2024-08-23', 'Asia/Tokyo', 'UTC');
+kk_date.convertToTimezone(undefined, 'Asia/Tokyo');
 kk_date.prepare();
 kk_date.prepare({ timezones: ['Asia/Tokyo'], locales: ['de'] });
 // @ts-expect-error

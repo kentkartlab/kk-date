@@ -683,14 +683,17 @@ declare namespace KkDate {
 	}
 
 	/**
-	 * Timezone information
+	 * Timezone information (offsets from UTC in milliseconds)
 	 */
 	interface TimezoneInfo {
 		timezone: string;
+		/** The offset at the date: standardOffset or, when isDST is true, daylightOffset */
 		offset: number;
 		isDST: boolean;
 		abbreviation: string;
+		/** The offset without daylight saving time */
 		standardOffset: number;
+		/** The offset with daylight saving time; the same as standardOffset in a year without it */
 		daylightOffset: number;
 	}
 
@@ -758,12 +761,14 @@ declare namespace KkDate {
 	function getTimezoneInfo(timezone: string, date?: DateInput): TimezoneInfo;
 
 	/**
-	 * Convert date between timezones
-	 * @param date - Date to convert
+	 * A Date whose UTC fields show the clock of the target when those of `date` show the clock of the
+	 * source. A time the source shows twice is the first one; one it skips moves forward by the gap
+	 * @param date - Date to convert; undefined for now, which gives the present clock of the target
 	 * @param targetTimezone - Target timezone
-	 * @param sourceTimezone - Source timezone (optional)
+	 * @param sourceTimezone - Source timezone (optional; defaults to the user timezone)
+	 * @throws Error('Failed to convert timezone: …') for an unknown timezone, or a result outside the range of Date
 	 */
-	function convertToTimezone(date: DateInput, targetTimezone: string, sourceTimezone?: string): Date;
+	function convertToTimezone(date: DateInput | undefined, targetTimezone: string, sourceTimezone?: string): Date;
 
 	/**
 	 * Every IANA timezone the engine supports (Intl.supportedValuesOf('timeZone'), plus 'UTC'); a list
@@ -772,10 +777,10 @@ declare namespace KkDate {
 	function getAvailableTimezones(): string[];
 
 	/**
-	 * Check if date is in DST for timezone (moment's definition: the offset exceeds the one in force at
-	 * the same wall-clock day and time in January or June of the same year)
+	 * Check if date is in DST for timezone: the offset is larger than the standard one, and the clocks go
+	 * back again (a change that stays is a new standard time)
 	 * @param timezone - IANA timezone identifier
-	 * @param date - Date to check
+	 * @param date - Date to check (optional; defaults to now)
 	 */
 	function isDST(timezone: string, date?: DateInput): boolean;
 
@@ -807,8 +812,8 @@ declare namespace KkDate {
 
 	/**
 	 * Set global timezone: the zone naive input strings are read in and dates are displayed in
-	 * @param timezone - IANA timezone identifier
-	 * @throws Error('Invalid timezone: …') for anything but a valid IANA zone name
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
+	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	function setTimezone(timezone: string): void;
 

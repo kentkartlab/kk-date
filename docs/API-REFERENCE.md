@@ -406,7 +406,7 @@ With `'days'`, a date the timezone has skipped is left out (Samoa had no 30 Dece
 
 #### `tz(timezone)`
 
-Shows and calculates in another timezone (IANA name). The instant stays the same.
+Shows and calculates in another [timezone](TIMEZONE-GUIDE.md#names-of-timezones). The instant stays the same.
 
 ```javascript
 const date = new kk_date('2024-08-23T10:00:00Z').tz('America/New_York');
@@ -416,8 +416,10 @@ date.getTime();                  // 1724407200000
 
 #### `getTimezoneInfo(timezone?)`
 
-What applies at this date in a timezone, by default that of the instance. Offsets are in milliseconds;
-`standardOffset` and `daylightOffset` are the smaller and the larger one of 1 January and 1 July of the year.
+What applies at this date in a timezone, by default that of the instance. Offsets are in milliseconds.
+`standardOffset` is the offset without and `daylightOffset` that with [daylight saving
+time](TIMEZONE-GUIDE.md#daylight-saving-time): `offset` is one of them, and in a year without daylight saving time they
+are the same.
 
 ```javascript
 new kk_date('2024-08-23').getTimezoneInfo('America/New_York'); // { timezone: 'America/New_York', offset: -14400000, isDST: true, abbreviation: 'EDT', standardOffset: -18000000, daylightOffset: -14400000 }
@@ -425,7 +427,9 @@ new kk_date('2024-08-23').getTimezoneInfo('America/New_York'); // { timezone: 'A
 
 #### `isDST(timezone?)`
 
-Whether daylight saving time applies at this date: the offset is larger than in January or June, as in moment.
+Whether [daylight saving time](TIMEZONE-GUIDE.md#daylight-saving-time) applies at this date: the offset is larger than the
+standard one, and the clocks go back again. (Moment.js does not ask for the second: it says `true` until the end of the
+year in which a timezone stays on its summer time.)
 
 ```javascript
 new kk_date('2024-08-23').isDST('America/New_York'); // true
@@ -623,8 +627,13 @@ A `Date` moved by the difference between two timezones, so that its UTC fields s
 instant: to display a date in a timezone use `tz()`.
 
 ```javascript
-kk_date.convertToTimezone('2024-08-23T15:00:00Z', 'Asia/Tokyo', 'UTC').toISOString(); // '2024-08-24T00:00:00.000Z'
+kk_date.convertToTimezone('2024-08-23T15:00:00Z', 'Asia/Tokyo', 'UTC').toISOString();       // '2024-08-24T00:00:00.000Z'
+kk_date.convertToTimezone('2024-03-10T04:00:00Z', 'UTC', 'America/New_York').toISOString(); // '2024-03-10T08:00:00.000Z' (04:00 in New York)
 ```
+
+A time that the clock of `source` shows twice is the first one, and one that it skips moves forward by the gap, as in
+[texts](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never). For now (`undefined` as the `date`), the result shows the
+present clock of `target`, whatever `source` is.
 
 #### `checkTimezone(timezone)`
 
@@ -703,7 +712,7 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `Unsupported Format! … !` | The format is not a predefined one |
 | `Invalid template !` | `isValid()` without a format, or with one without any token |
 | `template is not right` | `format()` with a template without any token |
-| `Invalid timezone: …` | Not an IANA timezone the engine knows. `getTimezoneInfo()` and `convertToTimezone()` put `Failed to …` in front |
+| `Invalid timezone: …` | Not a [timezone](TIMEZONE-GUIDE.md#names-of-timezones) the engine knows. `getTimezoneInfo()` and `convertToTimezone()` put `Failed to …` in front |
 | `amount is wrong`, `type is wrong`, `type wrong`, `Invalid unit …`, `invalid type for diff` | An amount that is no number, or an unknown unit |
 | `Invalid time`, `Invalid type` | The arguments of `duration()` |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |

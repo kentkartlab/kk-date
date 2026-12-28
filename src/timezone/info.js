@@ -1,9 +1,9 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
 const { boundedSet } = require('../core/bounded-set');
-const { DAY_MS } = require('../core/numbers');
+const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
-const { getTimezoneOffset, checkTimezone } = require('./offset');
+const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
 
@@ -12,52 +12,163 @@ const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_l
  *
  * @param {string} timezone - IANA timezone identifier
  * @param {Date} date - Date for which to get info (defaults to current date)
- * @returns {object} - Timezone information
+ * @returns {object} - Timezone information. `standardOffset` and `daylightOffset` are the offsets without and
+ * with daylight saving time, of which `offset` is one; they are the same when the year has none
  */
 function getTimezoneInfo(timezone, date = new Date()) {
 	try {
 		checkTimezone(timezone);
 
-		// Get current offset
-		const currentOffset = getTimezoneOffset(timezone, date);
+		const offset = getTimezoneOffset(timezone, date);
+		const isDST = isDaylightOffset(timezone, date.getTime(), offset);
+		const { standardOffset, daylightOffset } = isDST ? offsetsInDaylightTime(timezone, date, offset) : offsetsInStandardTime(timezone, date, offset);
 
-		const wall = new Date(date.getTime() + currentOffset);
-
-		// Standard/daylight offsets: whichever of January 1 and July 1 has the smaller UTC offset is
-		// standard time (DST adds time), which holds in both hemispheres — Sydney Jan +11/Jul +10
-		// -> standard +10; New York Jan -5/Jul -4 -> standard -5.
-		const year = wall.getUTCFullYear();
-		const januaryOffset = getTimezoneOffset(timezone, new Date(daysFromCivil(year, 0, 1) * DAY_MS));
-		const julyOffset = getTimezoneOffset(timezone, new Date(daysFromCivil(year, 6, 1) * DAY_MS));
-		const standardOffset = Math.min(januaryOffset, julyOffset);
-		const daylightOffset = Math.max(januaryOffset, julyOffset);
-
-		return {
-			timezone,
-			offset: currentOffset,
-			isDST: isDaylightOffset(timezone, wall, currentOffset),
-			abbreviation: abbreviationAt(timezone, date),
-			standardOffset,
-			daylightOffset,
-		};
+		return { timezone, offset, isDST, abbreviation: abbreviationAt(timezone, date), standardOffset, daylightOffset };
 	} catch (error) {
 		throw new Error(`Failed to get timezone info for ${timezone}: ${error.message}`);
 	}
 }
 
+function offsetsInDaylightTime(timezone, date, offset) {
+	const january = 2 * wallYear(date, offset);
+	let standardOffset = Math.min(halfYearOffset(timezone, january), halfYearOffset(timezone, january + 1));
+	// Daylight time all year, or a standard time between 1 January and 1 July: that of the years around it
+	for (let distance = 1; standardOffset >= offset && distance < 20; distance++) {
+		standardOffset = Math.min(halfYearOffset(timezone, january - distance), halfYearOffset(timezone, january + 1 + distance));
+	}
+	return { standardOffset, daylightOffset: offset };
+}
+
+function offsetsInStandardTime(timezone, date, offset) {
+	const january = 2 * wallYear(date, offset);
+	const half = halfYearOffset(timezone, january) > halfYearOffset(timezone, january + 1) ? january : january + 1;
+	const larger = halfYearOffset(timezone, half);
+	// (the larger offset can also be a standard time: that before or after a change that stayed)
+	const hasDaylightTime = larger > offset && isDaylightOffset(timezone, halfYearStart(half), larger);
+	return { standardOffset: offset, daylightOffset: hasDaylightTime ? larger : offset };
+}
+
 /**
- * moment's definition of daylight saving time: the current offset exceeds the offset in force at the
- * same wall-clock day and time in January or in June of the same (zone-local) year. For regular zones
- * this equals "current > standard"; sampling the same day also keeps years where a zone changed its
- * base offset mid-year in line with moment (e.g. Africa/Sao_Tome 2018).
+ * Whether `offset`, which is in force at `ms`, is daylight saving time.
+ *
+ * Intl does not tell, so the offsets have to: daylight time is a larger offset, between two lower ones.
+ * - Larger: isLargerOffset(), moment's definition. moment stops there, and so takes a change that stays for daylight
+ *   time until the end of the year (Istanbul 2016, Vancouver 2026).
+ * - A lower one after it, by the third January that follows the year: Cuba left the clocks forward from March 2004 to
+ *   October 2006, Russia made it its standard time from March 2011 to October 2014.
+ * - A lower one before it, at most two years before the year: Almaty went back in March 2024 from the
+ *   standard time of 20 years.
+ * - Or, where one of the two is missing, isRepeated(): a zone that goes forward as every year and then stays there looks
+ *   like one that changes its standard time. It is daylight time until the date on which it had ended the
+ *   year before. (The other way round, San Luis in 2008: the standard time of years becomes daylight time.)
+ *
+ * In the years of the Second World War daylight time lasted for up to six years (USA, United Kingdom, Ireland), so
+ * the lower offsets are looked for in all of these years.
+ *
+ * The numbers were chosen by comparing the result with the isdst flag of the IANA database, for all timezones and
+ * days from 1900 to 2100. What cannot be told apart is listed in test/daylight-saving-time.test.js.
+ *
+ * @param {string} timezone
+ * @param {number} ms
+ * @param {number} offset - the offset in force there
+ * @returns {boolean}
+ */
+function isDaylightOffset(timezone, ms, offset) {
+	const wall = new Date(ms + offset);
+	const year = wall.getUTCFullYear();
+	const isWarTime = year >= 1939 && year <= 1946;
+	if (!isWarTime && !isLargerOffset(timezone, wall, offset)) {
+		return false;
+	}
+	const january = 2 * year;
+	const half = wall.getUTCMonth() < 6 ? january : january + 1;
+	const first = isWarTime ? 2 * 1939 : january - 4;
+	const last = isWarTime ? 2 * 1947 : january + 6;
+	return (
+		(hasLowerOffset(timezone, half + 1, last, offset) || isRepeated(timezone, ms, offset, -1)) &&
+		(hasLowerOffset(timezone, half, first, offset) || isRepeated(timezone, ms, offset, 1))
+	);
+}
+
+/**
+ * moment's definition of daylight saving time: `offset` exceeds the offset in force at the same wall-clock
+ * day and time in January or in June of the same (zone-local) year. For regular zones this equals "current >
+ * standard"; sampling the same day also keeps years where a zone changed its base offset mid-year right
+ * (e.g. Africa/Sao_Tome 2018).
+ *
+ * It misses a daylight time that begins around the New Year, on another day of the month than the one it looks at. In
+ * the oil crisis of 1974 this was so in the USA, Jamaica, Uruguay and Hong Kong.
  *
  * @param {string} timezone
  * @param {Date} wall - UTC-encoded wall clock
  * @param {number} offset - the offset in force there
  * @returns {boolean}
  */
-function isDaylightOffset(timezone, wall, offset) {
-	return offset > offsetAtWallMonth(timezone, wall, 0) || offset > offsetAtWallMonth(timezone, wall, 5);
+function isLargerOffset(timezone, wall, offset) {
+	const year = wall.getUTCFullYear();
+	return (
+		offset > offsetInMonth(timezone, wall, 0) ||
+		offset > offsetInMonth(timezone, wall, 5) ||
+		(year === 1974 && offset > offsetOn(timezone, 1973, 11, 1))
+	);
+}
+
+/**
+ * Offset of `timezone` at the wall-clock reading `wall` moved to `month0` of the same year
+ * (day clamped to the month length, time of day kept) — moment's `clone().month(m)`.
+ *
+ * @param {string} timezone
+ * @param {Date} wall - UTC-encoded wall clock
+ * @param {number} month0
+ * @returns {number}
+ */
+function offsetInMonth(timezone, wall, month0) {
+	const year = wall.getUTCFullYear();
+	const first = offsetOn(timezone, year, month0, 1);
+	if (first === offsetOn(timezone, year, month0, 31)) {
+		// Without a change in the month the day does not matter, and all dates of the year share two lookups.
+		return first;
+	}
+	const sample = new Date(wall.getTime());
+	sample.setUTCFullYear(year, month0, Math.min(wall.getUTCDate(), daysInMonth(year, month0)));
+	return zoneOffsetMs(timezone, wallClockToInstant(timezone, sample.getTime()));
+}
+
+const wallYear = (date, offset) => new Date(date.getTime() + offset).getUTCFullYear();
+
+// (at midnight UTC; day 31 of June is 1 July)
+const offsetOn = (timezone, year, month0, day) => zoneOffsetMs(timezone, daysFromCivil(year, month0, day) * DAY_MS);
+
+// 1 January and 1 July, counted: 2 * year and 2 * year + 1
+const halfYearStart = (half) => daysFromCivil(Math.floor(half / 2), half % 2 === 0 ? 0 : 6, 1) * DAY_MS;
+const halfYearOffset = (timezone, half) => zoneOffsetMs(timezone, halfYearStart(half));
+
+// (from the half year next to the date to the one farthest away: the first is enough almost always)
+function hasLowerOffset(timezone, nearest, farthest, offset) {
+	const step = nearest < farthest ? 1 : -1;
+	for (let half = nearest; half !== farthest + step; half += step) {
+		if (halfYearOffset(timezone, half) < offset) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether there was a lower offset and, on the other side of it, one as large as now, in the 53 weeks
+ * before `ms` (direction -1) or after it (1): the clocks changed there and back within the year. (53, as
+ * the last Sunday of a month can be a week later than in the year before.)
+ */
+function isRepeated(timezone, ms, offset, direction) {
+	let hasLower = false;
+	for (let step = 1; step <= 7; step++) {
+		if (zoneOffsetMs(timezone, ms + direction * step * 53 * DAY_MS) < offset) {
+			hasLower = true;
+		} else if (hasLower) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -88,25 +199,11 @@ function abbreviationAt(timezone, date) {
 }
 
 /**
- * Offset of `timezone` at the wall-clock reading `wall` moved to `month0` of the same year
- * (day clamped to the month length, time of day kept) — moment's `clone().month(m)`.
+ * A Date whose UTC fields show the clock of `targetTimezone` at the instant at which the clock of
+ * `sourceTimezone` shows the UTC fields of `date`. A clock the source shows twice stands for the first
+ * time, one it skips for the time after the gap, as for a text (wallClockToInstant()).
  *
- * @param {string} timezone
- * @param {Date} wall - UTC-encoded wall clock
- * @param {number} month0
- * @returns {number}
- */
-function offsetAtWallMonth(timezone, wall, month0) {
-	const year = wall.getUTCFullYear();
-	const sample = new Date(wall.getTime());
-	sample.setUTCFullYear(year, month0, Math.min(wall.getUTCDate(), daysInMonth(year, month0)));
-	return getTimezoneOffset(timezone, new Date(wallClockToInstant(timezone, sample.getTime())));
-}
-
-/**
- * Convert date to specific timezone
- *
- * @param {Date} date - Date to convert
+ * @param {Date} [date] - without it, it is now: an instant, so the source does not matter
  * @param {string} targetTimezone - Target timezone
  * @param {string} sourceTimezone - Source timezone (optional, defaults to user timezone)
  * @returns {Date} - Converted date
@@ -116,14 +213,22 @@ function convertToTimezone(date, targetTimezone, sourceTimezone = global_config.
 		checkTimezone(targetTimezone);
 		checkTimezone(sourceTimezone);
 
-		const targetOffset = getTimezoneOffset(targetTimezone, date);
-		const sourceOffset = getTimezoneOffset(sourceTimezone, date);
-
-		const timezoneDiff = targetOffset - sourceOffset;
-		return new Date(date.getTime() + timezoneDiff);
+		const instant = date === undefined ? Date.now() : clockToInstant(sourceTimezone, date.getTime());
+		const converted = instant + zoneOffsetMs(targetTimezone, instant);
+		if (!(Math.abs(instant) <= MAX_DATE_MS && Math.abs(converted) <= MAX_DATE_MS)) {
+			throw new Error('Invalid Date');
+		}
+		return new Date(converted);
 	} catch (error) {
 		throw new Error(`Failed to convert timezone: ${error.message}`);
 	}
+}
+
+// (The clock read as an instant would have the offset of another time: wrong for hours around a change.)
+function clockToInstant(timezone, wallMs) {
+	// wallClockToInstant() without its preparations, for the dates that are not next to a change
+	const offset = zoneOffsetMs(timezone, wallMs - DAY_MS);
+	return offset === zoneOffsetMs(timezone, wallMs + DAY_MS) ? wallMs - offset : wallClockToInstant(timezone, wallMs);
 }
 
 // The list and the function of the engine it came from
@@ -174,7 +279,7 @@ function listTimezones() {
 function isDST(timezone, date = new Date()) {
 	try {
 		const offset = getTimezoneOffset(timezone, date);
-		return isDaylightOffset(timezone, new Date(date.getTime() + offset), offset);
+		return isDaylightOffset(timezone, date.getTime(), offset);
 	} catch {
 		return false;
 	}

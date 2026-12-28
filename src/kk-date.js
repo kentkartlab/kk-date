@@ -1161,8 +1161,8 @@ function caching_status() {
  * @returns {Date|undefined} undefined (now) when it is not given
  */
 function toDate(date) {
-	if (date === undefined) {
-		return undefined;
+	if (date === undefined || (date instanceof Date && !Number.isNaN(date.getTime()))) {
+		return date;
 	}
 	return (isKkDate(date) ? date : new KkDate(date)).getDate();
 }

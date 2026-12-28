@@ -204,12 +204,13 @@ describe('getAvailableTimezones()', () => {
 	});
 });
 
-describe('isDST() follows moment (same day/time in January and June)', () => {
-	// expected values: moment(instant).tz(zone).isDST()
+describe('isDST() where moment looks at the same day and time in January and June', () => {
+	// expected values: the isdst flag of the IANA database (2026b). moment says true for the two of Argentina, whose
+	// provinces went back to -3 in June 2004 and had been on it since 2000: standard time
 	test.each([
 		['Africa/Sao_Tome', '2018-10-12T12:00:00Z', false],
-		['America/Argentina/Catamarca', '2004-09-02T12:00:00Z', true],
-		['America/Argentina/Rio_Gallegos', '2004-01-07T12:00:00Z', true],
+		['America/Argentina/Catamarca', '2004-09-02T12:00:00Z', false],
+		['America/Argentina/Rio_Gallegos', '2004-01-07T12:00:00Z', false],
 		['Australia/Sydney', '2024-01-15T00:00:00Z', true],
 		['Australia/Sydney', '2024-07-15T00:00:00Z', false],
 		['America/New_York', '2024-07-15T12:00:00Z', true],
@@ -220,7 +221,7 @@ describe('isDST() follows moment (same day/time in January and June)', () => {
 		expect(kk_date.isDST(zone, new Date(instant))).toBe(expected);
 		expect(new kk_date(instant).tz(zone).isDST()).toBe(expected);
 	});
-	test('standard/daylight offsets keep their documented definition (Jan 1 / Jul 1)', () => {
+	test('standard/daylight offsets, in both hemispheres', () => {
 		const ny = kk_date.getTimezoneInfo('America/New_York', new Date('2024-07-15T12:00:00Z'));
 		expect([ny.standardOffset, ny.daylightOffset]).toEqual([-5 * 3600000, -4 * 3600000]);
 		const sydney = kk_date.getTimezoneInfo('Australia/Sydney', new Date('2024-07-15T12:00:00Z'));

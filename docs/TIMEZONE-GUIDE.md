@@ -5,6 +5,8 @@ How kk-date reads, shows and calculates with timezones.
 - [The Model](#the-model)
 - [Calculations](#calculations)
 - [Times that Occur Twice or Never](#times-that-occur-twice-or-never)
+- [Daylight Saving Time](#daylight-saving-time)
+- [Names of Timezones](#names-of-timezones)
 - [Recommendations](#recommendations)
 - [Timezone Data](#timezone-data)
 
@@ -97,6 +99,43 @@ new kk_date('2026-10-25 01:30', { disambiguation: 'reject' });              // t
 
 `kk_date.config({ disambiguation })` sets it for every text. It has no effect on inputs that are instants, nor on
 calculations.
+
+## Daylight Saving Time
+
+`isDST()` and `getTimezoneInfo()` say whether daylight saving time applies. `Intl` does not tell this, only offsets, so
+it is concluded from them: daylight saving time is an offset that is larger than in January or June of the year, with a
+lower one before and after it. A change that stays is a new standard time. (Moment.js and Luxon call it daylight saving
+time until the end of the year.)
+
+```javascript
+kk_date.isDST('Europe/Istanbul', '2016-07-01');  // true
+kk_date.isDST('Europe/Istanbul', '2016-12-01');  // false (Turkey has stayed on UTC+3)
+kk_date.isDST('Australia/Sydney', '2024-01-15'); // true
+```
+
+The IANA database says the same, except where different decisions have led to the same offsets. The main cases:
+
+- Where the clocks went forward as every year and then stayed there, it is daylight saving time up to a week longer than
+  in the year before (in Istanbul until 12 November 2016; the law changed on 7 September), and in the southern hemisphere
+  until the end of the year. So it is in the first summer of a country that changed its standard time in spring (Russia
+  in 2011).
+- Daylight saving time that lasts longer than a year is not recognized from the second year on (Cuba in 2005, 2006 and
+  2027, Chile in 2015). It is from 1939 to 1946, but then the time of an occupying power counts as well.
+- When the standard time changes together with daylight saving time, the clocks do not show it (the Soviet Union in 1991).
+- In Ireland it is daylight saving time in summer, although the law calls winter the exception. The hour less that Morocco had
+  in Ramadan from 2018 to 2026 is none.
+
+## Names of Timezones
+
+A timezone is a name of the IANA database, such as `Europe/Istanbul`: `kk_date.getAvailableTimezones()` lists them. What
+else the `Intl` of the engine accepts can be used, too: `UTC`, and in newer engines (since Node.js 22) an offset such as
+`+03:00`, which is the same all year round.
+
+```javascript
+new kk_date('2024-08-23 10:00', { timezone: '+03:00' }).toISOString(); // '2024-08-23T07:00:00.000Z'
+new kk_date('2024-08-23T07:00:00Z').tz('-05:30').format('HH:mm Z');    // '01:30 -05:30'
+kk_date.checkTimezone('UTC+3');                                        // throws 'Invalid timezone: UTC+3'
+```
 
 ## Recommendations
 
