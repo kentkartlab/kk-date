@@ -55,6 +55,14 @@ text, check this list.**
 - **`set()` with a value that is no number throws**, as documented. `null` and `''` counted as 0. A text has to be a
   number (`'5'`, `' 5 '`); every other one throws, also an empty one.
 
+### Changed: messages of errors
+
+- **A wrong unit has the same message in every method**, with the units it takes: `Invalid unit for add: day. Must be one of:
+  milliseconds, seconds, …`. It was `type is wrong` (`add()`, `get()`), `type wrong` (`set()`), `invalid type for diff`,
+  `Invalid unit type. …` (`isBetween()`) and `Invalid type` (`duration()`). The one of `startOf()` and `endOf()` begins as before.
+- **So has a wrong amount**: `Invalid amount for add: NaN`, which was `amount is wrong`, and `Invalid amount for duration: 1.5`,
+  which was `Invalid time`.
+
 ### Changed: names
 
 - **`dd` tells the days apart in every language.** It was always the first two letters of the short name. In Turkish,
@@ -211,6 +219,9 @@ text, check this list.**
 
 ### Package
 
+- **Removed helpers that nothing in kk-date uses**, never documented: `padZero`, `isValidMonth`, `converter` and `dateTimeFormat`
+  from `kk-date/functions`, and `setItemAsync`, `itemStats`, `deleteItem`, `SERVICE_KILL` and `runner` from `kk-date/nope-redis`
+  (`SERVICE_KILL_SYNC` stays).
 - Prereleases are published with the npm tag `next`, never with `latest`.
 - The tests also run on Node.js 22.0.0, the oldest supported version.
 

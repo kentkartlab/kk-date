@@ -12,20 +12,6 @@ function isGiven(value) {
 	return value !== undefined && value !== null;
 }
 
-/**
- * A value in the message of an error. (In a template, a symbol and an object without a prototype throw themselves.)
- *
- * @param {*} value
- * @returns {string}
- */
-function shown(value) {
-	try {
-		return String(value);
-	} catch {
-		return Object.prototype.toString.call(value);
-	}
-}
-
 // "timeZone", "time_zone" and "TIMEZONE" are all "timezone"
 const foldSetting = (name) => name.replace(/[-_]/g, '').toLowerCase();
 
@@ -52,4 +38,4 @@ function checkSpelling(options, name, meant) {
 	}
 }
 
-module.exports = { isGiven, shown, settingNames, checkSpelling };
+module.exports = { isGiven, settingNames, checkSpelling };

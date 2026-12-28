@@ -676,7 +676,7 @@ const flight = kk_date.duration(1530, 'minutes');
 flight.asHours();                            // 25.5
 const early = kk_date.duration(-90, 'minutes');
 [early.hours, early.minutes];                // [-1, -30]
-kk_date.duration(1.5, 'hours');              // throws 'Invalid time'
+kk_date.duration(1.5, 'hours');              // throws 'Invalid amount for duration: 1.5'
 ```
 
 ### Configuration
@@ -831,8 +831,8 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `Invalid template !` | `isValid()` without a format, or with one without any token |
 | `template is not right` | `format()` with a template without any token |
 | `Invalid timezone: …` | Not a [timezone](TIMEZONE-GUIDE.md#names-of-timezones) the engine knows. `getTimezoneInfo()` and `convertToTimezone()` put `Failed to …` in front |
-| `amount is wrong`, `type is wrong`, `type wrong`, `Invalid unit …`, `invalid type for diff` | An amount that is no number, or an unknown unit |
-| `Invalid time`, `Invalid type` | The arguments of `duration()` |
+| `Invalid unit for …: …. Must be one of: …` | An unknown unit, like `'day'`: the message names the method, the unit and the units it takes |
+| `Invalid amount for …: …` | An amount for `add()` that is no number, or one for `duration()` that is no whole number |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
 | `caching() takes …`, `status must be …`, `defaultTtl must be …` | A setting of `caching()` |
 | `prepare() takes …`, `timezones must be an array`, `locales must be an array` | A setting of `prepare()` |

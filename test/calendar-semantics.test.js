@@ -453,9 +453,9 @@ describe('add() amounts', () => {
 	});
 
 	test('invalid amounts throw', () => {
-		expect(() => new kk_date('2024-01-15').add(Number.NaN, 'days')).toThrow('amount is wrong');
-		expect(() => new kk_date('2024-01-15').add('1', 'days')).toThrow('amount is wrong');
-		expect(() => new kk_date('2024-01-15').add(1, 'decades')).toThrow('type is wrong');
+		expect(() => new kk_date('2024-01-15').add(Number.NaN, 'days')).toThrow('Invalid amount for add: NaN');
+		expect(() => new kk_date('2024-01-15').add('1', 'days')).toThrow('Invalid amount for add: 1');
+		expect(() => new kk_date('2024-01-15').add(1, 'decades')).toThrow('Invalid unit for add: decades');
 	});
 });
 

@@ -75,17 +75,31 @@ describe('every method knows the same units', () => {
 	// A date has no single number of the week: w follows weekStartDay, W is that of ISO 8601, and around New Year
 	// both can belong to another year. format() has a token for each.
 	test.each([
-		['set', (date, unit) => date.set(unit, 1), 'type wrong'],
-		['get', (date, unit) => date.get(unit), 'type is wrong'],
-	])('%s has no weeks', (_, call, message) => {
-		expect(taken(call)).toEqual(ALL.filter((unit) => unit !== 'weeks'));
-		expect(() => call(new kk_date('2024-08-23'), 'weeks')).toThrow(message);
+		['set', (date, unit) => date.set(unit, 1)],
+		['get', (date, unit) => date.get(unit)],
+	])('%s has no weeks', (method, call) => {
+		const units = ALL.filter((unit) => unit !== 'weeks');
+		expect(taken(call)).toEqual(units);
+		expect(() => call(new kk_date('2024-08-23'), 'weeks')).toThrow(
+			new Error(`Invalid unit for ${method}: weeks. Must be one of: ${units.join(', ')}`),
+		);
 	});
 
-	test('the message of isBetween() names them', () => {
-		expect(() => new kk_date('2024-08-23').isBetween('2024-08-20', '2024-08-24', 'day')).toThrow(
-			`Invalid unit type. Must be one of: ${ALL.join(', ')}`,
-		);
+	// ('day' instead of 'days' is what Moment.js and Day.js take)
+	test.each([
+		['add', (date, unit) => date.add(1, unit)],
+		['diff', (date, unit) => date.diff('2024-08-24', unit)],
+		['diff_range', (date, unit) => date.diff_range('2024-08-24', unit)],
+		['isBetween', (date, unit) => date.isBetween('2024-08-20', '2024-08-24', unit)],
+		['startOf', (date, unit) => date.startOf(unit)],
+		['endOf', (date, unit) => date.endOf(unit)],
+		['duration', (_, unit) => kk_date.duration(1, unit)],
+	])('the message of %s() names the method, the unit and those it takes', (method, call) => {
+		for (const timezone of [SYSTEM_TIMEZONE, 'Asia/Tokyo']) {
+			expect(() => call(new kk_date('2024-08-23').tz(timezone), 'day')).toThrow(
+				new Error(`Invalid unit for ${method}: day. Must be one of: ${ALL.join(', ')}`),
+			);
+		}
 	});
 });
 

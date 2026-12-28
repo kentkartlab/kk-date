@@ -101,7 +101,7 @@ describe('kk_date.immutable', () => {
 	test('a change that fails throws like the mutable one and leaves the date alone', () => {
 		const date = new Immutable('2024-08-23T10:00:00Z');
 		expect(() => date.set('hours', Number.NaN)).toThrow('Invalid Date');
-		expect(() => date.add(1, 'foo')).toThrow('type is wrong');
+		expect(() => date.add(1, 'foo')).toThrow('Invalid unit for add: foo');
 		expect(() => date.tz('Not/AZone')).toThrow('Invalid timezone');
 		expect(date.getTime()).toBe(Date.UTC(2024, 7, 23, 10));
 	});

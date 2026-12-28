@@ -43,11 +43,11 @@ describe('wrong arguments, in the timezone of the system and in another one', ()
 	test.each([SYSTEM_TIMEZONE, 'Asia/Tokyo', 'America/New_York'])('%s', (timezone) => {
 		const date = new kk_date('2024-08-23 10:30').tz(timezone);
 		const before = date.format();
-		expect(() => date.set('fortnights', 1)).toThrow('type wrong');
+		expect(() => date.set('fortnights', 1)).toThrow('Invalid unit for set: fortnights');
 		expect(() => date.startOf('fortnights')).toThrow('Invalid unit for startOf: fortnights');
 		expect(() => date.endOf('fortnights')).toThrow('Invalid unit for endOf: fortnights');
-		expect(() => date.add({ $kk_date: { milliseconds: Number.NaN } })).toThrow('amount is wrong');
-		expect(() => date.add({ $kk_date: { milliseconds: '5' } })).toThrow('amount is wrong');
+		expect(() => date.add({ $kk_date: { milliseconds: Number.NaN } })).toThrow('Invalid amount for add: [object Object]');
+		expect(() => date.add({ $kk_date: { milliseconds: '5' } })).toThrow('Invalid amount for add: [object Object]');
 		expect(date.format()).toBe(before);
 	});
 

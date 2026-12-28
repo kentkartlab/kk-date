@@ -189,12 +189,12 @@ describe('what is no whole number', () => {
 		[5],
 		5n,
 	])('%p', (time) => {
-		expect(() => kk_date.duration(time, 'hours')).toThrow('Invalid time');
-		expect(() => new kk_date('2024-08-23').duration(time)).toThrow('Invalid time');
+		expect(() => kk_date.duration(time, 'hours')).toThrow(`Invalid amount for duration: ${time}`);
+		expect(() => new kk_date('2024-08-23').duration(time)).toThrow(`Invalid amount for duration: ${time}`);
 	});
 
 	test.each(['day', 'fortnights', '', undefined, null, 'constructor'])('unit %p', (unit) => {
-		expect(() => kk_date.duration(0, unit)).toThrow('Invalid type');
-		expect(() => kk_date.duration(-5, unit)).toThrow('Invalid type');
+		expect(() => kk_date.duration(0, unit)).toThrow(`Invalid unit for duration: ${unit}. Must be`);
+		expect(() => kk_date.duration(-5, unit)).toThrow(`Invalid unit for duration: ${unit}. Must be`);
 	});
 });

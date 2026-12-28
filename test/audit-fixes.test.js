@@ -27,9 +27,9 @@ describe('add() accepts duration objects', () => {
 
 	test('still rejects invalid amounts', () => {
 		const d = new kk_date('2024-01-01 00:00:00');
-		expect(() => d.add('abc', 'days')).toThrow('amount is wrong');
-		expect(() => d.add({}, 'days')).toThrow('amount is wrong');
-		expect(() => d.add(null, 'days')).toThrow('amount is wrong');
+		expect(() => d.add('abc', 'days')).toThrow('Invalid amount for add: abc');
+		expect(() => d.add({}, 'days')).toThrow('Invalid amount for add: [object Object]');
+		expect(() => d.add(null, 'days')).toThrow('Invalid amount for add: null');
 	});
 });
 
@@ -68,7 +68,7 @@ describe('isBetween invalid unit message lists weeks', () => {
 	// Pre-fix: the message omitted 'weeks' even though the unit is supported.
 	test('error message enumerates every supported unit', () => {
 		expect(() => new kk_date('2024-01-01').isBetween('2024-01-01', '2024-01-02', 'bogus')).toThrow(
-			'Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, quarters, years',
+			'Invalid unit for isBetween: bogus. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, quarters, years',
 		);
 	});
 });
@@ -77,7 +77,7 @@ describe('add(0, type) validates the type', () => {
 	// Pre-fix: the zero-amount fast path returned early without checking the type,
 	// so add(0, 'bogus') silently succeeded while add(1, 'bogus') threw.
 	test('add(0, invalid type) throws', () => {
-		expect(() => new kk_date('2024-01-01').add(0, 'bogus')).toThrow('type is wrong');
+		expect(() => new kk_date('2024-01-01').add(0, 'bogus')).toThrow('Invalid unit for add: bogus');
 	});
 
 	test('add(0, valid type) stays a no-op returning this', () => {

@@ -47,24 +47,24 @@ describe('kk_date valid / invalid', () => {
 	});
 
 	test('duration invalid time', () => {
-		expect(() => kk_date.duration('')).toThrow('Invalid time');
-		expect(() => kk_date.duration(0.5)).toThrow('Invalid time');
-		expect(() => kk_date.duration(Number.NaN)).toThrow('Invalid time');
+		expect(() => kk_date.duration('')).toThrow('Invalid amount for duration: ');
+		expect(() => kk_date.duration(0.5)).toThrow('Invalid amount for duration: 0.5');
+		expect(() => kk_date.duration(Number.NaN)).toThrow('Invalid amount for duration: NaN');
 	});
 
 	test('duration invalid type', () => {
-		expect(() => kk_date.duration(10, 'day')).toThrow('Invalid type');
-		expect(() => kk_date.duration(10, '')).toThrow('Invalid type');
-		expect(() => kk_date.duration(10)).toThrow('Invalid type');
-		expect(() => kk_date.duration(0)).toThrow('Invalid type');
-		expect(() => kk_date.duration(-3)).toThrow('Invalid type');
+		expect(() => kk_date.duration(10, 'day')).toThrow('Invalid unit for duration: day. Must be');
+		expect(() => kk_date.duration(10, '')).toThrow('Invalid unit for duration: . Must be');
+		expect(() => kk_date.duration(10)).toThrow('Invalid unit for duration: undefined. Must be');
+		expect(() => kk_date.duration(0)).toThrow('Invalid unit for duration: undefined. Must be');
+		expect(() => kk_date.duration(-3)).toThrow('Invalid unit for duration: undefined. Must be');
 	});
 
 	test('duration with invalid inputs', () => {
 		const date = new kk_date();
-		expect(() => date.duration(null)).toThrow('Invalid time');
-		expect(() => date.duration(undefined)).toThrow('Invalid time');
-		expect(() => date.duration('not a number')).toThrow('Invalid time');
+		expect(() => date.duration(null)).toThrow('Invalid amount for duration: null');
+		expect(() => date.duration(undefined)).toThrow('Invalid amount for duration: undefined');
+		expect(() => date.duration('not a number')).toThrow('Invalid amount for duration: not a number');
 	});
 
 	test('a value that does not match the given template is rejected', () => {

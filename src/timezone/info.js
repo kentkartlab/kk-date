@@ -1,7 +1,7 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
 const { boundedSet } = require('../core/bounded-set');
-const { shown } = require('../core/settings');
+const { shown } = require('../core/errors');
 const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');

@@ -294,7 +294,7 @@ declare class KkDate {
 	/**
 	 * Creates a duration object from time value (in seconds)
 	 * @param time - Time value in seconds: a whole number, also zero or negative
-	 * @throws Error('Invalid time') for a fraction or what is no number
+	 * @throws Error('Invalid amount for duration: …') for a fraction or what is no number
 	 */
 	duration(time: number): KkDate.DurationResult;
 
@@ -791,7 +791,7 @@ declare namespace KkDate {
 	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
 	 * @param time - A whole number, also zero or negative
 	 * @param type - Time unit
-	 * @throws Error('Invalid time') for a fraction or what is no number, Error('Invalid type') for an unknown unit
+	 * @throws Error('Invalid amount for duration: …') for a fraction or what is no number, Error('Invalid unit for duration: …') for an unknown unit
 	 */
 	function duration(time: number, type: PeriodUnit): DurationResult;
 

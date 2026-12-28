@@ -1,6 +1,7 @@
 // kk_date.duration().
 
 const { DAY_MS } = require('../core/numbers');
+const { invalidUnit, invalidAmount } = require('../core/errors');
 const { timeInMilliseconds } = require('../../constants');
 
 /**
@@ -16,11 +17,11 @@ const { timeInMilliseconds } = require('../../constants');
  */
 function duration(time, type) {
 	if (!Number.isInteger(time)) {
-		throw new Error('Invalid time');
+		throw invalidAmount('duration', time);
 	}
 	const length = timeInMilliseconds[type];
 	if (typeof length !== 'number') {
-		throw new Error('Invalid type');
+		throw invalidUnit('duration', type);
 	}
 	// (|| 0: a zero has no sign)
 	const _milliseconds = time * length || 0;

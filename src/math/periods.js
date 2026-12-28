@@ -1,7 +1,7 @@
 // startOf/endOf: the period of a unit that contains an instant.
 
 const { DAY_MS } = require('../core/numbers');
-const { shown } = require('../core/settings');
+const { invalidUnit } = require('../core/errors');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { offsetAt, isSystemZone } = require('../timezone/offset');
 const { dayStartToInstant, hasPlainMidnights, transitionInstant } = require('../timezone/wall-clock');
@@ -82,13 +82,13 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 				case 'years':
 					return new Date(year, 0, 1).getTime();
 				default:
-					throw new Error(`Invalid unit for startOf: ${shown(unit)}`);
+					throw invalidUnit('startOf', unit);
 			}
 		}
 	}
 	const day = firstDayOfPeriod(Math.floor((ms + offsetAt(timezone, ms)) / DAY_MS), unit, weekStartDay, 0);
 	if (Number.isNaN(day)) {
-		throw new Error(`Invalid unit for startOf: ${shown(unit)}`);
+		throw invalidUnit('startOf', unit);
 	}
 	const start = dayStartToInstant(timezone, day * DAY_MS);
 	// The clock shows the first day already, but goes back to the day before: that is not over yet.
@@ -135,7 +135,7 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 				case 'years':
 					return new Date(year + 1, 0, 1).getTime() - 1;
 				default:
-					throw new Error(`Invalid unit for endOf: ${shown(unit)}`);
+					throw invalidUnit('endOf', unit);
 			}
 		}
 	}
@@ -143,7 +143,7 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	const day = Math.floor((ms + offset) / DAY_MS);
 	const next = firstDayOfPeriod(day, unit, weekStartDay, 1);
 	if (Number.isNaN(next)) {
-		throw new Error(`Invalid unit for endOf: ${shown(unit)}`);
+		throw invalidUnit('endOf', unit);
 	}
 	if (firstDayOfPeriod(day, unit, weekStartDay, 0) === day && offsetAt(timezone, ms + DAY_MS) !== offset) {
 		// The clocks change soon: when they go back to the day before, that is not over yet (see startOfPeriod)

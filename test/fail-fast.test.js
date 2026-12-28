@@ -132,22 +132,22 @@ test.each(['YYYY-MM-DD', 'x', 'X', null])('format(%j) of an instance whose date 
 describe('names every object inherits are not units', () => {
 	// 'constructor' in {} is true: a plain table lookup finds Object.prototype members
 	test.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'])('%s', (name) => {
-		expectRejected((date) => date.add(1, name), 'type is wrong');
-		expectRejected((date) => date.add(0, name), 'type is wrong');
-		expectRejected((date) => date.set(name, 1), 'type wrong');
-		expectRejected((date) => date.get(name), 'type is wrong');
-		expectRejected((date) => date.startOf(name), `Invalid unit for startOf: ${name}`);
-		expectRejected((date) => date.endOf(name), `Invalid unit for endOf: ${name}`);
-		expectRejected((date) => date.isBetween('2024-01-01', '2024-03-01', name), 'Invalid unit type');
-		expectRejected((date) => date.diff('2024-03-01', name), 'invalid type for diff');
-		expect(() => kk_date.duration(5, name)).toThrow('Invalid type');
+		expectRejected((date) => date.add(1, name), `Invalid unit for add: ${name}. Must be`);
+		expectRejected((date) => date.add(0, name), `Invalid unit for add: ${name}. Must be`);
+		expectRejected((date) => date.set(name, 1), `Invalid unit for set: ${name}. Must be`);
+		expectRejected((date) => date.get(name), `Invalid unit for get: ${name}. Must be`);
+		expectRejected((date) => date.startOf(name), `Invalid unit for startOf: ${name}. Must be`);
+		expectRejected((date) => date.endOf(name), `Invalid unit for endOf: ${name}. Must be`);
+		expectRejected((date) => date.isBetween('2024-01-01', '2024-03-01', name), `Invalid unit for isBetween: ${name}. Must be`);
+		expectRejected((date) => date.diff('2024-03-01', name), `Invalid unit for diff: ${name}. Must be`);
+		expect(() => kk_date.duration(5, name)).toThrow(`Invalid unit for duration: ${name}. Must be`);
 		expect(() => new kk_date('2024-01-31', name)).toThrow(`Unsupported Format! ${name} !`);
 	});
 
 	test('a wrong unit is reported before a wrong value', () => {
-		expect(() => new kk_date('2024-01-31').set('bogus', Number.NaN)).toThrow('type wrong');
-		expect(() => new kk_date('2024-01-31').set('bogus', null)).toThrow('type wrong');
-		expect(() => new kk_date('2024-01-31').add(1e20, 'bogus')).toThrow('type is wrong');
+		expect(() => new kk_date('2024-01-31').set('bogus', Number.NaN)).toThrow('Invalid unit for set: bogus. Must be');
+		expect(() => new kk_date('2024-01-31').set('bogus', null)).toThrow('Invalid unit for set: bogus. Must be');
+		expect(() => new kk_date('2024-01-31').add(1e20, 'bogus')).toThrow('Invalid unit for add: bogus. Must be');
 	});
 });
 
@@ -251,14 +251,14 @@ describe.each([
 test('a symbol is no unit', () => {
 	const value = Symbol('x');
 	const date = () => new kk_date('2024-08-23 10:30');
-	expect(() => date().startOf(value)).toThrow(new Error('Invalid unit for startOf: Symbol(x)'));
-	expect(() => date().endOf(value)).toThrow(new Error('Invalid unit for endOf: Symbol(x)'));
-	expect(() => date().add(1, value)).toThrow(new Error('type is wrong'));
-	expect(() => date().set(value, 1)).toThrow(new Error('type wrong'));
-	expect(() => date().get(value)).toThrow(new Error('type is wrong'));
-	expect(() => date().diff('2024-08-24', value)).toThrow(new Error('invalid type for diff'));
-	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow(/^Invalid unit type\. Must be one of: milliseconds, /);
-	expect(() => kk_date.duration(1, value)).toThrow(new Error('Invalid type'));
+	expect(() => date().startOf(value)).toThrow('Invalid unit for startOf: Symbol(x). Must be');
+	expect(() => date().endOf(value)).toThrow('Invalid unit for endOf: Symbol(x). Must be');
+	expect(() => date().add(1, value)).toThrow('Invalid unit for add: Symbol(x). Must be');
+	expect(() => date().set(value, 1)).toThrow('Invalid unit for set: Symbol(x). Must be');
+	expect(() => date().get(value)).toThrow('Invalid unit for get: Symbol(x). Must be');
+	expect(() => date().diff('2024-08-24', value)).toThrow('Invalid unit for diff: Symbol(x). Must be');
+	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow('Invalid unit for isBetween: Symbol(x). Must be');
+	expect(() => kk_date.duration(1, value)).toThrow('Invalid unit for duration: Symbol(x). Must be');
 });
 
 // Without strict mode, an assignment to a frozen object is ignored without a word: add(1, 'days') gave the same day
@@ -291,7 +291,7 @@ test('a frozen instance cannot be changed, and says so', () => {
 // A list with one name is this name as the key of an object, but equal to none: add(1, ['days']) was a month
 test('a broken duration is a wrong amount', () => {
 	for (const amount of [{ $kk_date: null }, { $kk_date: {} }, { $kk_date: 5 }, {}]) {
-		expect(() => new kk_date('2024-01-15').add(amount)).toThrow(/^amount is wrong$/);
+		expect(() => new kk_date('2024-01-15').add(amount)).toThrow(/^Invalid amount for add: \[object Object\]$/);
 	}
 });
 
@@ -302,8 +302,8 @@ test('a symbol is no text, whatever is in it', () => {
 
 test('a unit is a text', () => {
 	for (const unit of [['days'], new String('days'), { toString: () => 'days' }]) {
-		expect(() => new kk_date('2024-01-15').add(1, unit)).toThrow(/^type is wrong$/);
-		expect(() => new kk_date('2024-01-15').isBetween('2024-01-01', '2024-02-01', unit)).toThrow(/^Invalid unit type\. Must be one of: /);
+		expect(() => new kk_date('2024-01-15').add(1, unit)).toThrow(/^Invalid unit for add: days\. Must be /);
+		expect(() => new kk_date('2024-01-15').isBetween('2024-01-01', '2024-02-01', unit)).toThrow(/^Invalid unit for isBetween: days\. Must be /);
 		// (in both ways to calculate a period, and for all kinds of units)
 		for (const timezone of [SYSTEM_TIMEZONE, 'Asia/Tokyo']) {
 			for (const name of [unit, ['months'], ['hours']]) {

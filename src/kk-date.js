@@ -1,6 +1,7 @@
 // The KkDate class, the global configuration and the static API.
 
 const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, numberInText } = require('./core/numbers');
+const { invalidUnit, invalidAmount } = require('./core/errors');
 const {
 	EMPTY_TEMP_CONFIG,
 	settingsOf,
@@ -300,7 +301,7 @@ class KkDate {
 		}
 
 		if (typeof unit !== 'string' || typeof timeInMilliseconds[unit] !== 'number') {
-			throw new Error(`Invalid unit type. Must be one of: ${Object.keys(timeInMilliseconds).reverse().join(', ')}`);
+			throw invalidUnit('isBetween', unit);
 		}
 
 		// Calendar periods in this instance's timezone (moment's isBetween with a unit and '[]'): the
@@ -462,15 +463,15 @@ class KkDate {
 		if (typeof amount === 'object' && amount !== null && amount.$kk_date !== undefined) {
 			const milliseconds = amount.$kk_date?.milliseconds;
 			if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds)) {
-				throw new Error('amount is wrong');
+				throw invalidAmount('add', amount);
 			}
 			return moveTo(this, new Date(this.date.getTime() + milliseconds));
 		}
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
-			throw new Error('amount is wrong');
+			throw invalidAmount('add', amount);
 		}
 		if (typeof type !== 'string' || typeof timeInMilliseconds[type] !== 'number') {
-			throw new Error('type is wrong');
+			throw invalidUnit('add', type);
 		}
 		if (amount === 0) {
 			return this;
@@ -539,7 +540,7 @@ class KkDate {
 		isInvalid(endKk.date);
 		if (type !== 'days' && type !== 'weeks' && type !== 'months' && type !== 'quarters' && type !== 'years') {
 			// time units: this date + n units, up to the end instant
-			const steps = absFloor(diffValue(this, endKk, type));
+			const steps = absFloor(diffValue(this, endKk, type, 'diff_range'));
 			const rangeDates = [formatter(this, template)];
 			for (let index = 1; index <= steps; index++) {
 				const step = new KkDate(this);
@@ -689,7 +690,7 @@ class KkDate {
 					break;
 				}
 				default:
-					throw new Error('type wrong');
+					throw invalidUnit('set', type);
 			}
 			return moveTo(this, keepOriginalSide(local, original, wallDelta));
 		}
@@ -725,7 +726,7 @@ class KkDate {
 				setYearMonthClamped(wall, Math.trunc(value) - cycle * 400, wall.getUTCMonth());
 				break;
 			default:
-				throw new Error('type wrong');
+				throw invalidUnit('set', type);
 		}
 		// a wall clock that occurs twice (DST overlap) keeps the side of the original instant
 		return moveTo(this, new Date(wallClockToInstant(timezone, wall.getTime() + cycle * 146097 * DAY_MS, offset)));
@@ -761,7 +762,7 @@ class KkDate {
 			case 'years':
 				return civilFromDays(day) >> 9;
 			default:
-				throw new Error('type is wrong');
+				throw invalidUnit('get', type);
 		}
 	}
 
@@ -1060,9 +1061,10 @@ function readInput(kk, value) {
  * @param {KkDate} start
  * @param {string|Date|KkDate|number} end
  * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type
+ * @param {string} [method] - that was called, for the message of an unknown unit
  * @returns {number} fractional value
  */
-function diffValue(start, end, type) {
+function diffValue(start, end, type, method = 'diff') {
 	const startMs = start.getTime();
 	const endKk = isKkDate(end) ? end : new KkDate(end);
 	const endMs = endKk.getTime();
@@ -1088,7 +1090,7 @@ function diffValue(start, end, type) {
 		case 'years':
 			return monthDiff(start.date, endKk.date, effectiveTimezone(start)) / 12;
 		default:
-			throw new Error('invalid type for diff');
+			throw invalidUnit(method, type);
 	}
 }
 
