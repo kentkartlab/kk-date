@@ -2,7 +2,7 @@
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
 [![CI](https://img.shields.io/github/actions/workflow/status/kentkartlab/kk-date/publish.yml?branch=main&label=CI)](https://github.com/kentkartlab/kk-date/actions/workflows/publish.yml)
-[![Tests](https://img.shields.io/badge/tests-4071%20passed-brightgreen)](docs/TESTING-GUIDE.md)
+[![Tests](https://img.shields.io/badge/tests-4073%20passed-brightgreen)](docs/TESTING-GUIDE.md)
 [![Coverage](https://img.shields.io/badge/coverage-99%25-brightgreen)](docs/TESTING-GUIDE.md)
 [![Downloads](https://img.shields.io/npm/dm/kk-date)](https://www.npmjs.com/package/kk-date)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
@@ -122,10 +122,10 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **74ms** | 790ms | 491ms | 590ms | **6.6x faster** than Day.js |
-| **Time Operations** | **66ms** | 787ms | 323ms | 1669ms | **4.9x faster** than Day.js |
-| **Timezone Conversions** | **264ms** | 1631ms | 13185ms | 3171ms | **6.2x faster** than Moment.js |
-| **Complex Operations** | **114ms** | 1600ms | 728ms | 1821ms | **6.4x faster** than Day.js |
+| **Date Creation & Formatting** | **74ms** | 760ms | 478ms | 589ms | **6.5x faster** than Day.js |
+| **Time Operations** | **67ms** | 791ms | 328ms | 1666ms | **4.9x faster** than Day.js |
+| **Timezone Conversions** | **231ms** | 1669ms | 13537ms | 3263ms | **7.2x faster** than Moment.js |
+| **Complex Operations** | **122ms** | 1613ms | 751ms | 1841ms | **6.2x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
