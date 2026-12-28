@@ -433,24 +433,30 @@ class KkDate {
 		const endKk = isKkDate(end) ? end : new KkDate(end);
 		// (the list up to an instance somebody has broken would never end)
 		isInvalid(endKk.date);
-		const step = new KkDate(this);
-		step.temp_config = this.temp_config;
 		const isCalendarUnit = type === 'days' || type === 'weeks' || type === 'months' || type === 'quarters' || type === 'years';
 		// (reported before a wrong template)
 		const count = isCalendarUnit ? 0 : absFloor(diffValue(this, endKk, type, 'diff_range'));
 		const rangeDates = [formatter(this, template)];
+		// one instance for all the other dates
+		let step = null;
+		const list = (date) => {
+			if (step === null) {
+				step = new KkDate(this);
+				step.temp_config = this.temp_config;
+			}
+			step.date = date;
+			rangeDates.push(formatter(step, template));
+		};
 		if (isCalendarUnit) {
 			for (const date of calendarSteps(this.date, endKk.date, type, effectiveTimezone(this))) {
-				step.date = date;
-				rangeDates.push(formatter(step, template));
+				list(date);
 			}
 			return rangeDates;
 		}
 		// time units: up to the end instant
 		const time = this.date.getTime();
 		for (let index = 1; index <= count; index++) {
-			step.date = new Date(time + index * ELAPSED_UNIT_MS[type]);
-			rangeDates.push(formatter(step, template));
+			list(new Date(time + index * ELAPSED_UNIT_MS[type]));
 		}
 		return rangeDates;
 	}

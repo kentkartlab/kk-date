@@ -7,7 +7,7 @@ const { offsetAt, isUtcZone, isSystemZone } = require('../timezone/offset');
 const { toWallClock, wallClockToInstant, wallClockOf, keepOriginalSide } = require('../timezone/wall-clock');
 const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter } = require('./months');
 
-// Whether the local setters of Date can do the work: they take years below 100 for those of the 20th century
+// Whether the local setters of Date do the work. (Years below 100, which its constructor takes for others, go the general way)
 const hasLocalSetters = (date, timezone) => isSystemZone(timezone) && date.getFullYear() >= 100;
 
 /**
