@@ -190,6 +190,7 @@ describe('texts are read like V8 reads them', () => {
 
 	test('an offset of more than 99 hours is none', () => {
 		const kk_date = require('../index');
+		expect(() => new kk_date('15 Jan 2024 10:00 +100:00')).toThrow('Invalid Date');
 		expect(() => new kk_date('15 Jan 2024 10:00 +123:00')).toThrow('Invalid Date');
 		expect(() => new kk_date('15 Jan 2024 10:00 +0300:00')).toThrow('Invalid Date');
 		expect(new kk_date('15 Jan 2024 10:00 +03:00').toISOString()).toBe('2024-01-15T07:00:00.000Z');

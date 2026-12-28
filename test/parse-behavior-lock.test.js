@@ -46,6 +46,13 @@ const DATE_CASES = [
 	['09 January 2024', 'DD MMMM YYYY', '2024-01-09 00:00:00.000'],
 	['31 January 2024', 'DD MMMM YYYY', '2024-01-31 00:00:00.000'],
 	['15 Jan 2024', 'DD MMMM YYYY', '2024-01-15 00:00:00.000'],
+	['January 2024', 'MMMM YYYY', '2024-01-01 00:00:00.000'],
+	['Ocak 2024', 'MMMM YYYY', '2024-01-01 00:00:00.000'],
+	['15 January Monday, 2024', 'DD MMMM dddd, YYYY', '2024-01-15 00:00:00.000'],
+	['15 January Monday 2024', 'DD MMMM dddd YYYY', '2024-01-15 00:00:00.000'],
+	['15 January 2024 Monday', 'DD MMMM YYYY dddd', '2024-01-15 00:00:00.000'],
+	['2024.01.15', 'YYYY.MM.DD', '2024-01-15 00:00:00.000'],
+	['2021.02.30', 'YYYY.MM.DD', '2021-03-02 00:00:00.000'],
 	['2024 Jan 15', 'YYYY MMM DD', '2024-01-15 00:00:00.000'],
 	['Monday, 15 January 2024', 'dddd, DD MMMM YYYY', '2024-01-15 00:00:00.000'],
 	['Monday, 15 January 2024 14:30', null, '2024-01-15 14:30:00.000'],
@@ -130,16 +137,6 @@ const DATE_CASES = [
 	['1st Jan 2024 foo', 'THROW', null],
 ];
 
-// Rows whose detected_format changes on purpose with the fast-path work (new YYYY.MM.DD /
-// MMMM YYYY rungs, the DD MMMM dddd, YYYY detected_format fix) — only the instant is locked.
-const VALUE_ONLY_CASES = [
-	['2024.01.15', '2024-01-15 00:00:00.000'],
-	['2021.02.30', '2021-03-02 00:00:00.000'],
-	['January 2024', '2024-01-01 00:00:00.000'],
-	['Ocak 2024', '2024-01-01 00:00:00.000'],
-	['15 January Monday, 2024', '2024-01-15 00:00:00.000'],
-];
-
 // Today-anchored inputs: the calendar date is "today", so only detected_format and the
 // time-of-day are locked. [input, detected_format, format('HH:mm:ss.SSS')]
 const TIME_CASES = [
@@ -177,12 +174,6 @@ describe('parser behavior lock (auto-detection)', () => {
 			const parsed = new kk_date(input);
 			expect(`${input} → ${parsed.detected_format}`).toBe(`${input} → ${detected}`);
 			expect(`${input} → ${parsed.format('YYYY-MM-DD HH:mm:ss.SSS')}`).toBe(`${input} → ${formatted}`);
-		}
-	});
-
-	test('inputs whose detected_format is allowed to improve keep their instant', () => {
-		for (const [input, formatted] of VALUE_ONLY_CASES) {
-			expect(`${input} → ${new kk_date(input).format('YYYY-MM-DD HH:mm:ss.SSS')}`).toBe(`${input} → ${formatted}`);
 		}
 	});
 
