@@ -254,7 +254,7 @@ describe('the settings', () => {
 				}
 			}
 			// (and the name is one that has an effect: something else in its place is an error)
-			expect(() => call({ [setting]: Symbol('wrong') })).toThrow();
+			expect(() => call({ [setting]: Symbol('wrong') })).toThrow(/^(?!Cannot convert)/);
 		}
 		expect(wrong).toEqual([]);
 	});

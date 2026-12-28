@@ -173,7 +173,7 @@ describe('the order and the words of a language', () => {
 		const utc = (options) => new kk_date(text, { timezone: 'America/New_York', ...options }).toISOString();
 		expect(utc({})).toBe('2024-03-10T07:30:00.000Z');
 		expect(utc({ disambiguation: 'earlier' })).toBe('2024-03-10T06:30:00.000Z');
-		expect(() => utc({ disambiguation: 'reject' })).toThrow();
+		expect(() => utc({ disambiguation: 'reject' })).toThrow('Invalid Date: 2024-03-10 02:30:00 does not exist in America/New_York');
 	});
 
 	// (the formats a text without words of a language always had)

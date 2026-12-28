@@ -220,3 +220,43 @@ describe('an input that does not match the format', () => {
 		expect(new kk_date(String(new kk_date('2024-08-05 10:20:30').format(format)), format).getTime()).not.toBeNaN();
 	});
 });
+
+// What has no text of its own used to end in an error of the engine: "Cannot convert a Symbol value to a string"
+describe.each([
+	['a symbol', Symbol('x'), 'Symbol(x)'],
+	['an object without a prototype', Object.create(null), '[object Object]'],
+])('%s where a timezone belongs', (_name, value, shown) => {
+	const date = () => new kk_date('2024-08-23 10:30');
+
+	test('is no timezone', () => {
+		const message = `Invalid timezone: ${shown}`;
+		for (const call of [
+			() => kk_date.checkTimezone(value),
+			() => kk_date.setTimezone(value),
+			() => kk_date.setUserTimezone(value),
+			() => kk_date.config({ timezone: value }),
+			() => kk_date.prepare({ timezones: [value] }),
+			() => kk_date.getTimezoneOffset(value),
+			() => date().tz(value),
+			() => date().config({ timezone: value }),
+			() => new kk_date('2024-08-23', { timezone: value }),
+		]) {
+			expect(call).toThrow(new Error(message));
+		}
+		expect(() => kk_date.getTimezoneInfo(value)).toThrow(new Error(`Failed to get timezone info for ${shown}: ${message}`));
+		expect(() => kk_date.convertToTimezone(new Date(0), value)).toThrow(new Error(`Failed to convert timezone: ${message}`));
+	});
+});
+
+test('a symbol is no unit', () => {
+	const value = Symbol('x');
+	const date = () => new kk_date('2024-08-23 10:30');
+	expect(() => date().startOf(value)).toThrow(new Error('Invalid unit for startOf: Symbol(x)'));
+	expect(() => date().endOf(value)).toThrow(new Error('Invalid unit for endOf: Symbol(x)'));
+	expect(() => date().add(1, value)).toThrow(new Error('type is wrong'));
+	expect(() => date().set(value, 1)).toThrow(new Error('type wrong'));
+	expect(() => date().get(value)).toThrow(new Error('type is wrong'));
+	expect(() => date().diff('2024-08-24', value)).toThrow(new Error('invalid type for diff'));
+	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow(/^Invalid unit type\. Must be one of: milliseconds, /);
+	expect(() => kk_date.duration(1, value)).toThrow(new Error('Invalid type'));
+});

@@ -1,6 +1,7 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
 const { boundedSet } = require('../core/bounded-set');
+const { shown } = require('../core/settings');
 const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');
@@ -25,7 +26,7 @@ function getTimezoneInfo(timezone, date = new Date()) {
 
 		return { timezone, offset, isDST, abbreviation: abbreviationAt(timezone, date), standardOffset, daylightOffset };
 	} catch (error) {
-		throw new Error(`Failed to get timezone info for ${timezone}: ${error.message}`);
+		throw new Error(`Failed to get timezone info for ${shown(timezone)}: ${error.message}`);
 	}
 }
 

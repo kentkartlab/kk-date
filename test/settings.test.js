@@ -164,7 +164,8 @@ describe('what is no value of a setting', () => {
 		const date = new kk_date('2024-08-23 14:00');
 		for (const name of ['timezone', 'locale', 'weekStartDay']) {
 			for (const value of INVALID[name]) {
-				expect(() => date.config({ timezone: 'Asia/Tokyo', locale: 'tr', weekStartDay: 1, [name]: value })).toThrow();
+				const message = errorOf(() => date.config({ timezone: 'Asia/Tokyo', locale: 'tr', weekStartDay: 1, [name]: value }));
+				expect(message).toBe(MESSAGES[name].any(value));
 			}
 		}
 		expect(date.format('dddd HH:mm w')).toBe('Friday 14:00 34');

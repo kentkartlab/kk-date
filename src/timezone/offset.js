@@ -2,6 +2,7 @@
 
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
+const { shown } = require('../core/settings');
 const { daysFromCivil } = require('../calendar/fields');
 const { system, UTC_ZONE_NAMES } = require('./system');
 const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache } = require('../../constants');
@@ -317,7 +318,7 @@ function checkTimezone(timezone) {
 	// Intl treats an undefined timeZone as "use the default zone", so non-strings must be
 	// rejected explicitly or setTimezone(undefined)/tz(undefined) would silently pass.
 	if (typeof timezone !== 'string' || timezone === '') {
-		throw new Error(`Invalid timezone: ${timezone}`);
+		throw new Error(`Invalid timezone: ${shown(timezone)}`);
 	}
 	try {
 		if (timezone_check_cache.has(timezone)) {
