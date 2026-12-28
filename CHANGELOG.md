@@ -139,7 +139,7 @@ format explicitly.
 ### Package
 
 - The source is in `src/`, organized by subject. `require('kk-date/functions')`, `/constants` and `/nope-redis` keep
-  working. Loading takes about 6 ms longer.
+  working. Loading takes about 10 ms longer.
 - Removed, never documented: `formatter_cache`, `converter_results_cache`, `cached_converter_int`,
   `timezone_formatter_cache`, `cached_dateTimeFormat`, `cached_dateTimeFormat_with_locale` and `default_en_day_number`
   from `kk-date/constants`, `hasExplicitZone`, `nativeZoneKind`, `closedEngineText`, `isWallCaptureEnabled`,

@@ -41,8 +41,11 @@ new kk_date('2024-08-23T10:30:00+03:00[Europe/Istanbul]').toISOString(); // '202
 new kk_date('4.1.2024').format('YYYY-MM-DD'); // '2024-01-04'
 new kk_date('4-1-2024').format('YYYY-MM-DD'); // '2024-01-04'
 new kk_date('4/1/2024').format('YYYY-MM-DD'); // '2024-04-01'
-// ... with dots and dashes also the other way round, when the date only exists that way
-new kk_date('12-25-2024').format('YYYY-MM-DD'); // '2024-12-25'
+// ... with dots, dashes and spaces also month first, when the date only exists that way
+new kk_date('12.25.2024').format('YYYY-MM-DD'); // '2024-12-25'
+new kk_date('12.25.24');                        // throws 'Invalid Date' (with two digits of the year, dots are always day first)
+// The year first: then the month, and the day only with dashes, when the date only exists that way
+new kk_date('2024.08.23').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('2024-23-08').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('23/08/2024');                      // throws 'Invalid Date' (give the format 'DD/MM/YYYY')
 
@@ -137,7 +140,7 @@ new kk_date('20240230T103000Z');                                   // throws 'In
 
 A day a month does not have rolls over into the next month, as in `Date`: in the formats `YYYY-MM-DD`, `YYYY.MM.DD`,
 `DD.MM.YYYY` and `DD-MM-YYYY`, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid, and so are
-dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366`.) The
+dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.) The
 hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a
 date in one of these four formats and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
 
@@ -459,7 +462,9 @@ How far the other date is from this one: **positive when it is later** (moment a
 round). Units are those of `add()`. The result is cut off to a whole number unless `is_decimal` is `true`.
 
 Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks, months,
-quarters and years whole calendar months; the time of day counts.
+quarters and years whole calendar months; the time of day counts. As in moment, months are counted from the date with the later
+day of the month: from 29 February 12:00 to 31 March 11:00 it is no whole month, because one before the end is 29 February
+11:00. (Luxon and Temporal count from the first date, and there it is one.)
 
 ```javascript
 const date = new kk_date('2024-08-23');

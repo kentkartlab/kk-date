@@ -88,6 +88,15 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 
 ## Upgrading
 
+**To 5.3:** some more texts that are no dates throw, and so do options that were ignored. Check these:
+
+| Code | Before | Now |
+|------|--------|-----|
+| `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'` | some date | `Invalid Date` |
+| `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
+| `format('dd')` in Turkish, Arabic, Portuguese and others | the first two letters, `Pz` for Monday | a name for each day, `Pt` |
+| `fromNow()` 35 hours ago | "yesterday", also two days later | "1 day ago" |
+
 **To 5.2:** some texts were read as a date nobody meant. They are now read as they are written, or rejected. Check these if
 your application passes texts without a format:
 
