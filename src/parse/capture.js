@@ -59,6 +59,15 @@ function disambiguationOfParse() {
 }
 
 /**
+ * The option of the current parse, for what does not depend on it.
+ *
+ * @returns {'compatible'|'earlier'|'later'|'reject'}
+ */
+function givenDisambiguation() {
+	return parseDisambiguation;
+}
+
+/**
  * Returns the option the result of the last parse depends on, for the constructor's parse cache.
  *
  * @returns {string|null} null when it is the same with every one
@@ -267,6 +276,7 @@ module.exports = {
 	setWallCapture,
 	captureWallForParse,
 	disambiguationOfParse,
+	givenDisambiguation,
 	usedDisambiguation,
 	isStrictParse,
 	noteMismatch,

@@ -1,4 +1,4 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const vm = require('node:vm');
 const dayjs = require('dayjs');
 const { DateTime, Duration, Interval } = require('luxon');
@@ -463,4 +463,43 @@ test('a calendar date stays its day, in whatever timezone its toDate() has made 
 			expect(`${timezone} ${hours} ${new kk_date(at(hours)).format('YYYY-MM-DD HH:mm')}`).toBe(`${timezone} ${hours} 2024-08-23 00:00`);
 		}
 	}
+});
+
+// The settings a text is read with are those of the call, not what an object makes of them while it gives its text
+describe('an object that changes the settings while it is read', () => {
+	const changing = (settings, text) => ({
+		toString() {
+			kk_date.config(settings);
+			return text;
+		},
+	});
+
+	beforeEach(() => {
+		kk_date.config({ timezone: 'America/New_York' });
+	});
+
+	afterEach(() => {
+		kk_date.caching({ status: false });
+		kk_date.config({ timezone: SYSTEM_TIMEZONE, strict: false, disambiguation: 'compatible' });
+	});
+
+	test('strict', () => {
+		expect(new kk_date(changing({ strict: true }, '30.02.2024 10:00')).format('YYYY-MM-DD')).toBe('2024-03-01');
+		// (from now on it is)
+		expect(() => new kk_date(changing({ strict: false }, '30.02.2024 10:00'))).toThrow(new Error('Invalid Date'));
+	});
+
+	test('disambiguation', () => {
+		// 01:30 occurs twice, in summer time first
+		expect(new kk_date(changing({ disambiguation: 'later' }, '2024-11-03 01:30')).toISOString()).toBe('2024-11-03T05:30:00.000Z');
+		expect(new kk_date(changing({ disambiguation: 'compatible' }, '2024-11-03 01:30')).toISOString()).toBe('2024-11-03T06:30:00.000Z');
+	});
+
+	test('what is kept of it is kept as it was read', () => {
+		kk_date.caching({ status: true });
+		new kk_date(changing({ strict: true }, '30.02.2024 10:00'));
+		kk_date.config({ strict: false });
+		expect(new kk_date('30.02.2024 10:00').format('YYYY-MM-DD')).toBe('2024-03-01');
+		expect(kk_date.caching_status()).toMatchObject({ totalHits: 1, totalMisses: 1 });
+	});
 });

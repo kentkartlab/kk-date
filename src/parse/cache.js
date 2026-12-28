@@ -5,7 +5,7 @@ const { DASH, COLON } = require('../core/characters');
 const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { configuredLanguage, takeLocaleNamesUsed } = require('../locale/names');
 const { system, followSystemTimezone } = require('../timezone/system');
-const { ensureToday, usedDisambiguation, takeParsedToday } = require('./capture');
+const { ensureToday, givenDisambiguation, usedDisambiguation, isStrictParse, takeParsedToday } = require('./capture');
 const { isTimeText } = require('./numeric');
 const nopeRedis = require('../../nope-redis');
 
@@ -45,13 +45,12 @@ const MAX_CACHED_TEXT_LENGTH = 128;
  * same value of it.
  *
  * @param {{p: string|null, s: boolean, a: string|null, d: number, l: string|null}} cached
+ * (`s`: whether the construction that stored it was strict, `a`: its disambiguation when the entry depends on it, or null)
  * @param {string|null} template - the forced template of this construction (null: auto-detected)
- * @param {boolean} strict - whether this construction is strict (`s`: the one that stored the entry)
- * @param {string} disambiguation - of this construction (`a`: the one the entry depends on, or null)
  * @returns {boolean}
  */
-function isCachedParseCurrent(cached, template, strict, disambiguation) {
-	if (cached.p !== template || cached.s !== strict || (cached.a !== null && cached.a !== disambiguation)) {
+function isCachedParseCurrent(cached, template) {
+	if (cached.p !== template || cached.s !== isStrictParse() || (cached.a !== null && cached.a !== givenDisambiguation())) {
 		return false;
 	}
 	if (cached.l !== null && cached.l !== configuredLanguage()) {
@@ -105,18 +104,16 @@ function cacheKeyOf(input, template) {
 /**
  * @param {string} key - see cacheKeyOf()
  * @param {string|null} template
- * @param {boolean} strict
- * @param {string} disambiguation
  * @returns {Object|null} what keepParse() stored, null when there is none that still holds
  */
-function cachedParse(key, template, strict, disambiguation) {
+function cachedParse(key, template) {
 	const cached = nopeRedis.getItem(key);
 	if (!cached) {
 		return null;
 	}
 	// (a parse notices it itself, see localFromFields)
 	followSystemTimezone();
-	if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict, disambiguation)) {
+	if (cached.z !== system.changes || !isCachedParseCurrent(cached, template)) {
 		nopeRedis.countAsMiss(key);
 		return null;
 	}
@@ -130,9 +127,8 @@ function cachedParse(key, template, strict, disambiguation) {
  * @param {KkDate} kk - with the date of the parse
  * @param {number} wall - its wall clock
  * @param {string|null} template
- * @param {boolean} strict
  */
-function keepParse(key, kk, wall, template, strict) {
+function keepParse(key, kk, wall, template) {
 	if (UNCACHED_FORMATS.has(kk.detected_format)) {
 		return;
 	}
@@ -147,7 +143,7 @@ function keepParse(key, kk, wall, template, strict) {
 		w: wall,
 		z: system.changes,
 		p: template,
-		s: strict,
+		s: isStrictParse(),
 		a: usedDisambiguation(),
 		d: takeParsedToday(),
 		l: takeLocaleNamesUsed() ? configuredLanguage() : null,

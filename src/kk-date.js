@@ -77,8 +77,7 @@ class KkDate {
 	constructor(...params) {
 		this.detected_format = null;
 		this.temp_config = EMPTY_TEMP_CONFIG;
-		const options = params.length > 1 ? readParseOptions(params) : global_config;
-		const { strict, disambiguation, ownTimezone } = options;
+		const { strict, disambiguation, ownTimezone } = params.length > 1 ? readParseOptions(params) : global_config;
 		// What there is to parse; null for an instant, which has no text a format could match either. This comes
 		// before the parse starts, because the methods of an object may use kk-date themselves.
 		const input = params.length === 0 ? null : readInput(this, params[0]);
@@ -91,7 +90,7 @@ class KkDate {
 			this.date = new Date();
 			this.detected_format = 'now';
 		} else if (input !== null) {
-			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, options, choosesInstant);
+			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, choosesInstant);
 		}
 		// parseWithTimezone() can only change the date while the global timezone differs from
 		// the system timezone (a fresh instance never has temp_config.timezone) — skip it otherwise.
