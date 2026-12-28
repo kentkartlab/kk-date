@@ -239,15 +239,16 @@ describe('strict: the weekday has to be that of the date, also when its name has
 		// "Thứ 2" is Monday in Vietnamese ("Th 2" in older versions of the engine); 23 August 2024 was a Friday
 		const [monday, friday] = [19, 23].map((day) => new Intl.DateTimeFormat('vi', { weekday: 'short' }).format(new Date(2024, 7, day)));
 		expect([monday, friday].join()).toMatch(/^Thứ? 2,Thứ? 6$/);
-		for (const [text, isWrong] of [
+		for (const [text, isWrong, day = 23] of [
 			[`${monday}, 23 August 2024`, true],
 			[`${friday}, 23 August 2024`, false],
-			[`${monday.slice(0, -1)}23 August 2024`, false],
+			// (a Thursday, which is what "Th" means in English)
+			[`${monday.slice(0, -1)}22 August 2024`, false, 22],
 			['segunda-feira, 23 August 2024', true],
 			['segunda-feiras, 23 August 2024', false],
 			['xsegunda-feira, 23 August 2024', false],
 		]) {
-			expect(`${text} ${namesWrongWeekday(text, 2024, 8, 23)}`).toBe(`${text} ${isWrong}`);
+			expect(`${text} ${namesWrongWeekday(text, 2024, 8, day)}`).toBe(`${text} ${isWrong}`);
 		}
 	});
 
