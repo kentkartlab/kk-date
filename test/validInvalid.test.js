@@ -47,7 +47,7 @@ describe('kk_date valid / invalid', () => {
 	});
 
 	test('duration invalid time', () => {
-		expect(() => kk_date.duration('')).toThrow('Invalid amount for duration:  (string)');
+		expect(() => kk_date.duration('')).toThrow('Invalid amount for duration: (string)');
 		expect(() => kk_date.duration(0.5)).toThrow('Invalid amount for duration: 0.5');
 		expect(() => kk_date.duration(Number.NaN)).toThrow('Invalid amount for duration: NaN');
 	});

@@ -307,8 +307,7 @@ const fallback_formatters = new Map();
 
 // Dynamic formatter: part kinds of a compiled template. Each compiled part is
 // { t: <one of these ints>, v: <string> } — produced by compileFormat() in src/format/compile.js.
-// Numeric fields get one kind each so the formatter core reads converter results
-// with direct named property loads instead of a dynamic values[key] access.
+// Numeric fields get one kind each, so that the formatter core has a case for every one.
 const format_part_types = Object.freeze({
 	LITERAL: 0,
 	YEAR: 1,

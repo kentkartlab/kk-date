@@ -10,7 +10,6 @@ const { readTemporal } = require('./temporal');
 
 // The clocks of two timezones are at most this far apart (UTC+14 and UTC-12).
 const MAX_CLOCK_DIFFERENCE_MS = 26 * HOUR_MS;
-// A text has whole seconds or minutes, and so has an offset in it: that of Istanbul was +01:55:52 until 1880.
 // "Timestamp(seconds=1724409045, nanoseconds=0)", "[object Object]": what many objects give for their text
 const NO_DATE_REGEX = /[=([{]/;
 
@@ -86,6 +85,7 @@ function readConvertible(value) {
 	const read = readDateText(text);
 	if (read !== null && read.offset !== null) {
 		const named = wallClockOfText(read) - read.offset * 1000;
+		// (a text has whole seconds or minutes, and so has an offset in it: that of Istanbul was +01:55:52 until 1880)
 		return date !== undefined || Math.abs(named - time) < MINUTE_MS ? time : text;
 	}
 	return date === undefined || (!NO_DATE_REGEX.test(text) && namesWallClock(text, time)) ? text : time;

@@ -251,14 +251,14 @@ describe.each([
 test('a symbol is no unit', () => {
 	const value = Symbol('x');
 	const date = () => new kk_date('2024-08-23 10:30');
-	expect(() => date().startOf(value)).toThrow('Invalid unit for startOf: Symbol(x). Must be');
-	expect(() => date().endOf(value)).toThrow('Invalid unit for endOf: Symbol(x). Must be');
-	expect(() => date().add(1, value)).toThrow('Invalid unit for add: Symbol(x). Must be');
-	expect(() => date().set(value, 1)).toThrow('Invalid unit for set: Symbol(x). Must be');
-	expect(() => date().get(value)).toThrow('Invalid unit for get: Symbol(x). Must be');
-	expect(() => date().diff('2024-08-24', value)).toThrow('Invalid unit for diff: Symbol(x). Must be');
-	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow('Invalid unit for isBetween: Symbol(x). Must be');
-	expect(() => kk_date.duration(1, value)).toThrow('Invalid unit for duration: Symbol(x). Must be');
+	expect(() => date().startOf(value)).toThrow('Invalid unit for startOf: Symbol(x) (symbol). Must be');
+	expect(() => date().endOf(value)).toThrow('Invalid unit for endOf: Symbol(x) (symbol). Must be');
+	expect(() => date().add(1, value)).toThrow('Invalid unit for add: Symbol(x) (symbol). Must be');
+	expect(() => date().set(value, 1)).toThrow('Invalid unit for set: Symbol(x) (symbol). Must be');
+	expect(() => date().get(value)).toThrow('Invalid unit for get: Symbol(x) (symbol). Must be');
+	expect(() => date().diff('2024-08-24', value)).toThrow('Invalid unit for diff: Symbol(x) (symbol). Must be');
+	expect(() => date().isBetween('2024-08-22', '2024-08-24', value)).toThrow('Invalid unit for isBetween: Symbol(x) (symbol). Must be');
+	expect(() => kk_date.duration(1, value)).toThrow('Invalid unit for duration: Symbol(x) (symbol). Must be');
 });
 
 // Without strict mode, an assignment to a frozen object is ignored without a word: add(1, 'days') gave the same day
@@ -290,7 +290,6 @@ test('a frozen instance cannot be changed, and says so', () => {
 	expect(immutable.add(1, 'days').format('YYYY-MM-DD HH:mm')).toBe('2024-08-24 10:30');
 });
 
-// A list with one name is this name as the key of an object, but equal to none: add(1, ['days']) was a month
 test('a broken duration is a wrong amount', () => {
 	for (const amount of [{ $kk_date: null }, { $kk_date: {} }, { $kk_date: 5 }, {}]) {
 		expect(() => new kk_date('2024-01-15').add(amount)).toThrow(/^Invalid amount for add: \[object Object\] \(object\)$/);
@@ -302,17 +301,71 @@ test('a symbol is no text, whatever is in it', () => {
 	expect(kk_date.isValid(Symbol('23'), '[Symbol](DD)')).toBe(false);
 });
 
-test('a unit is a text', () => {
-	for (const unit of [['days'], new String('days'), { toString: () => 'days' }]) {
-		expect(() => new kk_date('2024-01-15').add(1, unit)).toThrow(/^Invalid unit for add: days\. Must be /);
-		expect(() => new kk_date('2024-01-15').isBetween('2024-01-01', '2024-02-01', unit)).toThrow(/^Invalid unit for isBetween: days\. Must be /);
+// A list with one name is this name as the key of an object, but equal to none: add(1, ['days']) was a month
+describe('a unit is a text', () => {
+	const METHODS = {
+		add: (date, unit) => date.add(1, unit),
+		set: (date, unit) => date.set(unit, 1),
+		get: (date, unit) => date.get(unit),
+		diff: (date, unit) => date.diff('2024-08-24', unit),
+		diff_range: (date, unit) => date.diff_range('2024-08-24', unit),
+		isBetween: (date, unit) => date.isBetween('2024-01-01', '2024-02-01', unit),
+		startOf: (date, unit) => date.startOf(unit),
+		endOf: (date, unit) => date.endOf(unit),
+		duration: (_, unit) => kk_date.duration(1, unit),
+	};
+
+	// (the type is in the message, which would say that "days" has to be one of … "days" …)
+	test.each(Object.entries(METHODS))('%s()', (method, call) => {
 		// (in both ways to calculate a period, and for all kinds of units)
 		for (const timezone of [SYSTEM_TIMEZONE, 'Asia/Tokyo']) {
-			for (const name of [unit, ['months'], ['hours']]) {
-				const date = new kk_date('2024-01-15').tz(timezone);
-				expect(() => date.startOf(name)).toThrow(/^Invalid unit for startOf: /);
-				expect(() => date.endOf(name)).toThrow(/^Invalid unit for endOf: /);
+			const date = new kk_date('2024-01-15').tz(timezone);
+			for (const name of ['days', 'months', 'hours']) {
+				for (const unit of [[name], new String(name), { toString: () => name }]) {
+					expect(() => call(date, unit)).toThrow(`Invalid unit for ${method}: ${name} (object). Must be one of: `);
+				}
 			}
+			if (method !== 'isBetween') {
+				// (which compares milliseconds then)
+				expect(() => call(date, undefined)).toThrow(`Invalid unit for ${method}: undefined. Must be one of: `);
+			}
+			expect(() => call(date, null)).toThrow(`Invalid unit for ${method}: null. Must be one of: `);
+			expect(() => call(date, 5)).toThrow(`Invalid unit for ${method}: 5 (number). Must be one of: `);
 		}
-	}
+	});
+});
+
+describe('the message of a wrong argument', () => {
+	const revoked = () => {
+		const { proxy, revoke } = Proxy.revocable({}, {});
+		revoke();
+		return proxy;
+	};
+	const broken = {
+		toString() {
+			throw new Error('of the caller');
+		},
+		get [Symbol.toStringTag]() {
+			throw new Error('of the caller, too');
+		},
+	};
+
+	test('is there for a value that has no text at all', () => {
+		const date = new kk_date('2024-01-15');
+		for (const value of [revoked(), broken]) {
+			expect(() => date.add(1, value)).toThrow(/^Invalid unit for add: \(object\)\. Must be one of: /);
+			expect(() => date.startOf(value)).toThrow(/^Invalid unit for startOf: \(object\)\. Must be one of: /);
+			expect(() => kk_date.duration(value, 'days')).toThrow(/^Invalid amount for duration: \(object\)$/);
+			expect(() => kk_date.duration(1, value)).toThrow(/^Invalid unit for duration: \(object\)\. Must be one of: /);
+			expect(() => kk_date.checkTimezone(value)).toThrow(/^Invalid timezone: \(object\)$/);
+		}
+	});
+
+	test('does not have the whole of a long text in it', () => {
+		const date = new kk_date('2024-01-15');
+		const text = 'x'.repeat(2 ** 28);
+		expect(() => date.add(text, 'days')).toThrow(new Error(`Invalid amount for add: ${'x'.repeat(100)}… (string)`));
+		expect(() => date.startOf(text)).toThrow(`Invalid unit for startOf: ${'x'.repeat(100)}…. Must be one of: `);
+		expect(() => date.add('x'.repeat(100), 'days')).toThrow(new Error(`Invalid amount for add: ${'x'.repeat(100)} (string)`));
+	});
 });

@@ -278,6 +278,14 @@ describe('caches with keys from outside stay small', () => {
 });
 
 describe('kk-date/functions', () => {
+	// (a day without a month is looked at nowhere else)
+	test('strictTemplateCheck() knows the days a month can have', () => {
+		const answers = (template, texts) => texts.map((text) => functions.strictTemplateCheck(template, text));
+		expect(answers('DD', ['00', '01', '31', '32', '99', '1'])).toEqual([false, true, true, false, false, false]);
+		expect(answers('D', ['0', '1', '31', '32', '01'])).toEqual([false, true, true, false, false]);
+		expect(answers('YYYY DD', ['2023 31', '2023 32', '2023 00'])).toEqual([true, false, false]);
+	});
+
 	test('names of weekdays', () => {
 		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});

@@ -204,8 +204,8 @@ function caching(options = { status: false }) {
  *
  * @returns {object}
  */
-function cachingStatus() {
+function caching_status() {
 	return nopeRedis.stats({ showKeys: false, showTotal: true, showSize: true });
 }
 
-module.exports = { cacheKeyOf, cachedParse, keepParse, caching, cachingStatus, cachingFlush: nopeRedis.flushAll };
+module.exports = { cacheKeyOf, cachedParse, keepParse, caching, caching_status, cachingFlush: nopeRedis.flushAll };

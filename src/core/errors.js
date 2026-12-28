@@ -4,18 +4,43 @@ const { timeInMilliseconds } = require('../../constants');
 
 const UNITS = Object.keys(timeInMilliseconds).reverse();
 
+// Longer texts are cut
+const MAX_SHOWN_LENGTH = 100;
+
+const cut = (text) => (text.length > MAX_SHOWN_LENGTH ? `${text.slice(0, MAX_SHOWN_LENGTH)}…` : text);
+
 /**
  * A value in the message of an error. (In a template, a symbol and an object without a prototype throw themselves.)
  *
  * @param {*} value
- * @returns {string}
+ * @returns {string} its type for an object without any text: a Proxy that has been revoked, one whose methods throw
  */
 function shown(value) {
 	try {
-		return String(value);
+		return cut(String(value));
 	} catch {
-		return Object.prototype.toString.call(value);
+		try {
+			return cut(Object.prototype.toString.call(value));
+		} catch {
+			return `(${typeof value})`;
+		}
 	}
+}
+
+/**
+ * shown() with the type when it is another one than expected: "5 (string)" and "days (object)" would look like right ones.
+ *
+ * @param {*} value
+ * @param {string} expected - type
+ * @returns {string}
+ */
+function shownWithType(value, expected) {
+	const text = shown(value);
+	if (typeof value === expected || value === undefined || value === null) {
+		return text;
+	}
+	const type = `(${typeof value})`;
+	return text === '' || text === type ? type : `${text} ${type}`;
 }
 
 /**
@@ -26,7 +51,7 @@ function shown(value) {
 function invalidUnit(method, unit) {
 	// (a date has no single number of the week)
 	const units = method === 'set' || method === 'get' ? UNITS.filter((name) => name !== 'weeks') : UNITS;
-	return new Error(`Invalid unit for ${method}: ${shown(unit)}. Must be one of: ${units.join(', ')}`);
+	return new Error(`Invalid unit for ${method}: ${shownWithType(unit, 'string')}. Must be one of: ${units.join(', ')}`);
 }
 
 /**
@@ -35,9 +60,7 @@ function invalidUnit(method, unit) {
  * @returns {Error}
  */
 function invalidAmount(method, amount) {
-	// ("5 (string)", which would look like a right one)
-	const kind = typeof amount === 'number' || amount === null || amount === undefined ? '' : ` (${typeof amount})`;
-	return new Error(`Invalid amount for ${method}: ${shown(amount)}${kind}`);
+	return new Error(`Invalid amount for ${method}: ${shownWithType(amount, 'number')}`);
 }
 
 module.exports = { shown, invalidUnit, invalidAmount };

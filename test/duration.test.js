@@ -182,7 +182,7 @@ describe('what is no whole number', () => {
 		[Number.POSITIVE_INFINITY, 'Infinity'],
 		[Number.NEGATIVE_INFINITY, '-Infinity'],
 		['5', '5 (string)'],
-		['', ' (string)'],
+		['', '(string)'],
 		[null, 'null'],
 		[undefined, 'undefined'],
 		[true, 'true (boolean)'],

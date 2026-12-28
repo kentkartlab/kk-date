@@ -32,7 +32,7 @@ describe('years below 1000 and before year 1', () => {
 	const YEARS = [-2024, -999, -100, -90, -5, -1, 0, 1, 5, 50, 99, 100, 999, 1000, 2024];
 	const ZONES = ['UTC', 'Asia/Tokyo', 'America/New_York', 'Europe/Istanbul', SYSTEM_TIMEZONE];
 
-	// how the same instant can reach the formatter: each input kind takes its own path in converter()
+	// how the same instant can reach the formatter: each kind of input takes its own path in the constructor
 	const INPUTS = {
 		'Date object': (ms) => new kk_date(new Date(ms)),
 		'ms timestamp': (ms) => new kk_date(ms),

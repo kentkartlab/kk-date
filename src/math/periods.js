@@ -31,7 +31,7 @@ function firstDayOfPeriod(day, unit, weekStartDay, count) {
 		return day - ((weekdayOf(day) - weekStartDay + 7) % 7) + 7 * count;
 	}
 	const length = MONTHS_OF_UNIT[unit];
-	if (typeof length !== 'number' || typeof unit !== 'string') {
+	if (typeof length !== 'number') {
 		return Number.NaN;
 	}
 	const civil = civilFromDays(day);
@@ -87,8 +87,11 @@ function localPeriodStart(local, unit, weekStartDay, count) {
  * @returns {number}
  */
 function startOfPeriod(ms, unit, timezone, weekStartDay) {
+	if (typeof unit !== 'string') {
+		throw invalidUnit('startOf', unit);
+	}
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (typeof elapsed === 'number' && typeof unit === 'string') {
+	if (typeof elapsed === 'number') {
 		const offset = offsetAt(timezone, ms);
 		const start = ms - intoPeriod(ms, offset, elapsed);
 		if (Number.isNaN(start) || offsetAt(timezone, start) === offset) {
@@ -124,8 +127,11 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
  * @returns {number}
  */
 function endOfPeriod(ms, unit, timezone, weekStartDay) {
+	if (typeof unit !== 'string') {
+		throw invalidUnit('endOf', unit);
+	}
 	const elapsed = ELAPSED_UNIT_MS[unit];
-	if (typeof elapsed === 'number' && typeof unit === 'string') {
+	if (typeof elapsed === 'number') {
 		const offset = offsetAt(timezone, ms);
 		const end = ms - intoPeriod(ms, offset, elapsed) + elapsed - 1;
 		if (Number.isNaN(end) || offsetAt(timezone, end) === offset) {

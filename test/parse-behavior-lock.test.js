@@ -51,6 +51,11 @@ const DATE_CASES = [
 	['15 January Monday, 2024', 'DD MMMM dddd, YYYY', '2024-01-15 00:00:00.000'],
 	['15 January Monday 2024', 'DD MMMM dddd YYYY', '2024-01-15 00:00:00.000'],
 	['15 January 2024 Monday', 'DD MMMM YYYY dddd', '2024-01-15 00:00:00.000'],
+	['2024-01-15 14', 'YYYY-MM-DD HH', '2024-01-15 14:00:00.000'],
+	['15-01-2024 14', 'DD-MM-YYYY HH', '2024-01-15 14:00:00.000'],
+	// (no template has an hour alone behind dots with the day first)
+	['15.01.2024 14', 'THROW', null],
+	['2024-01-15 24', 'THROW', null],
 	['2024.01.15', 'YYYY.MM.DD', '2024-01-15 00:00:00.000'],
 	['2021.02.30', 'YYYY.MM.DD', '2021-03-02 00:00:00.000'],
 	['2024 Jan 15', 'YYYY MMM DD', '2024-01-15 00:00:00.000'],
@@ -174,6 +179,13 @@ describe('parser behavior lock (auto-detection)', () => {
 			const parsed = new kk_date(input);
 			expect(`${input} → ${parsed.detected_format}`).toBe(`${input} → ${detected}`);
 			expect(`${input} → ${parsed.format('YYYY-MM-DD HH:mm:ss.SSS')}`).toBe(`${input} → ${formatted}`);
+		}
+	});
+
+	test('a day with a month and a weekday is one of this year, also with one digit', () => {
+		for (const input of ['5 January Monday', '05 January Monday', '5 Ocak Pazartesi']) {
+			const parsed = new kk_date(input);
+			expect([input, parsed.detected_format, parsed.format('DD.MM.')]).toEqual([input, 'DD MMMM dddd', '05.01.']);
 		}
 	});
 

@@ -20,7 +20,7 @@ const TEMPLATE_DDDD = format_types.dddd;
  * understands (compiled on first use). Templates with no recognizable token throw
  * 'Invalid template !'.
  *
- * @param {KkDate.dateString} dateString
+ * @param {string|number|null|undefined} dateString
  * @param {string} template
  * @param {boolean} [isStrict=false] - Layers wall-clock semantics on top of the shape check
  * (moment strict parity): 4-digit years 1700-2199, real calendar days incl. leap years,

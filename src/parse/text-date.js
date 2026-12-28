@@ -154,7 +154,8 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 }
 
 /**
- * tryParseTextDate() for a day, a month, a year and a weekday. A real weekday name is required.
+ * tryParseTextDate() for a day, a month, a year and a weekday. Behind the day, a real weekday name is required; in front of it, with a
+ * comma, any word counts as one ("Meeting, 15 January 2024").
  *
  * @param {KkDate} kkDate
  * @param {string} input
@@ -173,8 +174,8 @@ function claimFourWords(kkDate, input, [first, second, third, fourth]) {
 		);
 	}
 	if (endsWithComma(first)) {
-		// "Monday, 15 January 2024" (its template sees to the weekday)
-		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, digitCount(second) ? +second : +first);
+		// "Monday, 15 January 2024"
+		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, +second);
 	}
 	if (endsWithComma(third)) {
 		// "15 January Monday, 2024"

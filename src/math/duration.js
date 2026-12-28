@@ -19,7 +19,7 @@ function duration(time, type) {
 	if (!Number.isInteger(time)) {
 		throw invalidAmount('duration', time);
 	}
-	const length = timeInMilliseconds[type];
+	const length = typeof type === 'string' ? timeInMilliseconds[type] : undefined;
 	if (typeof length !== 'number') {
 		throw invalidUnit('duration', type);
 	}

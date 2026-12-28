@@ -213,7 +213,7 @@ const DATES_WITH_MINUTES = templatesWith(' HH:mm');
 const DATES_WITH_SECONDS = templatesWith(' HH:mm:ss');
 
 /**
- * Claims a date with separators and a 4-digit year, with or without a time behind it. Hours 24-29 are the next day.
+ * Claims a date with separators and a 4-digit year, with or without a time behind it. With minutes, hours 24-29 are the next day.
  *
  * @param {KkDate} kk
  * @param {string} s
