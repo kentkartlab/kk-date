@@ -374,7 +374,7 @@ class LooseText {
 	}
 
 	readWord(at) {
-		const { tokens, read } = this;
+		const { read } = this;
 		const n = this.values[at];
 		const isShort = this.lengths[at] <= 3;
 		if (isShort && (n === AM || n === PM) && this.timeLength > 0) {
