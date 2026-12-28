@@ -256,3 +256,16 @@ describe('the constructor gives a valid instance or throws', () => {
 		}
 	});
 });
+
+// Like the setters of Date, set() takes the integer part. Next to the ends the year is set 400 years nearer, where the
+// sign of the number can be another one: 100.5 was -299.5 there, whose integer part is one year later.
+test('set() takes the integer part of a year next to the ends, too', () => {
+	kk_date.config({ timezone: 'UTC' });
+	for (const ms of [MAX_MS, -MAX_MS, 0]) {
+		for (const year of [100.5, 399.9, 2024.5, 0.5, -0.5, -100.5, -399.9]) {
+			const expected = new Date(ms);
+			expected.setUTCFullYear(year);
+			expect(`${ms} ${year} ${new kk_date(new Date(ms)).set('years', year).getTime()}`).toBe(`${ms} ${year} ${expected.getTime()}`);
+		}
+	}
+});

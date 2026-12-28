@@ -722,7 +722,7 @@ class KkDate {
 				setYearMonthClamped(wall, wall.getUTCFullYear(), monthInQuarter(value, wall.getUTCMonth()));
 				break;
 			case 'years':
-				setYearMonthClamped(wall, value - cycle * 400, wall.getUTCMonth());
+				setYearMonthClamped(wall, Math.trunc(value) - cycle * 400, wall.getUTCMonth());
 				break;
 			default:
 				throw new Error('type wrong');
