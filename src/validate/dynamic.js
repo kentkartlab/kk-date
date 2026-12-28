@@ -229,6 +229,8 @@ const compiled_name_validators = new Map();
 // without a separator) cannot be driven into super-linear backtracking by long inputs. (For more of them see
 // ambiguous.js.)
 const MAX_VALIDATION_INPUT_LENGTH = 256;
+// The pattern of a long template takes 40 KB: a thousand of them, from somebody who writes templates to do harm, are not kept
+const MAX_KEPT_TEMPLATE_LENGTH = 128;
 // for a template that is longer
 const NEVER_REGEX = /(?!)/;
 
@@ -253,7 +255,9 @@ function validateDynamicTemplate(template, input, is_strict) {
 		if (compiled_validators.size > 1000) {
 			compiled_validators.clear();
 		}
-		compiled_validators.set(template, compiled);
+		if (template.length <= MAX_KEPT_TEMPLATE_LENGTH) {
+			compiled_validators.set(template, compiled);
+		}
 	}
 	const s = asString(input);
 	if (s.length > MAX_VALIDATION_INPUT_LENGTH) {

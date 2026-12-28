@@ -129,3 +129,35 @@ test('Bulgarian and Lithuanian abbreviations', () => {
 		}
 	}
 });
+
+// Capitals have no accents in Greek, but "Μάιος" gets a dialytika: "ΜΑΪΟΣ"
+test('what format() prints is read in capitals, in every month', () => {
+	const wrong = [];
+	let count = 0;
+	for (const locale of ['el', 'en']) {
+		for (let month = 0; month < 12; month++) {
+			const ms = Date.UTC(2024, month, 15);
+			for (const template of ['MMMM YYYY', 'D MMMM YYYY', 'D MMM YYYY', 'dddd, D MMMM YYYY']) {
+				kk_date.config({ locale: 'el', timezone: 'UTC' });
+				const text = new kk_date(new Date(ms)).format(template);
+				kk_date.config({ locale });
+				for (const capitals of [text.toLocaleUpperCase('el'), text.toUpperCase()]) {
+					count++;
+					const expected = template.startsWith('MMMM') ? Date.UTC(2024, month, 1) : ms;
+					let read;
+					try {
+						read = new kk_date(capitals).getTime();
+					} catch (error) {
+						read = error.message;
+					}
+					if (read !== expected || !kk_date.isValid(capitals, template, true)) {
+						wrong.push(`${locale} ${capitals}: ${read}`);
+					}
+				}
+			}
+		}
+	}
+	kk_date.config({ locale: 'en' });
+	expect(wrong).toEqual([]);
+	expect(count).toBe(2 * 12 * 4 * 2);
+});

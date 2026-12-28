@@ -30,7 +30,7 @@ text, check this list.**
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
   year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'10:30 (PM)'` in the morning.
-- **A day outside of 1 to 31 is none**: `'33 August Friday 2024'` was 2 September. A day the month does not have still
+- **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.

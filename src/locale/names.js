@@ -36,7 +36,8 @@ function composed(text) {
 /**
  * The form names are compared in: lower case, with accents as part of the letters, one kind of i and one of space.
  * Upper-casing a Turkish or Azeri name turns ı into I and i into İ, whose lower case is i and i + U+0307 ("KASIM",
- * "NİSAN"). Greek has no accents in capitals ("ΑΥΓΟΥΣΤΟΥ"), so they are left out, and ß becomes SS.
+ * "NİSAN"). Greek has no accents in capitals ("ΑΥΓΟΥΣΤΟΥ"), and a dialytika instead ("ΜΑΪΟΣ" for "Μάιος"), so both are left out,
+ * and ß becomes SS.
  *
  * @param {string} name
  * @returns {string}
@@ -47,7 +48,7 @@ function foldName(name) {
 	if (first >= 0x370 && first <= 0x3ff) {
 		return lower
 			.normalize('NFD')
-			.replace(/\u0301/g, '')
+			.replace(/[\u0301\u0308]/g, '')
 			.normalize('NFC');
 	}
 	// (a loop: a regular expression would compare every letter that is not Latin with all ranges of COMPOSABLE)

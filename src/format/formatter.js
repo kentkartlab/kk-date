@@ -71,7 +71,7 @@ onSystemTimezoneChange(() => {
 	invalidateFormatSignatures();
 });
 
-// The template of the last call, what it is compiled to, and its part of a setting (see formatSig): mostly it is the same again
+// The template of the last call, what it is compiled to, and its part of a setting (see signatureOf()): mostly it is the same again
 let last_template;
 let last_compiled;
 let last_setting = 0;

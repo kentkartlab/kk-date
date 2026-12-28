@@ -494,6 +494,16 @@ describe('caches stay bounded', () => {
 		}
 	});
 
+	test('not more than 1,001 templates are kept', () => {
+		const date = new kk_date('2024-01-15');
+		let largest = 0;
+		for (let i = 0; i < 2500; i++) {
+			expect(date.format(`[${i}] YYYY`)).toBe(`${i} 2024`);
+			largest = Math.max(largest, constants.compiled_templates.size);
+		}
+		expect(largest).toBe(1001);
+	});
+
 	test('templates that fail to format leave nothing behind', () => {
 		const date = new kk_date('2024-01-15');
 		const before = constants.compiled_templates.size;

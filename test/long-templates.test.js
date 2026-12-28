@@ -25,6 +25,7 @@ describe('the time does not explode', () => {
 				names: check('MMMMdddd'.repeat(20), 'a'.repeat(250)),
 				dots: check('MMMM.'.repeat(20), '.'.repeat(250)),
 				pairs: check('MMMMdddd-'.repeat(20), 'aaaaaaaaaa-'.repeat(20)),
+				brackets: check('MMMM[a]'.repeat(10) + 'D', 'a'.repeat(249) + '1'),
 				zones: check('zzz z zz '.repeat(10), 'a b c '.repeat(20)),
 				numbers: check('Hm'.repeat(40), '1'.repeat(150)),
 				timestamps: check('x'.repeat(14), '1'.repeat(200)),
@@ -37,6 +38,7 @@ describe('the time does not explode', () => {
 			names: noNames,
 			dots: noNames,
 			pairs: noNames,
+			brackets: noNames, // (what is in brackets is a letter the names around it can contain)
 			zones: [true, true, false, false],
 			numbers: [true, true, false, false],
 			timestamps: [true, true, false, false],
