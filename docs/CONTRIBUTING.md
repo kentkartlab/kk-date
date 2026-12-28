@@ -77,6 +77,10 @@ test/                 see the Testing Guide
 - Texts are never given to `Date`: apart from the ISO format, each engine reads them in its own way.
   `src/parse/date-text.js` reads what no template claims, like V8 does, and `src/parse/text-rules.js` rejects what does not
   really name a date.
+- Dates in the order and with the words of a language (`'23 de agosto de 2024'`) are read by `src/parse/word-order.js`, with
+  patterns `Intl` is asked for (`src/locale/date-patterns.js`). A pattern has to account for every word and sign of a text.
+  Before `Intl` is asked for another combination of parts, try it in every language in a process of its own: V8 ends the
+  process for some (a short month with a year alone in Scottish Gaelic).
 - `src/locale/min-weekdays.js` (the names of `dd` that `Intl` does not have) is generated from CLDR by
   `scripts/generate-min-weekdays.js`. Run it again for a new version of CLDR.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.

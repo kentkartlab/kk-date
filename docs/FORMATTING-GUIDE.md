@@ -168,6 +168,8 @@ date.config({ locale: 'de' }).format('dd, DD MMM YYYY');    // 'Fr, 23 Aug 2024'
 For the order and the punctuation a language uses, take
 [`toLocaleDateString()`](API-REFERENCE.md#tolocaledatestringlocales-options).
 
+### Reading Dates in Other Languages
+
 Names are read in every language the engine knows (about 250 in Node.js), whatever language is set: as `format()` prints
 them, in the form they have in a date (`15 января 2024`, `15 בינואר 2024`), in capitals, and with accents that are
 characters of their own (Unicode NFD, as in the names of files in macOS). A word that is a month in one language and
@@ -185,6 +187,38 @@ kk_date.config({ locale: 'hr' });
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-10-15' (Croatian)
 kk_date.config({ locale: 'de-AT' });
 new kk_date('15 Jänner 2024').format('YYYY-MM-DD');   // '2024-01-15' (only in Austria)
+```
+
+Dates are read in the order and with the words of a language. They come from the engine, too, so there is no list of them:
+
+- **What `Intl.DateTimeFormat` prints** with the name of the month (`dateStyle` `'full'`, `'long'` and `'medium'`, or the
+  same as parts), with and without weekday and year: `'23 de agosto de 2024'`, `'1 января 2026 г.'`, `'1. März'`,
+  `'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`, also in the digits of the language (`'٢٣ أغسطس ٢٠٢٤'`).
+- **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
+  `2:30 PM`, `GMT`, `+03:00`).
+- **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
+  `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`. Ordinals are read as `Do` writes them
+  (`'August 23rd, 2024'`), and as `1er` and `1º`.
+
+What is not read:
+
+- a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
+- a year outside 1700-2199 or with two digits in one of these spellings;
+- a month in front of the day without a year, when the language does not write it that way and is not the global one:
+  `'here 12'` has the Breton word for October;
+- an abbreviation of up to three Latin letters in another order than that of its language (`'out. 5, 2024'` in Portuguese),
+  unless it is the global one;
+- an abbreviation without its period: `'16 out 2024'`. Only longer ones, such as `'janv'`, are read, in the global language;
+- a month that is another one in a second language, when the order and the signs do not tell which is meant.
+
+```javascript
+new kk_date('viernes, 23 de agosto de 2024').format('YYYY-MM-DD'); // '2024-08-23'
+new kk_date('23 août 2024 à 14:30').format('YYYY-MM-DD HH:mm');    // '2024-08-23 14:30'
+new kk_date('15. listopada 2026.').format('YYYY-MM-DD');           // '2026-10-15' (the periods are Croatian, not Polish)
+new kk_date('9 de Julio 1200');                                    // throws 'Invalid Date' (an address)
+new kk_date('Nisan 12');                                           // throws 'Invalid Date'
+kk_date.config({ locale: 'tr' });
+new kk_date('Nisan 12').format('MM-DD');                           // '04-12'
 ```
 
 ## Upgrading from Version 4

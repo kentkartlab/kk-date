@@ -62,6 +62,14 @@ new kk_date('Aug 23, 2024 10:30 PM').format('YYYY-MM-DD HH:mm');            // '
 new kk_date('Fri, 23 Aug 2024 10:30:00 GMT').toISOString();                 // '2024-08-23T10:30:00.000Z'
 new kk_date('23 August').format('MM-DD');                                   // '08-23' (of the current year)
 
+// ... in the order and with the words of the language, as Intl writes them
+new kk_date('23 de agosto de 2024').format('YYYY-MM-DD');                   // '2024-08-23'
+new kk_date('Ağustos 23, 2024').format('YYYY-MM-DD');                       // '2024-08-23'
+new kk_date('August 23rd, 2024').format('YYYY-MM-DD');                      // '2024-08-23'
+new kk_date('четверг, 1 января 2026 г. в 14:30').format('YYYY-MM-DD HH:mm'); // '2026-01-01 14:30'
+new kk_date('2026年1月1日木曜日').format('YYYY-MM-DD');                        // '2026-01-01'
+new kk_date('August 23, 2024 at 10:30 PM').format('YYYY-MM-DD HH:mm');      // '2024-08-23 22:30'
+
 // A time is today
 new kk_date('14:30').format('HH:mm');   // '14:30'
 new kk_date('9:30').format('HH:mm');    // '09:30'
@@ -90,8 +98,9 @@ is a wall clock like this text. Other objects are read by their text. Lists (`[2
 moment, and in July as a text), functions, symbols and durations are invalid.
 
 A text is the same date in every engine; kk-date does not use the parser of `Date`. Only the names of months and weekdays
-come from the engine: where it does not have a language, a text in it is invalid (see
-[Language](CONFIGURATION-GUIDE.md#language)).
+and the words between them come from the engine: where it does not have a language, a text in it is invalid (see
+[Language](CONFIGURATION-GUIDE.md#language)). Which spellings are read in which language is described in the
+[Formatting Guide](FORMATTING-GUIDE.md#reading-dates-in-other-languages).
 
 White space around a text is ignored, and tabs, no-break and repeated spaces are read like single spaces, unless a
 format is given.
@@ -178,12 +187,15 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
+- With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and
+  sign has to belong to the date: `'Calle 2 de Mayo'` is a street, and no date.
 
 ```javascript
 new kk_date('Due: 23.08.2024').format('YYYY-MM-DD');      // '2024-08-23'
 new kk_date('Due: August 23, 2024').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date("Aug '24").format('YYYY-MM-DD');              // '2024-08-01'
 new kk_date('Due: August 23');                            // throws 'Invalid Date'
+new kk_date('Avenida 9 de Julio 1200');                   // throws 'Invalid Date'
 ```
 
 #### With a format
@@ -749,10 +761,10 @@ engines without it).
 
 #### `prepare(options?)`
 
-Asks `Intl` now for what the first calls would ask for: the names of months and weekdays in all languages, and the
-offsets of the global timezone from a year ago to a year ahead. `options` can name more `timezones` and `locales`, all of
-`getAvailableTimezones()` if need be; a misspelt name throws. In Node.js most of this happens on its own for the global settings, see the
-[Performance Guide](PERFORMANCE.md#the-first-call).
+Asks `Intl` now for what the first calls would ask for: the names of months and weekdays in all languages, how a date is
+written in the global one, and the offsets of the global timezone from a year ago to a year ahead. `options` can name more
+`timezones` and `locales`, all of `getAvailableTimezones()` if need be; a misspelt name throws. In Node.js most of this
+happens on its own for the global settings, see the [Performance Guide](PERFORMANCE.md#the-first-call).
 
 ```javascript
 kk_date.prepare({ timezones: ['America/New_York', 'Asia/Tokyo'], locales: ['de', 'tr'] }); // true

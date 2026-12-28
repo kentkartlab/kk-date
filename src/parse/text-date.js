@@ -21,6 +21,9 @@ function digitCount(token) {
 	return len;
 }
 
+// "15 января 2024 г." is for word-order.js: no need to look for a weekday of this name in all languages
+const YEAR_WORDS = new Set(['г.', 'г', 'р.', 'р']);
+
 // Short names that are everyday words or abbreviations in other languages: they have to be in the language of the month
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
 
@@ -123,7 +126,7 @@ function tryParseTextDate(kkDate, input) {
 			// "15 January 2024 Monday" — the weekday must be a real weekday name (no legacy rung ever
 			// claimed this shape, so junk words keep failing)
 			const dayDigits = digitCount(parts[0]);
-			if (dayDigits >= 1 && dayDigits <= 2 && digitCount(parts[2]) === 4 && isDayNameBehind(parts[3], parts[1])) {
+			if (dayDigits >= 1 && dayDigits <= 2 && digitCount(parts[2]) === 4 && !YEAR_WORDS.has(parts[3]) && isDayNameBehind(parts[3], parts[1])) {
 				return claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +parts[2], parts[1], +parts[0]);
 			}
 			return false;

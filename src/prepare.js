@@ -4,6 +4,7 @@ const { settingNames, checkSpelling } = require('./core/settings');
 const { prepareNames } = require('./locale/names');
 const { displayed_tokens, displayedName, relativeFormatter } = require('./locale/formatters');
 const { resolveLocale } = require('./locale/resolve');
+const { datesOf, timePatterns, dayPeriods } = require('./locale/date-patterns');
 const { BLOCK_MS, checkTimezone, zoneOffsetMs, isUtcZone } = require('./timezone/offset');
 const { getTimezoneAbbreviation } = require('./timezone/info');
 const { followSystemTimezone } = require('./timezone/system');
@@ -61,6 +62,14 @@ function* prepareSteps(options, everyLanguage = true) {
 	}
 	Object.keys(format_types).forEach(getCompiledTemplate);
 	yield* prepareNames(everyLanguage);
+	if (everyLanguage) {
+		for (const locale of new Set(['en', ...[...all_locales].map(resolveLocale)])) {
+			datesOf(locale);
+			timePatterns(locale);
+			dayPeriods(locale);
+			yield;
+		}
+	}
 }
 
 /**

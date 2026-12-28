@@ -83,7 +83,9 @@ The Node.js of nodejs.org and of the official Docker images has about 250 langua
 package `nodejs` of Alpine Linux only has English until `icu-data-full` is installed: without it, names in other languages are
 neither printed nor read there.
 
-How names are read is described in the [Formatting Guide](FORMATTING-GUIDE.md#languages).
+How dates are read in other languages is described in the
+[Formatting Guide](FORMATTING-GUIDE.md#reading-dates-in-other-languages). The global language comes first there:
+`'Nisan 12'` is only read when it is Turkish, and `'15 listopad 2024'` is in October in Croatian and in November in Polish.
 
 ## Week Start
 
