@@ -1,5 +1,5 @@
 /**
- * kk-date Comprehensive Benchmark
+ * kk-date Benchmark: Single Operations
  *
  * Single operations (parsing, creating, formatting, comparing, calculating, validating, converting
  * timezones) against moment-timezone, Day.js and Luxon.
@@ -15,7 +15,7 @@
  *
  * - A separate table compares kk-date with Date, Intl and Temporal of the engine.
  *
- * Usage: node benchmark.js [--json]
+ * Usage: node benchmarks/operations.js [--json]
  */
 
 const fs = require('node:fs');
@@ -36,7 +36,7 @@ function load(library, files) {
 		.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0);
 	return loaded;
 }
-const [KkDate] = load('kk-date', ['./index']);
+const [KkDate] = load('kk-date', ['../index']);
 const [moment] = load('Moment', ['moment-timezone']);
 // (without customParseFormat, dayjs(text, format) ignores the format)
 const [dayjs, ...plugins] = load('Day.js', ['dayjs', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/customParseFormat']);
@@ -294,7 +294,7 @@ const sample = (inputs) => inputs.filter((_, i) => i % Math.ceil(inputs.length /
 
 const microseconds = (us) => (us === null ? '-' : us < 10 ? us.toFixed(2) : us.toFixed(1));
 
-log('🚀 kk-date Comprehensive Benchmark');
+log('🚀 kk-date Benchmark: Single Operations');
 log('Microseconds per operation (less is better), every operation on another date\n');
 log(`${''.padEnd(40)}${LIBRARIES.map((library) => library.padStart(10)).join('')}   kk-date vs the fastest other`);
 

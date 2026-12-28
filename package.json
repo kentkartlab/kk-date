@@ -21,8 +21,8 @@
 		"lint": "npx biome lint",
 		"lint:fix": "npx biome check --write",
 		"format": "npx biome format",
-		"benchmark2": "node benchmark2.js",
-		"benchmark": "node benchmark.js"
+		"benchmark": "node benchmarks/operations.js",
+		"benchmark:days": "node benchmarks/consecutive-days.js"
 	},
 	"jest": {
 		"testEnvironment": "node",

@@ -12,8 +12,8 @@ The numbers are from Node.js 26. They depend on the machine; the relation betwee
 times. To measure yourself:
 
 ```bash
-npm run benchmark    # single operations
-npm run benchmark2   # 1000 consecutive days
+npm run benchmark        # single operations
+npm run benchmark:days   # 1000 consecutive days
 ```
 
 Unless a test says otherwise, no date is formatted again while kk-date still has its text, so that no library is measured

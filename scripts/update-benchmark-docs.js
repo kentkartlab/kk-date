@@ -7,8 +7,8 @@
  *
  * Usage:
  *   node scripts/update-benchmark-docs.js <comprehensive.json> <sequential.json> [<coverage.json>]
- *     - JSON files produced by `node benchmark.js --json` / `node benchmark2.js --json` and
- *       `node scripts/coverage.js --json <file>` (order-independent; detected by each file's `type` field).
+ *     - JSON files produced by `node benchmarks/operations.js --json`, `node benchmarks/consecutive-days.js --json`
+ *       and `node scripts/coverage.js --json <file>` (order-independent; detected by each file's `type` field).
  *       The last one gives the badges in README.md.
  *   node scripts/update-benchmark-docs.js
  *     - with no args, runs both benchmarks itself (slow).
@@ -48,10 +48,10 @@ function loadInputs() {
 	} else {
 		const run = (s) =>
 			JSON.parse(execFileSync('node', [path.join(ROOT, s), '--json'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }));
-		console.log('Running benchmark2.js --json ...');
-		seq = run('benchmark2.js');
-		console.log('Running benchmark.js --json ...');
-		comp = run('benchmark.js');
+		console.log('Running benchmarks/consecutive-days.js --json ...');
+		seq = run('benchmarks/consecutive-days.js');
+		console.log('Running benchmarks/operations.js --json ...');
+		comp = run('benchmarks/operations.js');
 	}
 	return { seq, comp, coverage };
 }

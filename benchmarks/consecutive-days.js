@@ -1,15 +1,15 @@
 /**
- * kk-date Sequential Date Benchmark
+ * kk-date Benchmark: 1000 Consecutive Days
  *
  * 1000 consecutive days with 100 operations a day, against moment-timezone, Day.js and Luxon. No
  * date-time is formatted a second time, so that no library is measured on texts it has cached, and every
  * scenario returns a result. A library whose result for the first date-time of a day is not that of Moment
  * is left out of the scenario ("-"): in some timezones of the system, Day.js is wrong around clock changes.
  *
- * Usage: node benchmark2.js [--json]
+ * Usage: node benchmarks/consecutive-days.js [--json]
  */
 
-const KkDate = require('./index');
+const KkDate = require('../index');
 const moment = require('moment-timezone');
 const dayjs = require('dayjs');
 const { DateTime } = require('luxon');
@@ -118,7 +118,7 @@ function measure(calculate, texts) {
 	return Number(process.hrtime.bigint() - start) / 1e6;
 }
 
-log('🚀 kk-date Sequential Date Benchmark');
+log('🚀 kk-date Benchmark: 1000 Consecutive Days');
 log(`${DAYS} consecutive days, ${OPERATIONS_PER_DAY} operations a day, every operation with another date-time\n`);
 
 // Milliseconds for each scenario and library, null for a library that is left out

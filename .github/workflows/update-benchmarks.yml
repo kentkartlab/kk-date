@@ -102,8 +102,8 @@ jobs:
       # All tests passed: produce fresh JSON benchmark numbers.
       - name: Run benchmarks (JSON)
         run: |
-          node benchmark2.js --json > bench-sequential.json
-          node benchmark.js --json > bench-comprehensive.json
+          node benchmarks/consecutive-days.js --json > bench-sequential.json
+          node benchmarks/operations.js --json > bench-comprehensive.json
 
       - name: Upload benchmark JSON artifacts
         if: always()

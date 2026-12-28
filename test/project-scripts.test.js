@@ -205,3 +205,35 @@ describe('scripts/coverage.js', () => {
 		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
 	});
 });
+
+describe('the scripts that are started by name', () => {
+	const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+	const started = (text) => [...text.matchAll(/\bnode ([\w./-]+\.js)/g)].map((match) => match[1]);
+	const workflows = fs.readdirSync(path.join(ROOT, '.github', 'workflows')).map((name) => `.github/workflows/${name}`);
+
+	test.each([
+		['package.json', 3],
+		['docs/PERFORMANCE.md', 0],
+		['benchmarks/operations.js', 1],
+		['benchmarks/consecutive-days.js', 1],
+		['scripts/update-benchmark-docs.js', 5],
+		['.github/workflows/update-benchmarks.yml', 3],
+	])('%s names files that exist', (file, count) => {
+		const files = started(read(file));
+		expect(files).toHaveLength(count);
+		expect(files.filter((name) => !fs.existsSync(path.join(ROOT, name)))).toEqual([]);
+	});
+
+	test('no other workflow starts a script of the repository', () => {
+		expect(workflows.filter((file) => started(read(file)).length > 0)).toEqual(['.github/workflows/update-benchmarks.yml']);
+	});
+
+	test('the commands in the documentation are scripts of package.json', () => {
+		const { scripts } = JSON.parse(read('package.json'));
+		const commands = ['docs/PERFORMANCE.md', 'docs/CONTRIBUTING.md', 'docs/TESTING-GUIDE.md'].flatMap((file) =>
+			[...read(file).matchAll(/npm run ([\w:-]+)/g)].map((match) => match[1]),
+		);
+		expect(commands).toEqual(expect.arrayContaining(['benchmark', 'benchmark:days', 'lint', 'test:coverage']));
+		expect(commands.filter((name) => scripts[name] === undefined)).toEqual([]);
+	});
+});

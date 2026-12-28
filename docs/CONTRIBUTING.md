@@ -17,7 +17,7 @@ npm test
 | `npm run lint` | lint (Biome) |
 | `npm run format` | check the formatting |
 | `npm run lint:fix` | fix both |
-| `npm run benchmark`, `npm run benchmark2` | [benchmarks](PERFORMANCE.md#benchmarks) |
+| `npm run benchmark`, `npm run benchmark:days` | [benchmarks](PERFORMANCE.md#benchmarks) |
 
 There is no build: the source is published as it is.
 
@@ -63,6 +63,9 @@ src/
   validate/           isValid()
   format/             templates, formatting, cache of formatted texts
   parse/              texts, Temporal, objects of other libraries, options
+benchmarks/           comparisons with the other libraries, Date, Intl and Temporal
+scripts/              coverage, the numbers in the documentation, generated tables
+test/                 see the Testing Guide
 ```
 
 - Modules never require each other in a circle, and only `src/kk-date.js` knows the class.
