@@ -37,6 +37,8 @@ A test that passes whatever the code does hides errors.
 - **Count instead of measuring time.** `countIntlCalls()` shows that a cache works; a time limit fails on a slow machine and
   proves nothing on a fast one. Where only the time can tell, as for a pattern that never ends, take the time of the
   processor (`process.cpuUsage()`) and a limit far from both.
+  Whether it grows with the square of the length is seen by comparing a text with a quarter of it: it takes four times as long, or sixteen
+  times, on every machine.
 
 ### Independent of the machine
 
