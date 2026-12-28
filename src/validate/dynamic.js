@@ -1,6 +1,7 @@
 // Validators compiled from any display-token template.
 
 const { asString } = require('../core/digits');
+const { ZERO } = require('../core/characters');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
 const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
@@ -313,7 +314,7 @@ function validateDynamicTemplate(template, input, isStrict) {
 		const slot = slots[i];
 		const raw = m[slot.g];
 		if (isStrict) {
-			if (slot.zeroless && raw.length === 2 && raw.charCodeAt(0) === 48) {
+			if (slot.zeroless && raw.length === 2 && raw.charCodeAt(0) === ZERO) {
 				return false;
 			}
 			if (slot.ordinal !== 0 && m[slot.ordinal] === undefined) {

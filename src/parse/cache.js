@@ -1,6 +1,7 @@
 // Which parses the constructor's cache may store and reuse, and the settings of caching().
 
 const { cc2 } = require('../core/digits');
+const { DASH, COLON } = require('../core/characters');
 const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { configuredLanguage } = require('../locale/names');
 const { ensureToday } = require('./capture');
@@ -72,10 +73,10 @@ function isCacheableInput(date, template) {
 		return !UNCACHED_FORMATS.has(template);
 	}
 	// (":" behind "14", "9" and "T14")
-	if (date.charCodeAt(2) === 58 || ((date.charCodeAt(1) === 58 || date.charCodeAt(3) === 58) && isTimeText(date))) {
+	if (date.charCodeAt(2) === COLON || ((date.charCodeAt(1) === COLON || date.charCodeAt(3) === COLON) && isTimeText(date))) {
 		return false;
 	}
-	return !(date.length === 10 && date.charCodeAt(4) === 45 && date.charCodeAt(7) === 45 && cc2(date, 5) <= 12);
+	return !(date.length === 10 && date.charCodeAt(4) === DASH && date.charCodeAt(7) === DASH && cc2(date, 5) <= 12);
 }
 
 const rightName = settingNames(['status', 'defaultTtl']);

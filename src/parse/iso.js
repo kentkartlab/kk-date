@@ -3,6 +3,7 @@
 // detect.js and numeric.js.
 
 const { isDigitCode } = require('../core/digits');
+const { SPACE, PLUS, COMMA, DASH, DOT, ZERO, COLON, UPPER_T, UPPER_W, UPPER_Z, OPENING_BRACKET } = require('../core/characters');
 const { DAY_MS, HOUR_MS } = require('../core/numbers');
 const { civilFromDays, daysFromCivil, isRealDate, isoWeeksInYear, weekdayOf } = require('../calendar/fields');
 const { checkTimezone, offsetAt } = require('../timezone/offset');
@@ -10,16 +11,6 @@ const { wallClockToInstant, resolveWallClock } = require('../timezone/wall-clock
 const { followSystemTimezone } = require('../timezone/system');
 const { localFromFields, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
 
-const PLUS = 43;
-const COMMA = 44;
-const MINUS = 45;
-const DOT = 46;
-const COLON = 58;
-const OPENING = 91;
-const SPACE = 32;
-const UPPER_T = 84;
-const UPPER_W = 87;
-const UPPER_Z = 90;
 const isLetter = (code, upper) => code === upper || code === upper + 32;
 
 const MINUTE_MS = 60000;
@@ -61,7 +52,7 @@ function numberAt(text, from, to) {
 		if (!isDigitCode(code)) {
 			return -1;
 		}
-		value = value * 10 + code - 48;
+		value = value * 10 + code - ZERO;
 	}
 	return value;
 }
@@ -75,14 +66,14 @@ function numberAt(text, from, to) {
  */
 function readDate(text) {
 	const first = text.charCodeAt(0);
-	const isExpanded = first === PLUS || first === MINUS;
+	const isExpanded = first === PLUS || first === DASH;
 	const end = isExpanded ? 7 : 4;
 	const digits = numberAt(text, isExpanded ? 1 : 0, end);
-	if (digits === -1 || (digits === 0 && first === MINUS)) {
+	if (digits === -1 || (digits === 0 && first === DASH)) {
 		return -1; // (the year -000000 does not exist)
 	}
-	const year = first === MINUS ? -digits : digits;
-	const hasDashes = text.charCodeAt(end) === MINUS;
+	const year = first === DASH ? -digits : digits;
+	const hasDashes = text.charCodeAt(end) === DASH;
 	const at = hasDashes ? end + 1 : end;
 	if (text.charCodeAt(at) === UPPER_W && !isExpanded) {
 		return readWeekDate(text, at + 1, year, hasDashes);
@@ -94,7 +85,7 @@ function readDate(text) {
 	if (count === 3 && !isExpanded) {
 		return readOrdinalDate(text, at, year);
 	}
-	if (count !== (hasDashes ? 2 : 4) || (hasDashes && text.charCodeAt(at + 2) !== MINUS)) {
+	if (count !== (hasDashes ? 2 : 4) || (hasDashes && text.charCodeAt(at + 2) !== DASH)) {
 		return -1;
 	}
 	const dayAt = hasDashes ? at + 3 : at + 2;
@@ -134,7 +125,7 @@ function readWeekDate(text, at, year, hasDashes) {
 	}
 	let end = at + 2;
 	let weekday = 1;
-	const hasWeekday = text.charCodeAt(end) === MINUS ? hasDashes : !hasDashes && isDigitCode(text.charCodeAt(end));
+	const hasWeekday = text.charCodeAt(end) === DASH ? hasDashes : !hasDashes && isDigitCode(text.charCodeAt(end));
 	if (hasWeekday) {
 		end += hasDashes ? 2 : 1;
 		weekday = numberAt(text, end - 1, end);
@@ -188,7 +179,7 @@ function readTime(text, from, needsColons) {
 			if (mark === DOT || mark === COMMA) {
 				const start = ++at;
 				for (let scale = 100; isDigitCode(text.charCodeAt(at)); at++, scale /= 10) {
-					const digit = text.charCodeAt(at) - 48;
+					const digit = text.charCodeAt(at) - ZERO;
 					fraction += digit;
 					read.ms += scale >= 1 ? digit * scale : 0;
 				}
@@ -221,7 +212,7 @@ function readOffset(text, at) {
 		read.isOffsetUnknown = true;
 		return at + 1;
 	}
-	if (sign !== PLUS && sign !== MINUS) {
+	if (sign !== PLUS && sign !== DASH) {
 		return at;
 	}
 	const hours = numberAt(text, at + 1, at + 3);
@@ -242,8 +233,8 @@ function readOffset(text, at) {
 		return -1;
 	}
 	const offset = (hours * 3600 + minutes * 60 + seconds) * 1000;
-	read.offset = sign === MINUS && offset !== 0 ? -offset : offset;
-	read.isOffsetUnknown = sign === MINUS && offset === 0;
+	read.offset = sign === DASH && offset !== 0 ? -offset : offset;
+	read.isOffsetUnknown = sign === DASH && offset === 0;
 	return end;
 }
 
@@ -278,7 +269,7 @@ function readSuffix(suffix) {
 	return zone === null || isOffset(zone) || isTimezone(zone) ? zone : undefined;
 }
 
-const isOffset = (zone) => zone.charCodeAt(0) === PLUS || zone.charCodeAt(0) === MINUS;
+const isOffset = (zone) => zone.charCodeAt(0) === PLUS || zone.charCodeAt(0) === DASH;
 
 function isTimezone(name) {
 	try {
@@ -380,12 +371,12 @@ function parseIso(kk, text) {
 		read.second = 0;
 		read.ms = 0;
 		read.offset = null;
-		if (!read.isComplete && separator !== OPENING) {
+		if (!read.isComplete && separator !== OPENING_BRACKET) {
 			return false;
 		}
 	}
 	if (at !== text.length) {
-		zone = text.charCodeAt(at) === OPENING && read.isCalendarDate ? readSuffix(text.slice(at)) : undefined;
+		zone = text.charCodeAt(at) === OPENING_BRACKET && read.isCalendarDate ? readSuffix(text.slice(at)) : undefined;
 		if (zone === undefined) {
 			return false;
 		}

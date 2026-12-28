@@ -7,6 +7,7 @@
 // At last, a text can be a date in the order and with the words of another language (word-order.js).
 
 const { cc2, cc4, isDigitCode } = require('../core/digits');
+const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
 const { civilFromDays, daysFromCivil, weekdayOf } = require('../calendar/fields');
@@ -224,7 +225,7 @@ function parseLooseText(kk, text) {
 	const hasTime = text.indexOf(':') !== -1;
 	const isOneName = first === null && !hasTime && ONE_NAME_REGEX.test(text);
 	if (first === null && !isOneName) {
-		const numeric = text.charCodeAt(1) === 46 || text.charCodeAt(2) === 46 ? YEAR_WORD_REGEX.exec(text) : null;
+		const numeric = text.charCodeAt(1) === DOT || text.charCodeAt(2) === DOT ? YEAR_WORD_REGEX.exec(text) : null;
 		if (numeric !== null) {
 			parseStringInput(kk, numeric[2] === undefined ? numeric[1] : `${numeric[1]} ${numeric[2]}`);
 			return;
@@ -514,7 +515,7 @@ function parseStringInput(kk, date) {
 	const probe2 = date.charCodeAt(2);
 	const probe4 = date.charCodeAt(4);
 	// Hottest shape first.
-	if (probe4 === 45 && len === 10 && isValid(date, format_types['YYYY-MM-DD'])) {
+	if (probe4 === DASH && len === 10 && isValid(date, format_types['YYYY-MM-DD'])) {
 		kk.date = localFromFields(cc4(date, 0), cc2(date, 5) - 1, cc2(date, 8), 0, 0, 0, 0);
 		kk.detected_format = 'YYYY-MM-DD';
 		return false;
@@ -526,10 +527,10 @@ function parseStringInput(kk, date) {
 		kk.date = new Date(Number.NaN);
 		return true;
 	}
-	if (probe2 === 58 && len <= 15 && parseTimeOnly(kk, date, len)) {
+	if (probe2 === COLON && len <= 15 && parseTimeOnly(kk, date, len)) {
 		return true;
 	}
-	if (date.charCodeAt(len - 1) === 90 && date.indexOf('T') !== -1) {
+	if (date.charCodeAt(len - 1) === UPPER_Z && date.indexOf('T') !== -1) {
 		// UTC ISO strings, nearly always of these two lengths. Other texts with a T and a Z ("Tue 1.4.2024
 		// 10:00Z") go on below.
 		if ((len === 20 || len === 24) && parseIsoExact(kk, date, len, true)) {
@@ -546,7 +547,7 @@ function parseStringInput(kk, date) {
 			return true;
 		}
 	}
-	if (probe4 === 45 && date.charCodeAt(7) === 45 && date.charCodeAt(10) === 84) {
+	if (probe4 === DASH && date.charCodeAt(7) === DASH && date.charCodeAt(10) === UPPER_T) {
 		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" is not caught. Without an
 		// offset, detected_format stays null.
 		if (!(len === 19 && parseIsoExact(kk, date, len, false)) && !parseIso(kk, date)) {
@@ -563,11 +564,11 @@ function parseStringInput(kk, date) {
 		return true;
 	}
 	// "20240823T1030", "2024-W34-5", "2024W345"
-	if ((probe4 === 45 || probe4 === 87 || isDigitCode(probe4)) && parseIso(kk, date)) {
+	if ((probe4 === DASH || probe4 === UPPER_W || isDigitCode(probe4)) && parseIso(kk, date)) {
 		return true;
 	}
 	// "14:30:15.123456", "9:30", "T14:30"
-	if ((probe2 === 58 || date.charCodeAt(1) === 58 || date.charCodeAt(3) === 58) && parseTimeText(kk, date)) {
+	if ((probe2 === COLON || date.charCodeAt(1) === COLON || date.charCodeAt(3) === COLON) && parseTimeText(kk, date)) {
 		return true;
 	}
 	if (IRREGULAR_SPACE_REGEX.test(date)) {

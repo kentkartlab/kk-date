@@ -1,6 +1,7 @@
 // Hand-written validators of the predefined numeric templates.
 
 const { num2, num4, asString } = require('../core/digits');
+const { DASH, DOT, SLASH, ZERO, COLON } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 
 /*
@@ -99,7 +100,7 @@ function dmy2At(s, sep) {
 
 // "HH:mm:ss" at offset i, optionally followed by ".SSS".
 function hmsAt(s, i, isStrict, hourMax, hasMs) {
-	if (s.charCodeAt(i + 2) !== 58 || s.charCodeAt(i + 5) !== 58) {
+	if (s.charCodeAt(i + 2) !== COLON || s.charCodeAt(i + 5) !== COLON) {
 		return false;
 	}
 	const h = num2(s, i);
@@ -110,11 +111,11 @@ function hmsAt(s, i, isStrict, hourMax, hasMs) {
 	}
 	let ms = -1;
 	if (hasMs) {
-		if (s.charCodeAt(i + 8) !== 46) {
+		if (s.charCodeAt(i + 8) !== DOT) {
 			return false;
 		}
 		const hiMs = num2(s, i + 9);
-		const loMs = s.charCodeAt(i + 11) - 48;
+		const loMs = s.charCodeAt(i + 11) - ZERO;
 		if (hiMs < 0 || loMs < 0 || loMs > 9) {
 			return false;
 		}
@@ -125,7 +126,7 @@ function hmsAt(s, i, isStrict, hourMax, hasMs) {
 
 // "HH:mm" at offset i.
 function hmAt(s, i, isStrict, hourMax) {
-	if (s.charCodeAt(i + 2) !== 58) {
+	if (s.charCodeAt(i + 2) !== COLON) {
 		return false;
 	}
 	const h = num2(s, i);
@@ -138,9 +139,6 @@ function hmAt(s, i, isStrict, hourMax) {
 
 const format_validators = new Map();
 {
-	const DASH = 45;
-	const DOT = 46;
-	const SLASH = 47;
 	const SPACE = 32;
 	const COLON = 58;
 	const UPPER_T = 84;

@@ -1,6 +1,7 @@
 // Month and weekday names in every language Intl has, for parsing and strict validation.
 
 const { boundedSet } = require('../core/bounded-set');
+const { UPPER_A } = require('../core/characters');
 const { nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { isSupported, configuredLanguage } = require('./resolve');
 const { iso6391_languages, other_languages, day_numbers } = require('../../constants');
@@ -464,7 +465,7 @@ function numberOfName(name, kind) {
  * @returns {boolean}
  */
 function canBeName(folded) {
-	return folded.charCodeAt(0) > 64 || LETTER_REGEX.test(folded);
+	return folded.charCodeAt(0) >= UPPER_A || LETTER_REGEX.test(folded);
 }
 
 /**

@@ -2,6 +2,7 @@
 // takes every word that starts like an English month for it, skips words and signs, and fills in whatever is missing.
 
 const { isDigitCode } = require('../core/digits');
+const { SPACE, OPENING, CLOSING, SLASH, UPPER_A } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { namesWrongWeekday } = require('./weekday');
@@ -49,9 +50,6 @@ const MAX_OFFSET = 14 * 3600;
 function fullYear(year) {
 	return year + (year > 49 ? 1900 : 2000);
 }
-
-const OPENING = 40;
-const CLOSING = 41;
 
 /**
  * Comments in parentheses are skipped. One that does not end goes on to the end of the text.
@@ -204,10 +202,10 @@ function dayFirstText(text) {
 	}
 	let digits = 0;
 	let code = text.charCodeAt(0);
-	while (code >= 48 && code <= 57) {
+	while (isDigitCode(code)) {
 		code = text.charCodeAt(++digits);
 	}
-	if (digits > 0 && (code === 47 || (code !== 40 && text.charCodeAt(digits + 1) >= 65))) {
+	if (digits > 0 && (code === SLASH || (code !== OPENING && text.charCodeAt(digits + 1) >= UPPER_A))) {
 		return text; // "4/1/2024", "4-Jan-24"
 	}
 	const source = withoutComments(text);
@@ -364,7 +362,7 @@ function missingInText(text, read) {
 	}
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
-		const isNext = text.charCodeAt(end) === 32 && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
+		const isNext = text.charCodeAt(end) === SPACE && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
 		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(text.slice(end))) {
 			return 'date'; // "You may pay 20", "Marion, IN 46952"
 		}

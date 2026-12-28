@@ -1,6 +1,7 @@
 // Numeric inputs: times, ISO strings, dates with separators, timestamps.
 
 const { num2, num4, cc2, cc4 } = require('../core/digits');
+const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { isValid } = require('../validate');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
@@ -29,15 +30,15 @@ function parseTimeOnly(kk, s, len) {
 	let seconds = 0;
 	let milliseconds = 0;
 	let end = 5; // index just past "HH:mm"
-	if (len >= 8 && s.charCodeAt(5) === 58) {
+	if (len >= 8 && s.charCodeAt(5) === COLON) {
 		seconds = num2(s, 6);
 		if (seconds < 0 || seconds > 59) {
 			return false;
 		}
 		end = 8;
-		if (len >= 12 && s.charCodeAt(8) === 46) {
+		if (len >= 12 && s.charCodeAt(8) === DOT) {
 			const msHi = num2(s, 9);
-			const msLo = s.charCodeAt(11) - 48;
+			const msLo = s.charCodeAt(11) - ZERO;
 			if (msHi < 0 || msLo < 0 || msLo > 9) {
 				return false;
 			}
@@ -48,15 +49,15 @@ function parseTimeOnly(kk, s, len) {
 	let isTwelveHour = false;
 	if (end !== len) {
 		// Only a literal " AM"/" PM" tail may remain (12-hour forms).
-		if (len !== end + 3 || s.charCodeAt(end) !== 32 || s.charCodeAt(end + 2) !== 77 || hours < 1 || hours > 12) {
+		if (len !== end + 3 || s.charCodeAt(end) !== SPACE || s.charCodeAt(end + 2) !== UPPER_M || hours < 1 || hours > 12) {
 			return false;
 		}
 		const meridiem = s.charCodeAt(end + 1);
-		if (meridiem === 65) {
+		if (meridiem === UPPER_A) {
 			if (hours === 12) {
 				hours = 0;
 			}
-		} else if (meridiem === 80) {
+		} else if (meridiem === UPPER_P) {
 			if (hours !== 12) {
 				hours += 12;
 			}
@@ -154,7 +155,7 @@ function parseTimeText(kk, text) {
  */
 function parseIsoExact(kk, s, len, utc) {
 	// (the caller has found a 'T', which with the characters checked here can only be at 10)
-	if (s.charCodeAt(4) !== 45 || s.charCodeAt(7) !== 45 || s.charCodeAt(13) !== 58 || s.charCodeAt(16) !== 58) {
+	if (s.charCodeAt(4) !== DASH || s.charCodeAt(7) !== DASH || s.charCodeAt(13) !== COLON || s.charCodeAt(16) !== COLON) {
 		return false;
 	}
 	const year = num4(s, 0);
@@ -180,11 +181,11 @@ function parseIsoExact(kk, s, len, utc) {
 	}
 	let milliseconds = 0;
 	if (len === 24) {
-		if (s.charCodeAt(19) !== 46) {
+		if (s.charCodeAt(19) !== DOT) {
 			return false;
 		}
 		const msHi = num2(s, 20);
-		const msLo = s.charCodeAt(22) - 48;
+		const msLo = s.charCodeAt(22) - ZERO;
 		if (msHi < 0 || msLo < 0 || msLo > 9) {
 			return false;
 		}
@@ -199,50 +200,115 @@ function parseIsoExact(kk, s, len, utc) {
 	return true;
 }
 
-/**
- * Claims a full-year "YYYY(sep)MM(sep)DD HH:mm[:ss]" input from fixed charCode offsets.
- * Only called after the template's validator accepted the string, so fields are digits and
- * hours are 00-29; hours 24-29 spill into the next day (legacy overflow result).
- */
-function claimYmdDateTime(kk, s, template, withSeconds) {
-	const hours = cc2(s, 11);
-	const day = cc2(s, 8);
-	kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, day, hours, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
-	kk.detected_format = format_types[template];
-	return true;
-}
+// The templates of a date with separators, and of one with a time behind it, by what comes first and the separator
+const templatesWith = (time) => ({
+	dayDots: format_types[`DD.MM.YYYY${time}`],
+	dayDashes: format_types[`DD-MM-YYYY${time}`],
+	yearDots: format_types[`YYYY.MM.DD${time}`],
+	yearDashes: format_types[`YYYY-MM-DD${time}`],
+});
+const DATES = templatesWith('');
+const DATES_WITH_HOURS = templatesWith(' HH');
+const DATES_WITH_MINUTES = templatesWith(' HH:mm');
+const DATES_WITH_SECONDS = templatesWith(' HH:mm:ss');
 
-/** Mirror of claimYmdDateTime for "DD(sep)MM(sep)YYYY HH:mm[:ss]" layouts. */
-function claimDmyDateTime(kk, s, template, withSeconds) {
-	const hours = cc2(s, 11);
-	const day = cc2(s, 0);
-	kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, day, hours, cc2(s, 14), withSeconds ? cc2(s, 17) : 0, 0);
-	kk.detected_format = format_types[template];
+/**
+ * Claims a date with separators and a 4-digit year, with or without a time behind it. Hours 24-29 are the next day.
+ *
+ * @param {KkDate} kk
+ * @param {string} s
+ * @param {number} probe2 - charCodeAt(2)
+ * @param {number} probe4 - charCodeAt(4)
+ * @param {Object<string, string|undefined>} templates - for its length, see templatesWith()
+ * @returns {boolean} false when it does not match its template
+ */
+function claimDate(kk, s, probe2, probe4, templates) {
+	const isDayFirst = probe2 === DOT || probe2 === DASH;
+	let template;
+	if (isDayFirst) {
+		template = probe2 === DOT ? templates.dayDots : templates.dayDashes;
+	} else if (probe4 === DOT || probe4 === DASH) {
+		template = probe4 === DOT ? templates.yearDots : templates.yearDashes;
+	}
+	if (template === undefined || !isValid(s, template)) {
+		return false;
+	}
+	const year = cc4(s, isDayFirst ? 6 : 0);
+	const month = cc2(s, isDayFirst ? 3 : 5);
+	const day = cc2(s, isDayFirst ? 0 : 8);
+	const len = s.length;
+	kk.date = localFromFields(year, month - 1, day, len > 10 ? cc2(s, 11) : 0, len > 13 ? cc2(s, 14) : 0, len > 16 ? cc2(s, 17) : 0, 0);
+	kk.detected_format = template;
 	return true;
 }
 
 /**
  * Claims a date with a 2-digit year, "DD(sep)MM(sep)YY[ HH:mm[:ss]]": day first like the 4-digit
- * templates. Only called after the template's validator accepted the string. A date that does not
- * exist (April 31) may be written in another order: not claimed.
+ * templates. A date that does not exist (April 31) may be written in another order: not claimed.
+ *
+ * @param {KkDate} kk
+ * @param {string} s
+ * @param {number} probe2 - charCodeAt(2)
+ * @param {Object<string, string|undefined>} templates - for its length, see templatesWith()
+ * @returns {boolean} false when it does not match its template
  */
-function claimShortYear(kk, s, template) {
+function claimShortYear(kk, s, probe2, templates) {
+	const template = probe2 === DOT ? templates.dayDots : templates.dayDashes;
+	if ((probe2 !== DOT && probe2 !== DASH) || !isValid(s, template)) {
+		return false;
+	}
 	const day = cc2(s, 0);
 	const month = cc2(s, 3);
 	const year = fullYear(cc2(s, 6));
 	if (!isRealDate(year, month, day)) {
 		return false;
 	}
-	const hours = s.length > 8 ? cc2(s, 9) : 0;
-	kk.date = localFromFields(year, month - 1, day, hours, s.length > 8 ? cc2(s, 12) : 0, s.length > 14 ? cc2(s, 15) : 0, 0);
-	kk.detected_format = format_types[template];
+	const len = s.length;
+	kk.date = localFromFields(year, month - 1, day, len > 8 ? cc2(s, 9) : 0, len > 8 ? cc2(s, 12) : 0, len > 14 ? cc2(s, 15) : 0, 0);
+	kk.detected_format = template;
+	return true;
+}
+
+/**
+ * Claims "YYYYMMDD" and "YYYYMMDDHHmmss". Digits alone need a 4-digit year ("240115" can be YYMMDD, DDMMYY or a plain
+ * number).
+ *
+ * @param {KkDate} kk
+ * @param {string} s
+ * @param {string} template
+ * @returns {boolean} false when it does not match the template
+ */
+function claimDigits(kk, s, template) {
+	if (!isValid(s, template)) {
+		return false;
+	}
+	const hasTime = s.length === 14;
+	kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), hasTime ? cc2(s, 8) : 0, hasTime ? cc2(s, 10) : 0, hasTime ? cc2(s, 12) : 0, 0);
+	kk.detected_format = template;
+	return true;
+}
+
+/**
+ * Claims "YYYY-DD-MM", for a text that is no YYYY-MM-DD. A day the month does not have may be a month: like "04-31-2024",
+ * such a text is no date.
+ *
+ * @param {KkDate} kk
+ * @param {string} s
+ * @returns {boolean}
+ */
+function claimYearDayMonth(kk, s) {
+	const template = format_types['YYYY-DD-MM'];
+	if (!isValid(s, template) || !isRealDate(cc4(s, 0), cc2(s, 8), cc2(s, 5))) {
+		return false;
+	}
+	kk.date = localFromFields(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5), 0, 0, 0, 0);
+	kk.detected_format = template;
 	return true;
 }
 
 /**
  * Numeric date shapes ("-" / "." separated and compact digits), dispatched by length and
- * separator position. With a 2-digit year only the day-first shapes are claimed; digits without
- * separators need a 4-digit year ("240115" can be YYMMDD, DDMMYY or a plain number).
+ * separator position. With a 2-digit year only the day-first shapes are claimed.
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -253,129 +319,28 @@ function claimShortYear(kk, s, template) {
  */
 function parseNumericDate(kk, s, len, probe2, probe4) {
 	switch (len) {
-		case 19: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm:ss'])) {
-				return claimDmyDateTime(kk, s, 'DD.MM.YYYY HH:mm:ss', true);
-			}
-			if (probe4 === 45 && isValid(s, format_types['YYYY-MM-DD HH:mm:ss'])) {
-				return claimYmdDateTime(kk, s, 'YYYY-MM-DD HH:mm:ss', true);
-			}
-			if (probe4 === 46 && isValid(s, format_types['YYYY.MM.DD HH:mm:ss'])) {
-				return claimYmdDateTime(kk, s, 'YYYY.MM.DD HH:mm:ss', true);
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm:ss'])) {
-				return claimDmyDateTime(kk, s, 'DD-MM-YYYY HH:mm:ss', true);
-			}
-			return false;
-		}
-		case 16: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm'])) {
-				return claimDmyDateTime(kk, s, 'DD.MM.YYYY HH:mm', false);
-			}
-			if (probe4 === 45 && isValid(s, format_types['YYYY-MM-DD HH:mm'])) {
-				return claimYmdDateTime(kk, s, 'YYYY-MM-DD HH:mm', false);
-			}
-			if (probe4 === 46 && isValid(s, format_types['YYYY.MM.DD HH:mm'])) {
-				return claimYmdDateTime(kk, s, 'YYYY.MM.DD HH:mm', false);
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm'])) {
-				return claimDmyDateTime(kk, s, 'DD-MM-YYYY HH:mm', false);
-			}
-			return false;
-		}
-		case 10: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY'])) {
-				kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, cc2(s, 0), 0, 0, 0, 0);
-				kk.detected_format = format_types['DD.MM.YYYY'];
-				return true;
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY'])) {
-				kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, cc2(s, 0), 0, 0, 0, 0);
-				kk.detected_format = format_types['DD-MM-YYYY'];
-				return true;
-			}
-			// (a day the month does not have may be a month: like "04-31-2024", such a text is no date)
-			if (probe4 === 45 && isValid(s, format_types['YYYY-DD-MM']) && isRealDate(cc4(s, 0), cc2(s, 8), cc2(s, 5))) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5), 0, 0, 0, 0);
-				kk.detected_format = format_types['YYYY-DD-MM'];
-				return true;
-			}
-			// (years this template does not have, "2300.01.15", are read by parseLooseText())
-			if (probe4 === 46 && isValid(s, format_types['YYYY.MM.DD'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, cc2(s, 8), 0, 0, 0, 0);
-				kk.detected_format = format_types['YYYY.MM.DD'];
-				return true;
-			}
-			return false;
-		}
-		case 13: {
-			// "YYYY-MM-DD HH" / "YYYY.MM.DD HH" / "DD-MM-YYYY HH" (hours 00-23, 4-digit years); no
-			// auto-detection claimed these before, so they used to throw.
-			if (s.charCodeAt(10) !== 32) {
+		case 19:
+			return claimDate(kk, s, probe2, probe4, DATES_WITH_SECONDS);
+		case 16:
+			return claimDate(kk, s, probe2, probe4, DATES_WITH_MINUTES);
+		case 13:
+			return claimDate(kk, s, probe2, probe4, DATES_WITH_HOURS);
+		case 10:
+			// (years "YYYY.MM.DD" does not have, "2300.01.15", are read by parseLooseText())
+			return probe4 === DASH ? claimYearDayMonth(kk, s) : claimDate(kk, s, probe2, probe4, DATES);
+		case 17:
+			return claimShortYear(kk, s, probe2, DATES_WITH_SECONDS);
+		case 14:
+			return claimShortYear(kk, s, probe2, DATES_WITH_MINUTES) || claimDigits(kk, s, format_types.YYYYMMDDHHmmss);
+		case 8:
+			return claimShortYear(kk, s, probe2, DATES) || claimDigits(kk, s, format_types.YYYYMMDD);
+		case 7:
+			if (probe4 !== DASH || !isValid(s, format_types['YYYY-MM'])) {
 				return false;
 			}
-			if (probe4 === 45 && isValid(s, format_types['YYYY-MM-DD HH'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, cc2(s, 8), cc2(s, 11), 0, 0, 0);
-				kk.detected_format = format_types['YYYY-MM-DD HH'];
-				return true;
-			}
-			if (probe4 === 46 && isValid(s, format_types['YYYY.MM.DD HH'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, cc2(s, 8), cc2(s, 11), 0, 0, 0);
-				kk.detected_format = format_types['YYYY.MM.DD HH'];
-				return true;
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH'])) {
-				kk.date = localFromFields(cc4(s, 6), cc2(s, 3) - 1, cc2(s, 0), cc2(s, 11), 0, 0, 0);
-				kk.detected_format = format_types['DD-MM-YYYY HH'];
-				return true;
-			}
-			return false;
-		}
-		case 7: {
-			if (probe4 === 45 && isValid(s, format_types['YYYY-MM'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, 1, 0, 0, 0, 0);
-				kk.detected_format = format_types['YYYY-MM'];
-				return true;
-			}
-			return false;
-		}
-		case 17: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm:ss'])) {
-				return claimShortYear(kk, s, 'DD.MM.YYYY HH:mm:ss');
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm:ss'])) {
-				return claimShortYear(kk, s, 'DD-MM-YYYY HH:mm:ss');
-			}
-			return false;
-		}
-		case 14: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY HH:mm'])) {
-				return claimShortYear(kk, s, 'DD.MM.YYYY HH:mm');
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY HH:mm'])) {
-				return claimShortYear(kk, s, 'DD-MM-YYYY HH:mm');
-			}
-			if (isValid(s, format_types['YYYYMMDDHHmmss'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), cc2(s, 8), cc2(s, 10), cc2(s, 12), 0);
-				kk.detected_format = format_types['YYYYMMDDHHmmss'];
-				return true;
-			}
-			return false;
-		}
-		case 8: {
-			if (probe2 === 46 && isValid(s, format_types['DD.MM.YYYY'])) {
-				return claimShortYear(kk, s, 'DD.MM.YYYY');
-			}
-			if (probe2 === 45 && isValid(s, format_types['DD-MM-YYYY'])) {
-				return claimShortYear(kk, s, 'DD-MM-YYYY');
-			}
-			if (probe2 !== 46 && probe2 !== 45 && isValid(s, format_types['YYYYMMDD'])) {
-				kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), 0, 0, 0, 0);
-				kk.detected_format = format_types['YYYYMMDD'];
-				return true;
-			}
-			return false;
-		}
+			kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, 1, 0, 0, 0, 0);
+			kk.detected_format = format_types['YYYY-MM'];
+			return true;
 		default:
 			return false;
 	}

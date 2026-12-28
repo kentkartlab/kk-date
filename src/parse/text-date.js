@@ -1,5 +1,7 @@
 // Dates with a month name in any supported language ("15 January 2024").
 
+const { COMMA } = require('../core/characters');
+const { isDigitCode } = require('../core/digits');
 const { daysFromCivil, weekdayOf } = require('../calendar/fields');
 const { getMonthNumber, isCommonMonth, haveCommonLanguage, weekdaysOfName } = require('../locale/names');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
@@ -14,8 +16,7 @@ const ORDINAL_DAY_TOKEN = /^\d{1,2}(st|nd|rd|th|\.|er|ème|te|º|ª|-й|वा�
 function digitCount(token) {
 	const len = token.length;
 	for (let i = 0; i < len; i++) {
-		const code = token.charCodeAt(i);
-		if (code < 48 || code > 57) {
+		if (!isDigitCode(token.charCodeAt(i))) {
 			return 0;
 		}
 	}
@@ -83,6 +84,112 @@ function claimTextDate(kkDate, input, template, year, monthToken, day) {
 	return true;
 }
 
+// Whether a word is the number of a day: one or two digits
+function isDayNumber(token) {
+	const digits = digitCount(token);
+	return digits === 1 || digits === 2;
+}
+
+const endsWithComma = (token) => token.charCodeAt(token.length - 1) === COMMA;
+
+/**
+ * tryParseTextDate() for "15 January" and "January 2024".
+ *
+ * @param {KkDate} kkDate
+ * @param {string} input
+ * @param {string[]} words - of the input
+ * @returns {boolean}
+ */
+function claimTwoWords(kkDate, input, [first, second]) {
+	if (isDayNumber(first)) {
+		// "15 January" — current year in the global timezone (legacy behavior)
+		return isCommonMonth(second) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, second, +first);
+	}
+	return digitCount(first) === 0 && digitCount(second) === 4 && claimTextDate(kkDate, input, 'MMMM YYYY', +second, first, 1);
+}
+
+/**
+ * tryParseTextDate() for a day, a month and a year or a weekday.
+ *
+ * @param {KkDate} kkDate
+ * @param {string} input
+ * @param {string[]} words - of the input
+ * @returns {boolean}
+ */
+function claimThreeWords(kkDate, input, [first, second, third]) {
+	const lastDigits = digitCount(third);
+	if (isDayNumber(first)) {
+		switch (lastDigits) {
+			case 4:
+				// "15 January 2024" — the zero-padded single-digit day belongs to D MMMM YYYY
+				return (
+					claimTextDate(kkDate, input, 'DD MMMM YYYY', +third, second, +first) || claimTextDate(kkDate, input, 'D MMMM YYYY', +third, second, +first)
+				);
+			case 2:
+				// "15 Jan 24"
+				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+third), second, +first);
+			case 0:
+				// "15 January Monday" — a real weekday name is required ("15 Temmuz Meydanı" is a square)
+				return (
+					isCommonMonth(second) &&
+					isDayNameBehind(third, second) &&
+					claimTextDate(kkDate, first.length === 1 ? `0${input}` : input, 'DD MMMM dddd', parseToday().year, second, +first)
+				);
+			default:
+				return false;
+		}
+	}
+	const firstDigits = digitCount(first);
+	if (firstDigits === 4 && lastDigits === 2) {
+		// "2024 Jan 15"
+		return claimTextDate(kkDate, input, 'YYYY MMM DD', +first, second, +third);
+	}
+	// "1st Jan 2024" — legacy 'Do MMM YYYY' accepts any 4-digit year
+	return (
+		firstDigits === 0 &&
+		lastDigits === 4 &&
+		ORDINAL_DAY_TOKEN.test(first) &&
+		claimTextDate(kkDate, input, 'Do MMM YYYY', +third, second, parseInt(first, 10))
+	);
+}
+
+/**
+ * tryParseTextDate() for a day, a month, a year and a weekday. A real weekday name is required.
+ *
+ * @param {KkDate} kkDate
+ * @param {string} input
+ * @param {string[]} words - of the input
+ * @returns {boolean}
+ */
+function claimFourWords(kkDate, input, [first, second, third, fourth]) {
+	if (digitCount(fourth) !== 4) {
+		// "15 January 2024 Monday"
+		return (
+			isDayNumber(first) &&
+			digitCount(third) === 4 &&
+			!YEAR_WORDS.has(fourth) &&
+			isDayNameBehind(fourth, second, +third, +first) &&
+			claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +third, second, +first)
+		);
+	}
+	if (endsWithComma(first)) {
+		// "Monday, 15 January 2024" (its template sees to the weekday)
+		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, digitCount(second) ? +second : +first);
+	}
+	if (endsWithComma(third)) {
+		// "15 January Monday, 2024"
+		return (
+			isDayNameBehind(third.slice(0, -1), second, +fourth, +first) && claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +fourth, second, +first)
+		);
+	}
+	// "15 January Monday 2024"
+	return (
+		isDayNumber(first) &&
+		isDayNameBehind(third, second, +fourth, +first) &&
+		claimTextDate(kkDate, input, 'DD MMMM dddd YYYY', +fourth, second, +first)
+	);
+}
+
 /**
  * Fast path for common text-month inputs ("15 January 2024", "Monday, 15 January 2024", ...):
  * predicts the template from the token layout, then delegates to claimTextDate which verifies
@@ -98,91 +205,17 @@ function claimTextDate(kkDate, input, template, year, monthToken, day) {
  * @returns {boolean} true when claimed
  */
 function tryParseTextDate(kkDate, input) {
-	const parts = input.split(' ');
-	const count = parts.length;
-	if (count === 3) {
-		const dayDigits = digitCount(parts[0]);
-		const lastDigits = digitCount(parts[2]);
-		if (dayDigits >= 1 && dayDigits <= 2) {
-			if (lastDigits === 4) {
-				// "15 January 2024" — the zero-padded single-digit day belongs to D MMMM YYYY
-				return (
-					claimTextDate(kkDate, input, 'DD MMMM YYYY', +parts[2], parts[1], +parts[0]) ||
-					claimTextDate(kkDate, input, 'D MMMM YYYY', +parts[2], parts[1], +parts[0])
-				);
-			}
-			if (lastDigits === 2) {
-				// "15 Jan 24"
-				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+parts[2]), parts[1], +parts[0]);
-			}
-			if (lastDigits === 0) {
-				// "15 January Monday" — a real weekday name is required ("15 Temmuz Meydanı" is a square)
-				return (
-					isCommonMonth(parts[1]) &&
-					isDayNameBehind(parts[2], parts[1]) &&
-					claimTextDate(kkDate, dayDigits === 1 ? `0${input}` : input, 'DD MMMM dddd', parseToday().year, parts[1], +parts[0])
-				);
-			}
+	const words = input.split(' ');
+	switch (words.length) {
+		case 2:
+			return claimTwoWords(kkDate, input, words);
+		case 3:
+			return claimThreeWords(kkDate, input, words);
+		case 4:
+			return claimFourWords(kkDate, input, words);
+		default:
 			return false;
-		}
-		if (dayDigits === 4 && lastDigits === 2) {
-			// "2024 Jan 15"
-			return claimTextDate(kkDate, input, 'YYYY MMM DD', +parts[0], parts[1], +parts[2]);
-		}
-		if (dayDigits === 0 && lastDigits === 4 && ORDINAL_DAY_TOKEN.test(parts[0])) {
-			// "1st Jan 2024" — legacy 'Do MMM YYYY' accepts any 4-digit year
-			return claimTextDate(kkDate, input, 'Do MMM YYYY', +parts[2], parts[1], parseInt(parts[0], 10));
-		}
-		return false;
 	}
-	if (count === 4) {
-		if (digitCount(parts[3]) !== 4) {
-			// "15 January 2024 Monday" — the weekday must be a real weekday name (no legacy rung ever
-			// claimed this shape, so junk words keep failing)
-			const dayDigits = digitCount(parts[0]);
-			if (
-				dayDigits >= 1 &&
-				dayDigits <= 2 &&
-				digitCount(parts[2]) === 4 &&
-				!YEAR_WORDS.has(parts[3]) &&
-				isDayNameBehind(parts[3], parts[1], +parts[2], +parts[0])
-			) {
-				return claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +parts[2], parts[1], +parts[0]);
-			}
-			return false;
-		}
-		const day = digitCount(parts[1]) ? +parts[1] : +parts[0];
-		if (parts[0].charCodeAt(parts[0].length - 1) === 44) {
-			// "Monday, 15 January 2024"
-			return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +parts[3], parts[2], day);
-		}
-		if (parts[2].charCodeAt(parts[2].length - 1) === 44) {
-			// "15 January Monday, 2024" — detected_format is the real template here; the legacy
-			// rung historically mislabeled it (see the constructor ladder). A real weekday name is required.
-			return (
-				isDayNameBehind(parts[2].slice(0, -1), parts[1], +parts[3], +parts[0]) &&
-				claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +parts[3], parts[1], +parts[0])
-			);
-		}
-		const dayDigits = digitCount(parts[0]);
-		if (dayDigits >= 1 && dayDigits <= 2 && isDayNameBehind(parts[2], parts[1], +parts[3], +parts[0])) {
-			// "15 January Monday 2024" — a real weekday name is required (new shape, see above)
-			return claimTextDate(kkDate, input, 'DD MMMM dddd YYYY', +parts[3], parts[1], +parts[0]);
-		}
-		return false;
-	}
-	if (count === 2) {
-		const dayDigits = digitCount(parts[0]);
-		if (dayDigits >= 1 && dayDigits <= 2) {
-			// "15 January" — current year in the global timezone (legacy behavior)
-			return isCommonMonth(parts[1]) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, parts[1], +parts[0]);
-		}
-		if (dayDigits === 0 && digitCount(parts[1]) === 4) {
-			// "January 2024"
-			return claimTextDate(kkDate, input, 'MMMM YYYY', +parts[1], parts[0], 1);
-		}
-	}
-	return false;
 }
 
 module.exports = { isDayNameBehind, tryParseTextDate };

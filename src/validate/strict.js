@@ -1,5 +1,6 @@
 // Strict checks on top of the predefined text templates (moment strict).
 
+const { ZERO } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { isNameOfForm, getMonthNumber } = require('../locale/names');
 const { checkHour } = require('./numeric');
@@ -31,7 +32,7 @@ function strictTemplateCheck(template, input) {
 	}
 	if (f.day !== -1) {
 		// DD needs two digits; D and Do take none-padded values (moment 2.30 strict)
-		if (f.dayToken === 'DD' ? f.dayRaw.length !== 2 : f.dayRaw.length === 2 && f.dayRaw.charCodeAt(0) === 48) {
+		if (f.dayToken === 'DD' ? f.dayRaw.length !== 2 : f.dayRaw.length === 2 && f.dayRaw.charCodeAt(0) === ZERO) {
 			return false;
 		}
 		if (month !== -1 && !isRealDate(f.year !== -1 ? f.year : 2000, month, f.day)) {
