@@ -133,6 +133,9 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['America/Havana', '2005-07-15', true, -5, -4],
 		['America/Santiago', '2015-07-15', true, -4, -3],
 		['Europe/London', '1941-07-15', true, 0, 2],
+		// the standard time that began together with it, UTC-4, was never on the clocks
+		['America/Argentina/Buenos_Aires', '1999-12-15', true, -3, -3],
+		['America/Argentina/Buenos_Aires', '2000-04-15', false, -3, -3],
 		// it depended on the time of the day: the clocks changed at 4 o'clock on 1 January
 		['America/Managua', '1992-05-01', false, -5, -5],
 		// from January on, of which nothing is to be seen in the year before

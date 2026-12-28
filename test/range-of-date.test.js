@@ -164,11 +164,15 @@ describe.each(ZONES)('%s', (zone) => {
 	});
 
 	test('diff_range() lists every date', () => {
-		const body = `const [start, end] = ms < 0 ? [ms, ms + ${50 * DAY}] : [ms - ${50 * DAY}, ms];
-			return make(start).diff_range(make(end), argument);`;
-		compareInBothPaths(zone, body, ['days', 'weeks', 'months'], (ms, unit) => {
+		// (`later`: on the last day, the time of day can lie beyond the end)
+		const body = `const [unit, later] = argument;
+			const [start, end] = ms < 0 ? [ms, ms + ${50 * DAY}] : [ms - ${50 * DAY}, ms];
+			return make(start + later).diff_range(make(end), unit);`;
+		const args = ['days', 'weeks', 'months'].flatMap((unit) => [0, 5 * HOUR].map((later) => [unit, later]));
+		let beyond = 0;
+		compareInBothPaths(zone, body, args, (ms, [unit, later]) => {
 			const sign = Math.sign(ms);
-			const [start, end] = (ms < 0 ? [ms, ms + 50 * DAY] : [ms - 50 * DAY, ms]).map((instant) => nearer(instant, zone));
+			const [start, end] = (ms < 0 ? [ms, ms + 50 * DAY] : [ms - 50 * DAY, ms]).map((instant, i) => nearer(instant + (i === 0 ? later : 0), zone));
 			const dates = [];
 			for (let n = 0; ; n++) {
 				const step = start.add({ [unit]: n });
@@ -176,11 +180,14 @@ describe.each(ZONES)('%s', (zone) => {
 					return dates;
 				}
 				if (instantOf(sign, step) === 'Invalid Date') {
+					beyond++;
 					return 'Invalid Date'; // the last date begins in the range, but the time of day of the start is beyond it
 				}
 				dates.push(`${step.year + sign * NEARER_YEARS}${step.toPlainDate().toString().slice(4)}`);
 			}
 		});
+		// (in Santiago, the clocks are put forward in these 50 days: the last time of day is an hour earlier)
+		expect(beyond > 0).toBe(zone !== 'America/Santiago');
 	});
 
 	test('fromNow()', () => {
