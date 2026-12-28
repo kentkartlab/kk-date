@@ -24,7 +24,7 @@ text, check this list.**
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
 - **A month and a year have no time, and a range of times is none with an offset**: `'14:30-23 Aug 2024'` was 2 August,
-  `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was at 22:00.
+  `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was 19:00 UTC.
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007.
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
