@@ -190,7 +190,8 @@ text, check this list.**
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
   package has 155 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
-- `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.
+- `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
+  Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
 
 ### Types
 
