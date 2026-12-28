@@ -165,6 +165,29 @@ describe('texts are read like V8 reads them', () => {
 		expect(out).toEqual([...Array(5).fill([null, null]), [time, time]]); // (null: NaN in JSON)
 	});
 
+	// (V8 leaves the 60 out: it reads this one as 10:30 +03:00)
+	test('an offset ends at 59 minutes', () => {
+		const kk_date = require('../index');
+		for (const offset of ['+03:60', '-03:60', '+03:99', 'GMT+3:60']) {
+			expect(() => new kk_date(`5 Aug 2024 10:30 ${offset}`)).toThrow(new Error('Invalid Date'));
+		}
+		expect(new kk_date('5 Aug 2024 10:30 +03:59').toISOString()).toBe('2024-08-05T06:31:00.000Z');
+	});
+
+	// "10:15:2024" and the like. A number behind a colon is the minute or the second, and no year
+	test.each([
+		'10:99 5 5 GMT 5',
+		'2:2024 August 24 23',
+		'15:99(x) 10:30 23 Aug',
+		'12:1990 23 am 5 August',
+		' 11:99, 24 24 May',
+	])('a text that begins with a time that does not exist is no date: %j', (text) => {
+		const kk_date = require('../index');
+		const { readDateText } = require('../src/parse/date-text');
+		expect(readDateText(text)).toMatchObject({ hasWrongTime: true });
+		expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
+	});
+
 	test('an offset of more than 99 hours is none', () => {
 		const kk_date = require('../index');
 		expect(() => new kk_date('15 Jan 2024 10:00 +123:00')).toThrow('Invalid Date');

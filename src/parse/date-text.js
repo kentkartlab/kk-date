@@ -93,6 +93,40 @@ const ownTokens = (size) => ({
 	starts: new Int32Array(size),
 });
 
+function endOfWord(s, start, end) {
+	let i = start;
+	while (i < end && isWordCode(s.charCodeAt(i))) {
+		i++;
+	}
+	return i;
+}
+
+// (comments can have others in them; one that does not end goes on to the end of the text)
+function endOfComment(s, start, end) {
+	let open = 0;
+	let i = start;
+	do {
+		const code = s.charCodeAt(i++);
+		open += code === OPENING ? 1 : code === CLOSING ? -1 : 0;
+	} while (open > 0 && i < end);
+	return i;
+}
+
+/**
+ * wordKey() of a word in any case. No word of the parser has characters above ASCII, which do not fit into a key.
+ *
+ * @param {string} s
+ * @param {number} start
+ * @param {number} length
+ * @returns {number} 0 for such a word
+ */
+function keyAt(s, start, length) {
+	const first = s.charCodeAt(start);
+	const second = length > 1 ? s.charCodeAt(start + 1) | 0x20 : 0;
+	const third = length > 2 ? s.charCodeAt(start + 2) | 0x20 : 0;
+	return (first | second | third) < 128 ? ((first | 0x20) << 16) | (second << 8) | third : 0;
+}
+
 /**
  * Splits a text into tokens, up to its first NUL character.
  *
@@ -127,19 +161,10 @@ function tokenize(s) {
 			i++;
 		} else if (isWordCode(c)) {
 			kind = WORD;
-			while (i < n && isWordCode(s.charCodeAt(i))) {
-				i++;
-			}
-			const second = i - start > 1 ? s.charCodeAt(start + 1) | 0x20 : 0;
-			const third = i - start > 2 ? s.charCodeAt(start + 2) | 0x20 : 0;
-			// (no word of the parser has characters above ASCII, which do not fit into the key)
-			value = (c | second | third) < 128 ? ((c | 0x20) << 16) | (second << 8) | third : 0;
+			i = endOfWord(s, i, n);
+			value = keyAt(s, start, i - start);
 		} else if (c === OPENING) {
-			let open = 0;
-			do {
-				const d = s.charCodeAt(i++);
-				open += d === OPENING ? 1 : d === CLOSING ? -1 : 0;
-			} while (open > 0 && i < n);
+			i = endOfComment(s, i, n);
 		} else {
 			kind = isWhiteSpaceCode(c) ? GAP : OTHER;
 			i++;

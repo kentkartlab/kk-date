@@ -283,6 +283,8 @@ test('a frozen instance cannot be changed, and says so', () => {
 		expect(`${method}: ${error}`).toMatch(/: TypeError .*read only property/);
 	}
 	expect(date.format('YYYY-MM-DD HH:mm')).toBe('2024-08-23 10:30');
+	// (an amount that rounds to nothing changes nothing)
+	expect([date.add(0, 'days'), date.add(0.4, 'days'), date.add(-0.04, 'years')]).toEqual([date, date, date]);
 	// the immutable class gives new instances
 	const immutable = Object.freeze(new kk_date.immutable('2024-08-23 10:30'));
 	expect(immutable.add(1, 'days').format('YYYY-MM-DD HH:mm')).toBe('2024-08-24 10:30');
