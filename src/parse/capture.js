@@ -3,6 +3,7 @@
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
+const { system, followSystemTimezone, onSystemTimezoneChange } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
 // Date (UTC-encoded midnight) the most recent parse took as "today" (see parseToday), NaN when it
@@ -14,6 +15,8 @@ let parsed_today = Number.NaN;
 // reinterprets that wall clock in the global zone, and reading it back from the local Date would
 // be wrong whenever the reading falls in a system-zone DST gap (the local Date shifts forward).
 let parsed_wall = Number.NaN;
+// The day (month 0-based) the most recent local construction was asked for, whatever the timezone of the system made of it
+const parsed_day = { year: 0, month: 0, day: 0 };
 // Needed while the global timezone differs from the system one (the default, kept in sync by
 // kk-date.js) and for a parse the constructor caches (enabled for that parse, see captureWallForParse).
 let capture_default = false;
@@ -82,6 +85,19 @@ function rollsOver(y, mo, d, h, mi, s, ms) {
 	return d > daysInMonth(y, mo) || h > 24 || (h === 24 && (mi !== 0 || s !== 0 || ms !== 0));
 }
 
+/**
+ * followSystemTimezone(), for a parse that reads its text in the timezone of the system.
+ */
+function followInParse() {
+	if (global_config.timezone === system.timezone || parse_timezone === system.timezone) {
+		// (a change sets the default of the wall-clock capture again, which must not end that of the current parse)
+		const capturing = capture_wall;
+		if (followSystemTimezone() && capturing) {
+			capture_wall = true;
+		}
+	}
+}
+
 // 400 Gregorian years: the calendar (leap years, weekdays) repeats with this period.
 const GREGORIAN_CYCLE_YEARS = 400;
 const GREGORIAN_CYCLE_MS = 146097 * 86400000;
@@ -92,12 +108,21 @@ const GREGORIAN_CYCLE_MS = 146097 * 86400000;
  * Date.UTC read years 0-99 as 1900-1999, so such a year is built one 400-year cycle later and
  * moved back: '1st Jan 0050' is the year 50.
  *
+ * Without any settings the Date built here is the result, and Date knows a new timezone of the system by itself: only a
+ * parse with some has to notice it. (V8 also is right in the short periods in this direction, see zonesWithShortPeriods.)
+ *
  * @returns {Date}
  */
 function localFromFields(y, mo, d, h, mi, s, ms) {
+	if (capture_wall || global_config.timezoneConfigured) {
+		followInParse();
+	}
 	if (strict_parse && (d > 28 || h > 23) && rollsOver(y, mo, d, h, mi, s, ms)) {
 		parse_mismatch = true;
 	}
+	parsed_day.year = y;
+	parsed_day.month = mo;
+	parsed_day.day = d;
 	if (y >= 0 && y < 100) {
 		const local = new Date(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms);
 		local.setFullYear(local.getFullYear() - GREGORIAN_CYCLE_YEARS);
@@ -114,6 +139,15 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 		}
 	}
 	return new Date(y, mo, d, h, mi, s, ms);
+}
+
+/**
+ * The day the last localFromFields() call was asked for. It can be one the month does not have (31 February).
+ *
+ * @returns {{year: number, month: number, day: number}} month is 0-based; a copy
+ */
+function lastParsedDay() {
+	return { year: parsed_day.year, month: parsed_day.month, day: parsed_day.day };
 }
 
 /**
@@ -162,6 +196,11 @@ function resetParseCapture(strict, timezone) {
 // transitions (23/25-hour days). stamp is the date as a UTC-encoded midnight.
 const today = { year: 0, month: 0, day: 0, stamp: Number.NaN, from: 1, until: 0, zone: null };
 
+// (calculated with the Date of the new timezone when the change is noticed late, see hasIntlNameChanged)
+onSystemTimezoneChange(() => {
+	today.zone = null;
+});
+
 function refreshToday(nowMs, zone) {
 	const wall = new Date(toWallClock(zone, nowMs));
 	today.year = wall.getUTCFullYear();
@@ -181,6 +220,7 @@ function refreshToday(nowMs, zone) {
  */
 function ensureToday() {
 	const nowMs = Date.now();
+	followInParse();
 	const zone = parse_timezone ?? global_config.timezone;
 	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
 		refreshToday(nowMs, zone);
@@ -208,6 +248,7 @@ module.exports = {
 	noteMismatch,
 	hasMismatch,
 	localFromFields,
+	lastParsedDay,
 	takeParsedWall,
 	takeParsedToday,
 	resetParseCapture,

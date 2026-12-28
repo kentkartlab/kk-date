@@ -3,7 +3,8 @@
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { daysFromCivil } = require('../calendar/fields');
-const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache, systemTimezone, dateTimezone } = require('../../constants');
+const { system, UTC_ZONE_NAMES } = require('./system');
+const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache } = require('../../constants');
 
 /**
  * Enhanced timezone offset calculation with DST support
@@ -344,32 +345,9 @@ function offsetAt(timezone, ms) {
 		return 0;
 	}
 	// Internal callers only pass zones validated by tz()/config()/setTimezone().
-	const zone = timezone || systemTimezone;
-	return zone === dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(zone, ms);
+	const zone = timezone || system.timezone;
+	return zone === system.dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(zone, ms);
 }
-
-// Names of the zero-offset zone; when the system zone is one of them, local time is UTC.
-const UTC_ZONE_NAMES = new Set([
-	'UTC',
-	'Etc/UTC',
-	'Etc/UCT',
-	'UCT',
-	'Etc/Universal',
-	'Universal',
-	'Etc/Zulu',
-	'Zulu',
-	'Etc/GMT',
-	'GMT',
-	'Etc/GMT0',
-	'GMT0',
-	'Etc/GMT+0',
-	'GMT+0',
-	'Etc/GMT-0',
-	'GMT-0',
-	'Etc/Greenwich',
-	'Greenwich',
-]);
-const SYSTEM_IS_UTC = UTC_ZONE_NAMES.has(systemTimezone);
 
 /**
  * Whether `timezone` (undefined = system) has a constant zero offset, so wall clock = UTC.
@@ -378,7 +356,7 @@ const SYSTEM_IS_UTC = UTC_ZONE_NAMES.has(systemTimezone);
  * @returns {boolean}
  */
 function isUtcZone(timezone) {
-	return timezone ? UTC_ZONE_NAMES.has(timezone) : SYSTEM_IS_UTC;
+	return !timezone || timezone === system.timezone ? system.isUtc : UTC_ZONE_NAMES.has(timezone);
 }
 
 /**
@@ -413,7 +391,7 @@ function systemOffsetAt(ms) {
 function isSystemZone(timezone) {
 	// A UTC system zone takes the generic path instead: its conversions are the identity there,
 	// cheaper than the engine's local-time resolution.
-	return (timezone || systemTimezone) === dateTimezone && !isUtcZone(timezone);
+	return (timezone || system.timezone) === system.dateTimezone && !system.isUtc;
 }
 
 module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };

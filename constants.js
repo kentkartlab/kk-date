@@ -1,3 +1,5 @@
+const { system, zonesWithShortPeriods, onSystemTimezoneChange } = require('./src/timezone/system');
+
 // Every unit there is, longest first: a method that takes a unit takes all of them (set() and get() all but weeks).
 // The lengths are those of duration(), which has no date to count from; what is calculated with a date only uses the ones
 // that are always the same (ELAPSED_UNIT_MS in src/math/periods.js).
@@ -289,8 +291,11 @@ const global_config = {
 	// true once config({ locale }) ran: toLocale*() then use the configured locale instead of
 	// the runtime default (which they used before any configuration, and still do)
 	localeConfigured: false,
-	timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-	userTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+	timezone: system.timezone,
+	userTimezone: system.timezone,
+	// true once they were set: they then stay, also when the timezone of the system changes
+	timezoneConfigured: false,
+	userTimezoneConfigured: false,
 	weekStartDay: 0,
 	// how texts are read (see src/parse/options.js)
 	strict: false,
@@ -368,32 +373,15 @@ const format_derived_flags = Object.freeze({
 // template string -> frozen compiled template (see getCompiledTemplate in src/format/compile.js)
 const compiled_templates = new Map();
 
-const systemTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl.
-// In Hermes (React Native) there is none: it applies the present standard offset to every date, so that in
-// Istanbul all dates before 2016 are an hour off.
-// Neither in the timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136)
-// assumes that this does not happen, and its Date is wrong between two such changes.
-const zonesWithShortPeriods = new Set([
-	'Africa/El_Aaiun',
-	'Africa/Tunis',
-	'America/Argentina/Tucuman',
-	'America/Boa_Vista',
-	'America/Cambridge_Bay',
-	'America/Fortaleza',
-	'America/Maceio',
-	'America/Noronha',
-	'America/Recife',
-	'Asia/Gaza',
-	'Asia/Hebron',
-	'Brazil/DeNoronha',
-	'Europe/Kaliningrad',
-	'Europe/Riga',
-	'Europe/Simferopol',
-	'Europe/Tirane',
-	'Europe/Vienna',
-]);
-const dateTimezone = typeof globalThis.HermesInternal === 'undefined' && !zonesWithShortPeriods.has(systemTimezone) ? systemTimezone : null;
+onSystemTimezoneChange(() => {
+	if (!global_config.timezoneConfigured) {
+		global_config.timezone = system.timezone;
+	}
+	if (!global_config.userTimezoneConfigured) {
+		global_config.userTimezone = system.timezone;
+	}
+});
+
 // Common timezones list - defined once at module level for performance
 const COMMON_TIMEZONES = [
 	'UTC',
@@ -426,8 +414,20 @@ module.exports.timezone_abbreviation_cache = timezone_abbreviation_cache;
 module.exports.timezone_long_name_cache = timezone_long_name_cache;
 module.exports.long_timezone_cache = long_timezone_cache;
 module.exports.global_config = global_config;
-module.exports.systemTimezone = systemTimezone;
-module.exports.dateTimezone = dateTimezone;
+// Read when they are asked for: a copy in a variable keeps the timezone of that moment. (In this spelling Node.js also finds
+// them as named exports.)
+Object.defineProperty(module.exports, 'systemTimezone', {
+	enumerable: true,
+	get() {
+		return system.timezone;
+	},
+});
+Object.defineProperty(module.exports, 'dateTimezone', {
+	enumerable: true,
+	get() {
+		return system.dateTimezone;
+	},
+});
 module.exports.zonesWithShortPeriods = zonesWithShortPeriods;
 module.exports.fallback_formatters = fallback_formatters;
 module.exports.displayed_names = displayed_names;

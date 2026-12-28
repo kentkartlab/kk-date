@@ -120,6 +120,15 @@ describe.each(ZONES)('results outside the range of Date throw and leave the inst
 	});
 });
 
+test.each(['YYYY-MM-DD', 'x', 'X', null])('format(%j) of an instance whose date was made invalid from outside throws', (template) => {
+	const date = new kk_date('2024-01-31 10:20:30');
+	date.format(template);
+	date.getDate().setTime(Number.NaN);
+	expect(() => date.format(template)).toThrow('Invalid Date');
+	date.date = undefined;
+	expect(() => date.format(template)).toThrow('Invalid Date');
+});
+
 describe('names every object inherits are not units', () => {
 	// 'constructor' in {} is true: a plain table lookup finds Object.prototype members
 	test.each(['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__'])('%s', (name) => {

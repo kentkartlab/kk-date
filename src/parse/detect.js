@@ -7,12 +7,13 @@
 
 const { cc2, cc4 } = require('../core/digits');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
+const { civilFromDays, daysFromCivil } = require('../calendar/fields');
 const { composed, irregularNamesIn, isCommonMonth, isValidDayName } = require('../locale/names');
 const { isValid } = require('../validate');
 const { matchesWithKnownNames } = require('../validate/template-fields');
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
 const { dayFirstText, realMonth, missingDatePart, namesRealDate } = require('./text-rules');
-const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseIsoExact, parseNumericDate } = require('./numeric');
 const { tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
@@ -249,11 +250,11 @@ function parseTextDateTime(kk, date) {
 	if (match === null) {
 		return false;
 	}
-	const day = readTextDate(date.slice(0, match.index).trimEnd());
-	if (day === null) {
+	const read = readTextDate(date.slice(0, match.index).trimEnd());
+	if (read === null) {
 		return false;
 	}
-	kk.date = localFromFields(day.getFullYear(), day.getMonth(), day.getDate(), +match[1], +match[2], match[3] === undefined ? 0 : +match[3], 0);
+	kk.date = localFromFields(read.year, read.month, read.day, +match[1], +match[2], match[3] === undefined ? 0 : +match[3], 0);
 	kk.detected_format = null;
 	return true;
 }
@@ -268,18 +269,23 @@ function parseTextDateTime(kk, date) {
  */
 function withEnglishDate(text) {
 	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH || !TEXT_HAS_LETTER_REGEX.test(text) ? null : TIME_AND_ZONE_REGEX.exec(text);
-	const day = match === null ? null : readTextDate(match[1]);
-	if (day === null) {
+	const read = match === null ? null : readTextDate(match[1]);
+	if (read === null) {
 		return null;
 	}
-	return `${day.getDate()} ${month_numbers[day.getMonth() + 1]} ${String(day.getFullYear()).padStart(4, '0')} ${match[2]}`;
+	// (31 February is 2 March, like without a time)
+	const civil = civilFromDays(daysFromCivil(read.year, read.month, read.day));
+	return `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${match[2]}`;
 }
 
 /**
  * A date with a month name, in one of kk-date's text templates and nothing else.
  *
+ * The day is the one the text names, not that of the local Date the parse builds: the system timezone can have skipped it
+ * (30 December 2011 in Samoa), and V8 can be wrong about it (see zonesWithShortPeriods).
+ *
  * @param {string} text
- * @returns {Date|null} midnight in the system timezone; null for any other text
+ * @returns {{year: number, month: number, day: number}|null} month is 0-based; null for any other text
  */
 function readTextDate(text) {
 	// one time only: a date part ending with a time of its own is no text date
@@ -288,7 +294,7 @@ function readTextDate(text) {
 	}
 	const day = { date: null, detected_format: null, temp_config: EMPTY_TEMP_CONFIG };
 	parseStringInput(day, text);
-	return TEXT_DATE_FORMATS.has(day.detected_format) && !Number.isNaN(day.date.getTime()) ? day.date : null;
+	return TEXT_DATE_FORMATS.has(day.detected_format) && !Number.isNaN(day.date.getTime()) ? lastParsedDay() : null;
 }
 
 const IRREGULAR_SPACE_REGEX = /[^\S ]|\s\s/;

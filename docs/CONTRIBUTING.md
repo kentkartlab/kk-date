@@ -72,6 +72,8 @@ test/                 see the Testing Guide
 - A `let` of a module is only changed in its own file.
 - Everything about clock changes goes through `src/timezone/wall-clock.js`. Calculate on the wall clock and convert the
   result back; never subtract an offset that was read at another instant.
+- The timezone of the system can change at any time. Read it from `system` (`src/timezone/system.js`), never copy it. A public
+  function that depends on a timezone starts with `effectiveTimezone(this)`, or with `followSystemTimezone()`.
 - Texts are never given to `Date`: apart from the ISO format, each engine reads them in its own way.
   `src/parse/date-text.js` reads what no template claims, like V8 does, and `src/parse/text-rules.js` rejects what does not
   really name a date.

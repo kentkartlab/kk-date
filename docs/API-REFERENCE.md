@@ -593,7 +593,8 @@ Changes the global settings `timezone`, `locale`, `weekStartDay`, `strict` and `
 
 #### `getTimezone()`
 
-The global timezone, in which texts are read and dates displayed. By default that of the system.
+The global timezone, in which texts are read and dates displayed. By default that of the system, also
+[when it changes](TIMEZONE-GUIDE.md#when-the-timezone-of-the-system-changes).
 
 ```javascript
 kk_date.setTimezone('Europe/Istanbul');

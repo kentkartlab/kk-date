@@ -25,7 +25,7 @@ const short_months = {
  * @returns {Intl.DateTimeFormat}
  */
 function nameFormatter(locale, options) {
-	return new Intl.DateTimeFormat(locale, { ...options, calendar: 'gregory' });
+	return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options, calendar: 'gregory' });
 }
 
 /**

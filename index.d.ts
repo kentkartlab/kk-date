@@ -819,7 +819,7 @@ declare namespace KkDate {
 	function getTimezoneOffset(timezone: string, date?: DateInput): number;
 
 	/**
-	 * Get current global timezone
+	 * Get current global timezone: the one that was set, else that of the system, also when it has changed
 	 */
 	function getTimezone(): string;
 
@@ -831,7 +831,7 @@ declare namespace KkDate {
 	function setTimezone(timezone: string): void;
 
 	/**
-	 * Get user timezone
+	 * Get user timezone: the one that was set, else that of the system
 	 */
 	function getUserTimezone(): string;
 

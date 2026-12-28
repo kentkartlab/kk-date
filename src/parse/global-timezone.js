@@ -1,7 +1,8 @@
 // Reads a naive parse in the global timezone.
 
 const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
-const { global_config, systemTimezone, dateTimezone } = require('../../constants');
+const { system } = require('../timezone/system');
+const { global_config } = require('../../constants');
 
 // detected_format values that denote absolute instants: never reinterpreted in the global zone.
 const ABSOLUTE_FORMATS = new Set(['ISO8601', 'RFC2822', 'now', 'Xx', 'kkDate']);
@@ -18,12 +19,12 @@ const ABSOLUTE_FORMATS = new Set(['ISO8601', 'RFC2822', 'now', 'Xx', 'kkDate']);
  */
 function parseWithTimezone(kkDate, wallHint = Number.NaN) {
 	const timezone = global_config.timezone;
-	if (kkDate.temp_config.timezone || !timezone || timezone === dateTimezone || ABSOLUTE_FORMATS.has(kkDate.detected_format)) {
+	if (kkDate.temp_config.timezone || !timezone || timezone === system.dateTimezone || ABSOLUTE_FORMATS.has(kkDate.detected_format)) {
 		return kkDate.date;
 	}
 	// The offset is resolved at the target instant itself (wallClockToInstant), not at the
 	// system-parsed instant, so readings near a DST transition of either zone land on the right side.
-	const wall = Number.isNaN(wallHint) ? toWallClock(systemTimezone, kkDate.date.getTime()) : wallHint;
+	const wall = Number.isNaN(wallHint) ? toWallClock(system.timezone, kkDate.date.getTime()) : wallHint;
 	return new Date(wallClockToInstant(timezone, wall));
 }
 

@@ -144,7 +144,7 @@ function eachMonthNameInDate(language, add) {
 			return;
 		}
 		for (let month = 1; month < 13; month++) {
-			const parts = formatter.formatToParts(new Date(2021, month, 0));
+			const parts = formatter.formatToParts(Date.UTC(2021, month, 0));
 			const i = parts.findIndex(({ type }) => type === 'month');
 			if (i !== -1) {
 				const name = parts[i].value;
@@ -170,7 +170,7 @@ function eachWeekdayName(language, add) {
 	const short = nameFormatter(language, { weekday: 'short' });
 	const short_names = [];
 	for (let weekday = 1; weekday < 8; weekday++) {
-		const date = new Date(2021, 1, weekday); // 1 February 2021 was a Monday
+		const date = Date.UTC(2021, 1, weekday); // 1 February 2021 was a Monday
 		const name = printedBy(short, date);
 		add(printedBy(long, date), weekday, 'dddd');
 		add(name, weekday, 'ddd');

@@ -8,6 +8,7 @@ How kk-date reads, shows and calculates with timezones.
 - [Daylight Saving Time](#daylight-saving-time)
 - [Names of Timezones](#names-of-timezones)
 - [Recommendations](#recommendations)
+- [When the Timezone of the System Changes](#when-the-timezone-of-the-system-changes)
 - [Timezone Data](#timezone-data)
 
 ## The Model
@@ -157,6 +158,31 @@ kk_date.checkTimezone('UTC+3');                                        // throws
 new kk_date('2024-08-23T18:00:00Z').tz('EST').format('HH:mm');              // '13:00'
 new kk_date('2024-08-23T18:00:00Z').tz('America/New_York').format('HH:mm'); // '14:00'
 ```
+
+## When the Timezone of the System Changes
+
+`process.env.TZ` is often assigned after the libraries were loaded (by `dotenv`, in a test), and a laptop or a phone is taken to
+another country while its browser stays open. kk-date notices it, like `Date`: as long as no global timezone was set, it is the
+new one of the system from then on. Texts are read in it, and every date without a timezone of its own is displayed in it.
+
+```js
+process.env.TZ = 'Europe/Istanbul';
+new kk_date('2024-08-23T18:00:00Z').format('HH:mm'); // '21:00'
+process.env.TZ = 'Asia/Tokyo';
+new kk_date('2024-08-23T18:00:00Z').format('HH:mm'); // '03:00'
+kk_date.getTimezone();                               // 'Asia/Tokyo'
+```
+
+A timezone that was set stays, also when it was the one of the system: with `setTimezone()`, `config()`, `tz()` or the option
+`timezone`. The same applies to `getUserTimezone()` and `setUserTimezone()`.
+
+To notice it takes no call of `Intl`: kk-date compares a few local hours that only this timezone has. So a change between two
+names of the same rules (`Asia/Calcutta` and `Asia/Kolkata`) is not noticed, and the name stays the first one. Hermes and
+Firefox do not always tell; there `Intl` is asked again after ten seconds.
+
+If the engine has no name for the timezone of the system, `Date` has a fixed offset, and `getTimezone()` is the timezone with
+that offset: `'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`. Names are case-sensitive in `TZ`:
+`europe/berlin` is not Berlin, but UTC or one hour ahead of it all year, as the operating system decides.
 
 ## Timezone Data
 

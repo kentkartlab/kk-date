@@ -4,7 +4,8 @@ const { DAY_MS } = require('../core/numbers');
 const { civilFromDays } = require('../calendar/fields');
 const { zoneOffsetMs } = require('../timezone/offset');
 const { wallClockOf } = require('../timezone/wall-clock');
-const { global_config, dateTimezone } = require('../../constants');
+const { system } = require('../timezone/system');
+const { global_config } = require('../../constants');
 
 // '00' to '99'
 const PAD2 = Array.from({ length: 100 }, (_, value) => String(value).padStart(2, '0'));
@@ -21,7 +22,7 @@ function pad3(value) {
  * The wall clock an instance displays: UTC-encoded milliseconds, which may lie beyond the range of
  * Date (read them with arithmetic).
  *
- * In the system timezone Date answers without Intl, where it can be trusted (see dateTimezone).
+ * In the system timezone Date answers without Intl, where it can be trusted (see system.dateTimezone).
  *
  * @param {KkDate} kk
  * @returns {number}
@@ -33,7 +34,7 @@ function displayedWallClock(kk) {
 	if (timezone === 'UTC') {
 		return ms;
 	}
-	return timezone === dateTimezone ? wallClockOf(timezone, date) : ms + zoneOffsetMs(timezone, ms);
+	return timezone === system.dateTimezone ? wallClockOf(timezone, date) : ms + zoneOffsetMs(timezone, ms);
 }
 
 /**

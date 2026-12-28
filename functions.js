@@ -13,6 +13,7 @@ const {
 	getWeekdayIndex,
 } = require('./src/locale/names');
 const { dateTimeFormat } = require('./src/locale/formatters');
+const { followSystemTimezone } = require('./src/timezone/system');
 const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, systemOffsetAt } = require('./src/timezone/offset');
 const { toWallClock, wallClockToInstant, keepSystemOffset } = require('./src/timezone/wall-clock');
 const {
@@ -43,20 +44,28 @@ const {
 const { tryParseTextDate } = require('./src/parse/text-date');
 const { parseWithTimezone, ABSOLUTE_FORMATS } = require('./src/parse/global-timezone');
 
+// These rely on the timezone of the system. The class notices that it has changed before it uses them; here they do it.
+const following =
+	(call) =>
+	(...args) => {
+		followSystemTimezone();
+		return call(...args);
+	};
+
 module.exports = {
 	getTimezoneOffset,
-	parseWithTimezone,
+	parseWithTimezone: following(parseWithTimezone),
 	checkTimezone,
-	getTimezoneInfo,
-	convertToTimezone,
+	getTimezoneInfo: following(getTimezoneInfo),
+	convertToTimezone: following(convertToTimezone),
 	getAvailableTimezones,
-	isDST,
+	isDST: following(isDST),
 	getTimezoneAbbreviation,
 	padZero,
 	absFloor,
 	duration,
 	dateTimeFormat,
-	converter,
+	converter: following(converter),
 	compileFormat,
 	getCompiledTemplate,
 	isValidMonth,
@@ -75,11 +84,11 @@ module.exports = {
 	validateDynamicTemplate,
 	compileValidator,
 	isRealDate,
-	offsetAt,
-	isUtcZone,
-	toWallClock,
-	wallClockToInstant,
-	keepSystemOffset,
+	offsetAt: following(offsetAt),
+	isUtcZone: following(isUtcZone),
+	toWallClock: following(toWallClock),
+	wallClockToInstant: following(wallClockToInstant),
+	keepSystemOffset: following(keepSystemOffset),
 	systemOffsetAt,
 	daysInMonth,
 	ensureToday,

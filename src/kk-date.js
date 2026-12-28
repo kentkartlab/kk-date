@@ -18,6 +18,7 @@ const { resolveLocale } = require('./locale/resolve');
 const { prepare, prepareInBackground } = require('./prepare');
 const { getTimezoneOffset, checkTimezone, offsetAt, isUtcZone, isSystemZone } = require('./timezone/offset');
 const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf, keepOriginalSide } = require('./timezone/wall-clock');
+const { system, followSystemTimezone, onSystemTimezoneChange } = require('./timezone/system');
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
 const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths } = require('./math/months');
@@ -35,7 +36,7 @@ const { readObject } = require('./parse/object');
 const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
 const nopeRedis = require('../nope-redis');
-const { global_config, systemTimezone, dateTimezone, format_types, timeInMilliseconds } = require('../constants');
+const { global_config, format_types, timeInMilliseconds } = require('../constants');
 
 nopeRedis.config({ defaultTtl: 1300 });
 
@@ -44,19 +45,22 @@ nopeRedis.config({ defaultTtl: 1300 });
 let cachingEnabled = false;
 
 // True only while the global timezone differs from the system timezone — the single case where
-// the constructor's parseWithTimezone() call can change the date. Kept in sync by config() and
-// setTimezone() so the constructor can skip that call entirely in the default configuration.
-let timezone_shift_enabled = global_config.timezone !== dateTimezone;
+// the constructor's parseWithTimezone() call can change the date. Kept in sync by config(),
+// setTimezone() and a change of the system timezone, so the constructor can skip that call entirely in the
+// default configuration.
+let timezone_shift_enabled = false;
 
 /**
  * Parsers record the requested wall clock (see localFromFields) only while it can be needed: when
  * the global timezone differs from the system one, and for parses the constructor caches (a cached
  * parse must still reinterpret exactly if the global timezone changes later; see the constructor).
  */
-function updateWallCapture() {
+function updateTimezoneShift() {
+	timezone_shift_enabled = global_config.timezone !== system.dateTimezone;
 	setWallCapture(timezone_shift_enabled);
 }
-updateWallCapture();
+updateTimezoneShift();
+onSystemTimezoneChange(updateTimezoneShift);
 
 class KkDate {
 	/**
@@ -102,9 +106,13 @@ class KkDate {
 				// different template ('2024-05-03' is May 3 auto-detected but March 5 as YYYY-DD-MM).
 				cache_key = template === null ? date : `${template}\u0001${date}`;
 				cached = nopeRedis.getItem(cache_key);
-				if (cached && !isCachedParseCurrent(cached, template, strict)) {
-					nopeRedis.countAsMiss(cache_key);
-					cached = null;
+				if (cached) {
+					// (a parse notices it itself, see localFromFields)
+					followSystemTimezone();
+					if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict)) {
+						nopeRedis.countAsMiss(cache_key);
+						cached = null;
+					}
 				}
 			}
 			if (cached) {
@@ -138,6 +146,7 @@ class KkDate {
 					throw new Error('Invalid Date');
 				}
 				if (cache_key !== null && is_can_cache && !UNCACHED_FORMATS.has(this.detected_format)) {
+					// z: the timezone of the system the instant was read in, by the number of its changes.
 					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, d: the date a parse took as "today"
 					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
 					// were resolved in (null if none).
@@ -145,6 +154,7 @@ class KkDate {
 						t: this.date.getTime(),
 						f: this.detected_format,
 						w: wall,
+						z: system.changes,
 						p: template,
 						s: strict,
 						d: takeParsedToday(),
@@ -420,11 +430,12 @@ class KkDate {
 		// are resolved at this date (never at call time), so the result does not depend on when it
 		// is called, and the global one at the target instant itself (DST-safe).
 		const utc = this.date.getTime();
+		followSystemTimezone();
 		const global_timezone = global_config.timezone;
-		if (!global_timezone || global_timezone === systemTimezone || Number.isNaN(utc)) {
+		if (!global_timezone || global_timezone === system.timezone || Number.isNaN(utc)) {
 			return utc;
 		}
-		return wallClockToInstant(global_timezone, toWallClock(systemTimezone, utc));
+		return wallClockToInstant(global_timezone, toWallClock(system.timezone, utc));
 	}
 
 	/**
@@ -870,8 +881,8 @@ class KkDate {
 	 * @returns {object} - Timezone information
 	 */
 	getTimezoneInfo(timezone = null) {
-		const targetTimezone = timezone || this.temp_config.timezone || global_config.timezone;
-		return getTimezoneInfo(targetTimezone, this.date);
+		followSystemTimezone();
+		return getTimezoneInfo(timezone || effectiveTimezone(this), this.date);
 	}
 
 	/**
@@ -880,8 +891,8 @@ class KkDate {
 	 * @returns {boolean} - True if DST is active
 	 */
 	isDST(timezone = null) {
-		const targetTimezone = timezone || this.temp_config.timezone || global_config.timezone;
-		return isDST(targetTimezone, this.date);
+		followSystemTimezone();
+		return isDST(timezone || effectiveTimezone(this), this.date);
 	}
 
 	/**
@@ -890,8 +901,7 @@ class KkDate {
 	 * @returns {string} - Timezone abbreviation
 	 */
 	getTimezoneAbbreviation(timezone = null) {
-		const targetTimezone = timezone || this.temp_config.timezone || global_config.timezone;
-		return getTimezoneAbbreviation(targetTimezone, this.date);
+		return getTimezoneAbbreviation(timezone || effectiveTimezone(this), this.date);
 	}
 
 	/**
@@ -1106,8 +1116,7 @@ function config(options = {}) {
 	}
 	const has_week_start = hasWeekStartDay(weekStartDay);
 	checkParseOptions(strict, disambiguation);
-	const timezoneChanges = isGiven(timezone) && global_config.timezone !== timezone;
-	if (timezoneChanges) {
+	if (isGiven(timezone) && global_config.timezone !== timezone) {
 		checkTimezone(timezone);
 	}
 
@@ -1121,10 +1130,8 @@ function config(options = {}) {
 	}
 	global_config.strict = strict ?? global_config.strict;
 	global_config.disambiguation = disambiguation ?? global_config.disambiguation;
-	if (timezoneChanges) {
-		global_config.timezone = timezone;
-		timezone_shift_enabled = global_config.timezone !== dateTimezone;
-		updateWallCapture();
+	if (isGiven(timezone)) {
+		setGlobalTimezone(timezone);
 	}
 	if (locale || timezone || has_week_start) {
 		// What format() has found for settings without a timezone, a locale or a week start of their own
@@ -1132,6 +1139,15 @@ function config(options = {}) {
 		invalidateFormatSignatures();
 	}
 	return true;
+}
+
+/**
+ * @param {string} timezone - valid; from now on the global one, whatever becomes of that of the system
+ */
+function setGlobalTimezone(timezone) {
+	global_config.timezone = timezone;
+	global_config.timezoneConfigured = true;
+	updateTimezoneShift();
 }
 
 /**
@@ -1167,12 +1183,14 @@ function caching_status() {
 }
 
 /**
- * The date argument of the static timezone functions: everything the constructor takes.
+ * The date argument of the static timezone functions: everything the constructor takes. All of them ask for it first, so
+ * this is where they notice that the timezone of the system has changed.
  *
  * @param {Date|KkDate|string|number|undefined} date
  * @returns {Date|undefined} undefined (now) when it is not given
  */
 function toDate(date) {
+	followSystemTimezone();
 	// (a comparison with undefined or NaN is false: no Date, or an invalid one)
 	if (date === undefined || timeOfDate(date) >= -MAX_DATE_MS) {
 		return date;
@@ -1200,21 +1218,26 @@ module.exports.checkTimezone = checkTimezone;
 module.exports.getTimezoneOffset = (timezone, date) => getTimezoneOffset(timezone, toDate(date));
 
 // Global timezone configuration functions
-module.exports.getTimezone = () => global_config.timezone;
+module.exports.getTimezone = () => {
+	followSystemTimezone();
+	return global_config.timezone;
+};
 module.exports.setTimezone = (timezone) => {
 	checkTimezone(timezone);
-	global_config.timezone = timezone;
-	timezone_shift_enabled = global_config.timezone !== dateTimezone;
-	updateWallCapture();
+	setGlobalTimezone(timezone);
 	// (see config())
 	invalidateFormatSignatures();
 };
-module.exports.getUserTimezone = () => global_config.userTimezone;
+module.exports.getUserTimezone = () => {
+	followSystemTimezone();
+	return global_config.userTimezone;
+};
 module.exports.prepare = prepare;
 
 module.exports.setUserTimezone = (timezone) => {
 	checkTimezone(timezone);
 	global_config.userTimezone = timezone;
+	global_config.userTimezoneConfigured = true;
 };
 
 prepareInBackground();

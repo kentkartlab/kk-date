@@ -1,0 +1,783 @@
+const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
+const moment = require('moment-timezone');
+const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const { runInZone } = require('./helpers/run-in-zone');
+
+// The timezone of the system can change after kk-date was loaded: dotenv assigns process.env.TZ, a test does, a computer
+// travels with its browser open. Each scenario is a process of its own that starts in one timezone and goes on in
+// another one. The expected values are those of moment-timezone, asked for the timezone by its name.
+const AT = Date.UTC(2026, 6, 1, 9, 45);
+const TEXT = '2026-07-01 12:00';
+const FULL = 'YYYY-MM-DD HH:mm Z';
+const iso = (ms) => new Date(ms).toISOString();
+
+const OPERATIONS = `
+	const AT = ${AT};
+	const operations = (zone) => {
+		const own = (date) => zone === undefined ? date : date.tz(zone);
+		const options = zone === undefined ? {} : { timezone: zone };
+		return {
+			shown: own(new kk_date(AT)).format('${FULL}'),
+			read: new kk_date('${TEXT}', options).toISOString(),
+			readAndShown: new kk_date('${TEXT}', options).format('${FULL}'),
+			readMonthName: new kk_date('1 July 2026 12:00', options).toISOString(),
+			readTemplate: new kk_date('01.07.2026', 'DD.MM.YYYY', options).toISOString(),
+			startOf: own(new kk_date(AT)).startOf('days').toISOString(),
+			endOf: own(new kk_date(AT)).endOf('months').toISOString(),
+			set: own(new kk_date(AT)).set('hours', 0).toISOString(),
+			get: own(new kk_date(AT)).get('hours'),
+			add: own(new kk_date(AT)).add(6, 'months').toISOString(),
+			diff: own(new kk_date(Date.UTC(2026, 9, 20, 12))).diff(new kk_date(Date.UTC(2026, 9, 27, 11, 30)), 'days'),
+			offset: own(new kk_date(AT)).getTimezoneInfo().offset,
+			isDST: own(new kk_date(AT)).isDST(),
+			locale: own(new kk_date(AT)).toLocaleString({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).slice(-5),
+		};
+	};`;
+
+const expectedIn = (zone) => {
+	const at = () => moment.tz(AT, zone);
+	const read = moment.tz(TEXT, zone);
+	return {
+		shown: at().format(FULL),
+		read: iso(read),
+		readAndShown: read.format(FULL),
+		readMonthName: iso(read),
+		readTemplate: iso(moment.tz('2026-07-01', zone)),
+		startOf: iso(at().startOf('day')),
+		endOf: iso(at().endOf('month')),
+		set: iso(at().hour(0)),
+		get: at().hour(),
+		add: iso(at().add(6, 'month')),
+		diff: moment.tz(Date.UTC(2026, 9, 27, 11, 30), zone).diff(moment.tz(Date.UTC(2026, 9, 20, 12), zone), 'days'),
+		offset: at().utcOffset() * 60000,
+		isDST: at().isDST(),
+		locale: at().format('HH:mm'),
+	};
+};
+
+describe('the timezone of the process changes after kk-date was loaded', () => {
+	const PAIRS = [
+		['UTC', 'Europe/Istanbul'],
+		['Europe/Istanbul', 'UTC'],
+		['Europe/Istanbul', 'Europe/Berlin'],
+		['Europe/Istanbul', 'Europe/Moscow'], // both +03:00 now
+		['Asia/Kolkata', 'America/New_York'],
+		// (the local time of Date is not used in Gaza and Recife)
+		['Europe/Istanbul', 'Asia/Gaza'],
+		['Asia/Gaza', 'Europe/Istanbul'],
+		['America/New_York', 'America/Recife'],
+	];
+	const scenarios = PAIRS.flatMap(([start, then]) => ['before the first use', 'after the first use'].map((when) => [start, then, when]));
+
+	test.each(scenarios)('%s -> %s, %s', (start, then, when) => {
+		const result = runInZone(
+			start,
+			`${OPERATIONS}
+			if (${when === 'after the first use'}) { operations(); operations('${start}'); operations('${then}'); }
+			process.env.TZ = '${then}';
+			const out = { default: operations(), old: operations('${start}'), new: operations('${then}'), other: operations('Asia/Tokyo') };
+			out.timezones = [kk_date.getTimezone(), kk_date.getUserTimezone()];
+			for (const zone of ['${start}', '${then}', 'Asia/Tokyo']) {
+				kk_date.setTimezone(zone);
+				out['global ' + zone] = operations();
+			}
+			return out;`,
+		);
+		expect(result).toEqual({
+			default: expectedIn(then),
+			old: expectedIn(start),
+			new: expectedIn(then),
+			other: expectedIn('Asia/Tokyo'),
+			timezones: [then, then],
+			[`global ${start}`]: expectedIn(start),
+			[`global ${then}`]: expectedIn(then),
+			'global Asia/Tokyo': expectedIn('Asia/Tokyo'),
+		});
+	});
+
+	test('whatever is called first notices it', () => {
+		const calls = {
+			format: `date.format('${FULL}')`,
+			'format()': 'date.format()',
+			'format of an instance that was never displayed': `fresh.format('${FULL}')`,
+			toLocaleString: 'date.toLocaleString()',
+			startOf: "fresh.startOf('days').toISOString()",
+			endOf: "fresh.endOf('weeks').toISOString()",
+			add: "fresh.add(5, 'months').toISOString()",
+			set: "fresh.set('minutes', 5).add(-5, 'months').toISOString()",
+			get: "date.get('hours')",
+			'get days': "date.get('days')",
+			'diff days': 'autumn.diff(new kk_date(Date.UTC(2026, 9, 27, 11, 30)), "days")',
+			'diff months': 'autumn.diff(new kk_date(Date.UTC(2027, 2, 31, 22, 30)), "months", true)',
+			diff_range: 'fresh.diff_range(new kk_date(AT + 3 * 864e5), "days", "DD HH")',
+			isBetween: 'date.isBetween(new kk_date(AT + 13 * 36e5), new kk_date(AT + 20 * 36e5), "days")',
+			valueOfLocal: 'date.valueOfLocal()',
+			'valueOfLocal with a global timezone': 'inTokyo().valueOfLocal()',
+			getTimezoneInfo: 'date.getTimezoneInfo()',
+			'getTimezoneInfo of the first timezone': "date.getTimezoneInfo('Europe/Istanbul')",
+			getTimezoneAbbreviation: 'date.getTimezoneAbbreviation()',
+			isDST: 'date.isDST()',
+			'read a text': `new kk_date('${TEXT}').toISOString()`,
+			'read a time': "new kk_date('14:30').toISOString()",
+			'read a text of another year': "new kk_date('1999-07-01 12:00').toISOString()",
+			'read with disambiguation': `new kk_date('${TEXT}', { disambiguation: 'later' }).toISOString()`,
+			'read a time with disambiguation': "new kk_date('14:30', { disambiguation: 'later' }).toISOString()",
+			'read in the first timezone': `new kk_date('${TEXT}', { timezone: 'Europe/Istanbul' }).toISOString()`,
+			'read a time in the first timezone': "new kk_date('14:30', { timezone: 'Europe/Istanbul' }).toISOString()",
+			'read a month name and a time': "new kk_date('1 Temmuz 1999 12:00', { disambiguation: 'earlier' }).toISOString()",
+			getTimezone: 'kk_date.getTimezone()',
+			getUserTimezone: 'kk_date.getUserTimezone()',
+			'static isDST of the first timezone': "kk_date.isDST('Europe/Istanbul', AT)",
+			convertToTimezone: "kk_date.convertToTimezone(AT, 'Asia/Tokyo').toISOString()",
+			'set the first timezone': `(kk_date.setTimezone('Europe/Istanbul'), new kk_date('${TEXT}').toISOString())`,
+			'config with the first timezone': `(kk_date.config({ timezone: 'Europe/Istanbul' }), new kk_date('${TEXT}').toISOString())`,
+			'functions.toWallClock': "functions.toWallClock('Europe/Istanbul', AT)",
+			'functions.wallClockToInstant': 'functions.wallClockToInstant(undefined, AT)',
+			'functions.converter': "functions.converter(new Date(AT), ['hours'])",
+			'functions.converter of an instance': "functions.converter(new Date(AT), ['hours'], { orj_this: date })",
+			'constants.systemTimezone': "(kk_date.getTimezone(), require('./constants').systemTimezone)",
+			'constants.dateTimezone': "(kk_date.getTimezone(), require('./constants').dateTimezone)",
+		};
+		// One process, with a copy of the library for each call: the first one after the change is what matters
+		// (it is 1 July in New York, and already the 2nd in Istanbul)
+		const now = Date.UTC(2026, 6, 1, 22, 30);
+		const run = (start, change) =>
+			runInZone(
+				start,
+				`const { dirname, join } = require('node:path');
+				const root = dirname(${JSON.stringify(require.resolve('../index'))});
+				const out = {};
+				for (const [name, code] of Object.entries(${JSON.stringify(calls)})) {
+					process.env.TZ = '${start}';
+					for (const file of Object.keys(require.cache)) { delete require.cache[file]; }
+					const load = (file) => require(join(root, file));
+					out[name] = new Function('kk_date', 'require', \`const AT = ${AT}; const functions = require('./functions');
+						const date = new kk_date(AT); const fresh = new kk_date(AT); const autumn = new kk_date(Date.UTC(2026, 9, 20, 12));
+						date.format('${FULL}'); date.format(); date.toLocaleString();
+						const inTokyo = () => { kk_date.setTimezone('Asia/Tokyo'); return date; };
+						${change};
+						return \${code};\`)(load('index.js'), load);
+				}
+				return out;`,
+				now,
+			);
+		const after = run('Europe/Istanbul', "process.env.TZ = 'America/New_York'");
+		// The same calls in a process that always was in New York
+		const always = run('America/New_York', '');
+		expect(Object.keys(after)).toHaveLength(Object.keys(calls).length);
+		expect(after).toEqual(always);
+		expect(run('UTC', "process.env.TZ = 'America/New_York'")).toEqual(always);
+		// (and they are right: the hour in New York, and a timezone that is asked for by its name)
+		expect(after.format).toBe(moment.tz(AT, 'America/New_York').format(FULL));
+		expect(after['read a time']).toBe(iso(moment.tz('2026-07-01 14:30', 'America/New_York')));
+		expect(after['set the first timezone']).toBe(iso(moment.tz(TEXT, 'Europe/Istanbul')));
+		expect(after['constants.systemTimezone']).toBe('America/New_York');
+	});
+
+	test('a timezone that was set stays, also when it was the one of the system', () => {
+		expect(
+			runInZone(
+				'Europe/Istanbul',
+				`kk_date.setTimezone('Europe/Istanbul');
+				// (the text is read first: nothing else has noticed the change before)
+				const read = () => [new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(), kk_date.getUserTimezone(), new kk_date(${AT}).format('${FULL}')];
+				process.env.TZ = 'Asia/Tokyo';
+				const first = read();
+				process.env.TZ = 'America/New_York';
+				kk_date.setUserTimezone('America/New_York');
+				process.env.TZ = 'UTC';
+				return [first, read()];`,
+			),
+		).toEqual([
+			[iso(moment.tz(TEXT, 'Europe/Istanbul')), 'Europe/Istanbul', 'Asia/Tokyo', moment.tz(AT, 'Europe/Istanbul').format(FULL)],
+			[iso(moment.tz(TEXT, 'Europe/Istanbul')), 'Europe/Istanbul', 'America/New_York', moment.tz(AT, 'Europe/Istanbul').format(FULL)],
+		]);
+	});
+
+	test.each(['date.isDST(first)', 'date.getTimezoneInfo(first).isDST'])('%s does not ask the Date of another timezone', (code) => {
+		// The offset of 20 August is compared with that of the same time in June: at 03:00 on the 20th, three hours after a change
+		const at = Date.UTC(2004, 7, 20, 6);
+		const zone = 'America/Argentina/Catamarca';
+		// (the name as the engine writes it: America/Catamarca in some versions)
+		const body = `const date = new kk_date(${at}); const first = kk_date.getTimezone(); process.env.TZ = 'Asia/Tokyo'; return ${code};`;
+		expect(runInZone(zone, body)).toBe(moment.tz(at, zone).isDST());
+	});
+
+	test('config() with other settings does not fix the timezone', () => {
+		expect(
+			runInZone(
+				'Europe/Istanbul',
+				`kk_date.config({ locale: 'en', weekStartDay: 1 });
+				process.env.TZ = 'Asia/Tokyo';
+				return [kk_date.getTimezone(), new kk_date(${AT}).format('${FULL}')];`,
+			),
+		).toEqual(['Asia/Tokyo', moment.tz(AT, 'Asia/Tokyo').format(FULL)]);
+	});
+
+	test('texts of days next to a short period of the new timezone, before anything else is called', () => {
+		// (where the local time of V8 is wrong, see test/short-dst-periods.test.js)
+		const texts = ['2000-10-01 12:00', '2000-10-25 12:00', '2000-10-10 12:00', '10 October 2000 12:00'];
+		const read = runInZone(
+			'Europe/Istanbul',
+			`process.env.TZ = 'America/Recife';
+			return ${JSON.stringify(texts)}.map((text) => new kk_date(text)).map((date) => date.toISOString());`,
+		);
+		expect(read).toEqual(
+			['2000-10-01 12:00', '2000-10-25 12:00', '2000-10-10 12:00', '2000-10-10 12:00'].map((text) => iso(moment.tz(text, 'America/Recife'))),
+		);
+	});
+
+	test('there and back again: no text, date or "today" of the other timezone is left', () => {
+		// 22:30 on 1 July in London is 2 July in Istanbul
+		const now = Date.UTC(2026, 6, 1, 21, 30);
+		const [london, istanbul] = ['Europe/London', 'Europe/Istanbul'];
+		const seen = runInZone(
+			london,
+			`kk_date.caching({ status: true });
+			const kept = new kk_date(${AT});
+			// (first a text the cache has)
+			const read = () => [new kk_date('${TEXT}').toISOString(), new kk_date('15 March 08:00').toISOString(), kept.format('${FULL}'),
+				new kk_date('14:30').format('${FULL}'), new kk_date('2026-07-01T10:00:00Z').format('HH:mm')];
+			const out = [];
+			for (const zone of ['${london}', '${istanbul}', '${london}', '${istanbul}']) {
+				process.env.TZ = zone;
+				out.push(read(), read());
+			}
+			kk_date.caching({ status: false });
+			return out;`,
+			now,
+		);
+		const expected = (zone) => [
+			iso(moment.tz(TEXT, zone)),
+			iso(moment.tz('2026-03-15 08:00', zone)),
+			moment.tz(AT, zone).format(FULL),
+			moment.tz(`${moment.tz(now, zone).format('YYYY-MM-DD')} 14:30`, zone).format(FULL),
+			moment.tz('2026-07-01T10:00:00Z', zone).format('HH:mm'),
+		];
+		const both = [expected(london), expected(london), expected(istanbul), expected(istanbul)];
+		expect(seen).toEqual([...both, ...both]);
+	});
+
+	test('a year whose days all start at midnight in the old timezone, and not in the new one', () => {
+		// tz database: on 30 October 2005 at 00:01, the clocks in St. John's went back to 23:01 of the day before (02:31 UTC). So
+		// this day starts an hour later, at the second midnight. In Istanbul, this midnight
+		// was still in summer time (UTC+3).
+		const starts = runInZone(
+			'Europe/Istanbul',
+			`const start = () => new kk_date('2005-10-30T12:00:00Z').startOf('days').toISOString();
+			const before = start();
+			process.env.TZ = 'America/St_Johns';
+			const after = start();
+			process.env.TZ = 'Europe/Istanbul';
+			return [before, after, start()];`,
+		);
+		expect(starts).toEqual(['2005-10-29T21:00:00.000Z', '2005-10-30T03:30:00.000Z', '2005-10-29T21:00:00.000Z']);
+	});
+
+	test('names of weekdays and months do not depend on it', () => {
+		// The names are asked for after the change; an engine whose Date is still in the old timezone while Intl knows the new one
+		// (Hermes) must not name the day before.
+		const before = `
+			const Original = Intl.DateTimeFormat;
+			globalThis.IntlZone = undefined;
+			Intl.DateTimeFormat = new Proxy(Original, { construct: (_, [locale, options]) => new Original(locale, { timeZone: globalThis.IntlZone, ...options }) });`;
+		expect(
+			runInZone(
+				'Asia/Tokyo',
+				`globalThis.IntlZone = 'America/New_York';
+				return ['Friday, 23 August 2024', '23 Ağustos 2024 Cuma', '31 Oktober 2024'].map((text) => new kk_date(text, { strict: true }).format('YYYY-MM-DD'));`,
+				undefined,
+				before,
+			),
+		).toEqual(['2024-08-23', '2024-08-23', '2024-10-31']);
+	});
+});
+
+describe('every timezone of the engine', () => {
+	// In one process that goes from each timezone to the next one. What is displayed without a timezone has to be what Intl
+	// displays in the timezone by its name, at instants that show the difference of any two (see src/timezone/system.js).
+	const BODY = `
+		const INSTANTS = [-5e12, Date.UTC(1900, 0, 1, 12), Date.UTC(1925, 6, 1, 12), Date.UTC(1945, 3, 20, 12), Date.UTC(1965, 0, 15, 12), Date.UTC(1988, 6, 1, 12), Date.UTC(2005, 9, 15, 12), Date.UTC(2026, 6, 1, 12), Date.UTC(2026, 11, 28, 12)];
+		const dates = INSTANTS.map((ms) => new kk_date(ms));
+		const formatters = new Map();
+		const shownByIntl = (zone) => {
+			let texts = formatters.get(zone);
+			if (texts === undefined) {
+				const formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, calendar: 'gregory', hourCycle: 'h23', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+				texts = INSTANTS.map((ms) => {
+					const part = Object.fromEntries(formatter.formatToParts(ms).map(({ type, value }) => [type, value]));
+					return part.day + ' ' + part.hour + ':' + part.minute + ':' + part.second;
+				}).join();
+				formatters.set(zone, texts);
+			}
+			return texts;
+		};
+		const wrong = [];
+		let visited = 0;
+		const visit = (zone) => {
+			process.env.TZ = zone;
+			visited++;
+			const shown = dates.map((date) => date.format('DD HH:mm:ss')).join();
+			if (shown !== shownByIntl(zone)) { wrong.push([zone, shown, shownByIntl(zone)]); }
+		};
+		const zones = ZONES;`;
+
+	test('one after the other, forwards, backwards and in steps', () => {
+		const { visited, wrong } = runInZone(
+			'UTC',
+			`${BODY.replace('ZONES', "['UTC', ...Intl.supportedValuesOf('timeZone')]")}
+			zones.forEach(visit);
+			[...zones].reverse().forEach(visit);
+			for (const step of [7, 31]) { for (let i = 0; i < zones.length; i++) { visit(zones[(i * step) % zones.length]); } }
+			return { visited, wrong };`,
+		);
+		expect(visited).toBeGreaterThan(1600);
+		expect(wrong).toEqual([]);
+	});
+
+	test('those without a local mean time of their own, from each to each', () => {
+		const zones = [
+			'UTC',
+			'Africa/Abidjan',
+			'Africa/Sao_Tome',
+			'America/Danmarkshavn',
+			'America/Cambridge_Bay',
+			'America/Inuvik',
+			'America/Iqaluit',
+			'America/Rankin_Inlet',
+			'America/Resolute',
+			'Antarctica/Casey',
+			'Antarctica/Davis',
+			'Antarctica/Macquarie',
+			'Antarctica/Mawson',
+			'Antarctica/Palmer',
+			'Antarctica/Rothera',
+			'Antarctica/Troll',
+			'Antarctica/Vostok',
+			'Pacific/Enderbury',
+			'Asia/Baghdad',
+			'Europe/Volgograd',
+			'Europe/Belgrade',
+			'Europe/Kaliningrad',
+			'Etc/GMT+12',
+			'Etc/GMT-12',
+			'Etc/GMT-14',
+			'Etc/GMT+10',
+			'Etc/GMT-3',
+			'Etc/GMT-1',
+		];
+		const { visited, wrong } = runInZone(
+			'UTC',
+			`${BODY.replace('ZONES', JSON.stringify(zones))}
+			for (const from of zones) { for (const to of zones) { visit(from); visit(to); } }
+			return { visited, wrong };`,
+		);
+		expect(visited).toBe(2 * zones.length ** 2);
+		expect(wrong).toEqual([]);
+	});
+});
+
+// How often a formatter is created, and the environment read
+const COUNTING = `
+	const counts = { intl: 0, env: 0 };
+	const Original = Intl.DateTimeFormat;
+	Intl.DateTimeFormat = new Proxy(Original, { construct: (_, args) => { counts.intl++; return new Original(...args); }, apply: (_, self, args) => { counts.intl++; return Original(...args); } });
+	const env = process.env;
+	Object.defineProperty(process, 'env', { get: () => { counts.env++; return env; } });`;
+
+test('prepare() prepares the timezone the system has now', () => {
+	// (in Gaza the offsets come from Intl)
+	expect(
+		runInZone(
+			'Europe/Istanbul',
+			`env.TZ = 'Asia/Gaza';
+			const prepared = kk_date.prepare();
+			const { intl } = counts;
+			return [prepared, new kk_date(${AT}).format('${FULL} z'), counts.intl - intl];`,
+			AT,
+			COUNTING,
+		),
+	).toEqual([true, `${moment.tz(AT, 'Asia/Gaza').format(FULL)} GMT+3`, 0]);
+});
+
+test('as long as the timezone stays, neither Intl nor the environment is asked for it', () => {
+	expect(
+		runInZone(
+			'Europe/Istanbul',
+			`const run = (i) => {
+				const date = new kk_date('2026-07-01 12:00').add(i, 'days').startOf('hours').set('minutes', 5).endOf('weeks');
+				new kk_date('14:30');
+				new kk_date('1999-07-01 12:00');
+				return date.format('YYYY-MM-DD HH:mm Z') + date.get('hours') + date.diff(new kk_date(i * 1e9), 'days') + kk_date.getTimezone() + date.tz('Asia/Tokyo').format('HH:mm');
+			};
+			run(0);
+			const loaded = { ...counts };
+			for (let i = 0; i < 1000; i++) { run(i); }
+			return [loaded.intl > 0, counts.intl - loaded.intl, counts.env - loaded.env];`,
+			undefined,
+			COUNTING,
+		),
+	).toEqual([true, 0, 0]);
+});
+
+test('the constants are still named exports of an ES module', () => {
+	const file = JSON.stringify(pathToFileURL(require.resolve('../constants')).href);
+	const script = `import { systemTimezone, dateTimezone } from ${file}; process.stdout.write(systemTimezone + ' ' + dateTimezone);`;
+	const run = (TZ) => spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, TZ }, encoding: 'utf8' }).stdout;
+	expect(run('Asia/Tokyo')).toBe('Asia/Tokyo Asia/Tokyo');
+	expect(run('Asia/Gaza')).toBe('Asia/Gaza null');
+});
+
+describe('Hermes, whose Date does not tell', () => {
+	// An app that is taken to another timezone: only the answer of Intl changes
+	const before = `
+		globalThis.HermesInternal = {};
+		let now = ${AT};
+		Date.now = () => now;
+		globalThis.device = { zone: 'Europe/Istanbul', asked: 0 };
+		const Original = Intl.DateTimeFormat;
+		const create = (args) => {
+			const formatter = new Original(...args);
+			if (args[1]?.timeZone === undefined) {
+				formatter.resolvedOptions = () => { device.asked++; return { timeZone: device.zone }; };
+			}
+			return formatter;
+		};
+		Intl.DateTimeFormat = new Proxy(Original, { construct: (_, args) => create(args), apply: (_, self, args) => create(args) });`;
+
+	test('Intl is asked again after ten seconds, and what it says is taken over', () => {
+		const shown = (zone) => [moment.tz(AT, zone).format(FULL), iso(moment.tz(TEXT, zone)), zone];
+		expect(
+			runInZone(
+				'Europe/Istanbul',
+				`const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone()];
+				const out = [read()];
+				device.zone = 'America/New_York';
+				now += 9000;
+				out.push(read());
+				now += 1000;
+				out.push(read());
+				const { asked } = device;
+				for (let i = 0; i < 1000; i++) { now += 5; read(); }
+				out.push(read(), device.asked - asked);
+				now += 60000;
+				read();
+				out.push(device.asked - asked);
+				return out;`,
+				undefined,
+				before,
+			),
+		).toEqual([shown('Europe/Istanbul'), shown('Europe/Istanbul'), shown('America/New_York'), shown('America/New_York'), 0, 1]);
+	});
+});
+
+test('Firefox, where a kept Date only follows to another standard offset', () => {
+	// Simulated with what its engine does: the local fields of a Date are calculated once, and again after setTime() or when
+	// the standard offset of the timezone is another one. Berlin and Lagos have the same.
+	const before = `
+		globalThis.InternalError = class InternalError extends Error {};
+		let now = ${AT};
+		Date.now = () => now;
+		const getters = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getTimezoneOffset'].map((name) => [name, Date.prototype[name]]);
+		const january = new Date(Date.UTC(2026, 0, 15));
+		const standardOffset = getters[7][1].bind(january);
+		const kept = new WeakMap();
+		for (const [name] of getters) {
+			Date.prototype[name] = function () {
+				if (kept.get(this)?.standard !== standardOffset()) {
+					kept.set(this, { standard: standardOffset(), ...Object.fromEntries(getters.map(([field, get]) => [field, get.call(this)])) });
+				}
+				return kept.get(this)[name];
+			};
+		}
+		for (const name of ['setTime', 'setHours', 'setFullYear']) {
+			const set = Date.prototype[name];
+			Date.prototype[name] = function (...args) { kept.delete(this); return set.apply(this, args); };
+		}`;
+	// (the instance is the same one all the time, and no other has its date: a text that is kept would hide its fields)
+	const DAY = 86400000;
+	const read = (zone) => [
+		moment.tz(AT, zone).format(FULL),
+		iso(moment.tz(TEXT, zone)),
+		zone,
+		moment.tz(AT - DAY, zone).format(FULL),
+		moment.tz(AT - DAY, zone).hour(),
+		iso(moment.tz(AT - DAY, zone).startOf('month')),
+	];
+	expect(
+		runInZone(
+			'Europe/Berlin',
+			`const instance = new kk_date(${AT - DAY});
+			const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
+				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString()];
+			const out = [read()];
+			process.env.TZ = 'Africa/Lagos';
+			now += 10000;
+			out.push(read());
+			process.env.TZ = 'Asia/Tokyo'; // (another standard offset: at once)
+			out.push(read());
+			process.env.TZ = 'Europe/Berlin';
+			out.push(read());
+			return out;`,
+			undefined,
+			before,
+		),
+	).toEqual([read('Europe/Berlin'), read('Africa/Lagos'), read('Asia/Tokyo'), read('Europe/Berlin')]);
+});
+
+describe('the engine has no name for the timezone of the system', () => {
+	// TZ, the fixed offset Date then has (in hours), and the timezone with this offset
+	const VALUES = [
+		['', 0, 'UTC'],
+		['Foo/Bar', 0, 'UTC'],
+		['Etc/Unknown', 0, 'UTC'],
+		['Factory', 0, 'UTC'],
+		['utc', 0, 'UTC'],
+		[':UTC', 0, 'UTC'],
+		['UTC-3', 3, '+03:00'],
+		['UTC+3', -3, '-03:00'],
+		['GMT+3', -3, '-03:00'],
+		['GMT-3', 3, '+03:00'],
+		['TRT-3', 3, '+03:00'],
+	];
+	const BODY = `
+		const at = [${AT}, Date.UTC(1950, 0, 15, 12), Date.UTC(2026, 11, 28, 22, 30)];
+		const zone = kk_date.getTimezone();
+		const date = new kk_date(${AT});
+		const local = new Date(2026, 6, 1, 12);
+		return {
+			timezone: zone,
+			userTimezone: kk_date.getUserTimezone(),
+			offset: -new Date(${AT}).getTimezoneOffset() / 60,
+			shown: at.map((ms) => new kk_date(ms).format('YYYY-MM-DD HH:mm Z')),
+			names: date.format('z|zz|zzz') + '|' + date.getTimezoneAbbreviation(),
+			read: new kk_date('${TEXT}').toISOString(),
+			readByDate: local.toISOString(),
+			locale: date.toLocaleString({ dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' }).replace(/[^ -~]/g, ' '),
+			startOf: new kk_date(${AT}).startOf('days').toISOString(),
+			add: new kk_date(${AT}).add(6, 'months').toISOString(),
+			info: date.getTimezoneInfo(),
+			ofName: [kk_date.getTimezoneOffset(zone, ${AT}), new kk_date(${AT}).tz(zone).format('HH:mm Z'), kk_date.checkTimezone(zone)],
+			converted: kk_date.convertToTimezone(${AT}, 'Asia/Tokyo').toISOString(),
+			prepared: kk_date.prepare(),
+			set: (kk_date.setTimezone(zone), new kk_date('${TEXT}').toISOString()),
+		};`;
+
+	test.each(VALUES)('TZ=%j', (tz, hours, name) => {
+		const result = runInZone(tz, BODY);
+		const at = (ms) => moment.utc(ms).utcOffset(hours);
+		const offset = hours * 3600000;
+		const read = iso(Date.UTC(2026, 6, 1, 12 - hours));
+		const abbreviation = hours === 0 ? 'UTC' : `GMT${hours < 0 ? '-' : '+'}3`;
+		expect(result).toEqual({
+			timezone: name,
+			userTimezone: name,
+			offset: hours, // (what Date says)
+			shown: [AT, Date.UTC(1950, 0, 15, 12), Date.UTC(2026, 11, 28, 22, 30)].map((ms) => at(ms).format(FULL)),
+			names: expect.stringMatching(new RegExp(`^${abbreviation.replace('+', '\\+')}\\|.*\\|${abbreviation.replace('+', '\\+')}$`)),
+			read,
+			readByDate: read,
+			locale: at(AT).format('M/D/YY, HH:mm'),
+			startOf: iso(at(AT).startOf('day')),
+			add: iso(at(AT).add(6, 'month')),
+			info: { timezone: name, offset, isDST: false, abbreviation, standardOffset: offset, daylightOffset: offset },
+			ofName: [offset, at(AT).format('HH:mm Z'), true],
+			converted: iso(AT + 9 * 3600000 - offset),
+			prepared: true,
+			set: read,
+		});
+		expect(result.names).not.toMatch(/undefined|Unknown/);
+	});
+
+	test('europe/istanbul is no name to the engine: what Date makes of it is shown, and has a name', () => {
+		// (three hours ahead or UTC, as the operating system decides)
+		const result = runInZone('europe/istanbul', BODY);
+		const offset = result.offset * 3600000;
+		expect([0, 10800000]).toContain(offset);
+		expect(['UTC', '+03:00', 'Europe/Istanbul']).toContain(result.timezone);
+		expect(result.shown[0]).toBe(moment.utc(AT).utcOffset(result.offset).format(FULL));
+		expect([result.read, result.set]).toEqual([result.readByDate, result.readByDate]);
+		expect(result.info).toMatchObject({ timezone: result.timezone, offset, isDST: false, standardOffset: offset, daylightOffset: offset });
+		expect(result.names).not.toMatch(/undefined|Unknown/);
+	});
+
+	// Engines that give no name, or take no offset for one
+	const engine = (options) => `
+		const Original = Intl.DateTimeFormat;
+		const create = (args) => {
+			if (${options.takesOffsets === false} && /^[+-]/.test(args[1]?.timeZone)) { throw new RangeError('Invalid time zone specified'); }
+			const formatter = new Original(...args);
+			if (${options.names === false} && args[1]?.timeZone === undefined) { formatter.resolvedOptions = () => ({ timeZone: undefined }); }
+			return formatter;
+		};
+		Intl.DateTimeFormat = new Proxy(Original, { construct: (_, args) => create(args), apply: (_, self, args) => create(args) });`;
+
+	test('half an hour', () => {
+		const result = runInZone('Asia/Kolkata', BODY, undefined, engine({ names: false }));
+		const shown = moment.tz(AT, 'Asia/Kolkata');
+		expect(result).toMatchObject({ timezone: '+05:30', offset: 5.5, read: iso(moment.tz(TEXT, 'Asia/Kolkata')), set: result.read });
+		expect(result.shown[0]).toBe(shown.format(FULL));
+		expect(result.ofName).toEqual([19800000, shown.format('HH:mm Z'), true]);
+	});
+
+	test('an engine that takes no offset for a timezone', () => {
+		const before = engine({ takesOffsets: false });
+		expect(runInZone('UTC-3', BODY, undefined, before)).toMatchObject({
+			timezone: 'Etc/GMT-3',
+			ofName: [10800000, '12:45 +03:00', true],
+			set: '2026-07-01T09:00:00.000Z',
+		});
+		expect(runInZone('UTC+3', BODY, undefined, before)).toMatchObject({
+			timezone: 'Etc/GMT+3',
+			ofName: [-10800000, '06:45 -03:00', true],
+			set: '2026-07-01T15:00:00.000Z',
+		});
+	});
+
+	test('rules without a name: the dates are those of Date, summer and winter', () => {
+		expect(
+			runInZone(
+				'Europe/Berlin',
+				`return [${AT}, Date.UTC(2026, 11, 28, 22, 30)].map((ms) => [new kk_date(ms).format('${FULL}'), new kk_date(ms).startOf('days').toISOString()]).concat([[new kk_date('2026-01-15 12:00').toISOString(), new kk_date('${TEXT}').toISOString()]]);`,
+				undefined,
+				engine({ names: false }),
+			),
+		).toEqual([
+			['2026-07-01 11:45 +02:00', '2026-06-30T22:00:00.000Z'],
+			['2026-12-28 23:30 +01:00', '2026-12-27T23:00:00.000Z'],
+			['2026-01-15T11:00:00.000Z', '2026-07-01T10:00:00.000Z'],
+		]);
+	});
+
+	test('from such a timezone to another one', () => {
+		expect(
+			runInZone(
+				'UTC-3',
+				`const date = new kk_date(${AT});
+				const out = [date.format('${FULL} z')];
+				for (const zone of ['UTC+3', 'Europe/Berlin', 'Foo/Bar', 'UTC-3']) {
+					process.env.TZ = zone;
+					out.push(date.format('${FULL} z') + ' ' + kk_date.getTimezone());
+				}
+				return out;`,
+			),
+		).toEqual([
+			'2026-07-01 12:45 +03:00 GMT+3',
+			'2026-07-01 06:45 -03:00 GMT-3 -03:00',
+			'2026-07-01 11:45 +02:00 GMT+2 Europe/Berlin',
+			'2026-07-01 09:45 +00:00 UTC UTC',
+			'2026-07-01 12:45 +03:00 GMT+3 +03:00',
+		]);
+	});
+});
+
+describe('a simulated engine', () => {
+	// Everything above runs in processes of its own. Here Intl and Date answer for another timezone in this one.
+	const { DateTimeFormat } = Intl;
+	const device = { zone: undefined, now: AT };
+
+	beforeEach(() => {
+		const create = (args) => {
+			const formatter = new DateTimeFormat(...args);
+			if (args[1]?.timeZone === undefined) {
+				formatter.resolvedOptions = () => ({ timeZone: device.zone });
+			}
+			return formatter;
+		};
+		Intl.DateTimeFormat = new Proxy(DateTimeFormat, { construct: (_, args) => create(args), apply: (_, _self, args) => create(args) });
+		device.now = AT;
+		jest.spyOn(Date, 'now').mockImplementation(() => device.now);
+	});
+
+	afterEach(() => {
+		Intl.DateTimeFormat = DateTimeFormat;
+		delete globalThis.HermesInternal;
+		delete globalThis.InternalError;
+		jest.restoreAllMocks();
+	});
+
+	function load(zone) {
+		device.zone = zone;
+		let library;
+		jest.isolateModules(() => {
+			library = { kk_date: require('../index'), constants: require('../constants') };
+		});
+		return library;
+	}
+
+	test.each([
+		['HermesInternal', null],
+		['InternalError', 'Pacific/Kiritimati'],
+	])('with %s, Intl tells the new timezone', (engine, dateTimezone) => {
+		globalThis[engine] = {};
+		const { kk_date, constants } = load('Pacific/Kiritimati');
+		const kept = new kk_date(AT);
+		const read = () => [kept.format(FULL), kk_date.getTimezone(), kk_date.getUserTimezone(), constants.systemTimezone, constants.dateTimezone];
+		// (Date is in the timezone of this process all the time, as in Firefox before the change is noticed: what is calculated now
+		// must not be kept. It is 23:30 there, and a later day in Kiritimati, 14 hours ahead of UTC.)
+		device.now = new Date(2026, 6, 1, 23, 30).getTime();
+		new kk_date('14:30');
+		expect(read().slice(1)).toEqual(['Pacific/Kiritimati', 'Pacific/Kiritimati', 'Pacific/Kiritimati', dateTimezone]);
+		kk_date.setUserTimezone('Pacific/Kiritimati');
+		device.zone = 'Asia/Kolkata';
+		device.now += 10000;
+		// (noticed in the middle of a parse that needs the wall clock of the text)
+		expect(new kk_date(TEXT, { disambiguation: 'later' }).toISOString()).toBe(iso(moment.tz(TEXT, 'Asia/Kolkata')));
+		expect(read()).toEqual([moment.tz(AT, 'Asia/Kolkata').format(FULL), 'Asia/Kolkata', 'Pacific/Kiritimati', 'Asia/Kolkata', null]);
+		expect(new kk_date(TEXT).toISOString()).toBe(iso(moment.tz(TEXT, 'Asia/Kolkata')));
+		kk_date.setTimezone('Pacific/Kiritimati');
+		device.zone = 'America/New_York';
+		device.now += 10000;
+		expect(new kk_date('14:30').toISOString()).toBe(iso(moment.tz(device.now, 'Pacific/Kiritimati').startOf('day').hour(14).minute(30)));
+		expect(read()).toEqual([moment.tz(AT, 'Pacific/Kiritimati').format(FULL), 'Pacific/Kiritimati', 'Pacific/Kiritimati', 'America/New_York', null]);
+	});
+
+	// The local time of Date with one offset for all dates
+	function simulateOffset(offset) {
+		const local = (date) => new Date(date.getTime() + offset);
+		const mock = (name, method) => jest.spyOn(Date.prototype, name).mockImplementation(method);
+		for (const field of ['FullYear', 'Month', 'Date', 'Hours', 'Minutes']) {
+			mock(`get${field}`, function () {
+				return local(this)[`getUTC${field}`]();
+			});
+		}
+		for (const field of ['FullYear', 'Hours']) {
+			mock(`set${field}`, function (...values) {
+				return this.setTime(local(this)[`setUTC${field}`](...values) - offset);
+			});
+		}
+		mock('getTimezoneOffset', () => -offset / 60000);
+	}
+
+	test('a day apart: from twelve hours ahead of UTC to twelve hours behind', () => {
+		// Every date has the same hour in both
+		simulateOffset(12 * 3600000);
+		const { kk_date } = load('Etc/GMT-12');
+		const kept = new kk_date(AT);
+		expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(720).format(FULL), 'Etc/GMT-12']);
+		simulateOffset(-12 * 3600000);
+		device.zone = 'Etc/GMT+12';
+		expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(-720).format(FULL), 'Etc/GMT+12']);
+	});
+
+	test.each([
+		[undefined, 5.75, '+05:45'],
+		[undefined, -9.5, '-09:30'],
+		[undefined, 0, 'UTC'],
+		['Etc/Unknown', 3, '+03:00'],
+		['+03:00', -3, '-03:00'],
+		['+03:00', 3, '+03:00'],
+	])('Intl calls the timezone %j, Date is %s hours ahead of UTC', (name, hours, expected) => {
+		simulateOffset(hours * 3600000);
+		const { kk_date } = load(name);
+		expect(kk_date.getTimezone()).toBe(expected);
+		expect(kk_date.checkTimezone(expected)).toBe(true);
+		expect(new kk_date(AT).format(FULL)).toBe(
+			moment
+				.utc(AT)
+				.utcOffset(hours * 60)
+				.format(FULL),
+		);
+	});
+});

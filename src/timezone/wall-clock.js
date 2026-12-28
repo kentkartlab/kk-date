@@ -2,7 +2,7 @@
 
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { offsetAt, isUtcZone, systemOffsetAt, isSystemZone } = require('./offset');
-const { systemTimezone, dateTimezone } = require('../../constants');
+const { system, onSystemTimezoneChange } = require('./system');
 
 /**
  * Wall-clock reading of instant `ms` in `timezone`, encoded as UTC milliseconds (read it back
@@ -39,7 +39,7 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 	if (Number.isNaN(wallMs) || isUtcZone(timezone)) {
 		return wallMs;
 	}
-	if ((timezone || systemTimezone) === dateTimezone && Math.abs(wallMs) < MAX_DATE_MS - DAY_MS) {
+	if ((timezone || system.timezone) === system.dateTimezone && Math.abs(wallMs) < MAX_DATE_MS - DAY_MS) {
 		// The engine's own local-time resolution has exactly these semantics (ECMA-262 resolves a
 		// skipped wall time with the offset before the transition, i.e. forward, and a repeated
 		// one to the earlier instant) and costs no offset lookups. (Not on the first and the last day of the
@@ -108,6 +108,7 @@ function dayStartToInstant(timezone, midnight) {
 
 // By the year: 1 when it has plain midnights (see below), 2 when it has not, 0 when nobody has asked yet
 const plain_midnights = new Uint8Array(10000);
+onSystemTimezoneChange(() => plain_midnights.fill(0));
 
 /**
  * Whether the days and the other periods with a date of `year` in them start at the local midnight that the Date

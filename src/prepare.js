@@ -5,6 +5,7 @@ const { displayed_tokens, displayedName, relativeFormatter } = require('./locale
 const { resolveLocale } = require('./locale/resolve');
 const { BLOCK_MS, checkTimezone, zoneOffsetMs, isUtcZone } = require('./timezone/offset');
 const { getTimezoneAbbreviation } = require('./timezone/info');
+const { followSystemTimezone } = require('./timezone/system');
 const { getCompiledTemplate } = require('./format/compile');
 const { global_config, format_types } = require('../constants');
 
@@ -31,6 +32,7 @@ function listOf(options, name) {
  * @yields {undefined} after about a millisecond, for the caller to do something else
  */
 function* prepareSteps(options, everyLanguage = true) {
+	followSystemTimezone();
 	const all_timezones = new Set([global_config.timezone, ...listOf(options, 'timezones')]);
 	const all_locales = new Set([global_config.locale, ...listOf(options, 'locales')]);
 	all_timezones.forEach(checkTimezone);

@@ -1,5 +1,6 @@
 // Helpers around a KkDate instance: its config, validity and effective timezone.
 
+const { system, followSystemTimezone } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
 let last_settings_number = 0;
@@ -69,7 +70,7 @@ function findSettings(timezone, locale, weekStartDay) {
  * @returns
  */
 function isInvalid(date) {
-	if (!date || Number.isNaN(date.valueOf())) {
+	if (!date || Number.isNaN(date.getTime())) {
 		throw new Error('Invalid Date');
 	}
 	return true;
@@ -120,12 +121,18 @@ function moveTo(kk, date) {
 
 /**
  * The timezone an instance computes and displays in: its own .tz()/.config() zone, else the global one.
+ * Methods ask for it before anything else that depends on a timezone: this is where they notice that the one of the
+ * system has changed.
  *
  * @param {KkDate} kk
  * @returns {string|undefined}
  */
 function effectiveTimezone(kk) {
-	return kk.temp_config.timezone || global_config.timezone;
+	const timezone = kk.temp_config.timezone || global_config.timezone;
+	if (timezone === system.timezone && followSystemTimezone()) {
+		return kk.temp_config.timezone || global_config.timezone;
+	}
+	return timezone;
 }
 
 /**

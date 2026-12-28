@@ -1,0 +1,238 @@
+// The timezone of the system, which can change while a program runs: process.env.TZ is assigned (by dotenv, in a test), or
+// the computer is in another country and the browser or the app stayed open. Date follows at once; so does everything here.
+
+// The timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136) assumes that
+// this does not happen, and its Date is wrong between two such changes.
+const zonesWithShortPeriods = new Set([
+	'Africa/El_Aaiun',
+	'Africa/Tunis',
+	'America/Argentina/Tucuman',
+	'America/Boa_Vista',
+	'America/Cambridge_Bay',
+	'America/Fortaleza',
+	'America/Maceio',
+	'America/Noronha',
+	'America/Recife',
+	'Asia/Gaza',
+	'Asia/Hebron',
+	'Brazil/DeNoronha',
+	'Europe/Kaliningrad',
+	'Europe/Riga',
+	'Europe/Simferopol',
+	'Europe/Tirane',
+	'Europe/Vienna',
+]);
+
+// Names of the zero-offset zone; when the system zone is one of them, local time is UTC.
+const UTC_ZONE_NAMES = new Set([
+	'UTC',
+	'Etc/UTC',
+	'Etc/UCT',
+	'UCT',
+	'Etc/Universal',
+	'Universal',
+	'Etc/Zulu',
+	'Zulu',
+	'Etc/GMT',
+	'GMT',
+	'Etc/GMT0',
+	'GMT0',
+	'Etc/GMT+0',
+	'GMT+0',
+	'Etc/GMT-0',
+	'GMT-0',
+	'Etc/Greenwich',
+	'Greenwich',
+]);
+
+const IS_HERMES = typeof globalThis.HermesInternal !== 'undefined';
+// The engine of Firefox: no other browser has this class
+const IS_FIREFOX = typeof globalThis.InternalError !== 'undefined';
+
+// Read from it, never from a copy: only followSystemTimezone() changes it.
+const system = {
+	// the name of the timezone, which Intl accepts (undefined: see fixedOffsetName)
+	timezone: undefined,
+	// The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl: that of
+	// the system, or null. Null in Hermes (React Native): it applies the present standard offset to every date, so that in
+	// Istanbul all dates before 2016 are an hour off. Null in the timezones with short periods. And in Firefox after a
+	// change, where the Dates of all instances can still have the fields of the old timezone (see hasIntlNameChanged).
+	dateTimezone: null,
+	// whether the wall clock of the system is UTC
+	isUtc: false,
+	// how often the timezone has changed
+	changes: 0,
+};
+
+// To ask Intl for the timezone takes as long as hundreds of calls of format(). But a Date object keeps its local fields until
+// the engine learns of another timezone, and reading a kept field costs next to nothing. So a few Dates are kept, of
+// instants at which every other timezone has other fields.
+//
+// Two are enough for most: 12:00:00.000 and 12:59:59.999 of the timezone on 23 July 1811. When the offset is another one there, be
+// it by a second, one of them is in another hour. At that time every place had its own local mean time, so this tells
+// all timezones apart that ever had one of their own.
+const first = new Date(0);
+const second = new Date(0);
+// UTC has none. Noon in October 2005 tells it from all others but those that are on UTC today, and noon in January 1900
+// from these: they all were behind.
+const NOON_IN_2005 = Date.UTC(2005, 9, 15, 12);
+const NOON_IN_1900 = Date.UTC(1900, 0, 1, 12);
+// Neither have the other fixed offsets and the stations of Antarctica (their data begins with a full hour), and two pairs
+// share theirs: Belgrade and Kaliningrad, Baghdad and Volgograd. Day and hour at later instants are compared as well: the first
+// tells the pairs apart and all from the fixed offsets, the three of them each of the rest from each other.
+// (test/system-timezone.test.js tries all timezones of the engine.)
+const SHARED_LOCAL_MEAN_TIMES = new Set([4920, 10660]);
+const later = [NOON_IN_2005, Date.UTC(1965, 0, 15, 12), Date.UTC(1955, 0, 15, 12)].map((ms) => new Date(ms));
+const later_fields = [0, 0, 0];
+let later_count = 0;
+
+const dayAndHour = (date) => date.getDate() * 24 + date.getHours();
+
+function keepFields() {
+	// (with the setters of these objects: a test can have replaced the class by another one, and Firefox calculates the
+	// fields again after a setter)
+	for (const date of later) {
+		date.setTime(date.getTime());
+	}
+	first.setFullYear(1811, 6, 23);
+	first.setHours(12, 0, 0, 0);
+	const offset = (Date.UTC(1811, 6, 23, 12) - first.getTime()) / 1000;
+	later_count = 0;
+	if (offset === 0 && later[0].getHours() === 12) {
+		first.setTime(NOON_IN_2005);
+		second.setTime(NOON_IN_1900);
+		return;
+	}
+	second.setTime(first.getTime() + 3599999);
+	if (offset % 3600 === 0 || SHARED_LOCAL_MEAN_TIMES.has(offset)) {
+		later_count = offset === 0 ? later.length : 1;
+		for (let i = 0; i < later_count; i++) {
+			later_fields[i] = dayAndHour(later[i]);
+		}
+	}
+}
+
+function areLaterFieldsKept() {
+	for (let i = 0; i < later_count; i++) {
+		if (dayAndHour(later[i]) !== later_fields[i]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * @returns {boolean} whether Date still is in the timezone keepFields() has seen
+ */
+function areFieldsKept() {
+	return first.getHours() === 12 && second.getHours() === 12 && (later_count === 0 || areLaterFieldsKept());
+}
+
+const acceptsTimezone = (timezone) => {
+	try {
+		return new Intl.DateTimeFormat('en-US', { timeZone: timezone }) !== null;
+	} catch {
+		return false;
+	}
+};
+
+const OFFSET_NAME_REGEX = /^([+-])(\d\d):?(\d\d)$/;
+// The answer of Intl, which is not always system.timezone
+let intl_name;
+
+/**
+ * The timezone of the system as Intl calls it. For some values of TZ it has no name that it accepts itself ('Etc/Unknown'
+ * for '', undefined for 'UTC-3' or 'europe/istanbul'), or one with the wrong sign ('+03:00' for 'GMT+3', which is three hours
+ * behind UTC); Date then has one fixed offset, whose name is used.
+ *
+ * @returns {string|undefined}
+ */
+function readTimezone() {
+	intl_name = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const offset = OFFSET_NAME_REGEX.exec(intl_name);
+	if (offset === null) {
+		return typeof intl_name === 'string' && acceptsTimezone(intl_name) ? intl_name : fixedOffsetName();
+	}
+	const minutes = (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]);
+	return minutes === -new Date().getTimezoneOffset() ? intl_name : fixedOffsetName();
+}
+
+/**
+ * The name of a timezone that always has the present offset of Date.
+ *
+ * @returns {string|undefined} undefined when the engine accepts none: the system then only is what Date says it is
+ */
+function fixedOffsetName() {
+	const minutes = -new Date().getTimezoneOffset();
+	if (minutes === 0) {
+		return 'UTC';
+	}
+	const abs = Math.abs(minutes);
+	const hours = Math.floor(abs / 60);
+	const two = (value) => String(value).padStart(2, '0');
+	// (in the names of the database, the sign is that of POSIX: Etc/GMT-3 is three hours ahead)
+	return [`${minutes < 0 ? '-' : '+'}${two(hours)}:${two(abs % 60)}`, `Etc/GMT${minutes < 0 ? '+' : '-'}${abs / 60}`].find(acceptsTimezone);
+}
+
+function readSystemTimezone() {
+	keepFields();
+	const timezone = readTimezone();
+	// (the name of a property is a string the engine compares by its address: Intl gives another one)
+	system.timezone = timezone === undefined ? undefined : Object.keys({ [timezone]: 0 })[0];
+	const isDateWrong = IS_HERMES || (IS_FIREFOX && system.changes > 0) || zonesWithShortPeriods.has(system.timezone);
+	system.dateTimezone = isDateWrong ? null : system.timezone;
+	system.isUtc = UTC_ZONE_NAMES.has(system.timezone);
+}
+readSystemTimezone();
+
+const listeners = [];
+
+/**
+ * @param {() => void} listener - called after each change of the timezone, in the order they were given
+ */
+function onSystemTimezoneChange(listener) {
+	listeners.push(listener);
+}
+
+function changeSystemTimezone() {
+	system.changes++;
+	readSystemTimezone();
+	for (const listener of listeners) {
+		listener();
+	}
+}
+
+// The kept Dates do not always tell in two engines. Hermes keeps the offsets it has once looked up. Firefox only calculates the
+// fields of a Date again when the standard offset is another one, so not from Berlin to Lagos. Intl knows the timezone; it is asked again
+// when it was not for ten seconds. (There is no TZ to assign in either of them: the device has to travel.)
+const INTL_INTERVAL_MS = 10000;
+let intl_asked_at = Date.now();
+
+function hasIntlNameChanged() {
+	const now = Date.now();
+	if (Math.abs(now - intl_asked_at) < INTL_INTERVAL_MS) {
+		return false;
+	}
+	intl_asked_at = now;
+	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intl_name;
+}
+
+const isTimezoneKept = IS_HERMES || IS_FIREFOX ? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged() : areFieldsKept;
+
+/**
+ * Notices that the timezone of the system has changed. Everything that depends on it has to call this first: the public
+ * functions do (see effectiveTimezone), those they use rely on it.
+ *
+ * What stays unnoticed is a change between two names of the same rules (Asia/Calcutta, Asia/Kolkata): only the name is the old one.
+ *
+ * @returns {boolean} whether it had changed
+ */
+function followSystemTimezone() {
+	if (isTimezoneKept()) {
+		return false;
+	}
+	changeSystemTimezone();
+	return true;
+}
+
+module.exports = { system, zonesWithShortPeriods, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };

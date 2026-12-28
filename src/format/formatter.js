@@ -1,7 +1,7 @@
 // format(): renders compiled templates, with the result cache.
 
 const { DAY_MS } = require('../core/numbers');
-const { MAX_SETTINGS, isInvalid } = require('../core/instance');
+const { MAX_SETTINGS, effectiveTimezone } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
 const { resolveLocale } = require('../locale/resolve');
@@ -9,6 +9,7 @@ const { getTimezoneAbbreviation, getTimezoneLongName } = require('../timezone/in
 const { PAD2, pad3, displayedWallClock } = require('./converter');
 const { compileFormat, getCompiledTemplate } = require('./compile');
 const { slotOf, getText, storeText, clearTexts } = require('./result-cache');
+const { onSystemTimezoneChange } = require('../timezone/system');
 const { global_config, format_part_types, format_derived_flags } = require('../../constants');
 
 // format() without a template. Its year is not the token YYYY, which writes 12024 like moment: see isoYear().
@@ -58,12 +59,22 @@ function signatureOf(temp_config) {
 }
 
 /**
- * Forgets which signature belongs to the settings of an instance: after a change of the global timezone,
- * locale or week start, it would still stand for the old ones.
+ * Forgets which signature belongs to the settings of an instance: after a change of the global timezone
+ * (also when it follows the system), locale or week start, it would still stand for the old ones.
  */
 function invalidateFormatSignatures() {
 	signed_numbers.fill(-1);
 }
+onSystemTimezoneChange(() => {
+	// Where a change is noticed late (see hasIntlNameChanged), texts of the last seconds show the new timezone under the name of the old one
+	clearTexts();
+	invalidateFormatSignatures();
+});
+
+// The template of the last call, what it is compiled to, and its part of a setting (see formatSig): mostly it is the same again
+let last_template;
+let last_compiled;
+let last_setting = 0;
 
 /**
  *
@@ -72,30 +83,35 @@ function invalidateFormatSignatures() {
  * @returns {string}
  */
 function formatter(orj_this, template = null) {
-	isInvalid(orj_this.date);
-
-	const timestamp = orj_this.date.getTime();
-
-	// Unix timestamp templates need only the timestamp — return before touching the cache.
-	if (template === 'x') {
-		// Unix timestamp in milliseconds - always UTC, no timezone conversion
-		return timestamp;
+	const date = orj_this.date;
+	const timestamp = date ? date.getTime() : Number.NaN;
+	if (Number.isNaN(timestamp)) {
+		throw new Error('Invalid Date');
 	}
-	if (template === 'X') {
-		// Unix timestamp in seconds - always UTC, no timezone conversion
-		return Math.floor(timestamp / 1000);
+	if (template !== last_template) {
+		// Unix timestamp templates need only the timestamp — return before touching the cache.
+		if (template === 'x') {
+			// Unix timestamp in milliseconds - always UTC, no timezone conversion
+			return timestamp;
+		}
+		if (template === 'X') {
+			// Unix timestamp in seconds - always UTC, no timezone conversion
+			return Math.floor(timestamp / 1000);
+		}
+		// throws for a template without any token, before anything is stored
+		last_compiled = template === null ? ISO_TEMPLATE : getCompiledTemplate(template);
+		last_template = template;
+		last_setting = last_compiled.id * MAX_SIGNATURES;
 	}
 
-	const signature = signatureOf(orj_this.temp_config);
-	// throws for a template without any token, before anything is stored
-	const compiled = template === null ? ISO_TEMPLATE : getCompiledTemplate(template);
-	const setting = compiled.id * MAX_SIGNATURES + signature;
+	effectiveTimezone(orj_this); // (notices that the timezone of the system has changed, before the signature is asked for)
+	const setting = last_setting + signatureOf(orj_this.temp_config);
 	const slot = slotOf(timestamp, setting);
 	const cached = getText(slot, timestamp, setting);
 	if (cached !== undefined) {
 		return cached;
 	}
-	const result = _formatterCore(orj_this, compiled);
+	const result = _formatterCore(orj_this, last_compiled);
 	storeText(slot, timestamp, setting, result);
 	return result;
 }
