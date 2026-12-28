@@ -939,6 +939,48 @@ describe('texts that are no dates', () => {
 		expect(dates.filter((text) => !/^(1[7-9]|2[01])\d\d\.(0[1-9]|1[0-2])$/.test(text))).toEqual([]);
 	});
 
+	test('a range of times is no time with an offset', () => {
+		expectRejected(['Aug 23, 2024 2:30PM-4:30PM', 'Aug 23, 2024 2:30 PM-4:30 PM', '8/23/2024 2:30pm-4:30pm', '23 Aug 2024 9:00am-10:00am']);
+		expect(new kk_date('Aug 23, 2024 2:30 PM -04:30').toISOString()).toBe('2024-08-23T19:00:00.000Z');
+	});
+
+	test('a month and a year have no time: the day has been taken for something else', () => {
+		expectRejected(['2:30pm-23 Aug 2024', '14:30-23 Aug 2024', '14:30-5 Aug 2024', '2024 Aug 23:', 'August 2024 10:30', "Aug '24 10:30"]);
+	});
+
+	test('a year is no offset', () => {
+		expectRejected(['10:30 26-nov.-2024', '1:14pm mar 30 -2026']);
+	});
+
+	test('two days, two months and lists are no date', () => {
+		expectRejected([
+			'agosto 5-27, 2024',
+			'Eylül 10-15, 2026',
+			'10-15, 2026',
+			'Mar 14-Oct 27',
+			'May 5 & 10',
+			'5% May 2024',
+			'May 5% 2024',
+			'00, 4, 6',
+		]);
+		expect(new kk_date('mar 14 oct 27').format('YYYY-MM-DD')).toBe('2027-10-14'); // (Tuesday in Spanish)
+	});
+
+	test('the century of a year with two digits does not depend on the spelling of the month', () => {
+		for (const [text, expected] of [
+			['15 févr. 60', '1960-02-15'],
+			['15 mars 60', '1960-03-15'],
+			['26 dez. 63', '1963-12-26'],
+			['26 dez 63', '1963-12-26'],
+			['26 dez. 49', '2049-12-26'],
+			['26 dez. 50', '1950-12-26'],
+		]) {
+			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
+		}
+		// with a format it is that of moment
+		expect(new kk_date('26 dez. 63', 'D MMMM YYYY').format('YYYY')).toBe('2063');
+	});
+
 	test('a year is only a date alone', () => {
 		expectRejected([
 			'Est. 2024',

@@ -13,6 +13,8 @@ const { month_numbers } = require('../../constants');
 const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(]+)?)(\d{1,2})([\s.-]+)(\d{1,2})([\s.-]+)(\d{4}|\d{2})(?![\d:])/;
 const SHORTEST_DATE_LENGTH = '1.1.24'.length;
 const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
+const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?$/u;
+const COMPLETE_DATE_REGEX = /\d\D.*\d{4}$/;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
 const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
@@ -25,6 +27,10 @@ const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{
 const OTHER_SIGN_REGEX = /[!-&*;-@]/;
 // "May 5-10", "Aug 23/24"
 const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
+// "10-15, 2026": two days of a month whose name readDateText() does not know
+const RANGE_OF_DAYS_REGEX = /(?:^|\D)\d{1,2}\s*-\s*\d{1,2}\s*,/;
+// "Mar 14-Oct 27", where "Mar" is no Tuesday
+const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
 const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
 const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
@@ -250,15 +256,27 @@ function dayFirstText(text) {
 }
 
 /**
- * A text without the weekday it starts with, for one that has two names of months: "mar" is also Tuesday in
+ * @param {string} text - starts with a word that can be a weekday and a month
+ * @returns {boolean} whether it is the month: "Mar 14-Oct 27"
+ */
+const isRangeOfMonths = (text) => RANGE_OF_MONTHS_REGEX.test(text);
+
+/**
+ * A text without the weekday it starts or ends with, for one that has two names of months: "mar" is also Tuesday in
  * Spanish ("mar, 2 jul 2024").
  *
  * @param {string} text
- * @returns {string} the same text when its first word is no weekday
+ * @returns {string} the same text when neither is a weekday
  */
 function withoutWeekday(text) {
 	const word = FIRST_WORD_REGEX.exec(text);
-	return word !== null && isDayNameInFront(word[1]) ? text.slice(word[0].length) : text;
+	if (word !== null && isDayNameInFront(word[1])) {
+		return isRangeOfMonths(text) ? text : text.slice(word[0].length);
+	}
+	// "3 mars mardi", "14-mar-2023, mar"
+	const last = LAST_WORD_REGEX.exec(text);
+	const isWeekday = last !== null && isDayNameInFront(last[2]) && (!isMonthName(last[2]) || COMPLETE_DATE_REGEX.test(last[1]));
+	return isWeekday ? last[1] : text;
 }
 
 /**
@@ -341,6 +359,9 @@ function missingInText(text, read) {
 	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
 		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90"
 	}
+	if (months === 0 ? (first === 0 && lengths[0] < 3) || RANGE_OF_DAYS_REGEX.test(text) : text.includes('%')) {
+		return 'date'; // "00, 4, 6", "Eylül 10-15, 2026", "5% May 2024"
+	}
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
 		const isNext = text.charCodeAt(end) === 32 && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
@@ -372,7 +393,7 @@ function missingInText(text, read) {
 	}
 	if (lengths[yearIndex] === 2) {
 		// Not a date: two days ("May 5-10"), and an apostrophe in front of another number ("'24 Aug 23")
-		const isMistaken = months === 1 && monthIndex === 0 && TWO_DAYS_REGEX.test(text);
+		const isMistaken = months === 1 && ((monthIndex === 0 && TWO_DAYS_REGEX.test(text)) || text.includes('&'));
 		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
 		const isOther = isMistaken || (marked !== null && +marked[1] !== numbers[yearIndex]);
 		return isOther || (start > 0 && hasOtherWords(text.slice(0, start))) ? 'date' : null;
@@ -397,9 +418,13 @@ function missingInText(text, read) {
  * @param {DateText} read
  * @returns {string|null}
  */
-function missingInPart(text, { month, numbers, lengths, monthStart, monthLength }) {
-	if (OTHER_SIGN_REGEX.test(text)) {
-		return 'date';
+function missingInPart(text, { month, numbers, lengths, monthStart, monthLength, offset }) {
+	if (OTHER_SIGN_REGEX.test(text) || Math.abs(offset) > MAX_OFFSET) {
+		return 'date'; // ("10:30 26-nov.-2024" has an offset of 20:24 instead of a year)
+	}
+	const isYear = lengths[0] > 2 || (text.includes("'") && APOSTROPHE_REGEX.test(text));
+	if (isYear && text.includes(':')) {
+		return 'date'; // "14:30-23 Aug 2024": the day was taken for an offset
 	}
 	if (lengths[0] > 2) {
 		return null; // "May 2024"
@@ -433,4 +458,4 @@ function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMin
 	);
 }
 
-module.exports = { fullYear, isDayName, dayFirstText, monthOfWord, withoutWeekday, missingDatePart, namesRealDate };
+module.exports = { fullYear, isDayName, isEnglishMonth, dayFirstText, monthOfWord, isRangeOfMonths, withoutWeekday, missingDatePart, namesRealDate };

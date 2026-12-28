@@ -163,7 +163,8 @@ function milliseconds(value, length) {
  * @property {number|null} offset - of its timezone, in seconds; null when it has none, and for a date alone
  * (which is UTC for ECMAScript when it is written like 2024-08-23)
  * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99
- * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds: "10:15:2024"
+ * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds ("10:15:2024"), or
+ * AM or PM behind an offset ("2:30PM-4:30PM", a range)
  * @property {number} start - where the first number or month name of the text is
  * @property {number} months - how many month names the text has: the last one counts
  * @property {number} monthIndex - how many of the numbers are in front of it
@@ -334,6 +335,7 @@ function readDateText(text, monthOfWord) {
 			}
 			if (short && (n === AM || n === PM) && time.length > 0) {
 				halfDay = n === PM ? 12 : 0;
+				read.hasWrongTime = read.hasWrongTime || sign !== 0; // "2:30PM-4:30PM"
 			} else if (month !== 0) {
 				if (!hasNumber && named === 0) {
 					read.start = starts[at];

@@ -561,3 +561,136 @@ test('a word that is none in front of a time with a timezone is still invalid', 
 		expect(() => new kk_date(text)).toThrow('Invalid Date');
 	}
 });
+
+describe('weekdays as people and other libraries write them', () => {
+	const NOW = Date.UTC(2026, 11, 28, 12);
+	beforeEach(() => jest.useFakeTimers({ now: NOW }));
+	afterEach(() => {
+		jest.useRealTimers();
+		kk_date.config({ timezone: 'UTC', locale: 'en' });
+	});
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).format('YYYY-MM-DD HH:mm').replace(' 00:00', '');
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	// CLDR has "Tue", "Wed" and "Thu"
+	test.each([
+		['Tues Aug 20', '2026-08-20'],
+		['Thurs, Aug 22', '2026-08-22'],
+		['Thur 22 Aug', '2026-08-22'],
+		['Weds, 21.08.24', '2024-08-21'],
+		['Tues 8/20/24', '2024-08-20'],
+		['Thurs 22 Aug 24 14:30', '2024-08-22 14:30'],
+		['Tues, August 2024', '2024-08-01'],
+		['20 August 2024 Tues', '2024-08-20'],
+	])('"%s" is %s', (text, expected) => {
+		expect(read(text)).toBe(expected);
+	});
+
+	test('strict knows which day they are', () => {
+		expect(read('Tues, 20 August 2024', { strict: true })).toBe('2024-08-20');
+		expect(read('Tues, 21 August 2024', { strict: true })).toBe('Invalid Date');
+		expect(read('Thurs 22 Aug 2024', { strict: true })).toBe('2024-08-22');
+		// they are no names of dddd or ddd
+		expect(kk_date.isValid('Tues, 20.08.2024', 'ddd, DD.MM.YYYY', true)).toBe(false);
+	});
+
+	// Behind a date with a year of four digits, a short name needs no month of its own language, and its period does not matter
+	test.each([
+		['15 août 2023 mar', '2023-08-15'],
+		['15 août 2023 mar.', '2023-08-15'],
+		['19 mag 2023 ven.', '2023-05-19'],
+		['19 mag 2023 ven', '2023-05-19'],
+		['15 ago 2023 ter.', '2023-08-15'],
+		['3 feb 2026 tis', '2026-02-03'],
+		['14 jan 2026 ons', '2026-01-14'],
+		['11 jan 2026 dom', '2026-01-11'],
+		['3 März 2026 Di.', '2026-03-03'],
+		['20 februar 2026 fre', '2026-02-20'],
+		['14 jan ons 2026', '2026-01-14'],
+		// of a language that is not common: the weekday has to be right
+		['20 febreiro 2026 ven.', '2026-02-20'],
+		['20 favrer 2026 ve', '2026-02-20'],
+		['19 favrer 2026 ve', 'Invalid Date'],
+		['15 Temmuz 2024 Sk', 'Invalid Date'],
+		// a day with one digit
+		['3 avril vendredi', '2026-04-03'],
+		['3 Ocak Cumartesi', '2026-01-03'],
+		// two names that start like the English March
+		['3 mars mardi', '2026-03-03'],
+		['3 marzo martes', '2026-03-03'],
+		['14-mar-2023, mar', '2023-03-14'],
+		['14/mar/2023 mar', '2023-03-14'],
+	])('"%s" is %s', (text, expected) => {
+		expect(read(text)).toBe(expected);
+	});
+
+	// (the languages in which it has the short names of CLDR, or nearly)
+	test('what moment prints with "D MMM YYYY ddd" is read', () => {
+		require('moment/min/locales');
+		const wrong = [];
+		let count = 0;
+		for (const locale of ['sv', 'it', 'fr', 'tr', 'cs', 'fi', 'ru', 'el']) {
+			for (let day = 0; day < 730; day += 5) {
+				const date = moment.utc(Date.UTC(2025, 0, 1 + day)).locale(locale);
+				const text = date.format('D MMM YYYY ddd');
+				count++;
+				if (read(text) !== date.clone().locale('en').format('YYYY-MM-DD')) {
+					wrong.push(`${locale} ${text}: ${read(text)}`);
+				}
+			}
+		}
+		moment.locale('en');
+		expect(wrong).toEqual([]);
+		expect(count).toBe(8 * 146);
+	});
+});
+
+// "listopada" is October in Croatian and November in Polish: what the text ends with does not decide
+test('a comma at the end does not make another month of a name', () => {
+	const read = (text) => {
+		try {
+			return new kk_date(text).format('YYYY-MM');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	for (const [locale, expected] of [
+		['pl', '2026-11'],
+		['cs', '2026-11'],
+		['hr', '2026-10'],
+	]) {
+		kk_date.config({ locale });
+		for (const text of ['8 listopad 2026', '8 listopada 2026']) {
+			expect(`${locale} ${text} ${read(text)}`).toBe(`${locale} ${text} ${expected}`);
+			expect([expected, 'Invalid Date']).toContain(read(`${text},`));
+		}
+		expect([expected, 'Invalid Date']).toContain(read('listopad 2026,'));
+	}
+	kk_date.config({ locale: 'en' });
+	expect([read('8 listopada 2026,'), read('8 listopad 2026,'), read('listopad 2026,')]).toEqual(Array(3).fill('Invalid Date'));
+});
+
+// parseStringInput() is called again for these: what the text in front of it was read with must not count
+test('a text does not depend on the one that was read before', () => {
+	const texts = ['pet. 23 kolovoza 2024', 'ven. 23 août 2024', 'Cuma 23 Ağustos 2024', '23 de agosto de 2024', '2024年8月23日', 'Kam. 2024'];
+	const read = (text) => {
+		try {
+			return new kk_date(text).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const alone = texts.map((text) => {
+		read('2024-08-23');
+		return read(text);
+	});
+	expect(alone.slice(0, 5)).toEqual(Array(5).fill('2024-08-23T00:00:00.000Z'));
+	for (const before of texts) {
+		expect([before, texts.map((text) => [read(before), read(text)][1])]).toEqual([before, alone]);
+	}
+});

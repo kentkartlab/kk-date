@@ -21,7 +21,7 @@ const {
 const { isValid } = require('../validate');
 const { matchesWithKnownNames, parseTemplateFields } = require('../validate/template-fields');
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
-const { fullYear, dayFirstText, monthOfWord, withoutWeekday, missingDatePart, namesRealDate } = require('./text-rules');
+const { fullYear, dayFirstText, monthOfWord, isRangeOfMonths, withoutWeekday, missingDatePart, namesRealDate } = require('./text-rules');
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
@@ -246,7 +246,7 @@ function parseLooseText(kk, text) {
 		return; // (before the rare ones are)
 	}
 	const weekday = WEEKDAY_WITHOUT_COMMA_REGEX.exec(text);
-	if (weekday !== null && (isValidDayName(weekday[1]) || isValidDayName(`${weekday[1]}.`))) {
+	if (weekday !== null && !isRangeOfMonths(text) && (isValidDayName(weekday[1]) || isValidDayName(`${weekday[1]}.`))) {
 		// "Cuma 23 Ağustos 2024", "ven. 23 août 2024": like "Fri 23 August 2024"
 		last_words = null;
 		parseStringInput(kk, text.replace(' ', ', '));
@@ -359,7 +359,7 @@ function parseIrregularNames(kk, date) {
 	}
 	const template = IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date) && hasDayNameBehind(candidate, date));
 	if (template !== undefined) {
-		parseForcedTemplate(kk, date, template);
+		parseForcedTemplate(kk, date, template, fullYear);
 	}
 }
 
@@ -368,8 +368,8 @@ function hasDayNameBehind(template, date) {
 	if (template.startsWith('dddd') || !template.includes('dddd')) {
 		return true;
 	}
-	const { monthName, weekday } = parseTemplateFields(template, date);
-	return isDayNameBehind(weekday, monthName);
+	const { monthName, weekday, year, day } = parseTemplateFields(template, date);
+	return isDayNameBehind(weekday, monthName, year, day);
 }
 
 /**

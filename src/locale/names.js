@@ -10,6 +10,8 @@ const LETTER_REGEX = /\p{L}/u;
 // Words that go with a time. In some languages one is a month as well ("PM", "Est"): it only counts as a name
 // when that language is the global one.
 const TIME_WORDS = new Set(['t', 'am', 'pm', 'z', 'ut', 'utc', 'gmt', 'est', 'edt', 'cst', 'cdt', 'mst', 'mdt', 'pst', 'pdt']);
+// Abbreviations that are common in English besides those of CLDR ("Tue", "Wed", "Thu"): 1 (Monday) - 7
+const ENGLISH_WEEKDAYS = { tues: 2, weds: 3, thur: 4, thurs: 4 };
 // "out", "no", "ok", "tom": the short names of many languages are everyday words in others
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/;
 // The accents and other characters Unicode joins with the letter in front of them ("g" + U+0306 is "ğ"), and the letters
@@ -262,6 +264,12 @@ function* tableOf(languages) {
 	for (const language of languages) {
 		eachMonthName(language, (name, month, token) => addMonth(table, name, month, token, language));
 		eachWeekdayName(language, (name, weekday, token) => addWeekday(table, name, weekday, token));
+		if (language === 'en') {
+			for (const [name, weekday] of Object.entries(ENGLISH_WEEKDAYS)) {
+				table.weekdays.set(name, weekday);
+				table.weekday_sets.set(name, 1 << weekday);
+			}
+		}
 		yield;
 	}
 	const alone = new Map(table.months);
@@ -505,8 +513,15 @@ let common_languages = null;
  * @returns {boolean}
  */
 function haveCommonLanguage(monthName, dayName) {
-	const [month, day] = [foldName(monthName), foldName(dayName)];
-	const hasBoth = ({ months, weekdays, min_weekday_sets }) => months.has(month) && (weekdays.has(day) || min_weekday_sets.has(day));
+	// ("feb" and "tis" are "feb." and "tis" in Swedish, "mag" and "ven." are "mag" and "ven" in Italian)
+	const spellings = (name) => {
+		const folded = foldName(name);
+		return [folded, folded.endsWith('.') ? folded.slice(0, -1) : `${folded}.`];
+	};
+	const [months_of_text, days_of_text] = [spellings(monthName), spellings(dayName)];
+	const day = days_of_text[0];
+	const hasBoth = ({ months, weekdays, min_weekday_sets }) =>
+		months_of_text.some((name) => months.has(name)) && days_of_text.some((name) => weekdays.has(name) || min_weekday_sets.has(name));
 	if (languageTable('en').weekdays.has(day) || hasBoth(languageTable('en')) || hasBoth(ownTable())) {
 		return true;
 	}

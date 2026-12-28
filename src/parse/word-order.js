@@ -245,7 +245,8 @@ function matches(reading, pattern, at, goesOn, first = 0) {
  */
 function isDateOf(reading, pattern, times) {
 	const { text, found } = reading;
-	const isEnd = (at) => at === text.length || (!reading.isExact && at === text.length - 1 && text[at] === '.');
+	// (a period or a comma at the end in every language: if only Croatian took them, they would decide which month "listopada" is)
+	const isEnd = (at) => at === text.length || (!reading.isExact && at === text.length - 1 && (text[at] === '.' || text[at] === ','));
 	const isWithTime = ({ isFront, items }) =>
 		isFront
 			? matches(reading, items, 0, (at) => matches(reading, pattern, at, isEnd))

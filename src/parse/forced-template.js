@@ -57,8 +57,9 @@ function textOf(value) {
  * @param {KkDate} kk
  * @param {*} date - constructor input
  * @param {string} template
+ * @param {(year: number) => number} [withCentury] - the year two digits stand for, moment's way without it
  */
-function parseForcedTemplate(kk, date, template) {
+function parseForcedTemplate(kk, date, template, withCentury = (year) => year + (year > 68 ? 1900 : 2000)) {
 	if (!format_types_regex_cache.has(template)) {
 		throw new Error(`Unsupported Format! ${template} !`);
 	}
@@ -80,7 +81,7 @@ function parseForcedTemplate(kk, date, template) {
 	}
 	const fields = parseTemplateFields(template, input);
 	if (fields.yearDigits === 2) {
-		fields.year += fields.year > 68 ? 1900 : 2000;
+		fields.year = withCentury(fields.year);
 	}
 	// Templates no parser ever accepted before must carry a real weekday name (junk words keep
 	// failing); the legacy text templates keep their unchecked weekday word.
