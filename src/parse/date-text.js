@@ -71,6 +71,7 @@ const TOKEN_BUFFER_SIZE = 128;
 const token_kinds = new Int32Array(TOKEN_BUFFER_SIZE);
 const token_values = new Int32Array(TOKEN_BUFFER_SIZE);
 const token_lengths = new Int32Array(TOKEN_BUFFER_SIZE);
+const token_starts = new Int32Array(TOKEN_BUFFER_SIZE);
 
 // (the parser takes the two line separators above ASCII for letters)
 const isWordCode = (code) => code >= 65 && (!isWhiteSpaceCode(code) || code === 0x2028 || code === 0x2029);
@@ -82,8 +83,9 @@ const isWordCode = (code) => code >= 65 && (!isWhiteSpaceCode(code) || code === 
  * @param {Int32Array} kinds
  * @param {Int32Array} values
  * @param {Int32Array} lengths
+ * @param {Int32Array} starts
  */
-function tokenize(s, kinds, values, lengths) {
+function tokenize(s, kinds, values, lengths, starts) {
 	const nul = s.indexOf('\u0000');
 	const n = nul === -1 ? s.length : nul;
 	let count = 0;
@@ -112,8 +114,10 @@ function tokenize(s, kinds, values, lengths) {
 			while (i < n && isWordCode(s.charCodeAt(i))) {
 				i++;
 			}
-			const length = i - start;
-			value = ((c | 0x20) << 16) | (length > 1 ? (s.charCodeAt(start + 1) | 0x20) << 8 : 0) | (length > 2 ? s.charCodeAt(start + 2) | 0x20 : 0);
+			const second = i - start > 1 ? s.charCodeAt(start + 1) | 0x20 : 0;
+			const third = i - start > 2 ? s.charCodeAt(start + 2) | 0x20 : 0;
+			// (no word of the parser has characters above ASCII, which do not fit into the key)
+			value = (c | second | third) < 128 ? ((c | 0x20) << 16) | (second << 8) | third : 0;
 		} else if (c === 40) {
 			let open = 0;
 			do {
@@ -126,6 +130,7 @@ function tokenize(s, kinds, values, lengths) {
 		}
 		kinds[count] = kind;
 		values[count] = value;
+		starts[count] = start;
 		lengths[count++] = i - start;
 	}
 	kinds[count] = END;
@@ -157,6 +162,12 @@ function milliseconds(value, length) {
  * @property {number} ms
  * @property {number|null} offset - of its timezone, in seconds; null when it has none, and for a date alone
  * (which is UTC for ECMAScript when it is written like 2024-08-23)
+ * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99
+ * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds: "10:15:2024"
+ * @property {number} start - where the first number or month name of the text is
+ * @property {number} months - how many month names the text has: the last one counts
+ * @property {number} monthIndex - how many of the numbers are in front of it
+ * @property {number} monthStart - where it is; -1 when the month is a number
  * @property {number} monthLength - the length of the word the month was read from; 0 when it is a number
  * @property {number[]} numbers - those the date was made of, in their order. Missing ones are filled in: a
  * lone "5" is May 1, 2001
@@ -165,14 +176,18 @@ function milliseconds(value, length) {
 
 /**
  * @param {string} text
+ * @param {(word: string, month: number) => number} [monthOfWord] - decides about the words V8 takes for a month
+ * because of their first three letters ("Marketing"): it gets such a word and that month, and returns the month
+ * the word names, or 0 for one that is like any other word. Not asked about words of three letters
  * @returns {DateText|null} null for a text V8 rejects
  */
-function readDateText(text) {
+function readDateText(text, monthOfWord) {
 	const shared = text.length < TOKEN_BUFFER_SIZE;
 	const kinds = shared ? token_kinds : new Int32Array(text.length + 1);
 	const values = shared ? token_values : new Int32Array(text.length + 1);
 	const lengths = shared ? token_lengths : new Int32Array(text.length + 1);
-	tokenize(text, kinds, values, lengths);
+	const starts = shared ? token_starts : new Int32Array(text.length + 1);
+	tokenize(text, kinds, values, lengths, starts);
 
 	const read = {
 		iso: false,
@@ -184,6 +199,12 @@ function readDateText(text) {
 		second: 0,
 		ms: 0,
 		offset: null,
+		offsetMinutes: 0,
+		hasWrongTime: false,
+		start: 0,
+		months: 0,
+		monthIndex: 0,
+		monthStart: -1,
 		monthLength: 0,
 		numbers: [],
 		lengths: [],
@@ -212,12 +233,9 @@ function readDateText(text) {
 		addNumber(0, values[0]);
 		i = 1;
 	}
-	for (const highest of [12, 31]) {
-		if (!iso || !isSymbol(i, MINUS)) {
-			break;
-		}
+	while (iso && read.numbers.length < 3 && isSymbol(i, MINUS)) {
 		i++;
-		iso = isNumber(i, 2, 1, highest);
+		iso = isNumber(i, 2, 1, read.numbers.length === 1 ? 12 : 31);
 		if (iso) {
 			addNumber(i, values[i]);
 			i++;
@@ -240,7 +258,9 @@ function readDateText(text) {
 	let zoneMinute = -1;
 	const isExpected = (n) => (time.length === 1 || time.length === 2 ? n <= 59 : time.length === 3 && n <= 999);
 	const endTime = (n) => {
-		time.push(n);
+		if (time.length < 4) {
+			time.push(n); // (what follows milliseconds is dropped)
+		}
 		while (time.length < 4) {
 			time.push(0);
 		}
@@ -250,6 +270,9 @@ function readDateText(text) {
 		const kind = kinds[at];
 		const n = values[at];
 		if (kind === NUMBER) {
+			if (!hasNumber && named === 0) {
+				read.start = starts[at];
+			}
 			hasNumber = true;
 			if (isSymbol(i, COLON)) {
 				i++;
@@ -294,18 +317,32 @@ function readDateText(text) {
 						return null;
 					}
 					addNumber(at, n);
+					if (n > 59 && at > 1 && isSymbol(at - 1, COLON) && kinds[at - 2] === NUMBER) {
+						read.hasWrongTime = true;
+					}
 					if (isSymbol(i, MINUS)) {
 						i++;
 					}
 				}
 			}
 		} else if (kind === WORD) {
-			const short = lengths[at] <= 3;
+			const length = lengths[at];
+			const short = length <= 3;
+			let month = length >= 3 ? (MONTH_WORDS.get(n) ?? 0) : 0;
+			if (month !== 0 && !short && monthOfWord !== undefined) {
+				month = monthOfWord(text.slice(starts[at], starts[at] + length), month);
+			}
 			if (short && (n === AM || n === PM) && time.length > 0) {
 				halfDay = n === PM ? 12 : 0;
-			} else if (lengths[at] >= 3 && MONTH_WORDS.has(n)) {
-				named = MONTH_WORDS.get(n);
-				read.monthLength = lengths[at];
+			} else if (month !== 0) {
+				if (!hasNumber && named === 0) {
+					read.start = starts[at];
+				}
+				named = month;
+				read.months++;
+				read.monthIndex = read.numbers.length;
+				read.monthStart = starts[at];
+				read.monthLength = length;
 				if (isSymbol(i, MINUS)) {
 					i++;
 				}
@@ -348,16 +385,17 @@ function readDateText(text) {
 	}
 	if (sign !== 0) {
 		read.offset = sign * (Math.max(zoneHour, 0) * 3600 + Math.max(zoneMinute, 0) * 60);
+		read.offsetMinutes = Math.max(zoneMinute, 0);
 	}
 	return setDate(read, named) && setTime(read, time, halfDay) ? read : null;
 }
 
 function withIsoDate(read) {
-	const [year, month = 1, day = 1] = read.numbers;
+	const { numbers } = read;
 	read.iso = true;
-	read.year = year;
-	read.month = month;
-	read.day = day;
+	read.year = numbers[0];
+	read.month = numbers.length > 1 ? numbers[1] : 1;
+	read.day = numbers.length > 2 ? numbers[2] : 1;
 	return read;
 }
 
@@ -418,6 +456,7 @@ function readIsoTime(read, i, kinds, values, lengths) {
 			return null;
 		}
 		read.offset = sign * (hour * 3600 + minute * 60);
+		read.offsetMinutes = minute;
 	}
 	return kinds[next] === END ? withIsoDate(read) : null;
 }
@@ -430,20 +469,23 @@ function readIsoTime(read, i, kinds, values, lengths) {
  * @returns {boolean} false when there is no such date
  */
 function setDate(read, named) {
-	const count = read.numbers.length;
+	const { numbers } = read;
+	const count = numbers.length;
 	if (count === 0) {
 		return false;
 	}
-	const [first, second = 1, third = 1] = read.numbers;
+	const first = numbers[0];
+	const second = count > 1 ? numbers[1] : 1;
+	const third = count > 2 ? numbers[2] : 1;
 	const isDay = first >= 1 && first <= 31;
-	let year = 0;
+	let year = isDay ? third : first;
 	if (named !== 0) {
 		read.month = named;
-		[read.day, year] = isDay ? [first, second] : [second, first];
-	} else if (isDay) {
-		[read.month, read.day, year] = [first, second, third];
+		read.day = isDay ? first : second;
+		year = isDay ? second : first;
 	} else {
-		[year, read.month, read.day] = [first, second, third];
+		read.month = isDay ? first : second;
+		read.day = isDay ? second : third;
 	}
 	if (year >= 0 && year <= 99) {
 		year += year <= 49 ? 2000 : 1900;
@@ -459,7 +501,11 @@ function setDate(read, named) {
  * @returns {boolean} false when there is no such time
  */
 function setTime(read, time, halfDay) {
-	let [hour = 0, minute = 0, second = 0, ms = 0] = time;
+	const count = time.length;
+	let hour = count > 0 ? time[0] : 0;
+	const minute = count > 1 ? time[1] : 0;
+	const second = count > 2 ? time[2] : 0;
+	const ms = count > 3 ? time[3] : 0;
 	if (halfDay !== -1) {
 		if (hour > 12) {
 			return false;

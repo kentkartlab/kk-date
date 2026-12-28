@@ -96,6 +96,11 @@ test('a date without a year is in the current one', () => {
 	const year = moment.tz('Europe/Istanbul').year();
 	expect(read('23 Ağustos 14:30 GMT')).toBe(`${year}-08-23T14:30:00.000Z`);
 	expect(read('23 August 14:30 GMT')).toBe(`${year}-08-23T14:30:00.000Z`);
+	// (a timezone, not a weekday)
+	for (const text of ['23 August GMT', '23 Aug UTC', '23 Ağustos GMT', 'Aug 23 Z', '23 Ağustos UT']) {
+		expect(`${text} ${read(text)}`).toBe(`${text} ${year}-08-23T00:00:00.000Z`);
+	}
+	expect(read('23 August EST')).toBe(`${year}-08-23T05:00:00.000Z`);
 });
 
 // The engine takes every word that starts like an English month for it: "marraskuu" (November) for March

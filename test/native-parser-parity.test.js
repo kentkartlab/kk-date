@@ -16,10 +16,11 @@ afterAll(() => {
 // Date parser. Its fast paths read fields from fixed positions, so a character they forget to check
 // would let junk through ('2024x01y15T10:00:00Z' was accepted from 5.0.0 to 5.1.1). The engine is
 // the reference: whatever is not one of the templates below is valid exactly when `new Date(text)`
-// is, and denotes the same instant. Three things are kk-date's own (see no-silent-misreads.test.js): white
+// is, and denotes the same instant. Four things are kk-date's own (see no-silent-misreads.test.js): white
 // space around a text does not count, a date without slashes is day first where the engine reads the
-// month first (or invalid, when it is not one of the usual spellings: '11Z10.2023'), and a year the text
-// does not contain with four digits ('11-1Z-2023' is in 2001) is no date.
+// month first (or invalid, when it is not one of the usual spellings: '11Z10.2023'), a year the text
+// does not contain with four digits ('11-1Z-2023' is in 2001) is no date, and neither is a year, with or
+// without a month, that has a time or a zone behind it ('2023.10:11', '2023-1Z-11').
 describe('numeric inputs outside the templates follow the engine', () => {
 	const TEMPLATES = [
 		'YYYY-MM-DD',
@@ -89,7 +90,11 @@ describe('numeric inputs outside the templates follow the engine', () => {
 				const madeUp = !years.some((year) => trimmed.includes(year));
 				const [, first, second] = /^\D*(\d{1,2})\D+(\d{1,2})\D/.exec(engineText(trimmed)) ?? [];
 				const monthFirst = first !== undefined && +first <= 12 && +second <= 12 && !engineText(trimmed).includes('/');
-				const expected = madeUp || monthFirst ? Number.NaN : engine.getTime();
+				// The numbers of the date: those in front of the first time or offset ("10:", "Z-"), and all of a start like ISO 8601
+				const [iso] = /^(?:\d{4}(?:-\d\d){0,2})?/.exec(trimmed);
+				const [rest] = trimmed.slice(iso.length).split(/\d+:|Z[-+]/);
+				const lacksDay = /[:Z]/.test(trimmed) && (`${iso} ${rest}`.match(/\d+/g) ?? []).length < 3;
+				const expected = madeUp || monthFirst || lacksDay ? Number.NaN : engine.getTime();
 				let actual = Number.NaN;
 				try {
 					actual = new kk_date(text).getTime();

@@ -5,17 +5,17 @@
 // language (text-date.js). What is left is read like V8's own parser does (date-text.js), and only taken when
 // the text really names that date (text-rules.js). The engine is never asked: the standard leaves such texts to each of them.
 
-const { cc2, cc4 } = require('../core/digits');
+const { cc2, cc4, isDigitCode } = require('../core/digits');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
 const { civilFromDays, daysFromCivil } = require('../calendar/fields');
 const { composed, irregularNamesIn, isCommonMonth, isValidDayName } = require('../locale/names');
 const { isValid } = require('../validate');
-const { matchesWithKnownNames } = require('../validate/template-fields');
+const { matchesWithKnownNames, parseTemplateFields } = require('../validate/template-fields');
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
-const { dayFirstText, realMonth, missingDatePart, namesRealDate } = require('./text-rules');
+const { fullYear, dayFirstText, monthOfWord, withoutWeekday, missingDatePart, namesRealDate } = require('./text-rules');
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseIsoExact, parseNumericDate } = require('./numeric');
-const { tryParseTextDate } = require('./text-date');
+const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { format_types, format_types_regex_cache, month_numbers } = require('../../constants');
 
@@ -36,12 +36,16 @@ const TEXT_TEMPLATES = [
 const CAN_HIDE_MONTH = new Set(['D MMMM YYYY', 'DD MMMM dddd']);
 // "Saturday, 06 …": a weekday name, a comma and a zero-padded day
 const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
+// "15 January GMT" has no weekday
+const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
+// The only one of them that can start with a letter
+const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
 /**
  * Texts tryParseTextDate declined. One with the shape of a text template names a month kk-date does
  * not know: it is invalid, except after a weekday name and before a zero-padded day, which 5.0
- * handed to the engine ("Saturday, 06 Mayis 2022": the first three letters are those of an English month).
- * Or it is a date without a year (see CAN_HIDE_MONTH).
+ * handed to the engine ("Monday, 05 Febr 2024": readDateText() knows the abbreviations of English names).
+ * Or it is a date without a year (see CAN_HIDE_MONTH), or what looks like a weekday is a timezone.
  *
  * @param {KkDate} kk
  * @param {string} date
@@ -53,8 +57,13 @@ function parseOtherText(kk, date, has_space) {
 	if (text !== date) {
 		return parseStringInput(kk, text);
 	}
-	const template = has_space ? TEXT_TEMPLATES.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
-	if (template === undefined || (template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date))) {
+	const templates = isDigitCode(date.charCodeAt(0)) ? TEXT_TEMPLATES : TEXT_TEMPLATES_WITH_WEEKDAY;
+	const template = has_space ? templates.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
+	const isLoose =
+		template === undefined ||
+		(template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date)) ||
+		(template === 'DD MMMM dddd' && ZONE_AT_END_REGEX.test(date));
+	if (isLoose) {
 		parseLooseText(kk, date);
 	} else {
 		kk.date = new Date(Number.NaN);
@@ -84,6 +93,8 @@ const TEXT_TIME_SUFFIX_REGEX = /,?\s([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 const TIME_AND_ZONE_REGEX = /^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*)$/iu;
 const MAX_TEXT_DATE_TIME_LENGTH = 128;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
+// The typographic apostrophe of "Aug ’24"
+const APOSTROPHE_REGEX = /’(?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
 const TEXT_DATE_FORMATS = new Set([
 	'DD MMMM YYYY',
@@ -122,7 +133,7 @@ function parseLooseText(kk, text) {
 		kk.date = new Date(Number.NaN);
 		return;
 	}
-	const read = readLooseText(text, source);
+	const read = readLooseText(text, source.indexOf('’') === -1 ? source : source.replace(APOSTROPHE_REGEX, "'"));
 	if (read !== null) {
 		assignDate(kk, text, read);
 		return;
@@ -131,7 +142,10 @@ function parseLooseText(kk, text) {
 	if (weekday !== null && (isValidDayName(weekday[1]) || isValidDayName(`${weekday[1]}.`))) {
 		// "Cuma 23 Ağustos 2024", "ven. 23 août 2024": like "Fri 23 August 2024"
 		parseStringInput(kk, text.replace(' ', ', '));
-		return;
+		if (!Number.isNaN(kk.date.getTime())) {
+			return;
+		}
+		// (or the word is the name of a month as well: "Kam. 2024" is June in Kinyarwanda)
 	}
 	kk.date = new Date(Number.NaN);
 	parseIrregularNames(kk, text);
@@ -144,27 +158,33 @@ function parseLooseText(kk, text) {
  */
 function readLooseText(text, source) {
 	let named = source;
-	let read = readDateText(named);
+	let read = readDateText(named, monthOfWord);
 	if (read === null) {
 		// "15th May 2024 08:00", then "18 Temmuz 1971 02:38 GMT"
 		named = withoutOrdinalSuffix(text) ?? text;
-		read = named === text ? null : readDateText(named);
+		read = named === text ? null : readDateText(named, monthOfWord);
 	}
 	if (read === null) {
 		named = withEnglishDate(text) ?? text;
-		read = named === text ? null : readDateText(named);
+		read = named === text ? null : readDateText(named, monthOfWord);
 	}
-	if (read === null) {
+	if (read !== null && read.months === 2 && (read.numbers.length === 2 || (read.lengths[0] <= 2 && !named.includes("'")))) {
+		// "mar, 2 jul 2024 10:30 GMT", "mar, 2 jul" (but neither "Mar, Jul 2024" nor "Mar, Jul '24")
+		named = withoutWeekday(named);
+		read = readDateText(named, monthOfWord);
+	}
+	const missing = read === null ? 'date' : missingDatePart(named, read);
+	if (missing === 'date') {
 		return null;
 	}
-	read.month = realMonth(named, read);
-	const missing = missingDatePart(named, read);
 	if (missing === 'year') {
 		read.day = read.numbers[0];
 		read.year = parseToday().year;
-		return read;
+	} else if (missing === 'day') {
+		read.day = 1;
+		read.year = fullYear(read.numbers[0]);
 	}
-	return missing === null ? read : null;
+	return read;
 }
 
 /**
@@ -227,10 +247,19 @@ function parseIrregularNames(kk, date) {
 	if (date.length > MAX_TEXT_DATE_TIME_LENGTH || !/\d/.test(date) || !TEXT_HAS_LETTER_REGEX.test(date)) {
 		return;
 	}
-	const template = IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date));
+	const template = IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date) && hasDayNameBehind(candidate, date));
 	if (template !== undefined) {
 		parseForcedTemplate(kk, date, template);
 	}
+}
+
+// Whether the weekday behind the month, in a template that has one there, is one (see isDayNameBehind)
+function hasDayNameBehind(template, date) {
+	if (template.startsWith('dddd') || !template.includes('dddd')) {
+		return true;
+	}
+	const { monthName, weekday } = parseTemplateFields(template, date);
+	return isDayNameBehind(weekday, monthName);
 }
 
 /**

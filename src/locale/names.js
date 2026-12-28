@@ -448,6 +448,31 @@ function isCommonMonth(monthName) {
 	return ownTable().months.has(folded) || common_table.get().months.has(folded);
 }
 
+// The common languages the engine has. The one that was found last is the first: texts of a language come in a row
+let common_languages = null;
+
+/**
+ * Whether one of the common languages or the global one has both names, or the weekday is English. A short name of a weekday
+ * is an everyday word in other languages: "St" is Wednesday in Czech, but "15 May St" a street.
+ *
+ * @param {string} monthName
+ * @param {string} dayName
+ * @returns {boolean}
+ */
+function haveCommonLanguage(monthName, dayName) {
+	const [month, day] = [foldName(monthName), foldName(dayName)];
+	const hasBoth = ({ months, weekdays }) => months.has(month) && weekdays.has(day);
+	if (languageTable('en').weekdays.has(day) || hasBoth(ownTable())) {
+		return true;
+	}
+	common_languages = common_languages ?? Object.keys(iso6391_languages).filter(isSupported);
+	const index = common_languages.findIndex((language) => hasBoth(languageTable(language)));
+	if (index > 0) {
+		common_languages.unshift(...common_languages.splice(index, 1));
+	}
+	return index !== -1;
+}
+
 /**
  * Whether a month or weekday name has the form a token formats (any language).
  *
@@ -600,6 +625,7 @@ module.exports = {
 	composed,
 	foldName,
 	isCommonMonth,
+	haveCommonLanguage,
 	prepareNames,
 	irregularNamesIn,
 	isNameOfForm,

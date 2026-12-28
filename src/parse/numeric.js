@@ -242,7 +242,8 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 				kk.detected_format = format_types['DD-MM-YYYY'];
 				return true;
 			}
-			if (probe4 === 45 && isValid(s, format_types['YYYY-DD-MM'])) {
+			// (a day the month does not have may be a month: like "04-31-2024", such a text is no date)
+			if (probe4 === 45 && isValid(s, format_types['YYYY-DD-MM']) && isRealDate(cc4(s, 0), cc2(s, 8), cc2(s, 5))) {
 				kk.date = localFromFields(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5), 0, 0, 0, 0);
 				kk.detected_format = format_types['YYYY-DD-MM'];
 				return true;

@@ -248,7 +248,7 @@ describe('Time Formatting and Parsing Tests', () => {
 			// kk_date overflow değerleri için hata fırlatmıyor, normal şekilde işliyor
 			expect(() => new kk_date('100:00:00').format('HH:mm:ss')).toThrow('Invalid Date'); // 100 % 24 = 4
 			expect(() => new kk_date('12:120:00').format('HH:mm:ss')).toThrow('Invalid Date'); // 120 dakika = 2 saat
-			expect(new kk_date('12:30:3600').format('HH:mm:ss')).toBe('12:30:00'); // 3600 saniye = 1 saat
+			expect(() => new kk_date('12:30:3600').format('HH:mm:ss')).toThrow('Invalid Date'); // 3600 saniye; 3600 yılı da değil
 		});
 
 		test('zero and negative time handling', () => {

@@ -1,20 +1,37 @@
 // What kk-date makes of the texts readDateText() reads: the parser it follows reads numeric dates month first,
-// takes every word that starts like an English month for it, and fills in whatever is missing.
+// takes every word that starts like an English month for it, skips words and signs, and fills in whatever is missing.
 
+const { isDigitCode } = require('../core/digits');
 const { isRealDate } = require('../calendar/fields');
-const { TIME_WORDS, isValidDayName, getMonthNumber } = require('../locale/names');
+const { TIME_WORDS, isValidDayName, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { namesWrongWeekday } = require('./weekday');
+const { month_numbers } = require('../../constants');
 
 // A numeric date with dots, dashes or spaces: after words and at most one time, "4.1.2024",
 // "04-01-24", "4. 1. 2024". Every quantifier is followed by characters it cannot match itself, so the
 // pattern runs in linear time.
-const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(]+)?)(\d{1,2})([\s.-]+)(\d{1,2})([\s.-]+)(\d{4}|\d{2})(?!\d)/;
-const MONTH_WORD_REGEX = /(?:^|[^\p{L}\p{M}])(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/iu;
-// Words that count as a month because of their first three letters, longer than an abbreviation
-const LONG_MONTH_WORD_REGEX = /(?:^|[^\p{L}\p{M}])((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[\p{L}\p{M}]+)/giu;
-const ENGLISH_MONTH_REGEX = /\b(?:january|february|march|april|june|july|august|september|october|november|december)\b/i;
-const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]?\s+/u;
+const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(]+)?)(\d{1,2})([\s.-]+)(\d{1,2})([\s.-]+)(\d{4}|\d{2})(?![\d:])/;
+const SHORTEST_DATE_LENGTH = '1.1.24'.length;
+const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
+const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
+const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
+// Date itself is the only one to write years with more than four digits: "Sat Sep 13 275760 00:00:00 GMT+0000 (…)"
+const DATE_OUTPUT_REGEX = /^[A-Z][a-z]{2}(?: [A-Z][a-z]{2} \d{2}|, \d{2} [A-Z][a-z]{2}) \d{5,6}(?: \d{2}:\d{2}:\d{2} GMT.*)?$/;
+// What can be between the name of a month and the number behind it: "Aug. 23", "Aug-23", "Aug '24"; in front of a year
+// also the "of" of the Romance languages, "marzo de 2024", "març del 2024"
+const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{4}(?!\d))/i;
+// Signs a date without a day or a year has nothing to do with: "May 5%", "#5 May"
+const OTHER_SIGN_REGEX = /[!-&*;-@]/;
+// "May 5-10", "Aug 23/24"
+const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
+// An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
+const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
+const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
+// No name of a weekday is longer than this
+const MAX_DAY_NAME_LENGTH = 64;
+// 14 hours, in seconds (see isValidUtcOffset in validate/dynamic.js)
+const MAX_OFFSET = 14 * 3600;
 
 /**
  * The year a 2-digit year stands for in a text without a template, as `Date` reads it ("1/4/24",
@@ -29,6 +46,9 @@ function fullYear(year) {
 
 // The text without comments in parentheses, which are skipped.
 function withoutComments(text) {
+	if (text.indexOf('(') === -1) {
+		return text;
+	}
 	let out = '';
 	let depth = 0;
 	for (const character of text) {
@@ -44,6 +64,104 @@ function withoutComments(text) {
 }
 
 /**
+ * The names of months a word can be: as it is written, an abbreviation without its period ("janv"), the genitive the
+ * Finnish names have in front of a day ("marraskuun 15."), and the name with its preposition ("de febrièr" in Occitan).
+ *
+ * @param {string} word
+ * @returns {string[]}
+ */
+function monthNamesOf(word) {
+	return /kuun$/i.test(word) ? [word.slice(0, -1)] : [word, `${word}.`, `de ${word}`];
+}
+
+// Whether a word is the name of a month in English, or the beginning of it ("Sept", "Febr")
+const isEnglishMonth = (word, month) => word === month_numbers[month] || ENGLISH_MONTHS[month - 1].startsWith(word.toLowerCase());
+
+/**
+ * The month of a word that starts with the first three letters of an English one, which is all readDateText()
+ * looks at. It is a month when it is the beginning of the English name or a name in another
+ * language, whichever month that is there: "marraskuu" is November in Finnish. "Marketing" is none.
+ *
+ * @param {string} word - may end with characters that are no letters ("Jan—2024")
+ * @param {number} english - 1-12, the month its first three letters stand for
+ * @returns {number} 1-12, or 0
+ */
+function monthOfWord(word, english) {
+	if (isEnglishMonth(word, english)) {
+		return english;
+	}
+	const words = word.match(WORD_REGEX);
+	if (words.length > 1) {
+		return 0; // "Jan–Mar"
+	}
+	if (words[0].length < word.length) {
+		return monthOfWord(words[0], english);
+	}
+	for (const name of monthNamesOf(word)) {
+		const month = getMonthNumber(name);
+		if (month !== 0) {
+			return month;
+		}
+	}
+	return 0;
+}
+
+/**
+ * @param {string} text
+ * @returns {boolean} whether one of its words is a month for readDateText()
+ */
+function hasMonth(text) {
+	const words = text.match(WORD_REGEX);
+	return (
+		words?.some((word) => {
+			const start = word.slice(0, 3).toLowerCase();
+			const english = start.length < 3 ? 0 : ENGLISH_MONTHS.findIndex((name) => name.startsWith(start)) + 1;
+			return english !== 0 && monthOfWord(word, english) !== 0;
+		}) === true
+	);
+}
+
+/**
+ * Whether a word is the name of a weekday in any language, also one that goes with a time ("ut" is Tuesday in Slovak).
+ *
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isDayName(word) {
+	return isValidDayName(word) !== false || (TIME_WORDS.has(word.toLowerCase()) && weekdaysOfName(word) !== 0);
+}
+
+const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`);
+
+const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
+
+/**
+ * Whether what is in front of a date is more than a weekday. That does not matter for a whole date
+ * ("Tarih: 04.01.2024"), but one with a part missing can be something else: "Version 1.2.10".
+ *
+ * @param {string} front - can have a time, with AM, PM or a timezone behind it, and end with the "de" of "de marso 12"
+ * @returns {boolean}
+ */
+function hasOtherWords(front) {
+	const plain = withoutComments(front);
+	const words = plain.match(WORD_REGEX);
+	if (words === null) {
+		return false;
+	}
+	if (words[words.length - 1] === 'de') {
+		words.pop();
+	}
+	const hasTime = /\d/.test(plain);
+	if (words.every((word) => (hasTime && TIME_WORDS.has(word.toLowerCase())) || isDayNameInFront(word))) {
+		return false;
+	}
+	// a name of several words: "segunda-feira", "Thứ Hai"
+	return plain.length > MAX_DAY_NAME_LENGTH || !isDayNameInFront(plain.replace(/^[\s.,]+|[\s.,]+$/g, ''));
+}
+
+const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padStart(4, '0')}`;
+
+/**
  * readDateText() reads a numeric date month first whatever separates its parts. kk-date reads it day
  * first unless it is written with slashes, as in its own templates (DD.MM.YYYY, DD-MM-YYYY): such a
  * date is handed over as "month/day/year", the rest of the text (time, zone) unchanged. A date that
@@ -53,132 +171,205 @@ function withoutComments(text) {
  * @returns {string|null} null for a date that would be misread and nobody writes that way
  */
 function dayFirstText(text) {
-	const source = text.indexOf('(') === -1 ? text : withoutComments(text);
+	if (text.length < SHORTEST_DATE_LENGTH) {
+		return text; // "2024"
+	}
+	let digits = 0;
+	let code = text.charCodeAt(0);
+	while (code >= 48 && code <= 57) {
+		code = text.charCodeAt(++digits);
+	}
+	if (digits > 0 && (code === 47 || (code !== 40 && text.charCodeAt(digits + 1) >= 65))) {
+		return text; // "4/1/2024", "4-Jan-24"
+	}
+	const source = withoutComments(text);
 	const match = DAY_FIRST_REGEX.exec(source);
 	if (match === null) {
 		return text;
 	}
+	let before = match[1];
+	const isShortYear = match[6].length === 2;
+	const year = isShortYear ? fullYear(+match[6]) : +match[6];
+	const rest = source.slice(match[0].length);
+	if (before !== '') {
+		const weekday = FIRST_WORD_REGEX.exec(source);
+		if (weekday !== null && isValidDayName(weekday[1])) {
+			// a weekday says nothing new, and in some languages it is a month in another one ("mar")
+			before = before.slice(weekday[0].length);
+		}
+		if (hasMonth(before)) {
+			return text;
+		}
+		const hasSpaces = match[3].trim() === '' && match[5].trim() === '';
+		const lastWord = before.lastIndexOf(' ', before.length - 2) + 1;
+		const month = hasSpaces && before.endsWith(' ') ? getMonthNumber(`${before.slice(lastWord)}${match[2]}`) : 0;
+		if (month !== 0) {
+			// Vietnamese numbers its months: "tháng 1 5 2024" is 5 January
+			before = before.slice(0, lastWord);
+			return isRealDate(year, month, +match[4]) ? `${before}${withSlashes(year, month, +match[4])}${rest}` : null;
+		}
+		if ((hasSpaces || isShortYear) && hasOtherWords(match[1])) {
+			return null; // "Flat 1 5 2024", "Version 1.2.10"
+		}
+	}
 	const day = +match[2];
 	const month = +match[4];
-	const year = match[6].length === 2 ? fullYear(+match[6]) : +match[6];
 	if (!isRealDate(year, month, day)) {
 		if (day > 31) {
 			return text; // "99.12.31" can only start with the year
 		}
 		// "12-25-2024" can only be month first, but "04-31-2024" is no date in any order, and "12.30.45" is
 		// rather a time than December 30, 2045
-		const isTime = match[6].length === 2 && match[3].includes('.');
+		const isTime = isShortYear && match[3].includes('.');
 		return !isTime && isRealDate(year, day, month) ? text : null;
 	}
-	if (year < 100) {
-		return null; // (the years 0-99 would become 1950-2049)
-	}
-	let before = match[1];
-	const word = FIRST_WORD_REGEX.exec(before);
-	if (word !== null && isValidDayName(word[1])) {
-		// a weekday says nothing new, and in some languages it starts like a month ("Marți")
-		before = before.slice(word[0].length);
-	}
-	if (MONTH_WORD_REGEX.test(before)) {
-		return text;
-	}
-	return `${before}${month}/${day}/${String(year).padStart(4, '0')}${source.slice(match[0].length)}`;
+	// (the years 0-99 would become 1950-2049)
+	return year < 100 ? null : `${before}${withSlashes(year, month, day)}${rest}`;
 }
 
 /**
- * The month of a text with a month name. readDateText() reads it from the first three letters of a word:
- * "marraskuu", Finnish for November, is March for it.
+ * A text without the weekday it starts with, for one that has two names of months: "mar" is also Tuesday in
+ * Spanish ("mar, 2 jul 2024").
  *
  * @param {string} text
- * @param {DateText} read
- * @returns {number} 1-12
+ * @returns {string} the same text when its first word is no weekday
  */
-function realMonth(text, read) {
-	if (read.monthLength <= 3 || ENGLISH_MONTH_REGEX.test(text)) {
-		return read.month; // no month name, or an English one
-	}
-	let month = 0;
-	for (const [, word] of text.matchAll(LONG_MONTH_WORD_REGEX)) {
-		month = monthOfWord(word); // the last one counts
-	}
-	return month === 0 ? read.month : month;
+function withoutWeekday(text) {
+	const word = FIRST_WORD_REGEX.exec(text);
+	return word !== null && isDayNameInFront(word[1]) ? text.slice(word[0].length) : text;
 }
 
-// The longest name of a month Intl has is 30 characters long (in Makonde)
-const MAX_MONTH_NAME_LENGTH = 40;
-
 /**
- * The month a word names, also with an ending ("marraskuun").
+ * Whether a text is a year, or a year with the number of a month, and nothing else: "2024", "2024-05", "2024/5". With a dot,
+ * the year has to be one of the formats with dots, YYYY.MM.DD ("2024.05"): "1250.10" is an amount.
  *
- * @param {string} word
- * @returns {number} 1-12, or 0
+ * @param {string} text
+ * @param {DateText} read - one or two numbers
+ * @returns {boolean}
  */
-function monthOfWord(word) {
-	for (let length = Math.min(word.length, MAX_MONTH_NAME_LENGTH); length > 3; length--) {
-		const month = getMonthNumber(word.slice(0, length));
-		if (month !== 0) {
-			return month;
-		}
+function isYearOrMonth(text, { numbers, lengths }) {
+	const length = numbers.length === 1 ? 4 : 5 + lengths[1];
+	const plain = text.length === length ? text : withoutComments(text).trim();
+	if (lengths[0] !== 4 || numbers[0] < 100 || lengths[1] > 2 || plain.length !== length) {
+		return false;
 	}
-	return 0;
+	const separator = plain.charAt(4);
+	return separator === '' || separator === '-' || separator === '/' || (separator === '.' && numbers[0] >= 1700 && numbers[0] < 2200);
 }
 
 /**
  * What the date of a text lacks. readDateText() completes whatever is missing, like `Date`: a lone "5" is
- * May 1, 2001, "Jan 15" is in 2001, "12:60" is 1960, and it skips words it does not know ("Agustos 2024" is
- * January 1, 2024).
+ * May 1, 2001, "Jan 15" is in 2001, "12:60" is 1960, and it skips what it does not know ("Agustos 2024" and
+ * "$ 2024" are January 1, 2024, "May contain 5%" is May 5).
  *
  * @param {string} text - after dayFirstText()
- * @param {DateText} read
- * @returns {string|null} null when the text names a date (at least a year); 'year' for a month name
- * and a day; 'date' when it names none, or none that can be trusted
+ * @param {DateText} read - of this text, with monthOfWord()
+ * @returns {string|null} null when the text names a date (at least a year); 'year' for the name of a month and a
+ * day, 'day' for one and a year with an apostrophe; 'date' when it names none, or none that can be trusted
  */
-function missingDatePart(text, { iso, numbers, lengths, monthLength }) {
-	if (iso) {
+function missingDatePart(text, read) {
+	if (read.iso) {
 		return null;
 	}
+	const { month, start, numbers, lengths, months, monthIndex, monthStart, monthLength } = read;
 	const count = numbers.length;
 	const first = numbers[0];
-	const named = monthLength > 0;
-	// Days and months have one or two digits, years two or four; more only after a month name, as Date
-	// itself prints them ("Sat Sep 13 275760"). "0023" would be 2023.
-	if (lengths.some((length, i) => length === 3 || (length === 4 && numbers[i] < 100) || (length > 4 && !named))) {
-		return 'date';
+	if (months === 0 && count < 3) {
+		return isYearOrMonth(text, read) ? null : 'date';
 	}
-	if (named) {
-		if (count > 2) {
+	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
+		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90"
+	}
+	if (months === 1 && monthIndex === 0) {
+		const end = monthStart + monthLength;
+		const isNext = text.charCodeAt(end) === 32 && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
+		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(withoutComments(text.slice(end)))) {
+			return 'date'; // "You may pay 20", "Marion, IN 46952"
+		}
+	}
+	// Days and months have one or two digits, years two or four ("0023" would be 2023). The order is that of setDate()
+	// in date-text.js; a single number of up to two digits is a day.
+	const isDay = first >= 1 && first <= 31;
+	const isPart = count === 1;
+	const yearIndex = isPart ? (lengths[0] > 2 ? 0 : -1) : isDay ? count - 1 : 0;
+	for (let i = 0; i < count; i++) {
+		const length = lengths[i];
+		if (i === yearIndex ? length !== 2 && (length !== 4 || numbers[i] < 100) && !DATE_OUTPUT_REGEX.test(text) : length > 2) {
 			return 'date';
 		}
-		if (count === 1 && lengths[0] <= 2) {
-			return first >= 1 && first <= 31 ? 'year' : 'date'; // ("January 32" is not January 2032)
-		}
-		return null;
 	}
-	if (count === 3) {
+	if (months === 0 && isDay && first <= 12 && numbers[1] <= 12 && !text.includes('/')) {
 		// Without slashes, a day and a month that could have been swapped are left only when
 		// dayFirstText() did not recognize the spelling ("11Z10.2023").
-		return lengths[0] <= 2 && first <= 12 && numbers[1] <= 12 && !text.includes('/') ? 'date' : null;
+		return 'date';
 	}
-	if (count === 2) {
-		return lengths[0] === 4 ? null : 'date'; // "2024/05" is a month, "1/15" and "99/05" are no dates
+	if (months === 1 && !isPart && monthIndex === 2 * yearIndex) {
+		return 'date'; // the year is between the month and the day ("Mart 1250.10") or the day and the month ("5-10 May")
 	}
-	if (count !== 1 || lengths[0] !== 4) {
-		return 'date'; // a lone number is only a year when it is written like one
+	if (isPart) {
+		return start > 0 && hasOtherWords(text.slice(0, start)) ? 'date' : missingInPart(text, read);
 	}
-	const words = withoutComments(text).match(WORD_REGEX);
-	return words === null || words.every((word) => TIME_WORDS.has(word.toLowerCase())) ? null : 'date';
+	if (lengths[yearIndex] === 2) {
+		// Not a date: two days ("May 5-10"), and an apostrophe in front of another number ("'24 Aug 23")
+		const isMistaken = months === 1 && monthIndex === 0 && TWO_DAYS_REGEX.test(text);
+		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
+		const isOther = isMistaken || (marked !== null && +marked[1] !== numbers[yearIndex]);
+		return isOther || (start > 0 && hasOtherWords(text.slice(0, start))) ? 'date' : null;
+	}
+	if (start === 0) {
+		return null;
+	}
+	if (months === 0) {
+		// (numbers between spaces need no other word to be something else: "Room 2024 5 6")
+		return THREE_NUMBERS_REGEX.test(text.slice(start)) && hasOtherWords(text.slice(0, start)) ? 'date' : null;
+	}
+	// "mar" is also Tuesday in Spanish and other languages: "ene 2 mar 2024" is in January. (A front that is a weekday as
+	// well, like "Sen" in Indonesian, is tried as one after this.)
+	const isTuesday = month === 3 && monthLength === 3 && monthIndex === 1 && WORD_AT_END_REGEX.test(text.slice(0, start));
+	return isTuesday && text.slice(0, start).match(WORD_REGEX).some(isMonthName) ? 'date' : null;
 }
 
 /**
- * Whether the date a text names exists (30 February does not) and is on the weekday it names.
+ * missingDatePart() for the name of a month and one number.
+ *
+ * @param {string} text
+ * @param {DateText} read
+ * @returns {string|null}
+ */
+function missingInPart(text, { month, numbers, lengths, monthStart, monthLength }) {
+	if (OTHER_SIGN_REGEX.test(withoutComments(text))) {
+		return 'date';
+	}
+	if (lengths[0] > 2) {
+		return null; // "May 2024"
+	}
+	if (text.includes("'") && APOSTROPHE_REGEX.test(text)) {
+		return lengths[0] === 2 ? 'day' : 'date'; // "Aug '24"
+	}
+	if (numbers[0] < 1 || numbers[0] > 31) {
+		return 'date'; // ("January 32" is not January 2032)
+	}
+	// Without a year, only names of the common languages and the global one count (see isCommonMonth)
+	const word = text.slice(monthStart, monthStart + monthLength);
+	return isEnglishMonth(word, month) || word.match(WORD_REGEX).every((name) => monthNamesOf(name).some(isCommonMonth)) ? 'year' : 'date';
+}
+
+/**
+ * Whether the date a text names exists (30 February does not), is on the weekday it names, and has an offset a
+ * timezone can have: at most 14 hours, like in isValid().
  *
  * @param {string} text - as it was written
  * @param {DateText} read
  * @returns {boolean}
  */
-function namesRealDate(text, { iso, numbers, year, month, day }) {
-	// (a 0 in front is neither a day nor a month, and nobody writes the year 2000 like that)
-	return (iso || numbers[0] !== 0) && isRealDate(year, month, day) && !namesWrongWeekday(withoutComments(text), year, month, day);
+function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes }) {
+	if (offset !== null && (Math.abs(offset) > MAX_OFFSET || offsetMinutes > 59)) {
+		return false;
+	}
+	// (a 0 in front is neither a day nor a month, and nobody writes the year 2000 like that, except in "Aug '00")
+	return (
+		(iso || numbers.length === 1 || numbers[0] !== 0) && isRealDate(year, month, day) && !namesWrongWeekday(withoutComments(text), year, month, day)
+	);
 }
 
-module.exports = { fullYear, dayFirstText, realMonth, missingDatePart, namesRealDate };
+module.exports = { fullYear, isDayName, dayFirstText, monthOfWord, withoutWeekday, missingDatePart, namesRealDate };

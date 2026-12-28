@@ -373,7 +373,6 @@ describe('a text that does not name a full date is not completed by the engine',
 			['May 2024', '2024-05-01 00:00'],
 			['May, 2024', '2024-05-01 00:00'],
 			['Wed May 2024', '2024-05-01 00:00'],
-			['2024 10:30', '2024-01-01 10:30'],
 			// the engine skips comments in parentheses, also nested ones
 			['(yearly) 2024', '2024-01-01 00:00'],
 			['2024 (a (b) c)', '2024-01-01 00:00'],
@@ -479,4 +478,580 @@ describe('the parse cache and the global timezone see the same dates', () => {
 		const read = runInZone('America/New_York', "kk_date.setTimezone('Europe/Istanbul'); return new kk_date('10.3.2024, 02:30').toISOString();");
 		expect(read).toBe('2024-03-09T23:30:00.000Z');
 	});
+});
+
+// README: "A text that is no date throws, also where Date would make one up". Date takes every word that starts
+// with the first three letters of an English month for that month, and skips words, signs and numbers it cannot use.
+describe('texts that are no dates', () => {
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).format('YYYY-MM-DD HH:mm');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	// with and without strict; the same list back when every text is rejected
+	const rejected = (texts) => texts.filter((text) => read(text) === 'Invalid Date' && read(text, { strict: true }) === 'Invalid Date');
+	const expectRejected = (texts) => {
+		expect(texts.map((text) => `${text}: ${read(text)}, strict: ${read(text, { strict: true })}`)).toEqual(
+			texts.map((text) => `${text}: Invalid Date, strict: Invalid Date`),
+		);
+	};
+	const expectRead = (rows) => {
+		for (const [text, expected] of rows) {
+			for (const options of [undefined, { strict: true }]) {
+				expect(`${text} ${read(text, options)}`).toBe(`${text} ${expected}`);
+			}
+		}
+	};
+	const YEAR = new Date().getFullYear();
+
+	// words of several languages, none of them a month
+	const NO_MONTHS = [
+		'Marathon Marketing Market Marktstraße Marienplatz Marion Mareşal Marriott Marlboro Maraş Mardin Marmara March4 Marche',
+		'Mayor Maybe Mayonnaise Mayday Mayıslar Junior Junction Juniper Julian Julius Jules Jülich Janitor Jane Janus Janissary',
+		'Augusta1 Augustin Auguste Augment Apricot Aprikose Aproksimasyon Aprime Septic Septum September2 Sepet Separat',
+		'Octopus October5 Octagon Octave Novak Novelty Novato Nova Novembers Decision Decimal Deck Decatur Dec4 December1',
+		'Febrile Febru4 Junuary Januray Marhc Agust Decmber Marrask',
+	]
+		.join(' ')
+		.split(' ')
+		.filter((word) => /^\p{L}+$/u.test(word));
+
+	test.each([
+		['a year', (word) => `${word} 2024`],
+		['a day', (word) => `${word} 12`],
+		['a day behind a dash', (word) => `${word}-12`],
+		['a day and a year', (word) => `${word} 5, 2024`],
+		['a day and a year, no comma', (word) => `${word} 5 2024`],
+		['a day in front', (word) => `15 ${word}`],
+		['a day in front and a year', (word) => `15 ${word} 2024`],
+		['a day in front and a short year', (word) => `15 ${word} 24`],
+		['a day in front and a time', (word) => `15 ${word} 14:30`],
+		['a weekday and a zero-padded day in front', (word) => `Monday, 05 ${word} 2024`],
+		['a year in front', (word) => `2024 ${word} 15`],
+		['another word', (word) => `the ${word} 5`],
+		['a time and a timezone', (word) => `15 ${word} 2024 14:30 GMT`],
+		['a year and a month', (word) => `${word} 2024-5`],
+		['a number with decimals', (word) => `${word} 1250.10`],
+		['a real month and a day', (word) => `15 May ${word}`],
+		['a real date', (word) => `15 May ${word}, 2024`],
+		['a whole date in front', (word) => `15 May 2024 ${word}`],
+	])('a word that starts like a month, and %s', (_, sentence) => {
+		const texts = NO_MONTHS.map(sentence);
+		expect(rejected(texts)).toEqual(texts);
+		expect(texts.length).toBeGreaterThan(50);
+	});
+
+	test('a word in front of a whole date is still skipped, also when it starts like a month', () => {
+		expectRead([
+			['Hello, 15 May 2024', '2024-05-15 00:00'],
+			['Marketing, 15 May 2024', '2024-05-15 00:00'],
+			['Decision: May 15, 2024 14:30', '2024-05-15 14:30'],
+			['Tarih: 04.01.2024', '2024-01-04 00:00'],
+			['Market: 04.01.2024', '2024-01-04 00:00'],
+			['Junior 2024/01/15', '2024-01-15 00:00'],
+			['Mardi, January 2, 2024', '2024-01-02 00:00'],
+		]);
+	});
+
+	test('names of months and their abbreviations are months', () => {
+		// Date itself is asked: it reads all of these texts
+		let count = 0;
+		for (const name of MONTHS) {
+			for (let length = 3; length <= name.length; length++) {
+				for (const word of [name.slice(0, length), name.slice(0, length).toUpperCase(), `${name.slice(0, length)}.`]) {
+					for (const text of [`${word} 5, 2024`, `${word} 2024`, `5 ${word} 2024 14:30 GMT`]) {
+						expect(`${text} ${new kk_date(text).getTime()}`).toBe(`${text} ${new Date(text).getTime()}`);
+						count++;
+					}
+				}
+			}
+		}
+		expect(count).toBe(9 * MONTHS.reduce((sum, name) => sum + name.length - 2, 0));
+		expectRead([
+			['janvier 5, 2024', '2024-01-05 00:00'],
+			['janv 5, 2024', '2024-01-05 00:00'], // (French "janv." without its period)
+			['Mayıs 5, 2024', '2024-05-05 00:00'],
+			['Julio 5, 2024', '2024-07-05 00:00'],
+			['Augustus 2024', '2024-08-01 00:00'],
+			['marraskuun 5, 2024', '2024-11-05 00:00'],
+			['de febrièr 5, 2024', '2024-02-05 00:00'], // (what format() prints in Occitan)
+			['Sept—2024', '2024-09-01 00:00'], // (V8 takes the dash for a letter)
+			['August—5', `${YEAR}-08-05 00:00`],
+		]);
+	});
+
+	test('without a year, the month of a rare language is only read when it is the global one', () => {
+		// (as documented in the Formatting Guide; "maris" is March in Hausa, "marsi" in Zarma)
+		expectRejected(['Janairu 5', 'Maris 12', 'Marsi 23']);
+		expectRead([['Janairu 5, 2024', '2024-01-05 00:00']]);
+		kk_date.config({ locale: 'ha' });
+		expectRead([
+			['Janairu 5', `${YEAR}-01-05 00:00`],
+			['Maris 12', `${YEAR}-03-12 00:00`],
+		]);
+		// (what Intl prints for a month and a day in Occitan)
+		kk_date.config({ locale: 'oc' });
+		expectRead([['de març 23', `${YEAR}-03-23 00:00`]]);
+	});
+
+	test('months of several words, one of which looks like an English month, in their own language', () => {
+		// "Dwe mar Achiel" is January in Luo
+		const wrong = [];
+		const counts = { read: 0, invalid: 0 };
+		for (const locale of ['luo', 'mua', 'sbp', 'ga', 'vi']) {
+			kk_date.config({ locale });
+			for (let month = 0; month < 12; month++) {
+				for (const template of ['MMMM YYYY', 'DD MMMM YYYY', 'DD MMMM', 'dddd, DD MMMM YYYY', 'DD MMMM YYYY HH:mm', 'MMMM D, YYYY', 'MMMM D']) {
+					const day = template.includes('D') ? 9 : 1;
+					const text = new kk_date(new Date(YEAR, month, day)).format(template);
+					const result = read(text);
+					counts[result === 'Invalid Date' ? 'invalid' : 'read']++;
+					if (result !== 'Invalid Date' && result !== `${YEAR}-${pad(month + 1)}-${pad(day)} 00:00`) {
+						wrong.push(`${locale} ${text}: ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		// the first five of the templates
+		expect(counts.read).toBeGreaterThanOrEqual(5 * 5 * 12);
+	});
+
+	test('an abbreviation that is a month and a weekday of rare languages', () => {
+		expectRejected(['Kam. 2024']);
+		kk_date.config({ locale: 'rw' }); // (Kinyarwanda: June)
+		expectRead([['Kam. 2024', '2024-06-01 00:00']]);
+	});
+
+	test('a cached date of the global language is not used with another one', () => {
+		try {
+			kk_date.caching({ status: true });
+			const texts = ['Janairu 5', '15 Janairu 2024 Lit'];
+			for (let round = 0; round < 2; round++) {
+				kk_date.config({ locale: 'ha' });
+				expect(texts.map((text) => read(text, { strict: true }))).toEqual([`${YEAR}-01-05 00:00`, '2024-01-15 00:00']);
+				kk_date.config({ locale: 'en' });
+				expect(texts.map((text) => read(text, { strict: true }))).toEqual(['Invalid Date', 'Invalid Date']);
+			}
+		} finally {
+			kk_date.caching({ status: false });
+		}
+	});
+
+	test('in an engine that has only English names, a name of another language is no month', () => {
+		// (Finnish "marraskuu" is November, and starts like March)
+		const TEXTS = [
+			'marraskuu 2024',
+			'marraskuu 15, 2024',
+			'15 marraskuu 2024 14:30 GMT',
+			'Monday, 05 marraskuu 2024',
+			'Mayrnt 2024',
+			'martes, enero 2, 2024',
+			'tháng 1 5 2024',
+			'19 Mayıs Mahallesi',
+			'May 5, 2024',
+			'Sept 5, 2024',
+		];
+		const out = runInZone(
+			'UTC',
+			`return [undefined, { strict: true }].map((options) => ${JSON.stringify(TEXTS)}.map((text) => {
+				try { return new kk_date(text, options).format('YYYY-MM-DD'); } catch (error) { return error.message; }
+			}));`,
+			undefined,
+			"Intl.DateTimeFormat.supportedLocalesOf = (locales) => [].concat(locales).filter((locale) => locale.startsWith('en'));",
+		);
+		const expected = [...Array(8).fill('Invalid Date'), '2024-05-05', '2024-09-05'];
+		expect(out).toEqual([expected, expected]);
+	});
+
+	test('the number has to belong to the month', () => {
+		expectRejected([
+			'May contain 5%',
+			'It may take 10',
+			'You may pay 20',
+			'We march at 10',
+			'You march 10',
+			'Jan Novak 1984',
+			'April Smith 12',
+			'August Wilhelm 5, 2024',
+			'May the 5, 2024',
+			'marzo de 5',
+			'Mart %20',
+			'%20 Mart',
+			'Mart: 20',
+			'Mart = 20',
+			'August #5',
+			'May 5%',
+			'May 5!',
+			'Bruno Mars 2024',
+			'Migros Mart 12',
+			'Stadyum 19 Mayıs',
+			'5-10 May',
+			// (no notation has the year between the month and the day: these are an amount, two years, a plate)
+			'Mart 1250.10',
+			'May 2024-25',
+			'APR 5301-30',
+			'15 2024 May',
+			'May 5-10',
+			'Aug 23/24',
+		]);
+		expectRead(
+			[
+				['Jan 15', `${YEAR}-01-15 00:00`],
+				['Jan. 15', `${YEAR}-01-15 00:00`],
+				['Jan-15', `${YEAR}-01-15 00:00`],
+				['Jan (the first month) 15, 2024', '2024-01-15 00:00'],
+				['January, 15 2024', '2024-01-15 00:00'],
+				['marzo de 2024', '2024-03-01 00:00'], // (what Intl prints in Spanish, and in Catalan)
+				['març del 2024', '2024-03-01 00:00'],
+				['May-5-10', '2010-05-05 00:00'],
+				['May 5, 10', '2010-05-05 00:00'],
+				['15/Jan/2024', '2024-01-15 00:00'],
+				['Fri Aug 23 14:30:00 UTC 2024', '2024-08-23 14:30'],
+			].map(([text, expected]) => [text, text.includes('UTC') ? new kk_date('2024-08-23T14:30:00Z').format('YYYY-MM-DD HH:mm') : expected]),
+		);
+	});
+
+	test('the word behind a day and a month has to be a weekday', () => {
+		// Turkish streets, squares, schools and stops
+		expectRejected([
+			'19 Mayıs Mahallesi',
+			'15 Temmuz Meydanı',
+			'29 Ekim Bulvarı',
+			'23 Nisan İlkokulu',
+			'30 Ağustos Caddesi',
+			'10 Kasım Parkı',
+			'19 Mayıs 2024 Mahallesi',
+			'15 Temmuz Meydanı 14:30',
+			'15 Temmuz Meydanı, 2024',
+			'14 juillet Paris',
+			'12 may be',
+			'15 May Street',
+			'15 May meeting',
+			'15 May meeting 14:30',
+			'15 May meeting, 2024',
+			'15 May meeting 2024',
+			// weekdays in another language than that of the month ("sk" in Lithuanian, "st" in Czech, "so" in German, "to" in Finnish)
+			'15 Temmuz Sk',
+			'15 May St',
+			'15 May St, 2024',
+			'15 May St 2024',
+			'12 may so',
+			'12 May so.',
+			'15 May 2024 to',
+			'15 January PM',
+		]);
+		const names = [];
+		for (const locale of ['en', 'tr', 'de', 'fr', 'pt', 'vi', 'he', 'ru', 'ar', 'el']) {
+			for (const weekday of ['long', 'short']) {
+				names.push(new Intl.DateTimeFormat(locale, { weekday }).format(new Date(YEAR, 0, 15)));
+			}
+		}
+		for (const name of names.filter((name) => !/^[a-z]{1,3}\.?$/i.test(name))) {
+			expect(`${name} ${read(`15 January ${name}`)}`).toBe(`${name} ${YEAR}-01-15 00:00`);
+		}
+		for (const text of [
+			'15 Ocak Pzt',
+			'15 januari ma',
+			'15 Januar Mo',
+			'15 ledna po',
+			'15 janvier lun.',
+			'15 janeiro segunda-feira',
+			'15 January Mon',
+			'15 januára ut', // (Tuesday in Slovak, and Universal Time)
+		]) {
+			expect(`${text} ${read(text)}`).toBe(`${text} ${YEAR}-01-15 00:00`);
+		}
+		expect(read('15 Ocak Pazartesi, 2024', { strict: true })).toBe('2024-01-15 00:00');
+		// (English names go with months of every language; Intl has no others in some of them)
+		expect(read('23 نوامبر 2024 Sat', { strict: true })).toBe('2024-11-23 00:00');
+		// (a short name in letters no everyday word of another language has: Kazakh)
+		expect(read('15 қаңтар 2024 дс', { strict: true })).toBe('2024-01-15 00:00');
+		expect(read('15 Ocak Salı, 2024', { strict: true })).toBe('Invalid Date'); // it was a Monday
+	});
+
+	test('a year has two or four digits, more only in the notations of Date', () => {
+		expectRejected([
+			'Marion, IN 46952',
+			'Augusta, GA 30901',
+			'April 90210',
+			'May 5, 12024',
+			'5 May 20245',
+			'Aug 23 275760',
+			// one digit: rather a version, a section or a dimension
+			'10.15.7',
+			'1/2/3',
+			'3/4/5',
+			'1.2.3',
+			'Jan 5 3',
+			'5 Jan 3',
+			'5 Jan 3 14:30',
+			'1/2/3 14:30',
+			'0/01-24',
+		]);
+		for (const ms of [8.64e15, Date.UTC(12024, 1, 3)]) {
+			const date = new Date(ms);
+			const texts = [date.toString(), date.toUTCString(), date.toDateString()];
+			expect(texts.map((text) => new Date(new kk_date(text).getTime()).getUTCFullYear())).toEqual(Array(3).fill(date.getUTCFullYear()));
+			expect(texts.slice(0, 2).map((text) => new kk_date(text, { strict: true }).getTime())).toEqual([ms, ms]);
+		}
+	});
+
+	test('two numbers are a year and a month only as YYYY-MM and YYYY/MM, alone', () => {
+		expectRejected([
+			'1250.10',
+			'1250,10',
+			'$1250.10',
+			'TL 1250.10',
+			'1250.10 TL',
+			'€ 1250,10',
+			'1000.5',
+			'9999.9',
+			'Invoice 1234-5',
+			'ISO 8601-1',
+			'DIN 5008-1',
+			'ABC-1234-12',
+			'Foo 2024 5',
+			'TL 2024.10',
+			'2024 5',
+			'2024 05',
+			'2024 - 5',
+			'2024,05',
+			'2024-05!',
+			'2024/012',
+			'2024-0005',
+			'10:30 2024-05',
+			'2024-05 10:30',
+		]);
+		for (let month = 1; month <= 12; month++) {
+			const expected = `2024-${pad(month)}-01 00:00`;
+			expectRead(
+				[`2024-${pad(month)}`, `2024-${month}`, `2024/${pad(month)}`, `2024/${month}`, ` 2024/${month} (month)`].map((text) => [text, expected]),
+			);
+		}
+		// every amount of 1000.00 to 9999.99: the years kk-date's own formats with dots know stay (as "2024.05")
+		const dates = [];
+		for (let cents = 100000; cents < 1000000; cents += 101) {
+			const text = (cents / 100).toFixed(2);
+			for (const amount of [text, text.replace('.', ','), `$${text}`, `${text} TL`, `TL ${text}`]) {
+				if (read(amount) !== 'Invalid Date') {
+					dates.push(amount);
+				}
+			}
+		}
+		expect(dates.filter((text) => !/^(1[7-9]|2[01])\d\d\.(0[1-9]|1[0-2])$/.test(text))).toEqual([]);
+	});
+
+	test('a year is only a date alone', () => {
+		expectRejected([
+			'Est. 2024',
+			'EST 2024',
+			'AM 2024',
+			'PM 2024',
+			'2024 PM',
+			'$ 2024',
+			'#2024',
+			'2024 %',
+			'2024!',
+			'"2024"',
+			'-2024',
+			'2024-',
+			'2024.',
+			'No. 2024',
+			'2024 GMT',
+			// (these seconds do not exist, and were a year)
+			'10:15:2024',
+			'08:00:1999',
+			'12:30:3600',
+			'5 Jan 12:30:3600',
+			'12:30:90 5 Jan',
+			'May 10:15:2024',
+			'1/2 10:15:2024',
+			'5 Jan 10:2024',
+			'12:30 2024',
+			'2024 10:30',
+		]);
+		expectRead([
+			['2024', '2024-01-01 00:00'],
+			[' 2024\n', '2024-01-01 00:00'],
+			['(yearly) 2024', '2024-01-01 00:00'],
+			['2024 (a (b) c)', '2024-01-01 00:00'],
+		]);
+	});
+
+	test('a text with two months names no day', () => {
+		expectRejected([
+			'Jan - Mar 2024',
+			'Jan/Mar 2024',
+			'Jan-Mar 2024',
+			'January March 2024',
+			'Jan–Mar 2024',
+			'May - Jun 5 2024',
+			'Mar - Jul 2 2024',
+			'Mar Jul 2024',
+			'Mar, Jul 2024',
+			"Mar, Jul '24",
+			'Mar - Jul 2',
+			'5 May - June 2024',
+			'Jan Jan 2024',
+			'May 5 May 2024',
+			'15 May 2024 June',
+		]);
+		// "mar" is Tuesday in Spanish, French, Italian and Romanian. 5 March 2024 and 2 July 2024 were ones
+		expectRead([
+			['mar, mar 5, 2024', '2024-03-05 00:00'],
+			['mar., mars 5, 2024', '2024-03-05 00:00'],
+			['mar 5 mar 2024', '2024-03-05 00:00'],
+			['mar 2 jul 2024', '2024-07-02 00:00'],
+			['Mar, 2 Jul 2024 10:30', '2024-07-02 10:30'],
+			['Mar Jul 2 2024', '2024-07-02 00:00'],
+			['Sen Mar 4 2024', '2024-03-04 00:00'], // (Monday in Indonesian, and September in Azeri)
+			['Sen 4 Mar 2024', '2024-03-04 00:00'],
+			['mar, 2 jul', `${YEAR}-07-02 00:00`],
+			['Mar, Jul 2', `${YEAR}-07-02 00:00`],
+		]);
+		expect(new kk_date('Mar, 2 Jul 2024 10:30:00 GMT').toISOString()).toBe('2024-07-02T10:30:00.000Z');
+	});
+
+	test('an apostrophe marks a year', () => {
+		expectRead([
+			["Aug '24", '2024-08-01 00:00'],
+			["August '24", '2024-08-01 00:00'],
+			['August ’24', '2024-08-01 00:00'],
+			["Aug. '99", '1999-08-01 00:00'],
+			["Aug '00", '2000-08-01 00:00'],
+			["23 August '24", '2024-08-23 00:00'],
+			["Aug 23 '24", '2024-08-23 00:00'],
+			["Aug 23, '24 14:30", '2024-08-23 14:30'],
+			["8/23/'24", '2024-08-23 00:00'],
+			['Aug-24', `${YEAR}-08-24 00:00`], // (no apostrophe: a day)
+			['Aug 24', `${YEAR}-08-24 00:00`],
+		]);
+		// in front of the day, where Date takes it for the day
+		expectRejected(["'24 Aug 23", "Aug '24 23", "'10/1/24", "Aug '5"]);
+	});
+
+	test('a weekday that starts like a month, and the month in front of the day', () => {
+		const wrong = [];
+		const counts = { en: 0, others: 0 };
+		for (const language of ['en', 'es', 'fr', 'it', 'ro', 'fil', 'ca', 'gl', 'sq', 'pt', 'de', 'tr', 'vi']) {
+			const names = (options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });
+			const formats = ['long', 'short'].map((style) => [names({ weekday: style }), names({ month: style })]);
+			for (const locale of ['en', language]) {
+				kk_date.config({ locale });
+				for (let day = Date.UTC(2024, 0, 1); day < Date.UTC(2025, 0, 1); day += 3 * 86400000) {
+					const date = new Date(day);
+					const [d, expected] = [date.getUTCDate(), date.toISOString().slice(0, 10)];
+					for (const [weekdays, months] of formats) {
+						const [weekday, month] = [weekdays.format(date), months.format(date)];
+						for (const text of [`${weekday}, ${month} ${d}, 2024`, `${weekday} ${month} ${d} 2024`, `${month} ${d}, 2024`, `${month} ${d} 2024`]) {
+							const result = read(text).slice(0, 10);
+							counts[language === 'en' ? 'en' : 'others'] += result === expected ? 1 : 0;
+							if (result !== expected && result !== 'Invalid Da') {
+								wrong.push(`${locale} "${text}": ${result}, not ${expected}`);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(counts.en).toBe(122 * 2 * 2 * 4);
+		expect(counts.others).toBeGreaterThan(5000);
+		// "mar" is Tuesday as well: these are days of January and May
+		expectRejected(['enero 2 martes 2024', 'ene 2 mar 2024', 'enero 2 mar 2024', 'mai 14 mar. 2024', 'mars, mai 14, 2024']);
+	});
+
+	test('the number of a Vietnamese month is not a day', () => {
+		// what format('MMMM D YYYY') prints
+		expectRead([
+			['tháng 1 5 2024', '2024-01-05 00:00'],
+			['Tháng 8 23 2024', '2024-08-23 00:00'],
+			['tháng 12 11 2024 14:30', '2024-12-11 14:30'],
+		]);
+		// numbers with nothing but spaces between them are only a date without other words
+		expectRejected(['Flat 1 5 2024', 'Room 12 25 2024', 'Room 2024 5 6', 'tháng 13 5 2024', 'tháng 2 31 2024', 'M11 5 2024']);
+		expectRead([
+			['1 5 2024', '2024-05-01 00:00'],
+			['1(x) 5 2024', '2024-05-01 00:00'],
+			['Cuma 23 8 2024', '2024-08-23 00:00'],
+			['Thứ Sáu 23 8 2024', '2024-08-23 00:00'],
+			['Thứ Sáu, tháng 1 5 2024', '2024-01-05 00:00'],
+		]);
+	});
+
+	test('a two-digit year is only one in a text without other words', () => {
+		expectRejected(['Version 1.2.10', 'Section 3-2-15', 'Flat 5 12/24', 'No: 4/1/24', 'Hello, 15 May 24', 'Room 5 May 10']);
+		expectRead([
+			['Per, 04.01.24', '2024-01-04 00:00'],
+			['quinta-feira, 04.01.24', '2024-01-04 00:00'],
+			['Thu 1/4/24', '2024-01-04 00:00'],
+			['10:30 PM 4.1.24', '2024-01-04 22:30'],
+			['Thu, 4 Jan 24 14:30', '2024-01-04 14:30'],
+		]);
+	});
+
+	test('a year in front of a day and a month that do not exist', () => {
+		expectRejected(['2024-31-04', '2024-30-02', '2023-29-02', '04-31-2024']);
+		const wrong = [];
+		for (let month = 1; month <= 12; month++) {
+			for (let day = 13; day <= 31; day++) {
+				const exists = day <= new Date(Date.UTC(2024, month, 0)).getUTCDate();
+				const text = `2024-${day}-${pad(month)}`;
+				if (read(text) !== (exists ? `2024-${pad(month)}-${day} 00:00` : 'Invalid Date')) {
+					wrong.push(text);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+});
+
+test('strict: an offset no timezone has is invalid, in every spelling', () => {
+	const SPELLINGS = [
+		['2024-08-23 10:30 ', ':'],
+		['2024-08-23 10:30 ', ''],
+		['2024-08-23T10:30', ':'],
+		['2024-08-23T10:30', ''],
+		['2024-08-23T10:30:00.000', ':'],
+		['Fri, 23 Aug 2024 10:30:00 ', ''],
+		['Fri Aug 23 2024 10:30:00 GMT', ''],
+		['Cuma, 23 Ağustos 2024 10:30 ', ':'],
+		['8/23/2024 10:30 ', ':'],
+	];
+	const wrong = [];
+	const counts = { valid: 0, invalid: 0 };
+	for (const [before, colon] of SPELLINGS) {
+		for (const sign of ['+', '-']) {
+			for (const hour of [0, 3, 13, 14, 15, 23, 24, 25, 99]) {
+				for (const minute of [0, 1, 30, 59, 60, 99]) {
+					const text = `${before}${sign}${pad(hour)}${colon}${pad(minute)}`;
+					// at most 14 hours and 59 minutes in an hour, as for isValid() and moment (which ends at -12:00)
+					const exists = hour * 60 + minute <= 14 * 60 && minute <= 59;
+					const formatted = `2024-08-23 10:30 ${sign}${pad(hour)}:${pad(minute)}`;
+					expect(`${formatted} ${kk_date.isValid(formatted, 'YYYY-MM-DD HH:mm Z', true)}`).toBe(`${formatted} ${exists}`);
+					if (sign === '+' || hour < 12) {
+						expect(`${formatted} ${moment(formatted, 'YYYY-MM-DD HH:mm Z', true).isValid()}`).toBe(`${formatted} ${exists}`);
+					}
+					let strict = null;
+					try {
+						strict = new kk_date(text, { strict: true }).getTime();
+					} catch (error) {
+						expect(error.message).toBe('Invalid Date');
+					}
+					const expected = exists ? Date.UTC(2024, 7, 23, 10, 30) - (sign === '+' ? 1 : -1) * (hour * 60 + minute) * 60000 : null;
+					counts[exists ? 'valid' : 'invalid']++;
+					if (strict !== expected) {
+						wrong.push(`${text}: ${strict}, not ${expected}`);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(Math.min(counts.valid, counts.invalid)).toBeGreaterThan(200);
+	// without strict as before
+	expect(new kk_date('2024-08-23 10:30 +25:00').toISOString()).toBe('2024-08-22T09:30:00.000Z');
 });

@@ -16,7 +16,7 @@ const GENERATOR = `
 	};
 	const pick = (list) => list[Math.floor(random() * list.length)];
 	const NUMBERS = ['0', '1', '01', '7', '12', '13', '15', '24', '31', '32', '46', '58', '59', '60', '99', '123', '0530', '2024', '1999', '002024', '000000', '20240115', '000000000060', '1234567890'];
-	const WORDS = ['Jan', 'January', 'sept', 'MAY', 'Marraskuu', 'Mon', 'Monday', 'GMT', 'gmt', 'UTC', 'UT', 'Z', 'z', 'EST', 'pdt', 'CET', 'AM', 'pm', 'T', 't', 'foo', 'ağu', '年', '_'];
+	const WORDS = ['Jan', 'January', 'sept', 'MAY', 'Marraskuu', 'Mon', 'Monday', 'GMT', 'gmt', 'UTC', 'UT', 'Z', 'z', 'EST', 'pdt', 'CET', 'AM', 'pm', 'T', 't', 'foo', 'ağu', '年', '_', 'J\u6a61\u616e', '\u6d61\u7279'];
 	const SYMBOLS = ['-', '-', '+', ':', ':', '.', '/', ',', ' ', ' ', ' ', '\\t', '\\n', '\\v', '\\f', '\\r', '\\u00a0', '\\u2028', '\\ufeff', '\\u0000', '(', ')', '(x)', '(a (b) 5)', '::', '#'];
 	const SHAPES = [
 		'2024-01-15', '2024-01-15T10:30', '2024-01-15T10:30:00.123Z', '2024-01-15T10:30:00+03:00', '2024-01-15T10:30-0530', '2024-01-15T24:00:00', '2024-01-15 10:30:15',
@@ -125,6 +125,16 @@ describe('texts are read like V8 reads them', () => {
 		);
 		expect(wrong).toEqual([]);
 		expect(valid).toBeGreaterThan(400);
+	});
+
+	test('characters above ASCII are not mistaken for the letters of a month, a zone or PM', () => {
+		// (the last eight bits of the second and the third one are those of "an" in "Jan", of "tc" in "UTC")
+		const texts = ['J\u6a61\u616e 5 2024', '5 J\u6a61\u616e 2024', '1/5/2024 10:30 U\u6074\u6063', '1/5/2024 10:30 P\u606d'];
+		// and what is behind milliseconds is no time
+		texts.push('1/2 10:30:45:0.10:30:2024', '1/2/2024 10:30:45:0.10');
+		const out = runInZone('UTC', `${INSTANT} return ${JSON.stringify(texts)}.map((text) => [instant(text), Date.parse(text)]);`);
+		const time = Date.UTC(2024, 0, 2, 10, 30, 45);
+		expect(out).toEqual([...Array(5).fill([null, null]), [time, time]]); // (null: NaN in JSON)
 	});
 
 	test('an offset of more than 99 hours is none', () => {

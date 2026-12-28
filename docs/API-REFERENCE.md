@@ -102,15 +102,36 @@ new kk_date('2026-12-22 25:30:00').format('YYYY-MM-DD HH:mm'); // '2026-12-23 01
 new kk_date('2026-02-30', { strict: true });                   // throws 'Invalid Date'
 ```
 
-A text has to name a year, a day with the name of its month, or a time. (`'2024'` is 1 January, `'August 2024'` 1
-August.) Everything else throws `'Invalid Date'`, also where `Date` would add the missing parts:
+A text has to name a year, a day with the name of its month, or a time. (`'2024'` is 1 January, `'August 2024'`,
+`'2024-08'` and `'2024/08'` are 1 August.) Everything else throws `'Invalid Date'`, also where `Date` would add the missing
+parts, or skip what it does not know:
 
 ```javascript
-new kk_date('foo');       // throws 'Invalid Date'
-new kk_date('5');         // throws 'Invalid Date' (May 1, 2001 for Date)
-new kk_date('1/15');      // throws 'Invalid Date' (January 15, 2001)
-new kk_date('Foo 2024');  // throws 'Invalid Date' (January 1, 2024)
-new kk_date('12.30.45');  // throws 'Invalid Date' (December 30, 2045)
+new kk_date('foo');               // throws 'Invalid Date'
+new kk_date('5');                 // throws 'Invalid Date' (May 1, 2001 for Date)
+new kk_date('1/15');              // throws 'Invalid Date' (January 15, 2001)
+new kk_date('Foo 2024');          // throws 'Invalid Date' (January 1, 2024)
+new kk_date('12.30.45');          // throws 'Invalid Date' (December 30, 2045)
+new kk_date('1250.10');           // throws 'Invalid Date' (October 1, 1250)
+new kk_date('Marketing 2024');    // throws 'Invalid Date' (March 1, 2024)
+new kk_date('May contain 5%');    // throws 'Invalid Date' (May 5, 2001)
+new kk_date('Jan - Mar 2024');    // throws 'Invalid Date' (March 1, 2024)
+new kk_date('15 Temmuz Meydanı'); // throws 'Invalid Date' (a square in Istanbul)
+```
+
+- A word is a month if it is the name of one in any language, or the first three or more letters of an English one
+  (`'Sept 5, 2024'`).
+- A year has four digits, or two in a text that is nothing but a date (`'Version 1.2.10'` is none). An apostrophe marks it:
+  `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
+- Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it. A
+  weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
+  number of a month, have to be alone.
+
+```javascript
+new kk_date('Due: 23.08.2024').format('YYYY-MM-DD');      // '2024-08-23'
+new kk_date('Due: August 23, 2024').format('YYYY-MM-DD'); // '2024-08-23'
+new kk_date("Aug '24").format('YYYY-MM-DD');              // '2024-08-01'
+new kk_date('Due: August 23');                            // throws 'Invalid Date'
 ```
 
 #### With a format
@@ -135,7 +156,7 @@ new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsuppo
   in it. An instant stays the same.
 - `strict` (boolean, default `false`): the text has to name a date that exists, and a weekday in it has to be that
   of the date. (A name that is another day or a month in a second language is no contradiction: `So` is Sunday in German
-  and Saturday in Czech.) With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
+  and Saturday in Czech.) An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
   `true` alone is short for `{ strict: true }`. The default can be changed with [`kk_date.config()`](#configoptions-1).
 - `disambiguation` (`'compatible'`, `'earlier'`, `'later'` or `'reject'`, default `'compatible'`): which instant a
   wall clock stands for when the clocks change, see the

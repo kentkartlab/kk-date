@@ -1,9 +1,9 @@
 // Dates with a month name in any supported language ("15 January 2024").
 
-const { getMonthNumber, isCommonMonth, isValidDayName } = require('../locale/names');
+const { getMonthNumber, isCommonMonth, haveCommonLanguage } = require('../locale/names');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { namesWrongWeekday } = require('./weekday');
-const { fullYear } = require('./text-rules');
+const { fullYear, isDayName } = require('./text-rules');
 const { format_types, format_types_regex } = require('../../constants');
 
 // Ordinal day tokens accepted by the 'Do MMM YYYY' template ("1st", "3.", "1er", "3-й", ...).
@@ -19,6 +19,21 @@ function digitCount(token) {
 		}
 	}
 	return len;
+}
+
+// Short names that are everyday words or abbreviations in other languages: they have to be in the language of the month
+const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
+
+/**
+ * Whether the word behind a day and a month is a weekday name (any language): "15 Temmuz Meydanı" is a square, and
+ * "15 Temmuz Sk" a street, though "sk" is Sunday in Lithuanian.
+ *
+ * @param {string} word
+ * @param {string} month - as it is written
+ * @returns {boolean}
+ */
+function isDayNameBehind(word, month) {
+	return isDayName(word) && (word.length > 4 || !SHORT_WORD_REGEX.test(word) || haveCommonLanguage(month, word));
 }
 
 /**
@@ -84,8 +99,12 @@ function tryParseTextDate(kkDate, input) {
 				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+parts[2]), parts[1], +parts[0]);
 			}
 			if (lastDigits === 0) {
-				// "15 January Monday" — the weekday token is not validated (legacy behavior)
-				return isCommonMonth(parts[1]) && claimTextDate(kkDate, input, 'DD MMMM dddd', parseToday().year, parts[1], +parts[0]);
+				// "15 January Monday" — a real weekday name is required ("15 Temmuz Meydanı" is a square)
+				return (
+					isCommonMonth(parts[1]) &&
+					isDayNameBehind(parts[2], parts[1]) &&
+					claimTextDate(kkDate, input, 'DD MMMM dddd', parseToday().year, parts[1], +parts[0])
+				);
 			}
 			return false;
 		}
@@ -104,7 +123,7 @@ function tryParseTextDate(kkDate, input) {
 			// "15 January 2024 Monday" — the weekday must be a real weekday name (no legacy rung ever
 			// claimed this shape, so junk words keep failing)
 			const dayDigits = digitCount(parts[0]);
-			if (dayDigits >= 1 && dayDigits <= 2 && digitCount(parts[2]) === 4 && isValidDayName(parts[3])) {
+			if (dayDigits >= 1 && dayDigits <= 2 && digitCount(parts[2]) === 4 && isDayNameBehind(parts[3], parts[1])) {
 				return claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +parts[2], parts[1], +parts[0]);
 			}
 			return false;
@@ -116,11 +135,11 @@ function tryParseTextDate(kkDate, input) {
 		}
 		if (parts[2].charCodeAt(parts[2].length - 1) === 44) {
 			// "15 January Monday, 2024" — detected_format is the real template here; the legacy
-			// rung historically mislabeled it (see the constructor ladder).
-			return claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +parts[3], parts[1], +parts[0]);
+			// rung historically mislabeled it (see the constructor ladder). A real weekday name is required.
+			return isDayNameBehind(parts[2].slice(0, -1), parts[1]) && claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +parts[3], parts[1], +parts[0]);
 		}
 		const dayDigits = digitCount(parts[0]);
-		if (dayDigits >= 1 && dayDigits <= 2 && isValidDayName(parts[2])) {
+		if (dayDigits >= 1 && dayDigits <= 2 && isDayNameBehind(parts[2], parts[1])) {
 			// "15 January Monday 2024" — a real weekday name is required (new shape, see above)
 			return claimTextDate(kkDate, input, 'DD MMMM dddd YYYY', +parts[3], parts[1], +parts[0]);
 		}
@@ -140,4 +159,4 @@ function tryParseTextDate(kkDate, input) {
 	return false;
 }
 
-module.exports = { tryParseTextDate };
+module.exports = { isDayNameBehind, tryParseTextDate };

@@ -158,10 +158,10 @@ describe('texts next to what is valid', () => {
 		}
 	});
 
-	test('a year of one digit is read like Date reads it', () => {
-		const date = new Date('15 Jan 5');
-		expect(date.getFullYear()).toBe(2005);
-		expect(new kk_date('15 Jan 5').format('YYYY-MM-DD')).toBe('2005-01-15');
+	test('a year of one digit is none, though Date reads one', () => {
+		expect(new Date('15 Jan 5').getFullYear()).toBe(2005);
+		expect(() => new kk_date('15 Jan 5')).toThrow('Invalid Date');
+		expect(new kk_date('15 Jan 05').format('YYYY-MM-DD')).toBe('2005-01-15');
 	});
 
 	// The borders of the ISO format, against the parser of Node.js

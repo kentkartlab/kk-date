@@ -687,13 +687,13 @@ describe('text dates in other languages', () => {
 			'1.'.repeat(n / 2),
 			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
 			'Cuma '.repeat(n / 5),
+			// (a word is no month because it starts like one)
+			`mar${'x'.repeat(n)} 5 2024`,
 		];
 		const start = process.cpuUsage();
 		for (const input of inputs) {
 			expect(() => new kk_date(input)).toThrow('Invalid Date');
 		}
-		// (a word that starts like a month is one, however long)
-		expect(new kk_date(`mar${'x'.repeat(n)} 5 2024`).format('YYYY-MM-DD')).toBe('2024-03-05');
 		const { user } = process.cpuUsage(start);
 		expect(user / 1000).toBeLessThan(1500);
 	});
