@@ -5,10 +5,31 @@ const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields'
 const { getWeekdayIndex, getMonthNumber, isValidDayName, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { MERIDIEM_SRC } = require('./numeric');
 const { format_types, global_config, format_types_regex_cache } = require('../../constants');
 
 // Forced templates whose weekday word is validated (see parseForcedTemplate).
 const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', 'DD MMMM dddd YYYY']);
+
+// The first number of a time alone, the others, and AM or PM
+const TIME_PARTS_REGEX = new RegExp(`^(\\d\\d?)(:[\\d:.]+)(?:${MERIDIEM_SRC})?$`, 'i');
+
+/**
+ * matchingInput() for a time that is written shorter than its template says: "2:30 pm" is "02:30 PM" for 'hh:mm', and "9:30" is
+ * "09:30". moment takes them, too, unless it is strict.
+ *
+ * @param {string} template
+ * @param {string} text
+ * @returns {string|null}
+ */
+function matchingTime(template, text) {
+	const match = TIME_PARTS_REGEX.exec(text);
+	if (match === null) {
+		return null;
+	}
+	const [, first, rest, half] = match;
+	return matchingInput(template, `${first.padStart(2, '0')}${rest}${half === undefined ? '' : ` ${half.toUpperCase()}M`}`);
+}
 
 /**
  * The text of an input that is none.
@@ -26,7 +47,7 @@ function textOf(value) {
 
 /**
  * Constructor forced-format parsing: the input must match the template (the default-mode isValid
- * semantics), and the template's fields then define the date. Missing fields
+ * semantics; for a time see matchingTime), and the template's fields then define the date. Missing fields
  * follow moment: no date field at all -> today; otherwise a missing year/month defaults to the
  * current one (month: only when a day is given, else January) and a missing day to the 1st;
  * missing time fields are 0. "Today" is the global timezone's date. A 2-digit year in a YYYY field
@@ -41,7 +62,8 @@ function parseForcedTemplate(kk, date, template) {
 	if (!format_types_regex_cache.has(template)) {
 		throw new Error(`Unsupported Format! ${template} !`);
 	}
-	const input = matchingInput(template, typeof date === 'string' ? date : textOf(date));
+	const text = typeof date === 'string' ? date : textOf(date);
+	const input = matchingInput(template, text) ?? matchingTime(template, text);
 	if (input === null) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}

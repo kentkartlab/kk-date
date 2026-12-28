@@ -17,7 +17,7 @@ dependencies, no plugins, no timezone files to load.
 - **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and none is another date in
   another engine
 - **🕐 Timezones and daylight saving time built in** - From the engine, for parsing, display and calculations
-- **🧩 Ready for Temporal** - Takes its objects wherever a date is expected, and gives a `Temporal.Instant`
+- **🧩 Ready for Temporal** - Takes its objects and their texts wherever a date is expected, and gives a `Temporal.Instant`
 
 ## Installation
 

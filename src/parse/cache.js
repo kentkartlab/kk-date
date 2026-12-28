@@ -3,6 +3,7 @@
 const { cc2 } = require('../core/digits');
 const { configuredLanguage } = require('../locale/names');
 const { ensureToday } = require('./capture');
+const { isTimeText } = require('./numeric');
 
 // Parses that are never cached: bare times are cheaper to parse than a date-checked cache lookup,
 // and a bare weekday name also depends on the global weekStartDay.
@@ -30,15 +31,20 @@ const MAX_CACHED_TEXT_LENGTH = 128;
  * text can equal another input's key (a forced template's `${template}\u0001${text}`, a format
  * memo key): the entry must come from the same kind of parse (`p`: the forced template, or null).
  * A parse that depended on today's date or on the global locale's language (month/weekday names)
- * is only reused on the same date and under the same language.
+ * is only reused on the same date and under the same language, one that depended on the option disambiguation only with the
+ * same value of it.
  *
- * @param {{p: string|null, s: boolean, d: number, l: string|null}} cached
+ * @param {{p: string|null, s: boolean, a: string|null, d: number, l: string|null}} cached
  * @param {string|null} template - the forced template of this construction (null: auto-detected)
  * @param {boolean} strict - whether this construction is strict (`s`: the one that stored the entry)
+ * @param {string} disambiguation - of this construction (`a`: the one the entry depends on, or null)
  * @returns {boolean}
  */
-function isCachedParseCurrent(cached, template, strict) {
-	if (cached.p !== template || cached.s !== strict || (cached.l !== null && cached.l !== configuredLanguage())) {
+function isCachedParseCurrent(cached, template, strict, disambiguation) {
+	if (cached.p !== template || cached.s !== strict || (cached.a !== null && cached.a !== disambiguation)) {
+		return false;
+	}
+	if (cached.l !== null && cached.l !== configuredLanguage()) {
 		return false;
 	}
 	if (Number.isNaN(cached.d)) {
@@ -64,7 +70,8 @@ function isCacheableInput(date, template) {
 	if (template !== null) {
 		return !UNCACHED_FORMATS.has(template);
 	}
-	if (date.charCodeAt(2) === 58) {
+	// (":" behind "14", "9" and "T14")
+	if (date.charCodeAt(2) === 58 || ((date.charCodeAt(1) === 58 || date.charCodeAt(3) === 58) && isTimeText(date))) {
 		return false;
 	}
 	return !(date.length === 10 && date.charCodeAt(4) === 45 && date.charCodeAt(7) === 45 && cc2(date, 5) <= 12);

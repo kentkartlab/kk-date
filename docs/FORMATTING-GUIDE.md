@@ -125,8 +125,9 @@ new kk_date('2024-08-23 00:15').format('k:mm'); // '24:15'
 | Time | `HH:mm:ss.SSS` · `HH:mm:ss` · `HH:mm` · `mm:ss` · `hh:mm:ss.SSS` · `hh:mm:ss` · `hh:mm` |
 | Part of a date | `YYYY-MM` · `MMMM YYYY` · `MMM YYYY` · `DD MMMM` · `DD MMM` · `DD MMMM dddd` · `YYYY` · `MMMM` · `MMM` · `MM` · `DD` · `dddd` · `ddd` · `HH` · `mm` · `ss` |
 
-Texts with `hh` end with ` AM` or ` PM`. How missing parts are filled in is described in the
-[API Reference](API-REFERENCE.md#with-a-format).
+Texts with `hh` end with ` AM` or ` PM`. How missing parts are filled in, and that a time can be written shorter (`2:30 pm`), is
+described in the [API Reference](API-REFERENCE.md#with-a-format). Without a format, more notations are read than these:
+those of [ISO 8601 and other systems](API-REFERENCE.md#iso-8601-and-other-notations), names in another order, `9:30`.
 
 ```javascript
 new kk_date('02:30 PM', 'hh:mm').format('HH:mm');              // '14:30'

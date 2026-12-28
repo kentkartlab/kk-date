@@ -34,6 +34,8 @@ new kk_date('2024-08-23 10:30:00').format('YYYY-MM-DD HH:mm'); // '2024-08-23 10
 new kk_date('23.08.2024 10:30').format('YYYY-MM-DD HH:mm');    // '2024-08-23 10:30'
 new kk_date('20240823103000').format('YYYY-MM-DD HH:mm');      // '2024-08-23 10:30'
 new kk_date('2024-08-23T10:30:00+03:00').toISOString();        // '2024-08-23T07:30:00.000Z'
+new kk_date('20240823T103000Z').toISOString();                 // '2024-08-23T10:30:00.000Z'
+new kk_date('2024-08-23T10:30:00+03:00[Europe/Istanbul]').toISOString(); // '2024-08-23T07:30:00.000Z'
 
 // Numbers: day first with dots, dashes and spaces, month first with slashes
 new kk_date('4.1.2024').format('YYYY-MM-DD'); // '2024-01-04'
@@ -57,8 +59,10 @@ new kk_date('Aug 23, 2024 10:30 PM').format('YYYY-MM-DD HH:mm');            // '
 new kk_date('Fri, 23 Aug 2024 10:30:00 GMT').toISOString();                 // '2024-08-23T10:30:00.000Z'
 new kk_date('23 August').format('MM-DD');                                   // '08-23' (of the current year)
 
-// A time is today; the hour has two digits
-new kk_date('14:30').format('HH:mm'); // '14:30'
+// A time is today
+new kk_date('14:30').format('HH:mm');   // '14:30'
+new kk_date('9:30').format('HH:mm');    // '09:30'
+new kk_date('2:30 pm').format('HH:mm'); // '14:30' (also 2:30PM and 2:30 p.m., alone and behind a date)
 
 // Unix timestamps: numbers of up to 10 digits (sign included) are seconds, others milliseconds
 new kk_date(1724407200).toISOString();    // '2024-08-23T10:00:00.000Z'
@@ -71,7 +75,7 @@ new kk_date(new kk_date(0)).toISOString();                              // '1970
 new kk_date(Temporal.PlainDate.from('2024-08-23')).format('YYYY-MM-DD'); // '2024-08-23'
 ```
 
-A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `GMT`, `EST`, …), a number, a `Date`, another `kk_date`, a
+A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `+03`, `GMT`, `EST`, …), a number, a `Date`, another `kk_date`, a
 `Temporal.Instant` and a `Temporal.ZonedDateTime` are instants; only the instant is taken, not the timezone. Every
 other input is a wall clock, which is read in the global timezone or in that of the [options](#options): texts, and
 `Temporal.PlainDateTime`, `PlainDate`, `PlainYearMonth` and `PlainTime`.
@@ -89,10 +93,51 @@ come from the engine: where it does not have a language, a text in it is invalid
 White space around a text is ignored, and tabs, no-break and repeated spaces are read like single spaces, unless a
 format is given.
 
+#### ISO 8601 and other notations
+
+| Notation | Examples | |
+|----------|----------|---|
+| Without separators | `20240823T103000Z`, `20240823T1030`, `20240823 10:30:00` | iCalendar, AWS, SQL Server. Behind a space, the time needs its colons |
+| Hours alone | `2024-08-23T10`, `2024-08-23T10:30+03` | |
+| Fractions of a second | `2024-08-23T10:30:00.123456789Z`, `2024-08-23 10:30:00,123` | Any number of digits; those after the milliseconds are cut off |
+| Weeks | `2024-W34-5`, `2024W345`, `2024-W34` | ISO weeks (Monday is 1). A week alone is its Monday |
+| Days of the year | `2024-236`, `2024-236T10:30`, `2024236T1030` | Seven digits alone are invalid: they can be any number |
+| Leap seconds | `2016-12-31T23:59:60Z` | The second before it, as in Temporal. Only at the end of a month in UTC |
+| Offsets with seconds | `1800-01-01T10:00:00+01:55:52` | java.time and Python write them for the time before timezones |
+| With the name of the timezone | `2024-08-23T10:30:00+03:00[Europe/Istanbul]` | RFC 9557: `Temporal.ZonedDateTime`, java.time |
+| Logs of web servers | `23/Aug/2024:10:30:00 +0300` | Apache, nginx |
+| Photos | `2024:08:23 10:30:00` | Exif |
+| Certificates, LDAP | `20240823103000Z` | GeneralizedTime |
+
+Alone, a week or a day of the year is only read in the years 1700 to 2199, like most formats.
+
+A **timezone in brackets** belongs to the text like an offset. The instance is an instant and displayed in the global timezone,
+and the option `timezone` does not change how the text is read.
+
+- With an offset, both have to fit: `+02:00[Europe/Istanbul]` is invalid in 2024, and so is a timezone the engine does not know. With `Z`,
+  the time is in UTC.
+- Without an offset, it is the wall clock in this timezone. If that occurs twice or never, the option `disambiguation` decides.
+- Notes such as `[u-ca=hebrew]` are ignored: the date in the text is always one of the Gregorian calendar. With an exclamation mark
+  (`[!u-ca=hebrew]`) they say that they must not be ignored, and the text is invalid, unless it is this calendar (`gregory`,
+  `iso8601`).
+
+```javascript
+new kk_date('2024-W34-5').format('YYYY-MM-DD');                    // '2024-08-23'
+new kk_date('2024-236').format('YYYY-MM-DD');                      // '2024-08-23'
+new kk_date('2024-08-23 10:30:00,123').format('HH:mm:ss.SSS');     // '10:30:00.123'
+new kk_date('2016-12-31T23:59:60Z').toISOString();                 // '2016-12-31T23:59:59.000Z'
+new kk_date('23/Aug/2024:10:30:00 +0300').toISOString();           // '2024-08-23T07:30:00.000Z'
+new kk_date('2024-08-23T10:30[Europe/Istanbul]').toISOString();    // '2024-08-23T07:30:00.000Z'
+new kk_date('2024-08-23T10:30Z[Europe/Istanbul]').toISOString();   // '2024-08-23T10:30:00.000Z'
+new kk_date('2024-08-23T10:30+02:00[Europe/Istanbul]');            // throws 'Invalid Date' (it was +03:00)
+new kk_date('20240230T103000Z');                                   // throws 'Invalid Date'
+```
+
 #### Dates that do not exist, texts that are no dates
 
 A day a month does not have rolls over into the next month, as in `Date`: in the formats `YYYY-MM-DD`, `YYYY.MM.DD`,
-`DD.MM.YYYY` and `DD-MM-YYYY`, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid.) The
+`DD.MM.YYYY` and `DD-MM-YYYY`, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid, and so are
+dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366`.) The
 hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a
 date in one of these four formats and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
 
@@ -117,12 +162,16 @@ new kk_date('Marketing 2024');    // throws 'Invalid Date' (March 1, 2024)
 new kk_date('May contain 5%');    // throws 'Invalid Date' (May 5, 2001)
 new kk_date('Jan - Mar 2024');    // throws 'Invalid Date' (March 1, 2024)
 new kk_date('15 Temmuz Meydanı'); // throws 'Invalid Date' (a square in Istanbul)
+new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?)
 ```
 
 - A word is a month if it is the name of one in any language, or the first three or more letters of an English one
   (`'Sept 5, 2024'`).
 - A year has four digits, or two in a text that is nothing but a date (`'Version 1.2.10'` is none). An apostrophe marks it:
   `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
+- A time has minutes of two digits (`'2 PM'` and `'9:5'` are none).
+- Abbreviations of timezones other than `UTC`, `GMT` and those of the United States (`EST`, `PDT`, …) are invalid, because many have more than one
+  meaning: `'2024-08-23 10:30 CEST'`.
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
@@ -138,7 +187,9 @@ new kk_date('Due: August 23');                            // throws 'Invalid Dat
 
 The text has to match the format. The parts a format does not have are those of today, like in moment: the
 current year and month (January when there is no day either), the first of the month, midnight. A time alone is today,
-a weekday alone the one of the current week. With most formats, the year has to be from 1700 to 2199.
+a weekday alone the one of the current week. With most formats, the year has to be from 1700 to 2199. A time alone can be written
+shorter than its format, unless it is `strict`: with an hour of one digit, and with am or pm in any spelling. (`isValid()` wants it
+as the format says.)
 
 ```javascript
 new kk_date('08/23/2024', 'MM/DD/YYYY').format('YYYY-MM-DD'); // '2024-08-23'
@@ -146,6 +197,7 @@ new kk_date('2024-23-08', 'YYYY-DD-MM').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('August 2024', 'MMMM YYYY').format('YYYY-MM-DD'); // '2024-08-01'
 new kk_date('12-11-65', 'DD-MM-YYYY').format('YYYY-MM-DD');   // '2065-11-12' (00-68 are 2000-2068)
 new kk_date(new Date(0), 'DD.MM.YYYY').format('YYYY-MM-DD');  // '1970-01-01' (an instant has no text to match)
+new kk_date('2:30 pm', 'hh:mm').format('HH:mm');              // '14:30'
 new kk_date('2024-08-23', 'DD.MM.YYYY');                      // throws 'Invalid format ! DD.MM.YYYY !'
 new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsupported Format! MM-YYYY !'
 ```

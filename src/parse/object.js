@@ -99,7 +99,7 @@ function readConvertible(value) {
  */
 function namesWallClock(text, time) {
 	const named = { date: null, detected_format: null, temp_config: EMPTY_TEMP_CONFIG };
-	resetParseCapture(false, undefined);
+	resetParseCapture(false, undefined, 'compatible');
 	parseStringInput(named, text);
 	// (the difference is NaN when the text is no date)
 	return !ABSOLUTE_FORMATS.has(named.detected_format) && Math.abs(named.date.getTime() - time) <= MAX_CLOCK_DIFFERENCE_MS;

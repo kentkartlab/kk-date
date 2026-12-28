@@ -12,12 +12,8 @@ const { format_types } = require('../../constants');
  * Acceptance is bit-identical to the legacy validator/regex set:
  *   24-hour "HH:mm[:ss[.SSS]]" with hours 00-29 (24+ rolls into the next day),
  *   12-hour "hh:mm[:ss[.SSS]] AM|PM" with hours 01-12 (uppercase meridiem only).
- * Everything else returns false and must keep falling through — e.g. "12:30:60", which is
- * no time.
- *
- * detected_format quirks are load-bearing (tests and timezone reinterpretation key off them):
- * zero seconds report 'HH:mm' ("14:30:00", "02:30 PM" and "02:30:00 PM" all detect as
- * 'HH:mm'), and ".000" milliseconds do not count as a .SSS match.
+ * Everything else returns false and must keep falling through — the other spellings of a time to parseTimeText(),
+ * and "12:30:60", which is no time.
  *
  * @param {KkDate} kk
  * @param {string} s - string with ":" at index 2 and length <= 15
@@ -31,7 +27,6 @@ function parseTimeOnly(kk, s, len) {
 		return false;
 	}
 	let seconds = 0;
-	let hasSeconds = false;
 	let milliseconds = 0;
 	let end = 5; // index just past "HH:mm"
 	if (len >= 8 && s.charCodeAt(5) === 58) {
@@ -39,7 +34,6 @@ function parseTimeOnly(kk, s, len) {
 		if (seconds < 0 || seconds > 59) {
 			return false;
 		}
-		hasSeconds = true;
 		end = 8;
 		if (len >= 12 && s.charCodeAt(8) === 46) {
 			const msHi = num2(s, 9);
@@ -73,16 +67,74 @@ function parseTimeOnly(kk, s, len) {
 	} else if (hours > 29) {
 		return false;
 	}
+	claimTime(kk, hours, minutes, seconds, milliseconds, isTwelveHour);
+	return true;
+}
+
+/**
+ * Sets a time of today, in the timezone texts are read in.
+ *
+ * detected_format quirks are load-bearing (tests and timezone reinterpretation key off them):
+ * zero seconds report 'HH:mm' ("14:30:00", "02:30 PM" and "02:30:00 PM" all detect as
+ * 'HH:mm'), and ".000" milliseconds do not count as a .SSS match.
+ *
+ * @param {KkDate} kk
+ * @param {number} hours - 24-29 are the following day
+ * @param {number} minutes
+ * @param {number} seconds
+ * @param {number} milliseconds
+ * @param {boolean} isTwelveHour - whether the text has AM or PM
+ */
+function claimTime(kk, hours, minutes, seconds, milliseconds, isTwelveHour) {
 	const today = parseToday();
-	// (hours 24-29 are the following day)
 	kk.date = localFromFields(today.year, today.month, today.day, hours, minutes, seconds, milliseconds);
 	if (milliseconds !== 0) {
 		kk.detected_format = isTwelveHour ? format_types['hh:mm:ss.SSS'] : format_types['HH:mm:ss.SSS'];
-	} else if (hasSeconds && seconds !== 0) {
+	} else if (seconds !== 0) {
 		kk.detected_format = isTwelveHour ? format_types['hh:mm:ss'] : format_types['HH:mm:ss'];
 	} else {
 		kk.detected_format = format_types['HH:mm'];
 	}
+}
+
+// AM or PM as English and Spanish write it: "2:30 pm", "2:30PM", "2:30 p.m.", "2:30 p. m."
+const MERIDIEM_SRC = '\\s?([ap])(?:m|\\.\\s?m\\.)';
+// A time alone: the hour can have one digit, and the fraction of a second any number of them (Python and PostgreSQL write
+// six). With the T of ISO 8601 it has two, and no AM or PM.
+const TIME_REGEX = new RegExp(`^(?:t(?=(?:[01]\\d|2[0-3]):[^m]*$))?(\\d\\d?):([0-5]\\d)(?::([0-5]\\d)(?:[.,](\\d+))?)?(?:${MERIDIEM_SRC})?$`, 'i');
+
+/**
+ * Whether a text is a time alone, in any spelling.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isTimeText(text) {
+	return TIME_REGEX.test(text);
+}
+
+/**
+ * parseTimeOnly() for the other spellings of a time. "9:5" and "2 PM" are none: a score, and a word of other languages.
+ *
+ * @param {KkDate} kk
+ * @param {string} text
+ * @returns {boolean} false for every other text
+ */
+function parseTimeText(kk, text) {
+	const match = TIME_REGEX.exec(text);
+	if (match === null) {
+		return false;
+	}
+	let hours = +match[1];
+	const isTwelveHour = match[5] !== undefined;
+	if (isTwelveHour ? hours < 1 || hours > 12 : hours > 29) {
+		return false;
+	}
+	if (isTwelveHour) {
+		hours = (hours % 12) + (match[5] === 'p' || match[5] === 'P' ? 12 : 0);
+	}
+	const milliseconds = match[4] === undefined ? 0 : +match[4].slice(0, 3).padEnd(3, '0');
+	claimTime(kk, hours, +match[2], match[3] === undefined ? 0 : +match[3], milliseconds, isTwelveHour);
 	return true;
 }
 
@@ -353,4 +405,4 @@ function parseTimestampNumber(kk, date) {
 	kk.detected_format = 'Xx';
 }
 
-module.exports = { parseTimeOnly, parseIsoExact, parseNumericDate, timestampToMs, parseTimestampNumber };
+module.exports = { MERIDIEM_SRC, parseTimeOnly, isTimeText, parseTimeText, parseIsoExact, parseNumericDate, timestampToMs, parseTimestampNumber };

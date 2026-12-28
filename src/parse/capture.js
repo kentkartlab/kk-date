@@ -44,6 +44,28 @@ function captureWallForParse() {
 // The timezone the current parse reads its text in, whose date "today" is (see ensureToday).
 let parse_timezone;
 
+// Which instant a wall clock stands for that a clock change repeats or skips, when the text itself names its timezone, and
+// whether the current parse has asked. (For every other text the constructor decides, when it is read in a timezone.)
+let parse_disambiguation = 'compatible';
+let disambiguation_used = false;
+
+/**
+ * @returns {'compatible'|'earlier'|'later'|'reject'} the option of the current parse, on which its result now depends
+ */
+function disambiguationOfParse() {
+	disambiguation_used = true;
+	return parse_disambiguation;
+}
+
+/**
+ * Returns the option the result of the last parse depends on, for the constructor's parse cache.
+ *
+ * @returns {string|null} null when it is the same with every one
+ */
+function usedDisambiguation() {
+	return disambiguation_used ? parse_disambiguation : null;
+}
+
 // Whether the current parse is strict, and whether its date is not the one the text names: a day or an
 // hour that does not exist was rolled over (30 February, 25:30), or the weekday is another one. Only a
 // strict parse looks for it.
@@ -178,10 +200,13 @@ function takeParsedToday() {
  *
  * @param {boolean} strict - see isStrictParse
  * @param {string|undefined} timezone - the timezone the text is read in, when it is not the global one
+ * @param {'compatible'|'earlier'|'later'|'reject'} disambiguation - see disambiguationOfParse
  */
-function resetParseCapture(strict, timezone) {
+function resetParseCapture(strict, timezone, disambiguation) {
 	strict_parse = strict;
 	parse_timezone = timezone;
+	parse_disambiguation = disambiguation;
+	disambiguation_used = false;
 	parse_mismatch = false;
 	parsed_wall = Number.NaN;
 	takeLocaleNamesUsed();
@@ -244,6 +269,8 @@ function parseToday() {
 module.exports = {
 	setWallCapture,
 	captureWallForParse,
+	disambiguationOfParse,
+	usedDisambiguation,
 	isStrictParse,
 	noteMismatch,
 	hasMismatch,

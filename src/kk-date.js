@@ -25,7 +25,15 @@ const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, mo
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
-const { setWallCapture, captureWallForParse, takeParsedWall, takeParsedToday, hasMismatch, resetParseCapture } = require('./parse/capture');
+const {
+	setWallCapture,
+	captureWallForParse,
+	usedDisambiguation,
+	takeParsedWall,
+	takeParsedToday,
+	hasMismatch,
+	resetParseCapture,
+} = require('./parse/capture');
 const { timestampToMs, parseTimestampNumber } = require('./parse/numeric');
 const { parseStringInput } = require('./parse/detect');
 const { parseForcedTemplate } = require('./parse/forced-template');
@@ -95,7 +103,7 @@ class KkDate {
 		// before the parse starts, because the methods of an object may use kk-date themselves.
 		const date = params.length === 0 ? null : readInput(this, params[0]);
 		// Start the parse capture afresh (also discards what a construction that threw left behind).
-		resetParseCapture(strict, ownTimezone);
+		resetParseCapture(strict, ownTimezone, disambiguation);
 		if (params.length === 0) {
 			this.date = new Date();
 			this.detected_format = 'now';
@@ -109,7 +117,7 @@ class KkDate {
 				if (cached) {
 					// (a parse notices it itself, see localFromFields)
 					followSystemTimezone();
-					if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict)) {
+					if (cached.z !== system.changes || !isCachedParseCurrent(cached, template, strict, disambiguation)) {
 						nopeRedis.countAsMiss(cache_key);
 						cached = null;
 					}
@@ -147,7 +155,8 @@ class KkDate {
 				}
 				if (cache_key !== null && is_can_cache && !UNCACHED_FORMATS.has(this.detected_format)) {
 					// z: the timezone of the system the instant was read in, by the number of its changes.
-					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, d: the date a parse took as "today"
+					// p: the forced template (null: auto-detected), s: whether it was parsed strictly, a: the option disambiguation, when
+					// it chose the instant (null if not: a text with a timezone in it), d: the date a parse took as "today"
 					// ('15 March', forced 'MM', ...; NaN if none), l: the language its month/weekday names
 					// were resolved in (null if none).
 					nopeRedis.setItemSync(cache_key, {
@@ -157,6 +166,7 @@ class KkDate {
 						z: system.changes,
 						p: template,
 						s: strict,
+						a: usedDisambiguation(),
 						d: takeParsedToday(),
 						l: takeLocaleNamesUsed() ? configuredLanguage() : null,
 					});

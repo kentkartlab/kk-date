@@ -1,7 +1,7 @@
 // Auto-detection: picks the parser for a string input by its shape, not by trying the templates in turn.
 //
 // parseStringInput() looks at the length and at a few separator positions, in this order: YYYY-MM-DD,
-// a bare time, ISO 8601, the numeric templates (numeric.js), a date with a month name in any supported
+// a bare time, ISO 8601 (iso.js), the numeric templates (numeric.js), a date with a month name in any supported
 // language (text-date.js). What is left is read like V8's own parser does (date-text.js), and only taken when
 // the text really names that date (text-rules.js). The engine is never asked: the standard leaves such texts to each of them.
 
@@ -14,7 +14,9 @@ const { matchesWithKnownNames, parseTemplateFields } = require('../validate/temp
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
 const { fullYear, dayFirstText, monthOfWord, withoutWeekday, missingDatePart, namesRealDate } = require('./text-rules');
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
-const { parseTimeOnly, parseIsoExact, parseNumericDate } = require('./numeric');
+const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
+const { parseIso } = require('./iso');
+const { otherSpelling } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { format_types, format_types_regex_cache, month_numbers } = require('../../constants');
@@ -136,6 +138,11 @@ function parseLooseText(kk, text) {
 	const read = readLooseText(text, source.indexOf('’') === -1 ? source : source.replace(APOSTROPHE_REGEX, "'"));
 	if (read !== null) {
 		assignDate(kk, text, read);
+		return;
+	}
+	const other = otherSpelling(text);
+	if (other !== null) {
+		parseStringInput(kk, other);
 		return;
 	}
 	const weekday = WEEKDAY_WITHOUT_COMMA_REGEX.exec(text);
@@ -359,6 +366,9 @@ function parseStringInput(kk, date) {
 			kk.detected_format = 'ISO8601';
 			return true;
 		}
+		if (parseIso(kk, date)) {
+			return true;
+		}
 		const read = readDateText(date);
 		if (read?.iso) {
 			assignDate(kk, date, read);
@@ -369,7 +379,7 @@ function parseStringInput(kk, date) {
 	if (probe4 === 45 && date.charCodeAt(7) === 45 && date.charCodeAt(10) === 84) {
 		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" is not caught. Without an
 		// offset, detected_format stays null.
-		if (!(len === 19 && parseIsoExact(kk, date, len, false))) {
+		if (!(len === 19 && parseIsoExact(kk, date, len, false)) && !parseIso(kk, date)) {
 			const read = readDateText(date);
 			if (read?.iso) {
 				assignDate(kk, date, read);
@@ -380,6 +390,14 @@ function parseStringInput(kk, date) {
 		return true;
 	}
 	if (parseNumericDate(kk, date, len, probe2, probe4)) {
+		return true;
+	}
+	// "20240823T1030", "2024-W34-5", "2024W345"
+	if ((probe4 === 45 || probe4 === 87 || isDigitCode(probe4)) && parseIso(kk, date)) {
+		return true;
+	}
+	// "14:30:15.123456", "9:30", "T14:30"
+	if ((probe2 === 58 || date.charCodeAt(1) === 58 || date.charCodeAt(3) === 58) && parseTimeText(kk, date)) {
 		return true;
 	}
 	if (IRREGULAR_SPACE_REGEX.test(date)) {

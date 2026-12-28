@@ -46,7 +46,11 @@ meaning.
 ```javascript
 kk_date.setTimezone('America/New_York');
 new kk_date('2024-08-23T10:00:00+03:00').format('YYYY-MM-DD HH:mm Z'); // '2024-08-23 03:00 -04:00'
+new kk_date('2024-08-23T10:00[Europe/Istanbul]').format('YYYY-MM-DD HH:mm Z'); // '2024-08-23 03:00 -04:00'
 ```
+
+The name of the timezone in brackets, as `Temporal.ZonedDateTime` and java.time write it, is described in the
+[API Reference](API-REFERENCE.md#iso-8601-and-other-notations).
 
 `tz()` changes the instance. To keep several, use `date.clone().tz(…)`.
 
@@ -106,7 +110,8 @@ new kk_date('2026-10-25 01:30', { disambiguation: 'reject' });              // t
 ```
 
 `kk_date.config({ disambiguation })` sets it for every text. It has no effect on inputs that are instants, nor on
-calculations.
+calculations. A text with the name of its timezone but no offset (`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which it
+decides, too.
 
 ## Daylight Saving Time
 

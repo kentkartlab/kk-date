@@ -1,6 +1,9 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { format_types_regex } = require('../constants');
+const { implementations } = require('./helpers/temporal');
+
+const [[, Temporal]] = implementations;
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -16,11 +19,12 @@ afterAll(() => {
 // Date parser. Its fast paths read fields from fixed positions, so a character they forget to check
 // would let junk through ('2024x01y15T10:00:00Z' was accepted from 5.0.0 to 5.1.1). The engine is
 // the reference: whatever is not one of the templates below is valid exactly when `new Date(text)`
-// is, and denotes the same instant. Four things are kk-date's own (see no-silent-misreads.test.js): white
+// is, and denotes the same instant. Five things are kk-date's own (see no-silent-misreads.test.js): white
 // space around a text does not count, a date without slashes is day first where the engine reads the
 // month first (or invalid, when it is not one of the usual spellings: '11Z10.2023'), a year the text
 // does not contain with four digits ('11-1Z-2023' is in 2001) is no date, and neither is a year, with or
-// without a month, that has a time or a zone behind it ('2023.10:11', '2023-1Z-11').
+// without a month, that has a time or a zone behind it ('2023.10:11', '2023-1Z-11'). And ISO 8601 allows more than the
+// format of the engine, an hour alone and offsets of hours ('2023-10-11T12-13:14', '2023-10-11T12:13-14'): there it is Temporal.
 describe('numeric inputs outside the templates follow the engine', () => {
 	const TEMPLATES = [
 		'YYYY-MM-DD',
@@ -73,6 +77,18 @@ describe('numeric inputs outside the templates follow the engine', () => {
 		return real ? `${before}${+month}/${+day}/${year}${rest}` : text;
 	}
 
+	const ISO_WITH_TIME = /^\d{4}-\d\d-\d\dT/;
+	function temporalTime(text) {
+		for (const read of [() => Temporal.Instant.from(text), () => Temporal.PlainDateTime.from(text).toZonedDateTime(SYSTEM_TIMEZONE)]) {
+			try {
+				return read().epochMilliseconds;
+			} catch {
+				// (no offset, or no date at all)
+			}
+		}
+		return Number.NaN;
+	}
+
 	test.each(SAMPLES)('every one-character change of %s', (sample) => {
 		const wrong = [];
 		let engineOnly = 0;
@@ -94,7 +110,9 @@ describe('numeric inputs outside the templates follow the engine', () => {
 				const [iso] = /^(?:\d{4}(?:-\d\d){0,2})?/.exec(trimmed);
 				const [rest] = trimmed.slice(iso.length).split(/\d+:|Z[-+]/);
 				const lacksDay = /[:Z]/.test(trimmed) && (`${iso} ${rest}`.match(/\d+/g) ?? []).length < 3;
-				const expected = madeUp || monthFirst || lacksDay ? Number.NaN : engine.getTime();
+				const isOtherIso = Number.isNaN(engine.getTime()) && ISO_WITH_TIME.test(trimmed);
+				const own = madeUp || monthFirst || lacksDay ? Number.NaN : engine.getTime();
+				const expected = isOtherIso ? temporalTime(trimmed) : own;
 				let actual = Number.NaN;
 				try {
 					actual = new kk_date(text).getTime();
