@@ -3,6 +3,7 @@ const moment = require('moment-timezone');
 const { DateTime } = require('luxon');
 const { runInZone } = require('./helpers/run-in-zone');
 const { zonesWithShortPeriods } = require('../constants');
+const { zonesFirefoxMisses } = require('../src/timezone/system');
 
 // V8 (Node.js 24 and later, Chrome 136) assumes that the offset of a timezone does not change twice in 19 days. Once it
 // has been asked for dates on both sides of a shorter period, its local time is wrong inside of it: an hour in Recife
@@ -26,6 +27,22 @@ test('the list has every timezone with such a period', () => {
 	const zones = moment.tz.names().filter((zone) => shortPeriods(zone).length > 0);
 	expect([...zonesWithShortPeriods].sort()).toEqual(zones.sort());
 	expect(zones).toContain('America/Recife');
+});
+
+// The Date of Firefox misses a longer one, of up to 30 days, when the clocks go back to where they were: Fiji had summer time from 20
+// December 2020 to 17 January 2021. (Seen in the shell of its engine, version 162.)
+test('the list for Firefox has every timezone with a change that is taken back within 30 days', () => {
+	const isTakenBack = (zone) => {
+		const { untils, offsets } = moment.tz.zone(zone);
+		return untils.some(
+			(until, i) =>
+				i > 0 && until >= Date.UTC(1900, 0) && until < Date.UTC(2100, 0) && until - untils[i - 1] < 30 * DAY && offsets[i - 1] === offsets[i + 1],
+		);
+	};
+	const zones = moment.tz.names().filter((zone) => isTakenBack(zone) && !zonesWithShortPeriods.has(zone));
+	expect([...zonesFirefoxMisses].sort()).toEqual(zones.sort());
+	expect(zones).toContain('Pacific/Fiji');
+	expect(zones).not.toContain('Europe/London');
 });
 
 // Whether the engine has the error depends on its version, and one day it will be corrected. So that the tests can fail in every

@@ -526,6 +526,54 @@ test('Firefox, where a kept Date only follows to another standard offset', () =>
 	).toEqual([read('Europe/Berlin'), read('Africa/Lagos'), read('Asia/Tokyo'), read('Europe/Berlin')]);
 });
 
+test('Safari, where a kept Date never follows', () => {
+	// Simulated with what its engine does (seen in the one of macOS 15.8): the local fields of a Date are calculated once, and again only
+	// when a setter has given it another time. Its errors have a property `line`.
+	const before = `
+		const Plain = Error;
+		globalThis.Error = class Error extends Plain { constructor(...args) { super(...args); this.line = 1; } };
+		let now = ${AT};
+		Date.now = () => now;
+		const getters = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getTimezoneOffset'].map((name) => [name, Date.prototype[name]]);
+		const kept = new WeakMap();
+		for (const [name] of getters) {
+			Date.prototype[name] = function () {
+				if (kept.get(this)?.time !== this.getTime()) {
+					kept.set(this, { time: this.getTime(), ...Object.fromEntries(getters.map(([field, get]) => [field, get.call(this)])) });
+				}
+				return kept.get(this)[name];
+			};
+		}`;
+	const DAY = 86400000;
+	const read = (zone) => [
+		moment.tz(AT, zone).format(FULL),
+		iso(moment.tz(TEXT, zone)),
+		zone,
+		moment.tz(AT - DAY, zone).format(FULL),
+		moment.tz(AT - DAY, zone).hour(),
+		iso(moment.tz(AT - DAY, zone).startOf('month')),
+		moment.tz(AT, 'Europe/Berlin').format(FULL),
+	];
+	expect(
+		runInZone(
+			'Europe/Berlin',
+			`const instance = new kk_date(${AT - DAY});
+			const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
+				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString(),
+				new kk_date(${AT}).tz('Europe/Berlin').format('${FULL}')];
+			const out = [read()];
+			for (const zone of ['America/New_York', 'Asia/Tokyo', 'Europe/Berlin']) {
+				process.env.TZ = zone;
+				now += 10000;
+				out.push(read());
+			}
+			return out;`,
+			undefined,
+			before,
+		),
+	).toEqual([read('Europe/Berlin'), read('America/New_York'), read('Asia/Tokyo'), read('Europe/Berlin')]);
+});
+
 describe('the engine has no name for the timezone of the system', () => {
 	// TZ, the fixed offset Date then has (in hours), and the timezone with this offset
 	const VALUES = [

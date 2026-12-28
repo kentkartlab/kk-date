@@ -23,6 +23,32 @@ const zonesWithShortPeriods = new Set([
 	'Europe/Vienna',
 ]);
 
+// The same for Firefox, whose Date misses a change that is taken back within 30 days: in Fiji, the summer time from 20 December 2020 to
+// 17 January 2021. (test/short-dst-periods.test.js calculates both lists.)
+const zonesFirefoxMisses = new Set([
+	'Africa/Cairo',
+	'America/Argentina/Catamarca',
+	'America/Argentina/ComodRivadavia',
+	'America/Argentina/La_Rioja',
+	'America/Argentina/Rio_Gallegos',
+	'America/Argentina/San_Luis',
+	'America/Argentina/Ushuaia',
+	'America/Catamarca',
+	'Asia/Chongqing',
+	'Asia/Chungking',
+	'Asia/Harbin',
+	'Asia/Shanghai',
+	'EET',
+	'Egypt',
+	'Europe/Athens',
+	'HST',
+	'PRC',
+	'Pacific/Fiji',
+	'Pacific/Honolulu',
+	'Pacific/Johnston',
+	'US/Hawaii',
+]);
+
 // Names of the zero-offset zone; when the system zone is one of them, local time is UTC.
 const UTC_ZONE_NAMES = new Set([
 	'UTC',
@@ -48,6 +74,8 @@ const UTC_ZONE_NAMES = new Set([
 const IS_HERMES = typeof globalThis.HermesInternal !== 'undefined';
 // The engine of Firefox: no other browser has this class
 const IS_FIREFOX = typeof globalThis.InternalError !== 'undefined';
+// The engine of Safari and of all browsers on iOS: only its errors have a property with this name
+const IS_SAFARI = Object.hasOwn(new Error(), 'line');
 
 // Read from it, never from a copy: only followSystemTimezone() changes it.
 const system = {
@@ -55,7 +83,7 @@ const system = {
 	timezone: undefined,
 	// The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl: that of
 	// the system, or null. Null in Hermes (React Native): it applies the present standard offset to every date, so that in
-	// Istanbul all dates before 2016 are an hour off. Null in the timezones with short periods. And in Firefox after a
+	// Istanbul all dates before 2016 are an hour off. Null in the timezones with short periods. And in Firefox and Safari after a
 	// change, where the Dates of all instances can still have the fields of the old timezone (see hasIntlNameChanged).
 	dateTimezone: null,
 	// whether the wall clock of the system is UTC
@@ -179,7 +207,8 @@ function readSystemTimezone() {
 	const timezone = readTimezone();
 	// (the name of a property is a string the engine compares by its address: Intl gives another one)
 	system.timezone = timezone === undefined ? undefined : Object.keys({ [timezone]: 0 })[0];
-	const isDateWrong = IS_HERMES || (IS_FIREFOX && system.changes > 0) || zonesWithShortPeriods.has(system.timezone);
+	const hasShortPeriods = zonesWithShortPeriods.has(system.timezone) || (IS_FIREFOX && zonesFirefoxMisses.has(system.timezone));
+	const isDateWrong = IS_HERMES || ((IS_FIREFOX || IS_SAFARI) && system.changes > 0) || hasShortPeriods;
 	system.dateTimezone = isDateWrong ? null : system.timezone;
 	system.isUtc = UTC_ZONE_NAMES.has(system.timezone);
 }
@@ -202,9 +231,9 @@ function changeSystemTimezone() {
 	}
 }
 
-// The kept Dates do not always tell in two engines. Hermes keeps the offsets it has once looked up. Firefox only calculates the
-// fields of a Date again when the standard offset is another one, so not from Berlin to Lagos. Intl knows the timezone; it is asked again
-// when it was not for ten seconds. (There is no TZ to assign in either of them: the device has to travel.)
+// The kept Dates do not always tell in three engines. Hermes keeps the offsets it has once looked up. Safari never calculates the fields of
+// a Date again (up to 2026), and Firefox only when the standard offset is another one, so not from Berlin to Lagos. Intl knows the
+// timezone; it is asked again when it was not for ten seconds. (There is no TZ to assign in any of them: the device has to travel.)
 const INTL_INTERVAL_MS = 10000;
 let intl_asked_at = Date.now();
 
@@ -217,7 +246,7 @@ function hasIntlNameChanged() {
 	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intl_name;
 }
 
-const isTimezoneKept = IS_HERMES || IS_FIREFOX ? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged() : areFieldsKept;
+const isTimezoneKept = IS_HERMES || IS_FIREFOX || IS_SAFARI ? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged() : areFieldsKept;
 
 /**
  * Notices that the timezone of the system has changed. Everything that depends on it has to call this first: the public
@@ -235,4 +264,4 @@ function followSystemTimezone() {
 	return true;
 }
 
-module.exports = { system, zonesWithShortPeriods, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };
+module.exports = { system, zonesWithShortPeriods, zonesFirefoxMisses, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };
