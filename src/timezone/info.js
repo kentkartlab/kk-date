@@ -42,11 +42,11 @@ function offsetsInDaylightTime(timezone, date, offset) {
 
 function offsetsInStandardTime(timezone, date, offset) {
 	const january = 2 * wallYear(date, offset);
-	const half = halfYearOffset(timezone, january) > halfYearOffset(timezone, january + 1) ? january : january + 1;
-	const larger = halfYearOffset(timezone, half);
-	// (the larger offset can also be a standard time: that before or after a change that stayed)
-	const hasDaylightTime = larger > offset && isDaylightOffset(timezone, halfYearStart(half), larger);
-	return { standardOffset: offset, daylightOffset: hasDaylightTime ? larger : offset };
+	// On 1 January, 1 July and the next 1 January. (A larger offset can also be a standard time: that before or after a change that stayed)
+	const daylight = [january, january + 1, january + 2]
+		.map((half) => [halfYearStart(half), halfYearOffset(timezone, half)])
+		.filter(([ms, larger]) => larger > offset && isDaylightOffset(timezone, ms, larger));
+	return { standardOffset: offset, daylightOffset: Math.max(offset, ...daylight.map(([, larger]) => larger)) };
 }
 
 // Morocco has kept its summer time since 28 October 2018, and puts the clocks back for Ramadan. That is in another month every year, so

@@ -841,3 +841,16 @@ describe('a simulated engine', () => {
 		);
 	});
 });
+
+// The offset of Liberia was -00:44:30 until 7 January 1972, the last one with seconds. Date#getTimezoneOffset() has none.
+test('the seconds of an old offset, in the timezone of the system', () => {
+	const days = ['1960-06-01T12:00:00Z', '1971-06-01T12:00:00Z', '1972-01-06T12:00:00Z', '1972-06-01T12:00:00Z'];
+	const body = `return ${JSON.stringify(days)}.map((day) => [new kk_date(day).format('YYYY-MM-DD HH:mm:ss'), new kk_date(day).startOf('days').toISOString()]);`;
+	const expected = [
+		['1960-06-01 11:15:30', '1960-06-01T00:44:30.000Z'],
+		['1971-06-01 11:15:30', '1971-06-01T00:44:30.000Z'],
+		['1972-01-06 11:15:30', '1972-01-06T00:44:30.000Z'],
+		['1972-06-01 12:00:00', '1972-06-01T00:00:00.000Z'],
+	];
+	expect(runInZone('Africa/Monrovia', body)).toEqual(expected);
+});

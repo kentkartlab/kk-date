@@ -65,6 +65,11 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['Australia/Lord_Howe', '2024-07-15', false, 10.5, 11],
 		['Antarctica/Troll', '2024-07-15', true, 0, 2],
 		['America/Santiago', '2017-02-15', true, -4, -3],
+		// (daylight time until May and from August, after a year that had nothing else)
+		['America/Santiago', '2016-07-15', false, -4, -3],
+		// (from October on: neither on 1 January nor on 1 July of this year)
+		['Pacific/Norfolk', '2019-08-01', false, 11, 12],
+		['Pacific/Norfolk', '2019-12-01', true, 11, 12],
 		['Pacific/Apia', '2011-12-15', true, -11, -10],
 		['Pacific/Apia', '2012-01-15', true, 13, 14],
 		['America/New_York', '2099-07-15', true, -5, -4],
