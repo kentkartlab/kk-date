@@ -317,7 +317,8 @@ function getTimezoneLongName(timezone, date = new Date(), locale = 'en') {
 		const cacheKey = `${locale}_${timezone}`;
 		let formatter = timezone_long_name_cache.get(cacheKey);
 		if (formatter === undefined) {
-			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: 'long' });
+			// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
+			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: 'long', calendar: 'gregory' });
 			boundedSet(timezone_long_name_cache, cacheKey, formatter);
 		}
 		const parts = formatter.formatToParts(date);
