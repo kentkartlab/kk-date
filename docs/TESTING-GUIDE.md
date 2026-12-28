@@ -27,6 +27,10 @@ A test that passes whatever the code does hides errors.
 
 - **See it fail.** Write the test of a bug before the fix. For a new test of existing code, break the code on purpose and
   see that the test notices.
+- **Make sure the test reaches the rule.** Another limit can come first: a text of 148 characters says nothing about the rule for texts of
+  more than 24 words when nothing over 128 characters is looked at. Expect this as well (`expect(text.length).toBeLessThan(128)`).
+- **After rewriting code, put small mistakes into the changed lines**, one at a time (`===` to `!==`, `59` to `60`, a line less), and look at
+  each one that no test notices: it either changes no result, or a test is missing.
 - **Expect exact results.** `toMatch(/\d+ minutes ago/)`, `typeof x === 'string'` or `not.toThrow()` accept almost any wrong
   answer.
 - **When a test fails, suspect the code first.** Change the expectation only when it is wrong itself, and say why.
