@@ -160,7 +160,8 @@ text, check this list.**
   takes 0.2 s, once. Deno and Bun prepare nothing without `prepare()`.
 - `startOf()`, `endOf()`, `add()` and `get()` in another timezone than that of the system are 20 to 55 % faster, and so
   is `diff()` in months and years.
-- ISO 8601 with an offset is read twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
+- ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
+- Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load.
 - `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.
 
 ### Types

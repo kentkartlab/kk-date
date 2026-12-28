@@ -2,18 +2,28 @@
 
 const { tokensOf } = require('../format/compile');
 
-// The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two)
-const VARIABLE_TOKENS = [
-	[/^(?:MMMM?|dddd?|dd)$/, /[\p{L}\p{M}.]/u, 8],
-	[/^zzz$/, /[\p{L}\p{M} ]/u, 8],
-	[/^zz?$/, /[\p{L}\p{M}+\-:\d]/u, 8],
-	[/^[Xx]$/, /[+\-.\d]/, 4],
-	[/o$/, /[\p{L}\p{M}\d.ºª-]/u, 3],
-	[/^ZZ?$/, /[+\-:\dZ]/, 2],
-	[/^[Aa]$/, /[APMapm.]/, 2],
-	[/^(?:DDD|[MDHhkmswW])$/, /\d/, 2],
-];
-const NAME_TOKEN_REGEX = VARIABLE_TOKENS[0][0];
+const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
+let variable_tokens = null;
+
+// The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two). Not made
+// before a template needs them: a set of all letters takes as long as loading a file.
+function variableTokens() {
+	if (variable_tokens === null) {
+		const anyOf = (characters) => new RegExp(`[\\p{L}\\p{M}${characters}]`, 'u');
+		variable_tokens = [
+			[NAME_TOKEN_REGEX, anyOf('.'), 8],
+			[/^zzz$/, anyOf(' '), 8],
+			[/^zz?$/, anyOf('+\\-:\\d'), 8],
+			[/^[Xx]$/, /[+\-.\d]/, 4],
+			[/o$/, anyOf('\\d.ºª\\-'), 3],
+			[/^ZZ?$/, /[+\-:\dZ]/, 2],
+			[/^[Aa]$/, /[APMapm.]/, 2],
+			[/^(?:DDD|[MDHhkmswW])$/, /\d/, 2],
+		];
+	}
+	return variable_tokens;
+}
+
 // A regular expression tries every way when a text does not match: up to about a hundred thousand
 const MAX_WAYS = 15;
 const MAX_NAMES = 12;
@@ -44,7 +54,7 @@ function isAmbiguous(template) {
 			pass(token.slice(1, -1));
 			continue;
 		}
-		const variable = VARIABLE_TOKENS.find(([name]) => name.test(token));
+		const variable = variableTokens().find(([name]) => name.test(token));
 		if (variable === undefined) {
 			pass('0'); // (all others are numbers)
 			continue;
