@@ -12,6 +12,8 @@ const { readTemporal } = require('./temporal');
 const MAX_CLOCK_DIFFERENCE_MS = 26 * HOUR_MS;
 // A text has whole seconds or minutes, and so has an offset in it: that of Istanbul was +01:55:52 until 1880.
 const MINUTE_MS = 60000;
+// "Timestamp(seconds=1724409045, nanoseconds=0)", "[object Object]": what many objects give for their text
+const NO_DATE_REGEX = /[=([{]/;
 
 /**
  * Reads an input that is neither a text nor a number, and no instance of this class. It is recognized by what
@@ -87,7 +89,7 @@ function readConvertible(value) {
 		const named = wallClockOfText(read) - read.offset * 1000;
 		return date !== undefined || Math.abs(named - time) < MINUTE_MS ? time : text;
 	}
-	return date === undefined || namesWallClock(text, time) ? text : time;
+	return date === undefined || (!NO_DATE_REGEX.test(text) && namesWallClock(text, time)) ? text : time;
 }
 
 /**

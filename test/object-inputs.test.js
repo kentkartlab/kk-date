@@ -4,6 +4,7 @@ const dayjs = require('dayjs');
 const { DateTime, Duration, Interval } = require('luxon');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
+const { countIntlCalls } = require('./helpers/count-intl-calls');
 const { runInZone } = require('./helpers/run-in-zone');
 const { implementations } = require('./helpers/temporal');
 
@@ -121,6 +122,18 @@ describe('objects are recognized by what they can do', () => {
 		expect(new kk_date({ toDate: () => new Date(MS) }).getTime()).toBe(MS);
 		expect(new kk_date({ toDate: () => vm.runInNewContext(`new Date(${MS})`) }).getTime()).toBe(MS);
 		expect(() => new kk_date(new Timestamp(Number.NaN))).toThrow(/^Invalid Date$/);
+	});
+
+	// Firestore writes "Timestamp(seconds=1724409045, nanoseconds=678000000)": to look for such words in all languages took a fifth of
+	// a second the first time, and most of the time of every other call
+	test('a text that can be no date is not looked at', () => {
+		jest.isolateModules(() => {
+			const fresh = require('../index');
+			const intl = countIntlCalls();
+			expect(new fresh(new Timestamp(MS)).getTime()).toBe(MS);
+			expect(intl.count()).toBe(0);
+			intl.restore();
+		});
 	});
 
 	test('its text is no year and no date when it is another time', () => {

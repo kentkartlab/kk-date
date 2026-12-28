@@ -931,6 +931,10 @@ describe('texts that are no dates', () => {
 		expectRejected([
 			'Est. 2024',
 			'EST 2024',
+			// ("Est" is August in Cornish, where 5 August is "2024 Est 5")
+			'2024 EST',
+			'2024 est',
+			'2024 Est.',
 			'AM 2024',
 			'PM 2024',
 			'2024 PM',

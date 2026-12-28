@@ -293,9 +293,10 @@ function isTimezone(name) {
  *
  * @param {number} wall - UTC-encoded
  * @param {string} zone - a name or an offset
+ * @param {boolean} hasTime - a date alone is its first moment, whatever the option disambiguation says
  * @returns {number} NaN when the text also has an offset, and the timezone another one then
  */
-function instantInZone(wall, zone) {
+function instantInZone(wall, zone, hasTime) {
 	const { offset, hasOffsetSeconds, isOffsetUnknown } = read;
 	if (offset !== null && isOffsetUnknown) {
 		return wall;
@@ -307,7 +308,7 @@ function instantInZone(wall, zone) {
 	}
 	followSystemTimezone();
 	if (offset === null) {
-		const disambiguation = disambiguationOfParse();
+		const disambiguation = hasTime ? disambiguationOfParse() : 'compatible';
 		return disambiguation === 'compatible' ? wallClockToInstant(zone, wall) : resolveWallClock(zone, wall, disambiguation);
 	}
 	const instant = wall - offset;
@@ -359,8 +360,9 @@ function parseIso(kk, text) {
 	}
 	const separator = text.charCodeAt(at);
 	const hasSpace = separator === SPACE && read.takesSpace;
+	const hasTime = hasSpace || isLetter(separator, UPPER_T);
 	let zone = null;
-	if (hasSpace || isLetter(separator, UPPER_T)) {
+	if (hasTime) {
 		at = readTime(text, at + 1, hasSpace);
 		if (at === -1) {
 			return false;
@@ -399,7 +401,7 @@ function parseIso(kk, text) {
 		return true;
 	}
 	const wall = daysFromCivil(year, month - 1, day) * DAY_MS + hour * HOUR_MS + minute * MINUTE_MS + second * 1000 + ms;
-	const time = zone === null ? wall - offset : instantInZone(wall, zone);
+	const time = zone === null ? wall - offset : instantInZone(wall, zone, hasTime);
 	if (isLeapSecond && !isBeforeNewMonth(time)) {
 		return false;
 	}

@@ -129,6 +129,7 @@ and the option `timezone` does not change how the text is read.
 - With an offset, both have to fit: `+02:00[Europe/Istanbul]` is invalid in 2024, and so is a timezone the engine does not know. With `Z`,
   the time is in UTC.
 - Without an offset, it is the wall clock in this timezone. If that occurs twice or never, the option `disambiguation` decides.
+  A date alone (`2024-09-08[America/Santiago]`) is its first moment, like in Temporal.
 - Notes such as `[u-ca=hebrew]` are ignored: the date in the text is always one of the Gregorian calendar. With an exclamation mark
   (`[!u-ca=hebrew]`) they say that they must not be ignored, and the text is invalid, unless it is this calendar (`gregory`,
   `iso8601`).

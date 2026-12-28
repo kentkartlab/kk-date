@@ -539,6 +539,12 @@ describe('a date with its timezone (RFC 9557)', () => {
 			expect(differences(texts, (text) => zonedInstantOf(text, { disambiguation }))).toEqual([]);
 			kk_date.config({ disambiguation: 'compatible' });
 		}
+		// a date alone is its first moment, whatever the option says: '2024-09-08' is never the evening before
+		for (const disambiguation of ['compatible', 'earlier', 'later', 'reject']) {
+			const dates = ['2024-09-08[America/Santiago]', '2024-11-03[America/Havana]', '2024-03-31[Asia/Beirut]', '2024-08-23[Asia/Tokyo]'];
+			expect(differences(dates, (text) => zonedInstantOf(text, { disambiguation }), { disambiguation })).toEqual([]);
+			expect(read(dates[0], { disambiguation })).toBe('2024-09-08T04:00:00.000Z');
+		}
 		const disambiguation = 'reject';
 		expect(read(texts[0], { disambiguation })).toBe('Invalid Date: 2024-10-27 02:30:00 occurs twice in Europe/Berlin');
 		expect(read(texts[1], { disambiguation })).toBe('Invalid Date: 2024-03-31 02:30:00 does not exist in Europe/Berlin');

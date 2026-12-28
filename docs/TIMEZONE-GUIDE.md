@@ -111,7 +111,8 @@ new kk_date('2026-10-25 01:30', { disambiguation: 'reject' });              // t
 
 `kk_date.config({ disambiguation })` sets it for every text. It has no effect on inputs that are instants, nor on
 calculations. A text with the name of its timezone but no offset (`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which it
-decides, too.
+decides, too. A date without a time is midnight, which some timezones skip once a year as well: in Santiago, `2024-09-08` with `'reject'`
+throws, and with `'earlier'` it is 23:00 of the day before.
 
 ## Daylight Saving Time
 

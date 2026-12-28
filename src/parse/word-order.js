@@ -4,7 +4,7 @@
 // A text is only read when a pattern accounts for all of it, names, words and signs. Nothing is skipped: "Calle 2 de Mayo"
 // is a street.
 
-const { isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
+const { TIME_WORDS, isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
 const { DAY, MONTH, YEAR, WEEKDAY, TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods } = require('../locale/date-patterns');
 const { getOrdinal, isRealDate } = require('../calendar/fields');
 const { boundedSet } = require('../core/bounded-set');
@@ -300,6 +300,9 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		const isOwn = own_orders.includes(pattern);
 		const weekday = pattern.includes(WEEKDAY) ? found[WEEKDAY] : null;
 		const { name, value: month } = found[MONTH];
+		if (day === -1 && !isKnown && TIME_WORDS.has(name)) {
+			continue; // "2024 EST" has a timezone, though "Est" is August in Cornish
+		}
 		// ("mai", "maj" and "mei" are whole names, "maj." is none of theirs)
 		const isMay = month === MAY && languageTable(language).forms.MMMM.has(name) && !text.includes(`${name}.`);
 		const isShort = SHORT_NAME_REGEX.test(name) && !isMay;
