@@ -1,5 +1,6 @@
 // What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
 
+const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
@@ -120,10 +121,6 @@ function followInParse() {
 	}
 }
 
-// 400 Gregorian years: the calendar (leap years, weekdays) repeats with this period.
-const GREGORIAN_CYCLE_YEARS = 400;
-const GREGORIAN_CYCLE_MS = 146097 * 86400000;
-
 /**
  * new Date(y, mo, d, h, mi, s, ms) (system-local) that also records the requested wall clock for
  * the constructor's timezone reinterpretation (see takeParsedWall). The Date constructor and
@@ -146,10 +143,10 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 	parsedDay.month = mo;
 	parsedDay.day = d;
 	if (y >= 0 && y < 100) {
-		const local = new Date(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms);
-		local.setFullYear(local.getFullYear() - GREGORIAN_CYCLE_YEARS);
+		const local = new Date(y + CYCLE_YEARS, mo, d, h, mi, s, ms);
+		local.setFullYear(local.getFullYear() - CYCLE_YEARS);
 		if (captureWall) {
-			parsedWall = Date.UTC(y + GREGORIAN_CYCLE_YEARS, mo, d, h, mi, s, ms) - GREGORIAN_CYCLE_MS;
+			parsedWall = Date.UTC(y + CYCLE_YEARS, mo, d, h, mi, s, ms) - CYCLE_MS;
 		}
 		return local;
 	}
@@ -157,7 +154,7 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 		parsedWall = Date.UTC(y, mo, d, h, mi, s, ms);
 		if (Number.isNaN(parsedWall)) {
 			// beyond the range of Date, where the instant can still lie in it: Tokyo reaches the last one at 09:00
-			parsedWall = daysFromCivil(y, mo, d) * 86400000 + h * 3600000 + mi * 60000 + s * 1000 + ms;
+			parsedWall = daysFromCivil(y, mo, d) * DAY_MS + h * HOUR_MS + mi * MINUTE_MS + s * 1000 + ms;
 		}
 	}
 	return new Date(y, mo, d, h, mi, s, ms);

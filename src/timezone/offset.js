@@ -1,6 +1,6 @@
 // UTC offset of a timezone at an instant, with its cache and the Hermes fallback.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
 const { daysFromCivil } = require('../calendar/fields');
@@ -377,10 +377,10 @@ function systemOffsetAt(ms) {
 	}
 	const d = new Date(ms);
 	if (!(ms < WHOLE_MINUTE_OFFSETS_FROM)) {
-		return -d.getTimezoneOffset() * 60000;
+		return -d.getTimezoneOffset() * MINUTE_MS;
 	}
 	// (by arithmetic: at the start of the range of Date, these fields read as UTC are beyond it)
-	const time = d.getHours() * HOUR_MS + d.getMinutes() * 60000 + d.getSeconds() * 1000 + d.getMilliseconds();
+	const time = d.getHours() * HOUR_MS + d.getMinutes() * MINUTE_MS + d.getSeconds() * 1000 + d.getMilliseconds();
 	return daysFromCivil(d.getFullYear(), d.getMonth(), d.getDate()) * DAY_MS + time - ms;
 }
 

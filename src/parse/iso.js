@@ -4,7 +4,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { SPACE, PLUS, COMMA, DASH, DOT, ZERO, COLON, UPPER_T, UPPER_W, UPPER_Z, OPENING_BRACKET } = require('../core/characters');
-const { DAY_MS, HOUR_MS } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { civilFromDays, daysFromCivil, isRealDate, isoWeeksInYear, weekdayOf } = require('../calendar/fields');
 const { checkTimezone, offsetAt } = require('../timezone/offset');
 const { wallClockToInstant, resolveWallClock } = require('../timezone/wall-clock');
@@ -13,7 +13,6 @@ const { localFromFields, isStrictParse, noteMismatch, disambiguationOfParse } = 
 
 const isLetter = (code, upper) => code === upper || code === upper + 32;
 
-const MINUTE_MS = 60000;
 // No timezone is further from UTC (see namesRealDate in text-rules.js)
 const MAX_OFFSET_MS = 14 * HOUR_MS;
 

@@ -1,16 +1,11 @@
 // add() and set() in units of the calendar, and the steps of diff_range(). They work on the wall clock of a timezone.
 
-const { DAY_MS, HOUR_MS, MAX_DATE_MS, absRound } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS, MAX_DATE_MS, absRound } = require('../core/numbers');
 const { invalidUnit } = require('../core/errors');
 const { daysFromCivil } = require('../calendar/fields');
 const { offsetAt, isUtcZone, isSystemZone } = require('../timezone/offset');
 const { toWallClock, wallClockToInstant, wallClockOf, keepOriginalSide } = require('../timezone/wall-clock');
 const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter } = require('./months');
-
-// A cycle of the calendar: 400 years
-const CYCLE_YEARS = 400;
-const CYCLE_MS = 146097 * DAY_MS;
-const MINUTE_MS = 60000;
 
 // Whether the local setters of Date can do the work: they take years below 100 for those of the 20th century
 const hasLocalSetters = (date, timezone) => isSystemZone(timezone) && date.getFullYear() >= 100;

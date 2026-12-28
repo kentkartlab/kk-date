@@ -3,7 +3,7 @@
 
 const { SPACE, OPENING, CLOSING, PLUS, DASH, DOT, ZERO, COLON, UPPER_A } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
-const { DAY_MS, HOUR_MS } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { daysFromCivil } = require('../calendar/fields');
 
 // Words of the parser, keyed by their first three characters with the ASCII case bit set
@@ -646,7 +646,7 @@ function setTime(read, time, halfDay) {
  */
 function wallClockOfText(read) {
 	const days = daysFromCivil(read.year, read.month - 1, read.day);
-	return days * DAY_MS + read.hour * HOUR_MS + read.minute * 60000 + read.second * 1000 + read.ms;
+	return days * DAY_MS + read.hour * HOUR_MS + read.minute * MINUTE_MS + read.second * 1000 + read.ms;
 }
 
 module.exports = { isWhiteSpaceCode, readDateText, wallClockOfText };

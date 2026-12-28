@@ -1,6 +1,7 @@
 // How dates are written in a language: the order of their parts and the words between them. They are read from the texts
 // of Intl ("23 de agosto de 2024", "1 января 2026 г.", "2026. január 1., csütörtök"), when a text needs them.
 
+const { HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { foldName, languageTable } = require('./names');
 const { nameFormatter } = require('./printed-names');
 const { boundedSet } = require('../core/bounded-set');
@@ -18,10 +19,9 @@ const MINUTE = 9;
 const SECOND = 10;
 const PARTS = { day: DAY, month: MONTH, year: YEAR, weekday: WEEKDAY, dayPeriod: DAY_PERIOD, hour: HOUR, minute: MINUTE, second: SECOND };
 
-const HOUR_MS = 3600000;
 const DAY_MS = 24 * HOUR_MS;
 const SAMPLE_DAY = Date.UTC(2021, 0, 4);
-const SAMPLE = SAMPLE_DAY + 15 * HOUR_MS + 4 * 60000 + 5000;
+const SAMPLE = SAMPLE_DAY + 15 * HOUR_MS + 4 * MINUTE_MS + 5000;
 // The signs that say nothing: spaces, periods and commas, also those of Arabic, Chinese and Ethiopic
 const isGap = (item) => typeof item === 'string' && ' .,،、፣'.includes(item[0]);
 const isPart = (item) => typeof item === 'number';

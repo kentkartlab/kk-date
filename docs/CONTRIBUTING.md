@@ -55,11 +55,11 @@ src/
   kk-date.js          the class, the global settings, the static functions
   immutable.js        kk_date.immutable
   prepare.js          kk_date.prepare(), and its start on its own in Node.js
-  core/               small helpers
+  core/               small helpers, the messages of wrong arguments, the names of characters
   calendar/           arithmetic with years, months and days
   locale/             names of months and weekdays
   timezone/           offsets, wall clocks (all rules for clock changes), information
-  math/               periods, months, durations
+  math/               add() and set(), periods, months, durations
   validate/           isValid()
   format/             templates, formatting, cache of formatted texts
   parse/              texts, Temporal, objects of other libraries, options
@@ -86,7 +86,12 @@ test/                 see the Testing Guide
 - `src/timezone/daylight-exceptions.js` is made from the IANA time zone database by `scripts/generate-daylight-exceptions.js`. Run it again when a
   timezone has changed its rules, as its comment says.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.
-- Style is what Biome makes of it: tabs, single quotes, 150 columns.
+- A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
+- Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`; with underscores are only
+  those of `constants.js` and of the public API (`temp_config`, `is_strict`). Character codes and lengths of time have
+  names, too: `src/core/characters.js` and `src/core/numbers.js`.
+- Functions are short, unless a benchmark says otherwise: `_formatterCore()` is one long `switch`, because it is slower
+  in parts.
 
 ## Reporting a Bug
 

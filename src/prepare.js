@@ -1,5 +1,6 @@
 // Asks Intl for everything kk-date needs only once: kk_date.prepare(), and most of it on its own in Node.js.
 
+const { DAY_MS } = require('./core/numbers');
 const { settingNames, checkSpelling } = require('./core/settings');
 const { prepareNames } = require('./locale/names');
 const { displayedTokens, displayedName, relativeFormatter } = require('./locale/formatters');
@@ -11,7 +12,7 @@ const { followSystemTimezone } = require('./timezone/system');
 const { getCompiledTemplate } = require('./format/compile');
 const { global_config, format_types } = require('../constants');
 
-const YEAR_MS = 366 * 86400000;
+const YEAR_MS = 366 * DAY_MS;
 // (the names of config() are the first ones that come to mind)
 const rightName = settingNames(['timezones', 'locales', ['timezone', 'timezones'], ['locale', 'locales']]);
 

@@ -1,6 +1,6 @@
 // The KkDate class, the global configuration and the static API.
 
-const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, numberInText } = require('./core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS, absFloor, numberInText } = require('./core/numbers');
 const { invalidUnit, invalidAmount } = require('./core/errors');
 const {
 	EMPTY_TEMP_CONFIG,
@@ -45,7 +45,7 @@ let timezoneShiftEnabled = false;
 /**
  * Parsers record the requested wall clock (see localFromFields) only while it can be needed: when
  * the global timezone differs from the system one, and for parses the constructor caches (a cached
- * parse must still reinterpret exactly if the global timezone changes later; see the constructor).
+ * parse must still reinterpret exactly if the global timezone changes later; see src/parse/input.js).
  */
 function updateTimezoneShift() {
 	timezoneShiftEnabled = global_config.timezone !== system.dateTimezone;
@@ -490,7 +490,7 @@ class KkDate {
 			case 'seconds':
 				return Math.floor(timeOfDay / 1000) % 60;
 			case 'minutes':
-				return Math.floor(timeOfDay / 60000) % 60;
+				return Math.floor(timeOfDay / MINUTE_MS) % 60;
 			case 'hours':
 				return Math.floor(timeOfDay / HOUR_MS);
 			case 'days':
@@ -697,9 +697,9 @@ class KkDate {
 		const sign = diffMs < 0 ? -1 : 1;
 		const abs = Math.abs(diffMs);
 		const seconds = Math.round(abs / 1000);
-		const minutes = Math.round(abs / 60000);
-		const hours = Math.round(abs / 3600000);
-		const days = Math.round(abs / 86400000);
+		const minutes = Math.round(abs / MINUTE_MS);
+		const hours = Math.round(abs / HOUR_MS);
+		const days = Math.round(abs / DAY_MS);
 
 		let value;
 		let unit; // ! READ: unit must be validate for .format !

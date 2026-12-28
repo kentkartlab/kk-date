@@ -156,7 +156,7 @@ function durationMonths(aMs, bMs, timezone) {
 		months--;
 		anchor = monthAnchor(earlier, months, timezone);
 	}
-	return months + ((later - anchor) / 86400000) * (4800 / 146097);
+	return months + ((later - anchor) / DAY_MS) * (4800 / 146097);
 }
 
 module.exports = { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths };

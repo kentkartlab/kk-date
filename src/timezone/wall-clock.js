@@ -1,6 +1,6 @@
 // Conversions between instants and wall clocks (UTC-encoded milliseconds); all DST rules live here.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS } = require('../core/numbers');
 const { offsetAt, isUtcZone, systemOffsetAt, isSystemZone } = require('./offset');
 const { system, onSystemTimezoneChange } = require('./system');
 
@@ -255,7 +255,7 @@ function systemWallClockToInstant(wallMs) {
 function wallClockOf(timezone, date) {
 	const ms = date.getTime();
 	if (isSystemZone(timezone) && ms >= WHOLE_MINUTE_OFFSETS_FROM) {
-		return ms - date.getTimezoneOffset() * 60000;
+		return ms - date.getTimezoneOffset() * MINUTE_MS;
 	}
 	return toWallClock(timezone, ms);
 }

@@ -1,6 +1,6 @@
 // format(): renders compiled templates, with the result cache.
 
-const { DAY_MS } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { MAX_SETTINGS, effectiveTimezone } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
@@ -170,7 +170,7 @@ function twoDigitYear(year) {
 function formatUtcOffset(offset, separator) {
 	// Historical local-mean-time offsets have seconds (+01:55:52); like moment, Z/ZZ show the
 	// whole minutes (+01:55).
-	const minutes = (Math.abs(offset) / 60000) | 0;
+	const minutes = (Math.abs(offset) / MINUTE_MS) | 0;
 	return `${offset >= 0 ? '+' : '-'}${PAD2[(minutes / 60) | 0]}${separator}${PAD2[minutes % 60]}`;
 }
 
@@ -189,8 +189,8 @@ function _formatterCore(orjThis, compiled) {
 	const wall = displayedWallClock(orjThis);
 	const days = Math.floor(wall / DAY_MS);
 	const time = wall - days * DAY_MS;
-	const hours = (time / 3600000) | 0;
-	const minutes = ((time / 60000) | 0) % 60;
+	const hours = (time / HOUR_MS) | 0;
+	const minutes = ((time / MINUTE_MS) | 0) % 60;
 	const seconds = ((time / 1000) | 0) % 60;
 	const civil = civilFromDays(days);
 	const year = civil >> 9;

@@ -6,6 +6,10 @@ const WHOLE_MINUTE_OFFSETS_FROM = Date.UTC(1973, 0, 1);
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
+const MINUTE_MS = 60000;
+// The calendar (leap years, weekdays) repeats after 400 years
+const CYCLE_YEARS = 400;
+const CYCLE_MS = 146097 * DAY_MS;
 // The last instant a Date can hold (year 275760); the first one is its negative.
 const MAX_DATE_MS = 8.64e15;
 // A longer text is no date, whatever it has in it: that of format() has 98 characters at most, with all names a language has.
@@ -45,4 +49,16 @@ function numberInText(value) {
 	return typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
 }
 
-module.exports = { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS, MAX_TEXT_LENGTH, absFloor, absRound, numberInText };
+module.exports = {
+	WHOLE_MINUTE_OFFSETS_FROM,
+	DAY_MS,
+	HOUR_MS,
+	MINUTE_MS,
+	CYCLE_YEARS,
+	CYCLE_MS,
+	MAX_DATE_MS,
+	MAX_TEXT_LENGTH,
+	absFloor,
+	absRound,
+	numberInText,
+};

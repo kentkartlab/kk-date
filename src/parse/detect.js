@@ -550,8 +550,7 @@ function parseLocalIso(kk, text) {
  *
  * @param {KkDate} kk
  * @param {string} date
- * @returns {boolean} the constructor's isCanCache flag (auto-detected YYYY-MM-DD is not
- * cached; every other claim — including parseLooseText() — is; legacy behavior)
+ * @returns {boolean} whether the parse may be cached: all but an auto-detected YYYY-MM-DD (parsing it is cheaper than a lookup)
  */
 function parseStringInput(kk, date) {
 	const len = date.length;
