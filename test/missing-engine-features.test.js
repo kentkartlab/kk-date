@@ -289,6 +289,14 @@ describe('getAvailableTimezones()', () => {
 		expect(zones).not.toContain('Asia/Tokyo');
 	});
 
+	test('a list that is there later, from a polyfill, is taken', () => {
+		const kk_date = load();
+		Object.defineProperty(Intl, 'supportedValuesOf', { value: undefined, configurable: true, writable: true });
+		expect(kk_date.getAvailableTimezones()).not.toContain('Asia/Kathmandu');
+		Object.defineProperty(Intl, 'supportedValuesOf', { value: () => ['Asia/Kathmandu'], configurable: true, writable: true });
+		expect(kk_date.getAvailableTimezones()).toEqual(['UTC', 'Asia/Kathmandu']);
+	});
+
 	test('UTC is there once, whether the engine lists it or not', () => {
 		for (const listed of [
 			['Europe/Istanbul', 'UTC'],

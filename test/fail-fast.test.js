@@ -295,6 +295,11 @@ test('a broken duration is a wrong amount', () => {
 	}
 });
 
+test('a symbol is no text, whatever is in it', () => {
+	expect(kk_date.isValid('Symbol(23)', '[Symbol](DD)')).toBe(true);
+	expect(kk_date.isValid(Symbol('23'), '[Symbol](DD)')).toBe(false);
+});
+
 test('a unit is a text', () => {
 	for (const unit of [['days'], new String('days'), { toString: () => 'days' }]) {
 		expect(() => new kk_date('2024-01-15').add(1, unit)).toThrow(/^type is wrong$/);

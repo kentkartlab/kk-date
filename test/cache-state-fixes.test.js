@@ -290,6 +290,42 @@ describe('constructor parse cache', () => {
 		expect(kk_date.caching_status().totalHits).toBe(hits);
 	});
 
+	test('a text with two formats in turn is two entries, and neither replaces the other', () => {
+		const read = (template) => new kk_date('2024-05-03', template).format('YYYY-MM-DD');
+		const read_both = () => [read('YYYY-MM-DD'), read('YYYY-DD-MM')];
+		expect(read_both()).toEqual(['2024-05-03', '2024-03-05']);
+		const { totalHits, cacheSize } = kk_date.caching_status();
+		expect(read_both()).toEqual(['2024-05-03', '2024-03-05']);
+		expect(kk_date.caching_status()).toMatchObject({ totalHits: totalHits + 2, cacheSize });
+	});
+
+	test('what is not kept is not kept with white space around it either', () => {
+		const { cacheSize } = kk_date.caching_status();
+		for (const text of [' 2024-01-15 ', '  14:30', '\t14:30:45']) {
+			expect(new kk_date(text).format('mm')).toBe(text.includes('30') ? '30' : '00');
+		}
+		expect(kk_date.caching_status().cacheSize).toBe(cacheSize);
+	});
+
+	test('what a parse that threw has noted is forgotten before the next one', () => {
+		const capture = require('../src/parse/capture');
+		const { getMonthNumber, takeLocaleNamesUsed } = require('../src/locale/names');
+		capture.captureWallForParse();
+		capture.localFromFields(2024, 0, 15, 10, 30, 0, 0);
+		capture.parseToday();
+		getMonthNumber('Ocak');
+		capture.resetParseCapture(false, undefined, 'compatible');
+		expect(capture.takeParsedWall()).toBeNaN();
+		expect(capture.takeParsedToday()).toBeNaN();
+		expect(takeLocaleNamesUsed()).toBe(false);
+		// and the wall clock is not noted any more: the timezone of the system is the global one here
+		kk_date.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+		capture.captureWallForParse();
+		capture.resetParseCapture(false, undefined, 'compatible');
+		capture.localFromFields(2024, 0, 15, 10, 30, 0, 0);
+		expect(capture.takeParsedWall()).toBeNaN();
+	});
+
 	test('uncached shapes are not looked up, so they do not count as misses', () => {
 		const misses = kk_date.caching_status().totalMisses;
 		new kk_date('2024-01-15');
