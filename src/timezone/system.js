@@ -75,7 +75,7 @@ const IS_HERMES = typeof globalThis.HermesInternal !== 'undefined';
 // The engine of Firefox: no other browser has this class
 const IS_FIREFOX = typeof globalThis.InternalError !== 'undefined';
 // The engine of Safari and of all browsers on iOS: only its errors have a property with this name
-const IS_SAFARI = Object.hasOwn(new Error(), 'line');
+const IS_SAFARI = Object.getOwnPropertyDescriptor(new Error(), 'line') !== undefined;
 
 // Read from it, never from a copy: only followSystemTimezone() changes it.
 const system = {

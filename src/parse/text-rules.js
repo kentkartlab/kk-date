@@ -27,8 +27,8 @@ const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{
 const OTHER_SIGN_REGEX = /[!-&*;-@]/;
 // "May 5-10", "Aug 23/24"
 const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
-// "10-15, 2026": two days of a month whose name readDateText() does not know
-const RANGE_OF_DAYS_REGEX = /(?:^|\D)\d{1,2}\s*-\s*\d{1,2}\s*,/;
+// "10-15, 2026": two days of a month whose name readDateText() does not know (but not the end of "2024-08-23, 14:30")
+const RANGE_OF_DAYS_REGEX = /^\D*\d{1,2}\s*-\s*\d{1,2}\s*,/;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks

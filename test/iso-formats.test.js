@@ -855,3 +855,20 @@ describe('everywhere', () => {
 		expect(kk_date.isValid('2024-08-23 10:30:00,123', 'YYYY-MM-DD HH:mm:ss')).toBe(false);
 	});
 });
+
+// toLocaleString() has a comma between the date and the time in most languages: it is no part of the date
+describe('a comma behind a numeric date', () => {
+	test.each(['2024-08-23', '2024-8-23', '2024/08/23', '2024.08.23', '23.08.2024', '23-08-2024', '23 - 08 - 2024', '8/23/2024'])('%s', (date) => {
+		for (const comma of [', ', ' , ', ',']) {
+			for (const [time, expected] of [
+				['14:30', '14:30:00'],
+				['14:30:15', '14:30:15'],
+				['2:30:15 PM', '14:30:15'],
+				['2:30:15 p.m.', '14:30:15'],
+			]) {
+				const text = `${date}${comma}${time}`;
+				expect(`${text} = ${read(text)}`).toBe(`${text} = 2024-08-23T${expected}.000Z`);
+			}
+		}
+	});
+});
