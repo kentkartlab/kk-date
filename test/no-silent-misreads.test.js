@@ -458,6 +458,69 @@ describe('a text that does not name a full date is not completed by the engine',
 	});
 });
 
+describe('a comment in parentheses is skipped, but not when it has what the date lacks', () => {
+	const read = (text) => {
+		try {
+			return new kk_date(text).format('YYYY-MM-DD HH:mm');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const YEAR = new Date().getFullYear();
+
+	test.each([
+		['the year', '10 August (1955)', `${YEAR}-08-10 00:00`],
+		['the year', 'August 10 (1955)', `${YEAR}-08-10 00:00`],
+		['the year', '(1955) 10 August', `${YEAR}-08-10 00:00`],
+		['a period of years', '5 May (2023-2024)', `${YEAR}-05-05 00:00`],
+		['the year, short', "10 August ('55)", '2010-08-01 00:00'],
+		['the year, in a comment that does not end', '10 August (in 1955', `${YEAR}-08-10 00:00`],
+		['the time', '23 August 2024 (10:30)', '2024-08-23 00:00'],
+		['the time', '23.08.2024 (10:30)', '2024-08-23 00:00'],
+		['the time', '08/23/2024 (9:30 PM)', '2024-08-23 00:00'],
+		['the time', '2024-08-23 (10:30)', '2024-08-23 00:00'],
+		['the time', '(10:30) 23 August 2024', '2024-08-23 00:00'],
+		['a period of time', '23.08.2024 (10:30-11:30)', '2024-08-23 00:00'],
+		['the time', '10 August (10:30)', `${YEAR}-08-10 00:00`],
+	])('%s: "%s" is invalid, and not %s', (_, text) => {
+		expect(read(text)).toBe('Invalid Date');
+	});
+
+	test.each([
+		['10 August (Friday)', `${YEAR}-08-10 00:00`],
+		['10 August (week 32)', `${YEAR}-08-10 00:00`],
+		['23 August 2024 (Friday)', '2024-08-23 00:00'],
+		['23.08.2024 (2)', '2024-08-23 00:00'],
+		['23 Aug 2024 (updated 2025)', '2024-08-23 00:00'],
+		["23 Aug 2024 (the class of '55)", '2024-08-23 00:00'],
+		["Aug '24 (final)", '2024-08-01 00:00'],
+		['23 Aug 2024 10:30 (11:30)', '2024-08-23 10:30'],
+		['23 Aug 2024 (GMT+03:00)', '2024-08-23 00:00'],
+		['2024-08-23 (UTC -03:30)', '2024-08-23 00:00'],
+		['2024 (est.)', '2024-01-01 00:00'],
+	])('"%s" is %s', (text, expected) => {
+		expect(read(text)).toBe(expected);
+	});
+
+	test('what Date writes keeps its instant', () => {
+		for (const zone of ['Asia/Istanbul', 'America/New_York', 'Asia/Kolkata']) {
+			const text = runInZone(zone, 'return String(new Date(1724407200000));');
+			expect(text).toMatch(/\(.+\)$/);
+			expect([text, new kk_date(text).getTime()]).toEqual([text, 1724407200000]);
+		}
+	});
+
+	test.each(['full', 'long', 'medium'])('Basque has the time in parentheses (%s)', (dateStyle) => {
+		const format = new Intl.DateTimeFormat('eu', { dateStyle, timeStyle: 'short', timeZone: 'UTC' });
+		for (let month = 0; month < 12; month++) {
+			const instant = Date.UTC(2026, month, 5, 15, 6);
+			const text = format.format(instant);
+			expect(text).toMatch(/\(15:06\)$/);
+			expect([text, read(text)]).toEqual([text, new Date(instant).toISOString().slice(0, 16).replace('T', ' ')]);
+		}
+	});
+});
+
 describe('the parse cache and the global timezone see the same dates', () => {
 	const TEXTS = ['4.1.2024 14:30', '04.01.2024 ', '15 Jan 24', '1st  Jan 2024', 'Per 04.01.2024, 14:30', '15.03.12', '2-1-24 08:05'];
 	const EXPECTED = [

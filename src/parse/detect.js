@@ -283,7 +283,7 @@ function readLooseText(text, source, first) {
 		named = withoutWeekday(named);
 		read = readDateText(named, monthOfWord);
 	}
-	const missing = read === null ? 'date' : missingDatePart(named, read);
+	const missing = read === null ? 'date' : missingDatePart(named, read, text);
 	if (missing === 'date') {
 		return null;
 	}

@@ -44,24 +44,29 @@ function fullYear(year) {
 	return year + (year > 49 ? 1900 : 2000);
 }
 
-// The text without comments in parentheses, which are skipped.
-function withoutComments(text) {
-	if (text.indexOf('(') === -1) {
-		return text;
-	}
-	let out = '';
+/**
+ * Comments in parentheses are skipped. One that does not end goes on to the end of the text.
+ *
+ * @param {string} text
+ * @returns {{plain: string, comments: string}} plain: the text with spaces instead of the comments; comments: the reverse
+ */
+function splitComments(text) {
+	let plain = '';
+	let comments = '';
 	let depth = 0;
-	for (const character of text) {
-		if (character === '(') {
-			depth++;
-		} else if (character === ')' && depth > 0) {
-			depth--;
-		} else if (depth === 0) {
-			out += character;
-		}
+	for (let i = 0; i < text.length; i++) {
+		const character = text[i];
+		const isEnd = character === ')' && depth > 0;
+		depth += character === '(' ? 1 : isEnd ? -1 : 0;
+		const isComment = depth > 0 || isEnd;
+		plain += isComment ? ' ' : character;
+		comments += isComment ? character : ' ';
 	}
-	return out;
+	return { plain, comments };
 }
+
+// The text with spaces instead of the comments
+const withoutComments = (text) => (text.indexOf('(') === -1 ? text : splitComments(text).plain);
 
 /**
  * The names of months a word can be: as it is written, an abbreviation without its period ("janv"), the genitive the
@@ -249,7 +254,7 @@ function withoutWeekday(text) {
  */
 function isYearOrMonth(text, { numbers, lengths }) {
 	const length = numbers.length === 1 ? 4 : 5 + lengths[1];
-	const plain = text.length === length ? text : withoutComments(text).trim();
+	const plain = text.length === length ? text : text.trim();
 	if (lengths[0] !== 4 || numbers[0] < 100 || lengths[1] > 2 || plain.length !== length) {
 		return false;
 	}
@@ -257,17 +262,40 @@ function isYearOrMonth(text, { numbers, lengths }) {
 	return separator === '' || separator === '-' || separator === '/' || (separator === '.' && numbers[0] >= 1700 && numbers[0] < 2200);
 }
 
+// A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
+const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
+const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
+
+/**
+ * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has the year or the
+ * time the text lacks: "10 August (1955)" is not in this year, and "23 August 2024 (10:30)" is not at midnight.
+ *
+ * @param {string} text - after dayFirstText()
+ * @param {DateText} read - of this text, with monthOfWord()
+ * @param {string} source - the text as it was written
+ * @returns {'year'|'day'|'date'|null}
+ */
+function missingDatePart(text, read, source) {
+	if (source.indexOf('(') === -1) {
+		return missingInText(text, read);
+	}
+	const missing = missingInText(withoutComments(text), read);
+	const { plain, comments } = splitComments(source);
+	const isInComment = (missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) || (!plain.includes(':') && TIME_IN_COMMENT_REGEX.test(comments));
+	return isInComment ? 'date' : missing;
+}
+
 /**
  * What the date of a text lacks. readDateText() completes whatever is missing, like `Date`: a lone "5" is
  * May 1, 2001, "Jan 15" is in 2001, "12:60" is 1960, and it skips what it does not know ("Agustos 2024" and
  * "$ 2024" are January 1, 2024, "May contain 5%" is May 5).
  *
- * @param {string} text - after dayFirstText()
+ * @param {string} text - after dayFirstText(), with spaces instead of comments
  * @param {DateText} read - of this text, with monthOfWord()
  * @returns {string|null} null when the text names a date (at least a year); 'year' for the name of a month and a
  * day, 'day' for one and a year with an apostrophe; 'date' when it names none, or none that can be trusted
  */
-function missingDatePart(text, read) {
+function missingInText(text, read) {
 	if (read.iso) {
 		return null;
 	}
@@ -283,7 +311,7 @@ function missingDatePart(text, read) {
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
 		const isNext = text.charCodeAt(end) === 32 && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
-		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(withoutComments(text.slice(end)))) {
+		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(text.slice(end))) {
 			return 'date'; // "You may pay 20", "Marion, IN 46952"
 		}
 	}
@@ -330,14 +358,14 @@ function missingDatePart(text, read) {
 }
 
 /**
- * missingDatePart() for the name of a month and one number.
+ * missingInText() for the name of a month and one number.
  *
  * @param {string} text
  * @param {DateText} read
  * @returns {string|null}
  */
 function missingInPart(text, { month, numbers, lengths, monthStart, monthLength }) {
-	if (OTHER_SIGN_REGEX.test(withoutComments(text))) {
+	if (OTHER_SIGN_REGEX.test(text)) {
 		return 'date';
 	}
 	if (lengths[0] > 2) {
