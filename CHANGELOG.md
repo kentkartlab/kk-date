@@ -199,7 +199,7 @@ text, check this list.**
   or less, also for several timezones in turn.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
-  package has 161 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+  package has 164 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
