@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { MAX_TEXT_LENGTH } = require('../src/core/numbers');
 const { runInZone } = require('./helpers/run-in-zone');
 const { format_types } = require('../constants');
 
@@ -676,8 +677,8 @@ describe('text dates in other languages', () => {
 	});
 
 	test('rejecting long text takes linear time', () => {
-		// Half a million characters take up to a tenth of a second; what grew with the square of the length, or looked for all names at
-		// every place, would take much longer. (The time of the processor, which does not depend on what else the machine does, the
+		// As long as a text can be that is read at all (MAX_TEXT_LENGTH): it takes some milliseconds; what grew with the square of the
+		// length, or looked for all names at every place, would take much longer. (The time of the processor, which does not depend on what else the machine does, the
 		// best of three, each with a text of its own: the last answer is kept.)
 		const inputsOf = (n) => [
 			' '.repeat(n),
@@ -696,10 +697,11 @@ describe('text dates in other languages', () => {
 			`mar${'x'.repeat(n)} 5 2024`,
 		];
 		const best = new Map();
-		for (const n of [500000, 499940, 499880]) {
+		for (const n of [99960, 99900, 99840]) {
 			for (const [index, input] of inputsOf(n).entries()) {
 				for (const strict of [false, true]) {
 					const start = process.cpuUsage();
+					expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
 					expect(() => new kk_date(input, { strict })).toThrow('Invalid Date');
 					const name = `${index} ${input.slice(0, 20)}, strict ${strict}`;
 					best.set(name, Math.min(best.get(name) ?? Number.POSITIVE_INFINITY, process.cpuUsage(start).user / 1000));
@@ -707,7 +709,7 @@ describe('text dates in other languages', () => {
 			}
 		}
 		expect(best.size).toBe(2 * inputsOf(6).length);
-		expect([...best].filter(([, ms]) => ms > 500)).toEqual([]);
+		expect([...best].filter(([, ms]) => ms > 100)).toEqual([]);
 	});
 });
 

@@ -129,8 +129,8 @@ describe('isValid(input, template, true) matches moment strict', () => {
 		// split the letters of the second text in every possible way, for some twenty seconds)
 		const start = process.cpuUsage();
 		expect(kk_date.isValid('a'.repeat(100000), 'MMMMdddd')).toBe(false);
-		expect(kk_date.isValid(`${'a'.repeat(100000)}1`, 'MMMMdddd')).toBe(false);
-		expect(kk_date.isValid(`${'1'.repeat(100000)}x`, 'HHzz')).toBe(false);
+		expect(kk_date.isValid(`${'a'.repeat(99999)}1`, 'MMMMdddd')).toBe(false);
+		expect(kk_date.isValid(`${'1'.repeat(99999)}x`, 'HHzz')).toBe(false);
 		expect(process.cpuUsage(start).user / 1e6).toBeLessThan(5);
 	});
 });
