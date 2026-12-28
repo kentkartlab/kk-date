@@ -1,6 +1,7 @@
 // Which parses the constructor's cache may store and reuse, and the settings of caching().
 
 const { cc2 } = require('../core/digits');
+const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { configuredLanguage } = require('../locale/names');
 const { ensureToday } = require('./capture');
 const { isTimeText } = require('./numeric');
@@ -77,8 +78,7 @@ function isCacheableInput(date, template) {
 	return !(date.length === 10 && date.charCodeAt(4) === 45 && date.charCodeAt(7) === 45 && cc2(date, 5) <= 12);
 }
 
-const isGiven = (value) => value !== undefined && value !== null;
-const foldName = (name) => name.replace(/[-_]/g, '').toLowerCase();
+const rightName = settingNames(['status', 'defaultTtl']);
 
 /**
  * Checks the settings of caching(). undefined and null are no value: the setting stays as it is.
@@ -93,10 +93,7 @@ function readCachingOptions(options) {
 	}
 	const { status, defaultTtl } = options;
 	for (const name in options) {
-		const meant = ['status', 'defaultTtl'].find((known) => foldName(known) === foldName(name));
-		if (meant !== undefined && isGiven(options[name]) && !isGiven(options[meant])) {
-			throw new Error(`Unknown option '${name}': did you mean '${meant}'?`);
-		}
+		checkSpelling(options, name, rightName(name));
 	}
 	if (isGiven(status) && typeof status !== 'boolean') {
 		throw new Error('status must be a boolean');

@@ -138,7 +138,7 @@ function readMidnights(year) {
 	let before = systemOffsetAt(from);
 	let plain = true;
 	while (from < end) {
-		// one change at most: Date is not asked in timezones with two in less than 19 days (see dateTimezone)
+		// one change at most: Date is not asked in timezones with two in less than 19 days (see system.dateTimezone)
 		const to = from + 18 * DAY_MS;
 		const after = systemOffsetAt(to);
 		if (after !== before && changesAcrossMidnight(from, to, before, after)) {

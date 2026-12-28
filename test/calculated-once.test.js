@@ -206,6 +206,26 @@ describe('kk_date.prepare()', () => {
 		expect(() => kk_date.prepare({ locales: 5 })).toThrow('locales must be an array');
 	});
 
+	test('what it would ignore throws', () => {
+		for (const options of ['tr', ['tr'], 5, true]) {
+			expect(() => kk_date.prepare(options)).toThrow("prepare() takes an object of settings, e.g. { locales: ['de'] }");
+		}
+		for (const [name, meant] of [
+			['timezone', 'timezones'],
+			['timeZone', 'timezones'],
+			['timeZones', 'timezones'],
+			['time_zones', 'timezones'],
+			['locale', 'locales'],
+			['Locales', 'locales'],
+		]) {
+			expect(() => kk_date.prepare({ [name]: ['de'] })).toThrow(`Unknown option '${name}': did you mean '${meant}'?`);
+		}
+		// no value, a name next to the right one, a name that has nothing to do with kk-date
+		expect(kk_date.prepare({ timezone: undefined, locale: null })).toBe(true);
+		expect(kk_date.prepare({ locale: 'de', locales: ['de'] })).toBe(true);
+		expect(kk_date.prepare({ verbose: true })).toBe(true);
+	});
+
 	// V8 frees a formatter whose format() was asked for only at its next full garbage collection: with the names of all
 	// languages this made a process up to 40 MB bigger
 	test('the names of the languages are read without format()', () => {

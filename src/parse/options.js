@@ -1,6 +1,7 @@
 // The options of a parse: the constructor's last argument, and the same names in config(). And the names
 // of all settings, wherever they are given.
 
+const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { checkTimezone } = require('../timezone/offset');
 const { global_config } = require('../../constants');
 
@@ -15,18 +16,7 @@ const ELSEWHERE = new Map([
 	[isInstanceSetting, 'belongs to the constructor or kk_date.config(), not to an instance'],
 	[isParseOption, 'belongs to config(), not to the constructor'],
 ]);
-const foldName = (name) => name.replace(/[-_]/g, '').toLowerCase();
-const setting_names = new Map(['timezone', 'locale', 'weekStartDay', 'strict', 'disambiguation'].map((name) => [foldName(name), name]));
-
-/**
- * Whether a setting has a value. undefined and null leave it as it is.
- *
- * @param {*} value
- * @returns {boolean}
- */
-function isGiven(value) {
-	return value !== undefined && value !== null;
-}
+const rightName = settingNames(['timezone', 'locale', 'weekStartDay', 'strict', 'disambiguation']);
 
 /**
  * Throws when options have a setting that would be ignored without a word: the name is spelt otherwise
@@ -45,17 +35,14 @@ function checkOptionNames(options, isKnown) {
 }
 
 function checkForeignName(options, name, isKnown) {
-	const meant = setting_names.get(foldName(name));
+	const meant = rightName(name);
 	if (meant === undefined || !isGiven(options[name])) {
 		return;
 	}
 	if (!isKnown(meant)) {
 		throw new Error(`Option '${meant}' ${ELSEWHERE.get(isKnown)}`);
 	}
-	// (next to the right name it is for somebody else: one object for kk-date and Intl)
-	if (!isGiven(options[meant])) {
-		throw new Error(`Unknown option '${name}': did you mean '${meant}'?`);
-	}
+	checkSpelling(options, name, meant);
 }
 
 /**

@@ -1,5 +1,6 @@
 // Asks Intl for everything kk-date needs only once: kk_date.prepare(), and most of it on its own in Node.js.
 
+const { settingNames, checkSpelling } = require('./core/settings');
 const { prepareNames } = require('./locale/names');
 const { displayed_tokens, displayedName, relativeFormatter } = require('./locale/formatters');
 const { resolveLocale } = require('./locale/resolve');
@@ -10,6 +11,8 @@ const { getCompiledTemplate } = require('./format/compile');
 const { global_config, format_types } = require('../constants');
 
 const YEAR_MS = 366 * 86400000;
+// (the names of config() are the first ones that come to mind)
+const rightName = settingNames(['timezones', 'locales', ['timezone', 'timezones'], ['locale', 'locales']]);
 
 /**
  * @param {Object|null|undefined} options
@@ -70,6 +73,12 @@ function* prepareSteps(options, everyLanguage = true) {
  * @returns {boolean} true
  */
 function prepare(options) {
+	if ((options ?? null) !== null && (typeof options !== 'object' || Array.isArray(options))) {
+		throw new Error("prepare() takes an object of settings, e.g. { locales: ['de'] }");
+	}
+	for (const name in options) {
+		checkSpelling(options, name, rightName(name));
+	}
 	const work = prepareSteps(options);
 	while (!work.next().done) {
 		// (all at once)
