@@ -220,6 +220,23 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 });
 
 describe('how isDST() finds out', () => {
+	test('the exceptions of a timezone are read once, also when several are asked for in turn', () => {
+		const ask = () =>
+			['Europe/Moscow', 'America/Santiago', 'Europe/Istanbul', 'Asia/Tokyo'].map((timezone) => kk_date.isDST(timezone, at('2011-12-15')));
+		expect(ask()).toEqual([false, true, false, false]); // (moment says true for Moscow)
+		const split = jest.spyOn(String.prototype, 'split');
+		try {
+			for (let i = 0; i < 50; i++) {
+				ask();
+			}
+			expect(split).toHaveBeenCalledTimes(0);
+			kk_date.isDST('EUROPE/moscow', at('2011-12-15')); // (a spelling that is new: the counter works)
+			expect(split.mock.calls.length).toBeGreaterThan(1);
+		} finally {
+			split.mockRestore();
+		}
+	});
+
 	test('with a few questions to Intl, once for all dates of the year', () => {
 		const calls = countIntlCalls();
 		const asked = (timezone, day) => {

@@ -324,3 +324,32 @@ test('a text in the cache is parsed and stored once', () => {
 		kk_date.caching({ status: false });
 	}
 });
+
+test('what format() has noted about settings is only thrown away when there is something', () => {
+	const kk_date = require('../index');
+	const date = new kk_date('2024-08-23T10:00:00Z');
+	const read = (timezone) => {
+		kk_date.setTimezone(timezone);
+		return new kk_date('2024-08-23 10:00').toISOString();
+	};
+	read('Asia/Tokyo');
+	const fill = jest.spyOn(Float64Array.prototype, 'fill');
+	try {
+		expect([read('America/New_York'), read('Asia/Tokyo'), read('UTC')]).toEqual([
+			'2024-08-23T14:00:00.000Z',
+			'2024-08-23T01:00:00.000Z',
+			'2024-08-23T10:00:00.000Z',
+		]);
+		expect(fill).toHaveBeenCalledTimes(0);
+		// and then each time: the text belongs to the timezone
+		const texts = ['America/New_York', 'Asia/Tokyo', 'America/New_York'].map((timezone) => {
+			kk_date.setTimezone(timezone);
+			return date.format('HH:mm');
+		});
+		expect(texts).toEqual(['06:00', '19:00', '06:00']);
+		expect(fill).toHaveBeenCalledTimes(2);
+	} finally {
+		fill.mockRestore();
+		kk_date.setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	}
+});

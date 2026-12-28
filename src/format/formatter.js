@@ -25,6 +25,8 @@ const format_sig_intern = new Map();
 // Settings whose numbers are 1,024 apart share a place, which only costs time.
 const signed_numbers = new Float64Array(MAX_SETTINGS).fill(-1);
 const signatures = new Int32Array(MAX_SETTINGS);
+// whether there is one since they were thrown away the last time
+let has_signatures = false;
 
 /**
  * @param {object} temp_config - the settings of an instance
@@ -55,6 +57,7 @@ function signatureOf(temp_config) {
 	// NaN, which no number equals.
 	signed_numbers[place] = number;
 	signatures[place] = signature;
+	has_signatures = true;
 	return signature;
 }
 
@@ -63,7 +66,10 @@ function signatureOf(temp_config) {
  * (also when it follows the system), locale or week start, it would still stand for the old ones.
  */
 function invalidateFormatSignatures() {
-	signed_numbers.fill(-1);
+	if (has_signatures) {
+		signed_numbers.fill(-1);
+		has_signatures = false;
+	}
 }
 onSystemTimezoneChange(() => {
 	// Where a change is noticed late (see hasIntlNameChanged), texts of the last seconds show the new timezone under the name of the old one
