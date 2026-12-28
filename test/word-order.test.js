@@ -252,8 +252,8 @@ describe('what Intl prints is read back', () => {
 			moment.utc(day).startOf(unit).format('YYYY-MM-DD HH:mm:ss'),
 		]);
 	};
-	// Basque has the time in parentheses behind a short date, which are skipped as comments, and Occitan writes "15h15"
-	const isOther = (language, style) => style === 'short with a time' && ['eu', 'oc'].includes(language);
+	// Occitan writes "15h15"
+	const isOther = (language, style) => style === 'short with a time' && language === 'oc';
 	const readAll = (languages, options, { isOwn, numberingSystem = 'latn', isNamed = (name) => /\p{L}/u.test(name) }) => {
 		const result = { read: new Set(), notRead: new Map(), wrong: [] };
 		for (const language of languages) {
