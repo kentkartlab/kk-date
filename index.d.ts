@@ -42,7 +42,7 @@ declare class KkDate {
 	 * @param options - How a text is read; true is short for { strict: true }
 	 * @throws Error if date is invalid, the template is unsupported, the input does not match it or an option is wrong
 	 */
-	constructor(date: KkDate.DateInput, format?: KkDate.ParseFormatType | (string & {}) | null, options?: boolean | KkDate.ConstructorOptions | null);
+	constructor(date: KkDate.DateInput, format?: KkDate.ParseFormatType | (string & {}) | null, options?: boolean | KkDate.OrNull<KkDate.ConstructorOptions> | null);
 	/**
 	 * Only for `new KkDate(...args)` with a list of any: no other argument has this type, whose name is there for the
 	 * messages of TypeScript
@@ -54,7 +54,7 @@ declare class KkDate {
 	 * @param options - How a text is read; true is short for { strict: true }
 	 * @throws Error if date is invalid or an option is wrong
 	 */
-	constructor(date: KkDate.DateInput, options: boolean | KkDate.ConstructorOptions);
+	constructor(date: KkDate.DateInput, options: boolean | KkDate.OrNull<KkDate.ConstructorOptions> | null | undefined);
 
 	/**
 	 * An independent instance of the same class with the same date and settings (timezone, locale, week start day)
@@ -140,20 +140,20 @@ declare class KkDate {
 	 * `options.timeZone` is given.
 	 * @throws the error of Intl for an invalid locale or option
 	 */
-	toLocaleDateString(options?: Intl.DateTimeFormatOptions): string;
 	toLocaleDateString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
+	toLocaleDateString(options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns locale-specific date and time string (locale and time zone as for toLocaleDateString).
 	 */
-	toLocaleString(options?: Intl.DateTimeFormatOptions): string;
 	toLocaleString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
+	toLocaleString(options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns locale-specific time string (locale and time zone as for toLocaleDateString).
 	 */
-	toLocaleTimeString(options?: Intl.DateTimeFormatOptions): string;
 	toLocaleTimeString(locales: KkDate.Locales | null | undefined, options?: Intl.DateTimeFormatOptions | null): string;
+	toLocaleTimeString(options?: Intl.DateTimeFormatOptions): string;
 
 	/**
 	 * Returns the time portion of toString(), in the timezone of the system
@@ -274,7 +274,7 @@ declare class KkDate {
 	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 * @throws Error if a setting is wrong or misspelt; nothing changes then
 	 */
-	config(options?: KkDate.InstanceConfigOptions): this;
+	config(options?: KkDate.OrNull<KkDate.InstanceConfigOptions>): this;
 
 	/**
 	 * Checks if the date is valid. It is, unless its Date was changed from outside: the constructor throws for an
@@ -399,12 +399,15 @@ declare namespace KkDate {
 	/** One or more languages for toLocaleString() and the like, as for the methods of Date */
 	type Locales = string | LocaleObject | readonly (string | LocaleObject)[];
 
+	/** Settings as the functions take them: null stands for "not given", like undefined */
+	type OrNull<Options> = { [Name in keyof Options]: Options[Name] | null };
+
 	/** The options of the constructor. undefined and null stand for the global setting */
 	interface ConstructorOptions extends ParseOptions {
 		/**
 		 * The timezone the text is read in, instead of the global one, and the instance is displayed in
 		 */
-		timezone?: string | null | undefined;
+		timezone?: string | undefined;
 	}
 
 	/** How texts are read, for one text or (config()) for all */
@@ -414,12 +417,12 @@ declare namespace KkDate {
 		 * rolled over, a weekday has to be that of the date, and a format is matched like
 		 * isValid(text, format, true) does. Default: false.
 		 */
-		strict?: boolean | null | undefined;
+		strict?: boolean | undefined;
 		/**
 		 * Which instant a wall clock stands for that occurs twice or never because the clocks change, as in
 		 * Temporal. Default: 'compatible' (the first one; moved forward by the gap).
 		 */
-		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | null | undefined;
+		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | undefined;
 	}
 
 	/**
@@ -636,15 +639,15 @@ declare namespace KkDate {
 		/**
 		 * BCP 47 language tag for locale. Without the data of a language in the engine: English
 		 */
-		locale?: string | null | undefined;
+		locale?: string | undefined;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string | null | undefined;
+		timezone?: string | undefined;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay | null | undefined;
+		weekStartDay?: WeekStartDay | undefined;
 	}
 
 	/**
@@ -654,15 +657,15 @@ declare namespace KkDate {
 		/**
 		 * BCP 47 language tag for locale. Without the data of a language in the engine: the global one, else English
 		 */
-		locale?: string | null | undefined;
+		locale?: string | undefined;
 		/**
 		 * IANA timezone identifier
 		 */
-		timezone?: string | null | undefined;
+		timezone?: string | undefined;
 		/**
 		 * Day of the week to start from (0 = Sunday)
 		 */
-		weekStartDay?: WeekStartDay | null | undefined;
+		weekStartDay?: WeekStartDay | undefined;
 	}
 
 	/**
@@ -681,7 +684,7 @@ declare namespace KkDate {
 		/**
 		 * Enable or disable caching. Left out (or null), it stays as it is
 		 */
-		status?: boolean | null | undefined;
+		status?: boolean | undefined;
 		/**
 		 * Time to live in whole seconds, above 0 (Infinity: entries never expire). Left out (or null), it
 		 * stays as it is
@@ -696,11 +699,11 @@ declare namespace KkDate {
 		/**
 		 * IANA timezone identifiers
 		 */
-		timezones?: readonly string[] | null | undefined;
+		timezones?: readonly string[] | undefined;
 		/**
 		 * BCP 47 language tags
 		 */
-		locales?: readonly string[] | null | undefined;
+		locales?: readonly string[] | undefined;
 	}
 
 	/**
@@ -778,7 +781,7 @@ declare namespace KkDate {
 	 * @returns true
 	 * @throws Error if a setting is wrong or misspelt; nothing changes then
 	 */
-	function config(options?: GlobalConfigOptions): boolean;
+	function config(options?: OrNull<GlobalConfigOptions>): boolean;
 
 	/**
 	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
@@ -796,7 +799,7 @@ declare namespace KkDate {
 	 * @returns true
 	 * @throws Error if a timezone does not exist or a locale is not a language tag
 	 */
-	function prepare(options?: PrepareOptions | null): boolean;
+	function prepare(options?: OrNull<PrepareOptions> | null): boolean;
 
 	/**
 	 * Turns the cache of parsed texts on or off, and sets its time to live. Without options it turns it off
@@ -804,7 +807,7 @@ declare namespace KkDate {
 	 * @returns true
 	 * @throws Error if an option is wrong or misspelt; nothing changes then
 	 */
-	function caching(options?: CachingOptions): boolean;
+	function caching(options?: OrNull<CachingOptions>): boolean;
 
 	/**
 	 * Get cache status

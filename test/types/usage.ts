@@ -300,3 +300,23 @@ export {
 	offset,
 	converted,
 };
+
+// What applications wrote with the types of 5.2.0: settings that are read back have no null, and the last signature of
+// toLocaleDateString(), the one Parameters<> looks at, is the one with the options alone
+const zoneOf = (options: kk_date.GlobalConfigOptions): string | undefined => options.timezone;
+const formatterOf = (options: kk_date.InstanceConfigOptions) => new Intl.DateTimeFormat(options.locale, { timeZone: options.timezone ?? 'UTC' });
+const strictOf = (options: kk_date.ConstructorOptions): boolean | undefined => options.strict;
+const show = (of: kk_date, ...options: Parameters<kk_date['toLocaleDateString']>) => of.toLocaleDateString(...options);
+const showTime = (of: kk_date, ...options: Parameters<kk_date['toLocaleTimeString']>) => of.toLocaleTimeString(...options);
+const showBoth = (of: kk_date, ...options: Parameters<kk_date['toLocaleString']>) => of.toLocaleString(...options);
+show(new kk_date(), { dateStyle: 'long' });
+showTime(new kk_date(), { timeStyle: 'short' });
+showBoth(new kk_date(), { dateStyle: 'long' });
+// options that are handed on and may be missing
+const parse = (text: string, options?: kk_date.ConstructorOptions, strict?: boolean) => [new kk_date(text, options), new kk_date(text, strict)];
+// null in place of a value is "not given" wherever options are taken
+kk_date.config({ timezone: null, locale: null, weekStartDay: null, strict: null, disambiguation: null });
+new kk_date('2024-08-23', { timezone: null, strict: null, disambiguation: null }).config({ timezone: null, locale: null, weekStartDay: null });
+kk_date.caching({ status: null, defaultTtl: null });
+kk_date.prepare({ timezones: null, locales: null });
+export { formatterOf, parse, strictOf, zoneOf };
