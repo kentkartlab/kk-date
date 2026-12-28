@@ -1,7 +1,16 @@
 // The KkDate class, the global configuration and the static API.
 
 const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, numberInText } = require('./core/numbers');
-const { EMPTY_TEMP_CONFIG, settingsOf, isInvalid, moveTo, effectiveTimezone, effectiveWeekStartDay, hasWeekStartDay } = require('./core/instance');
+const {
+	EMPTY_TEMP_CONFIG,
+	settingsOf,
+	isInvalid,
+	timeOfDate,
+	moveTo,
+	effectiveTimezone,
+	effectiveWeekStartDay,
+	hasWeekStartDay,
+} = require('./core/instance');
 const { daysInMonth, daysFromCivil, civilFromDays } = require('./calendar/fields');
 const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
 const { relativeFormatter, relativeText, localeText } = require('./locale/formatters');
@@ -1164,7 +1173,8 @@ function caching_status() {
  * @returns {Date|undefined} undefined (now) when it is not given
  */
 function toDate(date) {
-	if (date === undefined || (date instanceof Date && !Number.isNaN(date.getTime()))) {
+	// (a comparison with undefined or NaN is false: no Date, or an invalid one)
+	if (date === undefined || timeOfDate(date) >= -MAX_DATE_MS) {
 		return date;
 	}
 	return (isKkDate(date) ? date : new KkDate(date)).getDate();

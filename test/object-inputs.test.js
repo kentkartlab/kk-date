@@ -408,22 +408,26 @@ describe('an instant and a format', () => {
 
 describe('isValid() with what is neither a text nor a number', () => {
 	const inputs = [
-		['a symbol', Symbol('2024-08-23')],
-		['an object without a prototype', Object.create(null)],
-		['a list with one text', ['2024-08-23']],
-		['an object whose toString() throws', { toString: () => JSON.parse('') }],
-		['undefined', undefined],
-		['null', null],
-		['a Date', new Date(0)],
+		['a symbol', Symbol('2024-08-23'), 'Invalid Date'],
+		['an object without a prototype', Object.create(null), 'Invalid Date'],
+		['a list with one text', ['2024-08-23'], 'Invalid Date'],
+		['an object whose toString() throws', { toString: () => JSON.parse('') }, 'Invalid Date'],
+		['undefined', undefined, 'Invalid format ! DD MMMM YYYY !'],
+		['null', null, 'Invalid format ! DD MMMM YYYY !'],
 	];
 
 	// a predefined format, one with names, one of its own, and a weekday alone take different ways
-	test.each(inputs)('%s is not valid, as in the constructor', (_, input) => {
+	test.each(inputs)('%s is not valid, as for the constructor', (_, input, message) => {
 		for (const format of ['YYYY-MM-DD', 'DD MMMM YYYY', 'YYYY-MM-DD HH:mm Z', 'dddd']) {
 			expect(kk_date.isValid(input, format)).toBe(false);
 			expect(kk_date.isValid(input, format, true)).toBe(false);
 		}
-		expect(() => new kk_date(input, 'DD MMMM YYYY')).toThrow();
+		expect(() => new kk_date(input, 'DD MMMM YYYY')).toThrow(message);
+	});
+
+	test('a Date is not valid either: it has no text (the constructor ignores the format of one)', () => {
+		expect(kk_date.isValid(new Date(0), 'YYYY-MM-DD')).toBe(false);
+		expect(kk_date.isValid(new Date(0), 'DD MMMM YYYY', true)).toBe(false);
 	});
 
 	test('a number and a boxed text still are what they say', () => {
