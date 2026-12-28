@@ -339,6 +339,11 @@ describe('constructor parse cache', () => {
 		new kk_date(new kk_date('2024-01-15'));
 		new kk_date(1700000000);
 		expect(kk_date.caching_status().totalMisses).toBe(misses);
+		// (a day in the middle: this one takes longer to read)
+		new kk_date('2024-12-15');
+		expect(kk_date.caching_status().totalMisses).toBe(misses);
+		new kk_date('2024-13-05');
+		expect(kk_date.caching_status().totalMisses).toBe(misses + 1);
 	});
 
 	test('caching({ defaultTtl }) given before caching is enabled is kept', () => {
@@ -608,6 +613,32 @@ describe('caches stay bounded', () => {
 		}
 		expect(wrong.slice(0, 5)).toEqual([]);
 		expect(settings / 3).toBeGreaterThan(1024);
+	});
+
+	test('instances with the same settings share them, until there have been 1,024 others', () => {
+		// (a copy of its own, which has not counted any yet)
+		let copy;
+		jest.isolateModules(() => {
+			copy = require('../index');
+		});
+		const settings = (timezone, weekStartDay) => new copy('2024-01-15').config({ timezone, weekStartDay }).temp_config;
+		const first = settings('Asia/Tokyo', 1);
+		let others = 0;
+		for (let minutes = 0; minutes < 60; minutes++) {
+			for (let weekStartDay = 0; weekStartDay < 7; weekStartDay++) {
+				for (const hours of ['+01', '-02', '+03']) {
+					settings(`${hours}:${String(minutes).padStart(2, '0')}`, weekStartDay);
+					others++;
+				}
+			}
+			if (others === 210) {
+				expect(settings('Asia/Tokyo', 1)).toBe(first);
+			}
+		}
+		expect(others).toBeGreaterThan(1024);
+		const again = settings('Asia/Tokyo', 1);
+		expect(again).not.toBe(first);
+		expect(again).toMatchObject({ timezone: 'Asia/Tokyo', weekStartDay: 1 });
 	});
 
 	test('more than 1,024 templates in several settings do not mix', () => {
