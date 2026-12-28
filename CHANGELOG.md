@@ -18,8 +18,7 @@ text, check this list.**
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
 - **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Eylül 10-15, 2026'` 15
-  October. Nor is a year in front of the
-  day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
+  October. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
@@ -164,8 +163,8 @@ text, check this list.**
 - **A month name with a time, read in another timezone than that of the system**, was a day late when that of the system had
   skipped the day (30 December 2011 in Samoa), and `disambiguation` had no effect on it.
 - **Texts and templates of any length cost little.** A text of more than 100,000 characters is `'Invalid Date'` at once (it could end in a
-  `RangeError`), and `format()` does not keep templates and texts of more than 256 characters, `isValid()` no templates of more than 128: 8,000 dates in a template
-  of 1,000 characters took 214 MB.
+  `RangeError`), and `format()` does not keep templates and texts of more than 256 characters, `isValid()` no templates of more than
+  128: 8,000 dates in a template of 1,000 characters took 214 MB.
 - **The memory of `caching()` has a limit**: texts of more than 128 characters are not kept (3,000 texts of 100 KB took
   286 MB). `totalHits` counts only results that were used, and an entry lives exactly as long as `defaultTtl` says.
 - `prepare({ timezones })` with more than 134 timezones threw its own work away.
@@ -189,7 +188,7 @@ text, check this list.**
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
-  package has 149 KB instead of 95, compressed.
+  package has 153 KB instead of 95, compressed.
 - `caching()` is faster: repeated texts by 5 to 20 %, texts that hardly repeat by 17 to 35 %.
 
 ### Types
