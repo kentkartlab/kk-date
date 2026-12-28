@@ -147,9 +147,13 @@ jobs:
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: benchmark-results
+          # not into the repository: the benchmark job runs the code of all development packages
+          path: ${{ runner.temp }}/results
 
       - name: Refresh performance tables and badges in README.md + docs/PERFORMANCE.md
-        run: node scripts/update-benchmark-docs.js bench-comprehensive.json bench-sequential.json coverage.json
+        env:
+          RESULTS: ${{ runner.temp }}/results
+        run: node scripts/update-benchmark-docs.js "$RESULTS/bench-comprehensive.json" "$RESULTS/bench-sequential.json" "$RESULTS/coverage.json"
 
       - name: Commit refreshed docs
         env:

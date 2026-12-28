@@ -156,7 +156,8 @@ const formatList = (items) => listFormat.format(items);
 function headline(seq, comp) {
 	const compared = (ms) => formatList(COMPETS.map((lib, i) => `${display(lib)}${i === 0 ? ' takes' : ''} ${times(ms[lib] / ms['kk-date'])}`));
 	const slowerIn = comp.slowerThan.map(({ test, libraries }) => `"${test}" (${libraries.map(display).join(', ')})`);
-	const lost = SEQ_ORDER.filter((name) => least(LIBS.map((lib) => seq.scenarios[name][lib])) < seq.scenarios[name]['kk-date']);
+	// (within 5%, as in vsFastestOther() and in benchmarks/operations.js)
+	const lost = SEQ_ORDER.filter((name) => least(LIBS.map((lib) => seq.scenarios[name][lib])) * 1.05 < seq.scenarios[name]['kk-date']);
 	const single = comp.tests.length + comp.newDays.length;
 	return {
 		overall: compared({ 'kk-date': 1, ...comp.timesKkDate }),

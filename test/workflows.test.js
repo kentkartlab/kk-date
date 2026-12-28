@@ -57,6 +57,14 @@ describe('what runs on GitHub', () => {
 		expect(uses.filter((line) => !/^uses: actions\/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(line))).toEqual([]);
 	});
 
+	// What a job without the right to write has made could otherwise replace a script this one runs
+	test('a job that may write unpacks the results of others outside of the repository', () => {
+		const writers = files.flatMap((file) => Object.values(jobsOf(file))).filter((job) => job.includes('contents: write'));
+		const downloads = writers.flatMap((job) => job.split(/^ {6}- /m)).filter((step) => step.includes('actions/download-artifact@'));
+		expect(downloads.length).toBe(1);
+		expect(downloads.filter((step) => !/^ +path: \$\{\{ runner\.temp \}\}\/\w+$/m.test(step))).toEqual([]);
+	});
+
 	test('a job that may write runs nothing of the dependencies', () => {
 		const writing = files.flatMap((file) =>
 			Object.entries(jobsOf(file))

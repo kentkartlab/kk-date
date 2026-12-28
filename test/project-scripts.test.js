@@ -166,6 +166,19 @@ describe('scripts/update-benchmark-docs.js', () => {
 			'- **Slower** in "Timezone conversion: new days, 9 days apart" (Moment.js) and "Time Operations"',
 		);
 	});
+
+	test('less than 5% is no difference, in the sentences as in the tables', () => {
+		const withDayjs = (ms) => ({
+			...sequential,
+			scenarios: { ...sequential.scenarios, 'Time Operations': { 'kk-date': 100, Moment: 900, 'Day.js': ms, Luxon: 800 } },
+		});
+		refresh(comprehensive, withDayjs(97), coverage);
+		expect(region('docs/PERFORMANCE.md', 'perf-seq').join('\n')).toContain('as fast as Day.js');
+		expect(region('README.md', 'readme-why')[0]).toContain('and 4 of 4 sequential scenarios');
+		expect(read('docs/PERFORMANCE.md')).not.toContain('"Time Operations"');
+		refresh(comprehensive, withDayjs(94), coverage);
+		expect(region('README.md', 'readme-why')[0]).toContain('and 3 of 4 sequential scenarios');
+	});
 });
 
 describe('scripts/coverage.js', () => {
