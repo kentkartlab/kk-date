@@ -35,6 +35,7 @@ There is no build: the source is published as it is.
 What kk-date promises, so a change must not break it:
 
 - An input that is no date throws `'Invalid Date'`; a method that throws leaves the instance as it was.
+- Only the methods that change a date write to the instance. What `format()` calculates is kept elsewhere.
 - The same input with the same settings gives the same result on every machine, whatever the language of its system is. The
   data of the timezones and the names of a language are those of the engine: where it has no names of a language, a text in
   it is invalid, never another date, and what is displayed is in the global language or in English
@@ -61,7 +62,7 @@ src/
   math/               periods, months, durations
   validate/           isValid()
   format/             templates, formatting, cache of formatted texts
-  parse/              texts, Temporal, options
+  parse/              texts, Temporal, objects of other libraries, options
 ```
 
 - Modules never require each other in a circle, and only `src/kk-date.js` knows the class.

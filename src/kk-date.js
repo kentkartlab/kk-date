@@ -1,16 +1,7 @@
 // The KkDate class, the global configuration and the static API.
 
 const { DAY_MS, HOUR_MS, MAX_DATE_MS, absFloor, absRound, numberInText } = require('./core/numbers');
-const {
-	EMPTY_TEMP_CONFIG,
-	ownTempConfig,
-	isInvalid,
-	isDateObject,
-	moveTo,
-	effectiveTimezone,
-	effectiveWeekStartDay,
-	hasWeekStartDay,
-} = require('./core/instance');
+const { EMPTY_TEMP_CONFIG, settingsOf, isInvalid, moveTo, effectiveTimezone, effectiveWeekStartDay, hasWeekStartDay } = require('./core/instance');
 const { daysInMonth, daysFromCivil, civilFromDays } = require('./calendar/fields');
 const { configuredLanguage, takeLocaleNamesUsed } = require('./locale/names');
 const { relativeFormatter, relativeText, localeText } = require('./locale/formatters');
@@ -30,7 +21,8 @@ const { parseStringInput } = require('./parse/detect');
 const { parseForcedTemplate } = require('./parse/forced-template');
 const { UNCACHED_FORMATS, isCachedParseCurrent, isCacheableInput, readCachingOptions } = require('./parse/cache');
 const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
-const { parseTemporal } = require('./parse/temporal');
+const { parseTemporalFields } = require('./parse/temporal');
+const { readObject } = require('./parse/object');
 const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
 const nopeRedis = require('../nope-redis');
@@ -65,9 +57,11 @@ class KkDate {
 	 *  - a date string (e.g. "2024-01-15", "15.01.2024"),
 	 *  - a native Date object,
 	 *  - another KkDate instance,
+	 *  - an object of Temporal, a date of another library (see readObject in parse/object.js),
 	 *  - a numeric Unix timestamp (≤10 digits treated as seconds, >10 digits as milliseconds).
 	 *
-	 * @param {string} [date_format] - Optional format hint for parsing the date string.
+	 * @param {string} [date_format] - Optional format hint for parsing the date string; an instant (a Date, a KkDate, …)
+	 * has none and ignores it.
 	 * Supported formats include: `"YYYY-MM-DD"`, `"DD.MM.YYYY"`, `"YYYY-MM-DD HH:mm:ss"`, etc.
 	 * @param {boolean|{timezone?: string, strict?: boolean, disambiguation?: 'compatible'|'earlier'|'later'|'reject'}} [options] -
 	 * How a text is read (also as the second argument); the defaults are those of config().
@@ -82,18 +76,17 @@ class KkDate {
 		let wall = Number.NaN;
 		this.detected_format = null;
 		this.temp_config = EMPTY_TEMP_CONFIG;
-		// Formatter config-signature cache slot (-1 = not computed yet); see formatSig().
-		this._fmt_sig = -1;
-		this._fmt_sig_v = -1;
 		const { strict, disambiguation, ownTimezone } = params.length > 1 ? readParseOptions(params) : global_config;
 		const choosesInstant = disambiguation !== 'compatible';
+		// What there is to parse; null for an instant, which has no text a format could match either. This comes
+		// before the parse starts, because the methods of an object may use kk-date themselves.
+		const date = params.length === 0 ? null : readInput(this, params[0]);
 		// Start the parse capture afresh (also discards what a construction that threw left behind).
 		resetParseCapture(strict, ownTimezone);
 		if (params.length === 0) {
 			this.date = new Date();
 			this.detected_format = 'now';
-		} else {
-			const date = params[0];
+		} else if (date !== null) {
 			const template = typeof params[1] === 'string' ? params[1] : null;
 			if (cachingEnabled && typeof date === 'string' && isCacheableInput(date, template)) {
 				// The forced template is part of the key: the same text is a different instant under a
@@ -115,34 +108,16 @@ class KkDate {
 				if (cache_key !== null || choosesInstant || ownTimezone !== undefined) {
 					captureWallForParse();
 				}
-				if (template !== null) {
+				if (typeof date === 'object') {
+					parseTemporalFields(this, date);
+				} else if (template !== null) {
 					parseForcedTemplate(this, date, template);
 				} else if (typeof date === 'string') {
 					is_can_cache = parseStringInput(this, date);
-				} else if (typeof date === 'number' && Number.isFinite(date)) {
+				} else {
 					parseTimestampNumber(this, date);
-				} else if (date instanceof KkDate) {
-					// Clone from another KkDate - preserve the exact time
-					this.date = new Date(date.date.getTime());
-					this.detected_format = 'kkDate';
-				} else if (date instanceof Date) {
-					// Clone from Date object - preserve the exact time
-					this.date = new Date(date.getTime());
-					this.detected_format = 'now';
-				} else if (isDateObject(date)) {
-					// A Date of another realm: its text would lose the milliseconds
-					this.date = new Date(date.getTime());
-					this.detected_format = 'now';
-				} else if (typeof date === 'object' && date !== null && date.detected_format !== undefined && isDateObject(date.date)) {
-					// An instance of another copy of this library
-					this.date = new Date(date.date.getTime());
-					this.detected_format = 'kkDate';
-				} else if (!parseTemporal(this, date)) {
-					// Exotic inputs (null, NaN, plain objects): parse their string coercion — the legacy
-					// ladder validated the same coercion, and non-parseable values end at the throw below.
-					is_can_cache = parseStringInput(this, `${date}`);
 				}
-				if (strict && (hasMismatch() || (template !== null && !isValid(`${date}`, template, true)))) {
+				if (strict && (hasMismatch() || (template !== null && typeof date !== 'object' && !isValid(date, template, true)))) {
 					throw new Error('Invalid Date');
 				}
 				wall = takeParsedWall();
@@ -177,7 +152,7 @@ class KkDate {
 				this.date = new Date(choosesInstant ? resolveWallClock(timezone, wall, disambiguation) : wallClockToInstant(timezone, wall));
 			}
 			if (ownTimezone !== undefined) {
-				ownTempConfig(this).timezone = ownTimezone;
+				this.temp_config = settingsOf(ownTimezone, undefined, undefined);
 			}
 		} else if (timezone_shift_enabled) {
 			this.date = parseWithTimezone(this, wall);
@@ -207,12 +182,15 @@ class KkDate {
 		if (isKkDate(date)) {
 			return date.getTime();
 		}
-		if (date instanceof Date) {
-			const time = date.getTime();
-			if (Number.isNaN(time)) {
-				throw new Error('Invalid Date');
+		try {
+			if (date instanceof Date) {
+				const time = date.getTime();
+				if (typeof time === 'number' && !Number.isNaN(time)) {
+					return time;
+				}
 			}
-			return time;
+		} catch {
+			// a Proxy, or no Date but for its prototype: the constructor says so
 		}
 		if (Number.isInteger(date)) {
 			const time = timestampToMs(date);
@@ -221,7 +199,6 @@ class KkDate {
 			}
 			return time;
 		}
-		// Only create KkDate instance for string inputs
 		return new KkDate(date).getTime();
 	}
 
@@ -528,6 +505,8 @@ class KkDate {
 	 */
 	diff_range(end, type, template = format_types['YYYY-MM-DD']) {
 		const endKk = isKkDate(end) ? end : new KkDate(end);
+		// (the list up to an instance somebody has broken would never end)
+		isInvalid(endKk.date);
 		if (type !== 'days' && type !== 'weeks' && type !== 'months' && type !== 'quarters' && type !== 'years') {
 			// time units: this date + n units, up to the end instant
 			const steps = absFloor(diffValue(this, endKk, type));
@@ -801,20 +780,8 @@ class KkDate {
 				throw new Error('locale not valid for BCP 47, config error !');
 			}
 		}
-		const temp_config = ownTempConfig(this);
-		if (timezone) {
-			temp_config.timezone = timezone;
-			this._fmt_sig = -1;
-		}
-		if (has_week_start) {
-			temp_config.weekStartDay = weekStartDay;
-			// week tokens (w/ww/wo/gg/gggg/e) depend on the week start
-			this._fmt_sig = -1;
-		}
-		if (locale) {
-			temp_config.locale = locale;
-			this._fmt_sig = -1;
-		}
+		const own = this.temp_config;
+		this.temp_config = settingsOf(timezone || own.timezone, locale || own.locale, has_week_start ? weekStartDay : own.weekStartDay);
 		return this;
 	}
 
@@ -849,7 +816,8 @@ class KkDate {
 		const copy = new this.constructor(this);
 		copy.detected_format = this.detected_format;
 		if (this.temp_config !== EMPTY_TEMP_CONFIG) {
-			copy.temp_config = { ...this.temp_config };
+			const { timezone, locale, weekStartDay } = this.temp_config;
+			copy.temp_config = settingsOf(timezone, locale, weekStartDay);
 		}
 		return copy;
 	}
@@ -883,8 +851,7 @@ class KkDate {
 	 */
 	tz(timezone) {
 		checkTimezone(timezone);
-		ownTempConfig(this).timezone = timezone;
-		this._fmt_sig = -1;
+		this.temp_config = settingsOf(timezone, this.temp_config.locale, this.temp_config.weekStartDay);
 		return this;
 	}
 
@@ -1028,7 +995,32 @@ function calendarDistance(fromMs, toMs, unit, timezone) {
  * @returns {boolean}
  */
 function isKkDate(value) {
-	return value instanceof KkDate;
+	try {
+		return value instanceof KkDate;
+	} catch {
+		// a Proxy that has been revoked
+		return false;
+	}
+}
+
+/**
+ * The first argument of the constructor. An instant (another instance, a Date, a date of another library) is
+ * given to the instance as it is.
+ *
+ * @param {KkDate} kk
+ * @param {*} value
+ * @returns {string|number|number[]|null} null for an instant, else what has to be parsed (see readObject)
+ */
+function readInput(kk, value) {
+	if (typeof value === 'string' || typeof value === 'number') {
+		return value;
+	}
+	if (isKkDate(value)) {
+		kk.date = new Date(value.getTime());
+		kk.detected_format = 'kkDate';
+		return null;
+	}
+	return readObject(kk, value);
 }
 
 /**
@@ -1126,8 +1118,8 @@ function config(options = {}) {
 		updateWallCapture();
 	}
 	if (locale || timezone || has_week_start) {
-		// Existing instances may have cached a config signature that resolved
-		// through the old global timezone/locale/weekStartDay — force recomputation.
+		// What format() has found for settings without a timezone, a locale or a week start of their own
+		// stands for the old global ones.
 		invalidateFormatSignatures();
 	}
 	return true;
@@ -1204,8 +1196,7 @@ module.exports.setTimezone = (timezone) => {
 	global_config.timezone = timezone;
 	timezone_shift_enabled = global_config.timezone !== dateTimezone;
 	updateWallCapture();
-	// Existing instances may have cached a config signature that resolved
-	// through the old global timezone — force recomputation (see formatSig).
+	// (see config())
 	invalidateFormatSignatures();
 };
 module.exports.getUserTimezone = () => global_config.userTimezone;

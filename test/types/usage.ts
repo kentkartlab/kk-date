@@ -1,6 +1,9 @@
 // Compiled by types.test.js: what has to be accepted, and, behind "@ts-expect-error", what has to be rejected.
 import { Temporal } from '@js-temporal/polyfill';
 
+import dayjs = require('dayjs');
+import moment = require('moment-timezone');
+
 import kk_date = require('../../index');
 
 // The constructor
@@ -20,6 +23,17 @@ new kk_date(Temporal.PlainDateTime.from('2024-08-23T10:00'));
 new kk_date(Temporal.PlainDate.from('2024-08-23'));
 new kk_date(Temporal.PlainYearMonth.from('2024-08'));
 new kk_date(Temporal.PlainTime.from('10:00'));
+new kk_date(moment());
+new kk_date(dayjs());
+new kk_date(new Date(), 'DD.MM.YYYY');
+declare const luxon: { toJSDate(): Date; valueOf(): number };
+new kk_date(luxon);
+// @ts-expect-error (its elements are the fields of a date for moment, and a text for nobody)
+new kk_date([2024, 7, 23]);
+// @ts-expect-error
+new kk_date(() => new Date());
+// @ts-expect-error (a length of time)
+new kk_date(moment.duration(5, 'days'));
 // @ts-expect-error
 new kk_date({});
 // @ts-expect-error

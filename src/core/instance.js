@@ -2,23 +2,65 @@
 
 const { global_config } = require('../../constants');
 
-// Shared frozen per-instance config: most instances never call config()/tz(), so the
-// constructor assigns this sentinel instead of allocating a fresh object per instance.
-// Readers behave exactly as with a fresh object (every property is undefined); the few methods
-// that write per-instance config go through ownTempConfig() first (copy-on-write).
-const EMPTY_TEMP_CONFIG = Object.freeze({ timezone: undefined, locale: undefined, weekStartDay: undefined });
+let last_settings_number = 0;
 
 /**
- * Copy-on-write escape from the shared temp_config sentinel; call before any temp_config write.
- *
- * @param {KkDate} kkDate
- * @returns {object} the instance's own (writable) temp_config
+ * `number` belongs to this object alone and is never given again: with it, format() finds what it has
+ * calculated for these settings without writing to the instance. It is not enumerable, because it says nothing
+ * to anybody who compares or prints an instance.
  */
-function ownTempConfig(kkDate) {
-	if (kkDate.temp_config === EMPTY_TEMP_CONFIG) {
-		kkDate.temp_config = { timezone: undefined, locale: undefined, weekStartDay: undefined };
+function createSettings(timezone, locale, weekStartDay) {
+	last_settings_number++;
+	return Object.freeze(Object.defineProperty({ timezone, locale, weekStartDay }, 'number', { value: last_settings_number }));
+}
+
+// Instances with equal settings share one frozen object, and a change gives an instance another one. Most
+// have no settings of their own, and those of a list or a table mostly the same.
+const EMPTY_TEMP_CONFIG = createSettings(undefined, undefined, undefined);
+const MAX_SETTINGS = 1024;
+const shared_settings = new Map(); // timezone -> locale -> [one for each week start, and one without]
+const WITHOUT_WEEK_START = 7;
+let settings_count = 0;
+let last_settings = EMPTY_TEMP_CONFIG;
+
+/**
+ * The settings of an instance (its temp_config); undefined stands for the global one.
+ *
+ * @param {string|undefined} timezone
+ * @param {string|undefined} locale
+ * @param {number|undefined} weekStartDay
+ * @returns {{timezone: string|undefined, locale: string|undefined, weekStartDay: number|undefined}}
+ */
+function settingsOf(timezone, locale, weekStartDay) {
+	// (a list or a table asks for the same ones again and again)
+	if (last_settings.timezone !== timezone || last_settings.locale !== locale || last_settings.weekStartDay !== weekStartDay) {
+		last_settings = findSettings(timezone, locale, weekStartDay);
 	}
-	return kkDate.temp_config;
+	return last_settings;
+}
+
+function findSettings(timezone, locale, weekStartDay) {
+	let of_timezone = shared_settings.get(timezone);
+	if (of_timezone === undefined) {
+		of_timezone = new Map();
+		shared_settings.set(timezone, of_timezone);
+	}
+	let of_locale = of_timezone.get(locale);
+	if (of_locale === undefined) {
+		of_locale = [];
+		of_timezone.set(locale, of_locale);
+	}
+	const index = weekStartDay ?? WITHOUT_WEEK_START;
+	if (of_locale[index] === undefined) {
+		if (settings_count === MAX_SETTINGS) {
+			// (the instances keep theirs: two equal ones are only a little more work)
+			shared_settings.clear();
+			settings_count = 0;
+		}
+		settings_count++;
+		of_locale[index] = createSettings(timezone, locale, weekStartDay);
+	}
+	return of_locale[index];
 }
 
 /**
@@ -42,6 +84,22 @@ function isInvalid(date) {
  */
 function isDateObject(value) {
 	return Object.prototype.toString.call(value) === '[object Date]';
+}
+
+/**
+ * The time of a Date, also of one of another realm.
+ *
+ * @param {*} value
+ * @returns {number|undefined} NaN for an invalid Date, undefined for everything else, also for what only looks
+ * like a Date (a Proxy of one, an object with its prototype or its tag)
+ */
+function timeOfDate(value) {
+	try {
+		const time = value instanceof Date || isDateObject(value) ? value.getTime() : undefined;
+		return typeof time === 'number' ? time : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /**
@@ -108,9 +166,10 @@ function isValidWeekStartDay(weekStartDay) {
 
 module.exports = {
 	EMPTY_TEMP_CONFIG,
-	ownTempConfig,
+	MAX_SETTINGS,
+	settingsOf,
 	isInvalid,
-	isDateObject,
+	timeOfDate,
 	moveTo,
 	effectiveTimezone,
 	effectiveWeekStartDay,

@@ -1,7 +1,7 @@
 // format(): renders compiled templates, with the result cache.
 
 const { DAY_MS } = require('../core/numbers');
-const { isInvalid } = require('../core/instance');
+const { MAX_SETTINGS, isInvalid } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
 const { resolveLocale } = require('../locale/resolve');
@@ -15,57 +15,54 @@ const { global_config, format_part_types, format_derived_flags } = require('../.
 const ISO_TEMPLATE = compileFormat('YYYY-MM-DDTHH:mm:ssZ');
 ISO_TEMPLATE.parts[0].t = format_part_types.ISO_YEAR;
 
-// A config signature interns the resolved (timezone, locale, detected_format,
-// weekStartDay) tuple to a small int, cached per instance and recomputed when
-// the instance's temp_config or the global config changes (format_config_version).
-// With the template it is the setting of a cached text (see result-cache.js).
+// A config signature stands for the timezone, the locale and the week start a text is made with: a small
+// integer, with the template the setting of a cached text (see result-cache.js).
 const MAX_SIGNATURES = 1024;
-let format_config_version = 0;
 const format_sig_intern = new Map();
 
-// The last signature of each timezone: the common case (many dates with the same settings) needs no
-// key text. Emptied with format_sig_intern, whose limit also bounds it.
-const last_sig_of_timezone = new Map();
+// The signature of the settings of an instance, by their number (see settingsOf); -1 is the number of none.
+// Settings whose numbers are 1,024 apart share a place, which only costs time.
+const signed_numbers = new Float64Array(MAX_SETTINGS).fill(-1);
+const signatures = new Int32Array(MAX_SETTINGS);
 
-function formatSig(orj_this) {
-	const timezone = orj_this.temp_config.timezone || global_config.timezone;
-	const locale = resolveLocale(orj_this.temp_config.locale);
-	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens — cached results must not
-	// survive a week-start change. ?? so an instance override of 0 wins.
-	const weekStartDay = orj_this.temp_config.weekStartDay ?? global_config.weekStartDay;
-	const detected_format = orj_this.detected_format;
-	const last = last_sig_of_timezone.get(timezone);
-	if (last !== undefined && last.locale === locale && last.detected_format === detected_format && last.weekStartDay === weekStartDay) {
-		orj_this._fmt_sig = last.sig;
-		orj_this._fmt_sig_v = format_config_version;
-		return last.sig;
+/**
+ * @param {object} temp_config - the settings of an instance
+ * @returns {number}
+ */
+function signatureOf(temp_config) {
+	const { number } = temp_config;
+	const place = number & (MAX_SETTINGS - 1);
+	if (signed_numbers[place] === number) {
+		return signatures[place];
 	}
-	const key = `${timezone}_${locale}_${detected_format || 'none'}_${weekStartDay}`;
-	let sig = format_sig_intern.get(key);
-	if (sig === undefined) {
+	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens. ?? so an instance override of 0 wins.
+	const weekStartDay = temp_config.weekStartDay ?? global_config.weekStartDay;
+	const key = `${temp_config.timezone || global_config.timezone}_${resolveLocale(temp_config.locale)}_${weekStartDay}`;
+	let signature = format_sig_intern.get(key);
+	if (signature === undefined) {
 		if (format_sig_intern.size >= MAX_SIGNATURES) {
-			// Sig ids are part of the cached texts' keys and kept by instances:
-			// reset everything together so stale ids can never collide.
+			// Signatures are part of the keys of the cached texts: reset everything together, so that an
+			// old one can never stand for other settings.
 			format_sig_intern.clear();
-			last_sig_of_timezone.clear();
 			clearTexts();
-			format_config_version++;
+			invalidateFormatSignatures();
 		}
-		sig = format_sig_intern.size;
-		format_sig_intern.set(key, sig);
+		signature = format_sig_intern.size;
+		format_sig_intern.set(key, signature);
 	}
-	last_sig_of_timezone.set(timezone, { locale, detected_format, weekStartDay, sig });
-	orj_this._fmt_sig = sig;
-	orj_this._fmt_sig_v = format_config_version;
-	return sig;
+	// Settings somebody has put together himself have no number, and may change at any time: undefined is stored as
+	// NaN, which no number equals.
+	signed_numbers[place] = number;
+	signatures[place] = signature;
+	return signature;
 }
 
 /**
- * Makes every instance resolve its config signature again (see formatSig): after a change of the
- * global timezone, locale or week start, a cached one would still stand for the old settings.
+ * Forgets which signature belongs to the settings of an instance: after a change of the global timezone,
+ * locale or week start, it would still stand for the old ones.
  */
 function invalidateFormatSignatures() {
-	format_config_version++;
+	signed_numbers.fill(-1);
 }
 
 /**
@@ -89,13 +86,10 @@ function formatter(orj_this, template = null) {
 		return Math.floor(timestamp / 1000);
 	}
 
-	let sig = orj_this._fmt_sig;
-	if (sig < 0 || orj_this._fmt_sig_v !== format_config_version) {
-		sig = formatSig(orj_this);
-	}
+	const signature = signatureOf(orj_this.temp_config);
 	// throws for a template without any token, before anything is stored
 	const compiled = template === null ? ISO_TEMPLATE : getCompiledTemplate(template);
-	const setting = compiled.id * MAX_SIGNATURES + sig;
+	const setting = compiled.id * MAX_SIGNATURES + signature;
 	const slot = slotOf(timestamp, setting);
 	const cached = getText(slot, timestamp, setting);
 	if (cached !== undefined) {

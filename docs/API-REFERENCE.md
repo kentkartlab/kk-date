@@ -19,7 +19,8 @@ for timezones and daylight saving time the [Timezone Guide](TIMEZONE-GUIDE.md).
 - `date`: what the instance stands for, see below. Without any argument, the current time; `undefined` and `null` are
   invalid.
 - `format` (string): one of the [predefined formats](FORMATTING-GUIDE.md#predefined-formats) the text has to
-  match. Without it, the format is detected.
+  match. Without it, the format is detected. It is ignored for a `Date`, a `kk_date`, an object of Temporal and a date
+  of another library: they have no text that could match it.
 - `options`: how a text is read, see [Options](#options). They can also be the second argument.
 
 Anything else in place of the options throws, also the order of moment, `(text, format, language, strict)`: names are
@@ -75,6 +76,12 @@ A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `GMT`, `EST`, …), a
 other input is a wall clock, which is read in the global timezone or in that of the [options](#options): texts, and
 `Temporal.PlainDateTime`, `PlainDate`, `PlainYearMonth` and `PlainTime`.
 
+The dates of moment, Day.js and Luxon and the timestamps of Firestore and Protocol Buffers are instants, too, to the
+millisecond: every object whose `toDate()` or `valueOf()` gives a `Date`, or whose `valueOf()` is the number of
+milliseconds of the instant its text names. An object whose text is a date without a timezone, such as a `LocalDate`,
+is a wall clock like this text. Other objects are read by their text. Lists (`[2024, 7, 23]` is a day in August for
+moment, and in July as a text), functions, symbols and durations are invalid.
+
 A text is the same date in every engine; kk-date does not use the parser of `Date`. Only the names of months and weekdays
 come from the engine: where it does not have a language, a text in it is invalid (see
 [Language](CONFIGURATION-GUIDE.md#language)).
@@ -117,6 +124,7 @@ new kk_date('08/23/2024', 'MM/DD/YYYY').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('2024-23-08', 'YYYY-DD-MM').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('August 2024', 'MMMM YYYY').format('YYYY-MM-DD'); // '2024-08-01'
 new kk_date('12-11-65', 'DD-MM-YYYY').format('YYYY-MM-DD');   // '2065-11-12' (00-68 are 2000-2068)
+new kk_date(new Date(0), 'DD.MM.YYYY').format('YYYY-MM-DD');  // '1970-01-01' (an instant has no text to match)
 new kk_date('2024-08-23', 'DD.MM.YYYY');                      // throws 'Invalid format ! DD.MM.YYYY !'
 new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsupported Format! MM-YYYY !'
 ```
@@ -700,9 +708,13 @@ kk_date.caching({ status: 'on' });  // throws 'status must be a boolean'
 
 - `date`: the `Date` of the instance.
 - `detected_format`: how the input was read. A predefined format, `'ISO8601'` or `'RFC2822'` (texts with a timezone),
-  `'Xx'` (numbers), `'now'` (no input, `Date`, `Temporal.Instant`, `Temporal.ZonedDateTime`), `'kkDate'` (another
-  instance), or `null` (other texts, and the other types of Temporal).
-- `temp_config`: the settings of the instance. Change them with `config()` and `tz()`.
+  `'Xx'` (numbers), `'now'` (no input, `Date`, `Temporal.Instant`, `Temporal.ZonedDateTime`, a date of another library),
+  `'kkDate'` (another instance), or `null` (other texts, and the other types of Temporal).
+- `temp_config`: the settings of the instance. Change them with `config()` and `tz()`; the object itself is frozen.
+
+There are no others, and only the methods that [change the instance](#instance-methods) write to them. Reading a date is
+never noticed: two equal instances stay equal for `assert.deepStrictEqual()` and `toEqual()`, a frozen one can be
+formatted, and the observers of Vue and Vuex report no change.
 
 ```javascript
 new kk_date('23.08.2024').detected_format;           // 'DD.MM.YYYY'
@@ -713,7 +725,7 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 
 | Message | Reason |
 |---------|--------|
-| `Invalid Date` | The input is no date, the value for `set()` is no number, or a result is outside the range of `Date` (the years -271821 to 275760) |
+| `Invalid Date` | The input is no date, the value for `set()` is no number, or a result is outside the range of `Date` (the years -271821 to 275760). When a method of an input threw, for example its `toString()`, `cause` is this error |
 | `Invalid Date: … occurs twice in …`, `… does not exist in …` | `disambiguation: 'reject'` |
 | `Invalid format ! … !` | The text does not match the format |
 | `Unsupported Format! … !` | The format is not a predefined one |

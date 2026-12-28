@@ -14,25 +14,26 @@ declare class KkDate {
 	 * Detected format of the input: a predefined template name (e.g. 'YYYY-MM-DD', or the forced
 	 * template), 'ISO8601' / 'RFC2822' for strings carrying their own UTC offset or zone (absolute
 	 * instants, never reinterpreted in the global timezone), 'Xx' for numeric timestamps, 'now' for
-	 * Date objects, Temporal.Instant, Temporal.ZonedDateTime and the no-argument constructor, 'kkDate'
+	 * Date objects, Temporal.Instant, Temporal.ZonedDateTime, dates of other libraries and the no-argument constructor, 'kkDate'
 	 * for new kk_date(instance), or null for other texts and the other types of Temporal.
 	 */
 	detected_format: string | null;
 
 	/**
-	 * The settings of this instance; change them with config() and tz()
+	 * The settings of this instance (a frozen object); change them with config() and tz()
 	 */
-	temp_config: Partial<KkDate.TempConfig>;
+	temp_config: Readonly<Partial<KkDate.TempConfig>>;
 
 	/**
 	 * Creates a new KkDate instance
-	 * @param date - Date input (string, Date, KkDate, Temporal object, or timestamp). Numbers with up to 10 digits
+	 * @param date - Date input (string, Date, KkDate, Temporal object, date of another library, or timestamp). Numbers with up to 10 digits
 	 * (sign included) are Unix seconds, longer ones milliseconds; fractional values follow the same
 	 * rule on their integer part. Numeric texts are day first ('4.1.2024', '04-01-24'), with slashes
 	 * month first ('1/4/2024'); a text that names no full date ('5', 'Foo 2024') is invalid.
 	 * @param format - Optional predefined template the input must match; its fields then define the
 	 * date (missing date fields: today / the current year or month; a bare weekday name: that day of
-	 * the current week; missing time fields: 0).
+	 * the current week; missing time fields: 0). Ignored for a Date, a KkDate, an object of Temporal and
+	 * a date of another library, which have no text.
 	 * @param options - How a text is read; true is short for { strict: true }
 	 * @throws Error if date is invalid, the template is unsupported or the input does not match it
 	 */
@@ -340,8 +341,19 @@ declare namespace KkDate {
 		? Instant
 		: { readonly epochMilliseconds: number; readonly epochNanoseconds: bigint; toString(): string };
 
+	/** A date of moment or Day.js, a timestamp of Firestore or Protocol Buffers, …: it gives its instant as a Date */
+	interface DateConvertible {
+		toDate(): Date;
+	}
+
+	/** A date of Luxon */
+	interface JSDateConvertible {
+		toJSDate(): Date;
+		valueOf(): number;
+	}
+
 	/** What the constructor and every function with a date argument take */
-	type DateInput = string | Date | KkDate | number | TemporalInput;
+	type DateInput = string | Date | KkDate | number | TemporalInput | DateConvertible | JSDateConvertible;
 
 	/** The options of the constructor. undefined and null stand for the global setting */
 	interface ConstructorOptions extends ParseOptions {

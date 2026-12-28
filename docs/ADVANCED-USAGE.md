@@ -128,6 +128,9 @@ test('shows how long ago a trip has left', () => {
 
 (`moment.tz` needs `moment-timezone`; Day.js needs the plugins `utc`, `timezone` and `customParseFormat`.)
 
+The constructor, the comparisons and `diff()` take the dates of these libraries as they are, so code can be moved step
+by step: `new kk_date(moment())`, `date.isBefore(dayjs())`.
+
 What to look for:
 
 - **Units are written in the plural**: `'days'`, not `'day'`.
