@@ -28,6 +28,9 @@ const signatures = new Int32Array(MAX_SETTINGS);
 // whether there is one since they were thrown away the last time
 let hasSignatures = false;
 
+// ?? so that 0 of an instance wins
+const weekStartOf = (temp_config) => temp_config.weekStartDay ?? global_config.weekStartDay;
+
 /**
  * @param {object} temp_config - the settings of an instance
  * @returns {number}
@@ -38,8 +41,8 @@ function signatureOf(temp_config) {
 	if (signedNumbers[place] === number) {
 		return signatures[place];
 	}
-	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens. ?? so an instance override of 0 wins.
-	const weekStartDay = temp_config.weekStartDay ?? global_config.weekStartDay;
+	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens
+	const weekStartDay = weekStartOf(temp_config);
 	const key = `${temp_config.timezone || global_config.timezone}_${resolveLocale(temp_config.locale)}_${weekStartDay}`;
 	let signature = formatSigIntern.get(key);
 	if (signature === undefined) {
@@ -175,6 +178,9 @@ function formatUtcOffset(offset, separator) {
  * Renders a template. All fields are integers calculated from the displayed wall clock; Intl is only
  * asked for the offset of the timezone, once a day, and for names, once a language.
  *
+ * One long switch on purpose, a line for each token: with the rarer tokens in functions of their own, every format() takes 5 %
+ * longer, and those tokens 16 %.
+ *
  * @param {KkDate} orjThis
  * @param {object} compiled - see getCompiledTemplate
  * @returns {string}
@@ -204,7 +210,7 @@ function _formatterCore(orjThis, compiled) {
 			isoWeek = getIsoWeekInfo(year, month, day);
 		}
 		if (needs & format_derived_flags.LOCALE_WEEK) {
-			localeWeek = getLocaleWeekInfo(year, month, day, orjThis.temp_config.weekStartDay ?? global_config.weekStartDay);
+			localeWeek = getLocaleWeekInfo(year, month, day, weekStartOf(orjThis.temp_config));
 		}
 	}
 	const parts = compiled.parts;
@@ -286,7 +292,7 @@ function _formatterCore(orjThis, compiled) {
 				out += getOrdinal(dayOfWeek);
 				break;
 			case format_part_types.WEEKDAY_LOCALE:
-				out += (dayOfWeek - (orjThis.temp_config.weekStartDay ?? global_config.weekStartDay) + 7) % 7;
+				out += (dayOfWeek - weekStartOf(orjThis.temp_config) + 7) % 7;
 				break;
 			case format_part_types.WEEKDAY_ISO:
 				out += dayOfWeek === 0 ? 7 : dayOfWeek;

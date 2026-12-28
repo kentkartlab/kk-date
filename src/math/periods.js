@@ -40,6 +40,38 @@ function firstDayOfPeriod(day, unit, weekStartDay, count) {
 	return first < 12 ? daysFromCivil(civil >> 9, first, 1) : daysFromCivil((civil >> 9) + 1, 0, 1);
 }
 
+// How far an instant is into its period of a fixed length, on a clock with this offset
+const intoPeriod = (ms, offset, length) => (((ms + offset) % length) + length) % length;
+
+/**
+ * Start of the period of a day, in one Date construction, or of the one `count` periods later. It resolves the start like
+ * dayStartToInstant() where midnights are plain.
+ *
+ * @param {Date} local - in the timezone of the system
+ * @param {string} unit
+ * @param {number} weekStartDay
+ * @param {number} count
+ * @returns {number|undefined} undefined when there is no such unit
+ */
+function localPeriodStart(local, unit, weekStartDay, count) {
+	const year = local.getFullYear();
+	const month = local.getMonth();
+	switch (unit) {
+		case 'days':
+			return new Date(year, month, local.getDate() + count).getTime();
+		case 'weeks':
+			return new Date(year, month, local.getDate() - ((local.getDay() - weekStartDay + 7) % 7) + 7 * count).getTime();
+		case 'months':
+			return new Date(year, month + count, 1).getTime();
+		case 'quarters':
+			return new Date(year, month - (month % 3) + 3 * count, 1).getTime();
+		case 'years':
+			return new Date(year + count, 0, 1).getTime();
+		default:
+			return undefined;
+	}
+}
+
 /**
  * Start of the period (unit) containing instant `ms` in `timezone`. A millisecond is a period of its own
  * (moment, Luxon). Seconds/minutes/hours take the
@@ -58,8 +90,7 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
 	if (typeof elapsed === 'number' && typeof unit === 'string') {
 		const offset = offsetAt(timezone, ms);
-		const wall = ms + offset;
-		const start = ms - (((wall % elapsed) + elapsed) % elapsed);
+		const start = ms - intoPeriod(ms, offset, elapsed);
 		if (Number.isNaN(start) || offsetAt(timezone, start) === offset) {
 			return start;
 		}
@@ -67,23 +98,9 @@ function startOfPeriod(ms, unit, timezone, weekStartDay) {
 	}
 	if (isSystemZone(timezone)) {
 		const local = new Date(ms);
-		const year = local.getFullYear();
-		if (hasPlainMidnights(year)) {
-			// One Date construction resolves the period start like dayStartToInstant would.
-			switch (unit) {
-				case 'days':
-					return new Date(year, local.getMonth(), local.getDate()).getTime();
-				case 'weeks':
-					return new Date(year, local.getMonth(), local.getDate() - ((local.getDay() - weekStartDay + 7) % 7)).getTime();
-				case 'months':
-					return new Date(year, local.getMonth(), 1).getTime();
-				case 'quarters':
-					return new Date(year, local.getMonth() - (local.getMonth() % 3), 1).getTime();
-				case 'years':
-					return new Date(year, 0, 1).getTime();
-				default:
-					throw invalidUnit('startOf', unit);
-			}
+		const start = hasPlainMidnights(local.getFullYear()) ? localPeriodStart(local, unit, weekStartDay, 0) : undefined;
+		if (start !== undefined) {
+			return start;
 		}
 	}
 	const day = firstDayOfPeriod(Math.floor((ms + offsetAt(timezone, ms)) / DAY_MS), unit, weekStartDay, 0);
@@ -110,8 +127,7 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	const elapsed = ELAPSED_UNIT_MS[unit];
 	if (typeof elapsed === 'number' && typeof unit === 'string') {
 		const offset = offsetAt(timezone, ms);
-		const wall = ms + offset;
-		const end = ms - (((wall % elapsed) + elapsed) % elapsed) + elapsed - 1;
+		const end = ms - intoPeriod(ms, offset, elapsed) + elapsed - 1;
 		if (Number.isNaN(end) || offsetAt(timezone, end) === offset) {
 			return end;
 		}
@@ -120,23 +136,9 @@ function endOfPeriod(ms, unit, timezone, weekStartDay) {
 	}
 	if (isSystemZone(timezone)) {
 		const local = new Date(ms);
-		const year = local.getFullYear();
-		if (hasPlainMidnights(year)) {
-			// The next period's start in one Date construction, minus 1 ms.
-			switch (unit) {
-				case 'days':
-					return new Date(year, local.getMonth(), local.getDate() + 1).getTime() - 1;
-				case 'weeks':
-					return new Date(year, local.getMonth(), local.getDate() - ((local.getDay() - weekStartDay + 7) % 7) + 7).getTime() - 1;
-				case 'months':
-					return new Date(year, local.getMonth() + 1, 1).getTime() - 1;
-				case 'quarters':
-					return new Date(year, local.getMonth() - (local.getMonth() % 3) + 3, 1).getTime() - 1;
-				case 'years':
-					return new Date(year + 1, 0, 1).getTime() - 1;
-				default:
-					throw invalidUnit('endOf', unit);
-			}
+		const next = hasPlainMidnights(local.getFullYear()) ? localPeriodStart(local, unit, weekStartDay, 1) : undefined;
+		if (next !== undefined) {
+			return next - 1;
 		}
 	}
 	const offset = offsetAt(timezone, ms);
