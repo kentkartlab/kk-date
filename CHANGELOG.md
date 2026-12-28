@@ -3,7 +3,8 @@
 ## v5.3.0
 
 A line-by-line audit of the library. Three groups of changes can concern an application that works today: texts that are
-no dates any more, options that throw instead of being ignored, and the short weekday names of `dd`. Smaller ones change what is
+no dates any more, options that throw instead of being ignored, and the short weekday names of `dd`. So can two more, when it compares the
+messages of errors, or uses functions of `kk-date/functions` and `kk-date/nope-redis` that were never documented. Smaller ones change what is
 printed: names in some languages, `fromNow()`, `isDST()`, and `toLocaleDateString()` and the like, which use the language they are given.
 
 ### Changed: texts that are no dates
@@ -28,7 +29,7 @@ text, check this list.**
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'10:30 (PM)'` in the morning.
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.
@@ -92,7 +93,7 @@ text, check this list.**
   the end of the year, as moment does: for Istanbul in December 2016, for Moscow in December 2011. `standardOffset` and
   `daylightOffset` are the offsets without and with daylight saving time; they were the smaller and the larger one of 1
   January and 1 July. **For all timezones and all days from 1900 to 2026 the answer is that of the IANA database now**: the periods in
-  which the offsets do not tell are in a list. In 5.2.0 it was another one in 160 of 418 timezones on some days since 1970 (Moscow in the
+  which the offsets do not tell are in a list. In 5.2.0 it was another one in about 160 of 418 timezones on some days since 1970 (Moscow in the
   winter of 2011, Indiana in 2006, Costa Rica in 1991). Only in Morocco it is a matter of definition: the hour less in Ramadan is no daylight
   saving time, nor is the rest of the year.
 
@@ -118,8 +119,8 @@ text, check this list.**
   the engine, and every one in the text has to belong to the date: `'Calle 2 de Mayo'` is a street, and throws.
 - **The month in front of the day in every language**: `'Ağustos 23, 2024'`, `'mardi, mai 14, 2024'`. Also
   `'23 Ağustos, 2024'` and `'23-août-2024'`.
-- **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays, too, and a short weekday behind a date does not need the period `Intl` writes
-  (`'15 août 2023 mar'`).
+- **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays behind a date and with the format `dddd` as well (they were in front of a date), and a short weekday
+  behind a date does not need the period `Intl` writes (`'17 août 2023 jeu'`).
 - **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.`

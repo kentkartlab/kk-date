@@ -225,7 +225,7 @@ describe('timezone tokens', () => {
 		expect(new kk_date('2024-07-15 10:00:00').format('zzz')).toBe('Eastern Daylight Time');
 	});
 
-	test('field-less templates format without converter values', () => {
+	test('templates without a field of the date', () => {
 		expect(new kk_date(test_datetime).format('Z')).toBe('+00:00');
 		expect(new kk_date(test_datetime).format('[offset] Z [zone] z')).toBe('offset +00:00 zone UTC');
 	});

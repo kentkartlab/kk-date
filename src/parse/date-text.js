@@ -459,7 +459,6 @@ class LooseText {
 		const length = hasDigits ? this.lengths[at + 1] : 0;
 		const next = hasDigits ? at + 2 : at + 1;
 		this.sign = this.values[at] === PLUS ? 1 : -1;
-		this.hasNumber = true;
 		if (isSymbolAt(tokens, next, COLON)) {
 			if (value > 99) {
 				return REJECTED; // (the only case V8 accepts, with an offset that has overflown)
@@ -496,7 +495,8 @@ class LooseText {
  * @param {string} text
  * @param {(word: string, month: number) => number} [monthOfWord] - decides about the words V8 takes for a month
  * because of their first three letters ("Marketing"): it gets such a word and that month, and returns the month
- * the word names, or 0 for one that is like any other word. Not asked about words of three letters
+ * the word names, or 0 for one that is like any other word. Not asked about words of three letters. It must not read a text itself (see
+ * tokenize)
  * @returns {DateText|null} null for a text V8 rejects
  */
 function readDateText(text, monthOfWord) {

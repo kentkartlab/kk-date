@@ -87,8 +87,8 @@ test/                 see the Testing Guide
   timezone has changed its rules, as its comment says.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.
 - A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
-- Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`; with underscores are only
-  those of `constants.js` and of the public API (`temp_config`, `is_strict`). Character codes and lengths of time have
+- Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`, and constants `LIKE_THIS`; names
+  `like_this` are only those of `constants.js` and of what other programs can reach (`temp_config`, `is_strict`, `format_validators`). Character codes and lengths of time have
   names, too: `src/core/characters.js` and `src/core/numbers.js`.
 - Functions are short, unless a benchmark says otherwise: `_formatterCore()` is one long `switch`, because it is slower
   in parts.

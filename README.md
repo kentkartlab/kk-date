@@ -96,6 +96,7 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
 | `format('dd')` in Turkish, Arabic, Portuguese and others | the first two letters, `Pz` for Monday | a name for each day, `Pt` |
 | `fromNow()` 35 hours ago, when that was the day before yesterday | "yesterday" | "1 day ago" |
+| `error.message` of a wrong unit or amount, as in `add(1, 'day')` | `type is wrong` | `Invalid unit for add: day. Must be one of: …` |
 
 **To 5.2:** some texts were read as a date nobody meant. They are now read as they are written, or rejected. Check these if
 your application passes texts without a format:

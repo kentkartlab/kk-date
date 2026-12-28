@@ -809,7 +809,7 @@ declare namespace KkDate {
 	 * Turns the cache of parsed texts on or off, and sets its time to live. Without options it turns it off
 	 * @param options - Caching options
 	 * @returns true
-	 * @throws Error if an option is wrong or its name is spelt otherwise (timeZone); nothing changes then
+	 * @throws Error if an option is wrong or its name is spelt otherwise (defaultTTL); nothing changes then
 	 */
 	function caching(options?: OrNull<CachingOptions>): boolean;
 

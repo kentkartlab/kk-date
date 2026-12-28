@@ -152,7 +152,7 @@ A day a month does not have rolls over into the next month, as in `Date`: in the
 `DD.MM.YYYY`, `DD-MM-YYYY`, `YYYYMMDD` and `YYYYMMDDHHmmss`, in those of photos and web servers, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are invalid, and so are
 dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.) The
 hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a
-date in one of these four formats and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
+date in the format `YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY` or `DD-MM-YYYY`, or in that of photos, and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
 
 ```javascript
 new kk_date('2026-02-30').format('YYYY-MM-DD');                // '2026-03-02'
