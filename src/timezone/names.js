@@ -156,7 +156,7 @@ function addNames({ known, since, read }, language, timezones) {
  *
  * @param {string} language
  * @param {string} name - see plainName()
- * @param {string} here - a timezone whose names have to be known, also in an engine without a list of the timezones (Hermes)
+ * @param {string} here - a timezone whose names have to be known: Hermes has no list of the timezones, others have a few under another id
  * @returns {string[]|undefined} the ids of those that have it all year; undefined for another name
  */
 function timezonesNamed(language, name, here) {
@@ -168,7 +168,7 @@ function timezonesNamed(language, name, here) {
 		addNames(table, language, getAvailableTimezones());
 		tables.set(language, table);
 	}
-	if (typeof Intl.supportedValuesOf !== 'function' && !table.read.has(here) && table.read.size < MAX_TIMEZONES) {
+	if (!table.read.has(here) && table.read.size < MAX_TIMEZONES) {
 		addNames(table, language, [here]);
 	}
 	return table.known.get(name.toLowerCase());

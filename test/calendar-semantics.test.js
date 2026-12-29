@@ -452,7 +452,13 @@ describe('add() amounts', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect([1.15, 0.29, 2.05, 4.6, 8.2].map((hours) => new kk_date(0).add(hours, 'hours').format('HH:mm'))).toEqual(['01:09', '00:17', '02:03', '04:36', '08:12']);
+		expect([1.15, 0.29, 2.05, 4.6, 8.2].map((hours) => new kk_date(0).add(hours, 'hours').format('HH:mm'))).toEqual([
+			'01:09',
+			'00:17',
+			'02:03',
+			'04:36',
+			'08:12',
+		]);
 	});
 
 	test('calendar units round half away from zero like moment (weeks/years via days/months)', () => {

@@ -826,9 +826,11 @@ describe('the timezone behind the time of Intl', () => {
 				const { format } = new Intl.DateTimeFormat(language, { dateStyle, timeStyle: 'long', timeZone, calendar: 'gregory' });
 				for (const instant of instants) {
 					const text = format(instant);
+					// (some versions have "IST" in Canada, which is the timezone of three countries, and so of none)
+					const expected = text.endsWith(' IST') ? 'Invalid Date' : instant;
 					for (const strict of [false, true]) {
 						const result = read(text, { strict, timezone: 'Asia/Tokyo' });
-						if (result !== instant) {
+						if (result !== expected) {
 							wrong.push(`${text}, strict ${strict}: ${result}`);
 						}
 					}

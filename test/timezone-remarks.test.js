@@ -732,7 +732,7 @@ describe('with the settings of kk-date', () => {
 });
 
 test('the clock of a device can be wrong when a name is asked for the first time', () => {
-	// (Greenland has had its present name for the summer time since 2023 only, East Kazakhstan has none any more)
+	// (in newer versions of Intl, Greenland has had its name for the summer time since 2023 only, and East Kazakhstan has none any more)
 	const cases = [
 		'2024-07-18 13:15:16 (Greenland Summer Time)',
 		'2024-07-18 19:15 (Kazakhstan Time)',
@@ -748,7 +748,7 @@ test('the clock of a device can be wrong when a name is asked for the first time
 		globalThis.Date = RealDate;
 		return read();`;
 	const right = runInZone('UTC', body('real()'));
-	expect(right[0]).toBe('2024-07-18T14:15:16.000Z');
+	expect(right[2]).toBe('2024-07-18T08:15:00.000Z');
 	for (const clock of [0, Date.UTC(2000, 1, 29), Date.UTC(2060, 5, 1)]) {
 		expect([clock, runInZone('UTC', body(clock))]).toEqual([clock, right]);
 	}

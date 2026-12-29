@@ -227,8 +227,8 @@ text, check this list.**
 - A `Duration` of Protocol Buffers with 1,000 to 9,999 seconds was a year; it throws, like every list.
 - With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:
   `'2024 Jan 3'` is 3 June in Sesotho.
-- **React Native on Android: dates before 15 October 1582 had an instant that was 5 to 10 days off** in every timezone but UTC, more in the first
-  centuries. `Intl` shows them in the Julian calendar there, and Hermes does not give the offset itself. What was displayed was right.
+- **React Native on Android with a Hermes without `longOffset`** (not the one of React Native 0.88): the instants of dates before 15 October 1582
+  were 5 to 10 days off, more in the first centuries, because `Intl` shows these dates in the Julian calendar there.
 - **The last hours a `Date` can hold, in engines without `longOffset`** (older versions of Hermes) are right in timezones east of UTC: `format()`
   gave `0000-03-00`.
 
