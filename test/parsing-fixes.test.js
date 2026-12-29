@@ -697,25 +697,38 @@ describe('text dates in other languages', () => {
 			`mar${'x'.repeat(n)} 5 2024`,
 		];
 		const best = new Map();
-		for (const n of [99960, 99900, 99840]) {
+		const measure = (n, isMeant) => {
 			for (const [part, inputs] of [inputsOf(n / 4), inputsOf(n)].entries()) {
 				for (const [index, input] of inputs.entries()) {
 					for (const strict of [false, true]) {
+						const name = `${index} ${input.slice(0, 20)}, strict ${strict}`;
+						if (!isMeant(name)) {
+							continue;
+						}
 						expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
 						const start = process.cpuUsage();
 						expect(() => new kk_date(input, { strict })).toThrow('Invalid Date');
 						const ms = process.cpuUsage(start).user / 1000;
-						const name = `${index} ${input.slice(0, 20)}, strict ${strict}`;
 						const times = best.get(name) ?? [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
 						times[part] = Math.min(times[part], ms);
 						best.set(name, times);
 					}
 				}
 			}
+		};
+		for (const n of [99960, 99900, 99840]) {
+			measure(n, () => true);
 		}
 		expect(best.size).toBe(2 * inputsOf(12).length);
 		// (what takes less than 50 ms does no harm, and is too short to compare; a second is too long for any machine)
-		expect([...best].filter(([, [quarter, whole]]) => whole > 1000 || (whole > 50 && whole > 8 * quarter))).toEqual([]);
+		const tooSlow = () => [...best].filter(([, [quarter, whole]]) => whole > 1000 || (whole > 50 && whole > 8 * quarter));
+		// The time of the processor has that of the compiler and the garbage collector in it, which on a busy machine can spoil all three.
+		// So what looks slow is measured up to ten times more: time that grows with the square of the length is in every measurement.
+		for (let n = 99780; n > 99180 && tooSlow().length > 0; n -= 60) {
+			const names = new Set(tooSlow().map(([name]) => name));
+			measure(n, (name) => names.has(name));
+		}
+		expect(tooSlow()).toEqual([]);
 	});
 });
 
