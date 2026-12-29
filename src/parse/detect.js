@@ -31,6 +31,7 @@ const {
 	withoutWeekday,
 	missingDatePart,
 	namesRealDate,
+	withoutPadding,
 	goesOnBehindNul,
 } = require('./text-rules');
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
@@ -221,10 +222,11 @@ const TEXT_DATE_FORMATS = new Set([
  * @param {string} text
  */
 function parseLooseText(kk, text) {
-	if (parseTextDateTime(kk, text)) {
+	const isCut = goesOnBehindNul(text);
+	if (!isCut && parseTextDateTime(kk, text)) {
 		return;
 	}
-	const source = goesOnBehindNul(text) ? null : dayFirstText(text);
+	const source = isCut ? null : dayFirstText(text);
 	if (source === null) {
 		kk.date = new Date(Number.NaN);
 		return;
@@ -246,6 +248,7 @@ function parseLooseText(kk, text) {
 	const read = readLooseText(text, named, first);
 	if (read !== null) {
 		assignDate(kk, text, read);
+		lastWords = null; // (parseWords() can have read the date alone on the way)
 		return;
 	}
 	const other = otherSpelling(text);
@@ -571,8 +574,9 @@ function parseStringInput(kk, date) {
 		kk.detected_format = 'YYYY-MM-DD';
 		return false;
 	}
-	if (isWhiteSpaceCode(date.charCodeAt(0)) || isWhiteSpaceCode(date.charCodeAt(len - 1))) {
-		return parseStringInput(kk, date.trim());
+	const last = date.charCodeAt(len - 1);
+	if (isWhiteSpaceCode(date.charCodeAt(0)) || isWhiteSpaceCode(last) || last === 0) {
+		return parseStringInput(kk, withoutPadding(date));
 	}
 	if (len > MAX_TEXT_LENGTH) {
 		kk.date = new Date(Number.NaN);
@@ -581,7 +585,7 @@ function parseStringInput(kk, date) {
 	if (probe2 === COLON && len <= 15 && parseTimeOnly(kk, date, len)) {
 		return true;
 	}
-	if (date.charCodeAt(len - 1) === UPPER_Z && date.indexOf('T') !== -1 && parseUtcIso(kk, date)) {
+	if (last === UPPER_Z && date.indexOf('T') !== -1 && parseUtcIso(kk, date)) {
 		return true;
 	}
 	if (probe4 === DASH && date.charCodeAt(7) === DASH && date.charCodeAt(10) === UPPER_T) {

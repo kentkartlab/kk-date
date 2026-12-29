@@ -5,6 +5,7 @@ const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, UPPER_A } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
+const { isWhiteSpaceCode } = require('./date-text');
 const { namesWrongWeekday } = require('./weekday');
 const { month_numbers } = require('../../constants');
 
@@ -295,11 +296,15 @@ function isYearOrMonth(text, { numbers, lengths }) {
 	return separator === '' || separator === '-' || separator === '/' || (separator === '.' && numbers[0] >= 1700 && numbers[0] < 2200);
 }
 
+// (the colon of "Due: 23.08.2024" is not one of a time)
+const HAS_TIME_REGEX = /\d:/;
 // A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
 const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
 // "(PM)" behind a time
-const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*\)/i;
+const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*(?:\)|$)/i;
+// "(UTC)", "(+03:00)"
+const ZONE_IN_COMMENT_REGEX = /\(\s*(?:(?:UTC?|GMT)?\s?[+-]\d{1,2}(?::?\d{2})?|UTC?|GMT|Z|[ECMP][SD]T)\s*(?:\)|$)/i;
 
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
@@ -313,20 +318,31 @@ function isPartOfDate(comments) {
 }
 
 /**
- * Whether a text goes on behind a NUL character, where readDateText() stops like V8: "23 August\0 2024" would lose its year.
- * NUL characters at the end say nothing (a field of a fixed length is filled up with them).
+ * A text without the white space around it, and without the NUL characters a field of a fixed length is filled up with.
  *
  * @param {string} text
- * @returns {boolean}
+ * @returns {string}
  */
-function goesOnBehindNul(text) {
-	const nul = text.indexOf('\u0000');
-	return nul !== -1 && text.slice(nul).split('\u0000').join('').trim() !== '';
+function withoutPadding(text) {
+	let end = text.length;
+	while (end > 0 && (text.charCodeAt(end - 1) === 0 || isWhiteSpaceCode(text.charCodeAt(end - 1)))) {
+		end--;
+	}
+	return text.slice(0, end).trimStart();
 }
 
 /**
+ * readDateText() stops at a NUL character like V8: "23 August\0 2024" would lose its year.
+ *
+ * @param {string} text - after withoutPadding()
+ * @returns {boolean}
+ */
+const goesOnBehindNul = (text) => text.indexOf('\u0000') !== -1;
+
+/**
  * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has what the text
- * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight.
+ * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight, and
+ * "23 August 2024 10:30 (UTC)" not 10:30 here.
  *
  * @param {string} text - after dayFirstText()
  * @param {DateText} read - of this text, with monthOfWord()
@@ -342,7 +358,9 @@ function missingDatePart(text, read, source) {
 	const isInComment =
 		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||
 		(missing !== 'year' && read.months + read.numbers.length < 3 && isPartOfDate(comments)) ||
-		(plain.includes(':') ? HALF_DAY_IN_COMMENT_REGEX : TIME_IN_COMMENT_REGEX).test(comments);
+		(HAS_TIME_REGEX.test(plain)
+			? HALF_DAY_IN_COMMENT_REGEX.test(comments) || (read.offset === null && ZONE_IN_COMMENT_REGEX.test(comments))
+			: TIME_IN_COMMENT_REGEX.test(comments));
 	return isInComment ? 'date' : missing;
 }
 
@@ -405,7 +423,8 @@ function missingInText(text, read) {
 		// Not a date: two days ("May 5-10"), and an apostrophe in front of another number ("'24 Aug 23")
 		const isMistaken = months === 1 && ((monthIndex === 0 && TWO_DAYS_REGEX.test(text)) || text.includes('&'));
 		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
-		const isOther = isMistaken || (marked !== null && +marked[1] !== numbers[yearIndex]);
+		// (behind a time, two digits can be anything: "5 January 09:05 07")
+		const isOther = isMistaken || (marked === null ? read.isYearBehindTime : +marked[1] !== numbers[yearIndex]);
 		return isOther || (start > 0 && hasOtherWords(text.slice(0, start))) ? 'date' : null;
 	}
 	if (start === 0) {
@@ -480,5 +499,6 @@ module.exports = {
 	withoutWeekday,
 	missingDatePart,
 	namesRealDate,
+	withoutPadding,
 	goesOnBehindNul,
 };

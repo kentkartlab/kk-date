@@ -25,6 +25,7 @@ const ZONE_WORDS = keyed([
 	['pdt', -7],
 	['pst', -8],
 ]);
+const UTC_WORDS = new Set(['ut', 'utc', 'gmt'].map(wordKey));
 const MONTH_WORDS = keyed(
 	['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].map((word, index) => [word, index + 1]),
 );
@@ -206,8 +207,10 @@ function milliseconds(value, length) {
  * (which is UTC for ECMAScript when it is written like 2024-08-23)
  * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99
  * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds ("10:15:2024"),
- * a part of the time or the offset is missing ("10::15", "10:") or has too many digits ("10:15:001"), or AM or PM is behind an offset
- * ("2:30PM-4:30PM", a range)
+ * a part of the time or the offset is missing ("10::15", "10:") or has too many digits ("10:15:001"), a fraction is not one of seconds
+ * ("10:15.5"), AM or PM is behind an offset ("2:30PM-4:30PM", a range), or something is said twice and differently ("AM PM",
+ * "+03:00 -07:00")
+ * @property {boolean} isYearBehindTime - whether the last number of the date is behind the time, and another one in front of it
  * @property {number} start - where the first number or month name of the text is
  * @property {number} months - how many month names the text has: the last one counts
  * @property {number} monthIndex - how many of the numbers are in front of it
@@ -234,6 +237,7 @@ function emptyRead() {
 		offset: null,
 		offsetMinutes: 0,
 		hasWrongTime: false,
+		isYearBehindTime: false,
 		start: 0,
 		months: 0,
 		monthIndex: 0,
@@ -305,9 +309,11 @@ class LooseText {
 		this.halfDay = -1; // 0: AM, 12: PM
 		this.time = [0, 0, 0, 0]; // hour, minute, second, millisecond
 		this.timeLength = 0; // how many of them the text has
+		this.numbersInFront = 0; // of the date, in front of the time
 		this.sign = 0;
 		this.zoneHour = -1;
 		this.zoneMinute = -1;
+		this.saidOffset = null; // of the timezone in front of this one, in seconds
 	}
 
 	// Whether a number can be the next one of the time
@@ -317,6 +323,9 @@ class LooseText {
 	}
 
 	addTime(n) {
+		if (this.timeLength === 0) {
+			this.numbersInFront = this.read.numbers.length;
+		}
 		this.time[this.timeLength++] = n;
 	}
 
@@ -344,6 +353,25 @@ class LooseText {
 		return kinds[next] === NUMBER;
 	}
 
+	// The timezone read so far is complete. A second one has to be the same, as in "-0500 EST", which Go prints
+	noteZone() {
+		const offset = this.sign * (Math.max(this.zoneHour, 0) * 3600 + Math.max(this.zoneMinute, 0) * 60);
+		if (this.saidOffset !== null && this.saidOffset !== offset) {
+			this.read.hasWrongTime = true;
+		}
+		this.saidOffset = offset;
+	}
+
+	// Whether the sign `at` belongs to the word in front of it: "GMT+3", "UTC +03:00"
+	isBehindUtc(at) {
+		const { kinds, values } = this;
+		let before = at - 1;
+		while (kinds[before] === GAP) {
+			before--;
+		}
+		return kinds[before] === WORD && UTC_WORDS.has(values[before]);
+	}
+
 	// The first number or month name of the text begins here
 	noteStart(at) {
 		if (!this.hasNumber && this.named === 0) {
@@ -366,6 +394,7 @@ class LooseText {
 		const hasPoint = isSymbolAt(tokens, at + 1, DOT);
 		if (hasPoint && this.isExpected(this.values[at])) {
 			this.notePart(at, 2);
+			this.read.hasWrongTime = this.read.hasWrongTime || this.timeLength !== 2; // "10:15.5", "10:15:20:12.9"
 			this.addTime(this.values[at]);
 			if (this.kinds[at + 2] !== NUMBER) {
 				return REJECTED;
@@ -413,6 +442,7 @@ class LooseText {
 		if (read.numbers.length === 3) {
 			return REJECTED;
 		}
+		read.isYearBehindTime = this.timeLength > 0 && this.numbersInFront > 0;
 		addNumber(read, tokens, at, n);
 		if (n > 59 && at > 1 && isSymbolAt(tokens, at - 1, COLON) && kinds[at - 2] === NUMBER) {
 			read.hasWrongTime = true;
@@ -425,8 +455,10 @@ class LooseText {
 		const n = this.values[at];
 		const isShort = this.lengths[at] <= 3;
 		if (isShort && (n === AM || n === PM) && this.timeLength > 0) {
-			this.halfDay = n === PM ? 12 : 0;
-			read.hasWrongTime = read.hasWrongTime || this.sign !== 0; // "2:30PM-4:30PM"
+			const halfDay = n === PM ? 12 : 0;
+			// "2:30PM-4:30PM", "2:30 AM PM"
+			read.hasWrongTime = read.hasWrongTime || this.sign !== 0 || (this.halfDay !== -1 && this.halfDay !== halfDay);
+			this.halfDay = halfDay;
 			return at + 1;
 		}
 		const month = this.monthAt(at);
@@ -435,6 +467,9 @@ class LooseText {
 		}
 		const offset = isShort && this.hasNumber ? ZONE_WORDS.get(n) : undefined;
 		if (offset !== undefined) {
+			if (this.sign !== 0) {
+				this.noteZone();
+			}
 			this.sign = offset < 0 ? -1 : 1;
 			this.zoneHour = Math.abs(offset);
 			this.zoneMinute = 0;
@@ -471,6 +506,9 @@ class LooseText {
 		if (isSign && ((this.zoneHour === 0 && this.zoneMinute === 0) || this.timeLength > 0)) {
 			return this.readOffset(at);
 		}
+		if (this.values[at] === COLON && this.timeLength > 0) {
+			this.read.hasWrongTime = true; // "10:15:20.5:"
+		}
 		return (isSign || this.values[at] === CLOSING) && this.hasNumber ? REJECTED : at + 1;
 	}
 
@@ -480,6 +518,9 @@ class LooseText {
 		const value = hasDigits ? this.values[at + 1] : 0;
 		const length = hasDigits ? this.lengths[at + 1] : 0;
 		const next = hasDigits ? at + 2 : at + 1;
+		if (this.sign !== 0 && !this.isBehindUtc(at)) {
+			this.noteZone();
+		}
 		this.sign = this.values[at] === PLUS ? 1 : -1;
 		if (isSymbolAt(tokens, next, COLON)) {
 			if (value > 99) {
@@ -488,7 +529,9 @@ class LooseText {
 			this.notePart(at + 1, hasDigits ? 2 : 0); // ("+:30" has no hours)
 			this.zoneHour = value;
 			this.zoneMinute = -1;
-		} else if (length === 1 || length === 2) {
+			return next + 1;
+		}
+		if (length === 1 || length === 2) {
 			this.zoneHour = value;
 			this.zoneMinute = 0;
 		} else if (length === 3 || length === 4) {
@@ -504,7 +547,8 @@ class LooseText {
 	finish() {
 		const { read } = this;
 		if (this.sign !== 0) {
-			read.offset = this.sign * (Math.max(this.zoneHour, 0) * 3600 + Math.max(this.zoneMinute, 0) * 60);
+			this.noteZone();
+			read.offset = this.saidOffset;
 			read.offsetMinutes = Math.max(this.zoneMinute, 0);
 		}
 		return setDate(read, this.named) && setTime(read, this.time, this.halfDay) ? read : null;
