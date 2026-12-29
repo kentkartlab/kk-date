@@ -12,7 +12,7 @@ const { isValidDayName } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
 const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
-const { givenDisambiguation, timezoneOfParse, noteTimezoneUsed } = require('./capture');
+const { givenDisambiguation, timezoneOfParse, followInParse, noteTimezoneUsed } = require('./capture');
 
 // The abbreviations of the IANA database since 1990 and some others (Intl, Java, German, Russian, Turkish), in minutes from UTC. Those of
 // the United States are what readDateText() takes them for. Without those that are something else as well: IST is also the airport of
@@ -312,6 +312,7 @@ function isCommentHere(comment, here, instant) {
  * @returns {boolean}
  */
 function namesOtherTimezone(comments, front, wall) {
+	followInParse(true); // (the text can name the timezone the system had before, whose clock Date does not have any more)
 	const here = timezoneOfParse();
 	const option = givenDisambiguation();
 	// (the constructor rejects what 'reject' does not take, when the timezone is this one)

@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { spawnSync } = require('node:child_process');
+const moment = require('moment-timezone');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
 const { runInZone } = require('./helpers/run-in-zone');
 
@@ -57,6 +58,26 @@ describe('no formatter is created twice', () => {
 		expect(first).toBeGreaterThan(0); // (the counter works)
 		expect(later).toBe(0);
 	});
+});
+
+// A list of the time in every timezone, with the names Intl knows besides those it lists: with more names than the maps had room for (500), every
+// call asked again, 50 times as slow
+test('the names of all timezones are kept at the same time', () => {
+	const names = moment.tz.names().filter((name) => {
+		try {
+			return kk_date.checkTimezone(name);
+		} catch {
+			return false;
+		}
+	});
+	expect(names.length).toBeGreaterThan(560);
+	const [first, second] = counted(
+		`const names = ${JSON.stringify(names)}; const list = () => names.map((timezone) => new kk_date(1724407200000).tz(timezone).format('HH:mm z'));
+		const run = (minute) => createdBy(() => names.forEach((timezone) => new kk_date(1724407200000 + minute * 60000).tz(timezone).format('HH:mm z')));
+		return [run(0), run(1)];`,
+	);
+	expect(first).toBeGreaterThan(names.length);
+	expect(second).toBe(0);
 });
 
 describe('toLocale…String() gives what the methods of Date give', () => {

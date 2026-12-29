@@ -125,27 +125,17 @@ function followsDay(parts) {
 }
 
 /**
- * Marks the months in front of a day: in some languages they have the form of a date there, too ("2024 m. sausio 15 d."). In a
- * template with the number of the month as well ("MMMM, DD.MM.YYYY"), the name is no part of the date.
+ * Marks the months in front of a day: in some languages they have the form of a date there, too ("2024 m. sausio 15 d."). In front of a
+ * day that has the number of its month behind it ("MMMM, DD.MM.YYYY"), the name is no part of the date.
  *
  * @param {Array<{t: number, v: string}>} parts
  */
 function markMonthsBeforeDay(parts) {
-	const months = [];
-	let last = null; // the token in front
-	for (let i = 0; i < parts.length; i++) {
-		const part = parts[i];
-		if (part.t === format_part_types.LITERAL) {
-			continue;
-		}
-		if (MONTH_NUMBER_PARTS.has(part.t)) {
-			return;
-		}
-		if (last !== null && (last.v === 'MMMM' || last.v === 'MMM') && DAY_PARTS.has(part.t)) {
-			months.push(last);
-		}
-		last = part;
-	}
+	const tokens = parts.filter(({ t }) => t !== format_part_types.LITERAL);
+	const months = tokens.filter(({ v }, i) => {
+		const [day, behind] = [tokens[i + 1], tokens[i + 2]];
+		return (v === 'MMMM' || v === 'MMM') && day !== undefined && DAY_PARTS.has(day.t) && !MONTH_NUMBER_PARTS.has(behind?.t);
+	});
 	for (const month of months) {
 		month.v += ' before day';
 	}

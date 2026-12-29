@@ -241,6 +241,7 @@ text, check this list.**
 - **On pages with prototype.js or MooTools**, `format('DD.MM.YYYY')` printed `'undefined.undefined.2024'`: these libraries replace `Array.from()`.
 - **`clone()` of a subclass with a constructor of its own** has the date of the original, and so have the methods of a subclass of `kk_date.immutable`:
   the constructor of the subclass decided about it.
+- A month in front of a day has the form of a date in Lithuanian, Greek and Mongolian, also when the template has a second date in numbers.
 - `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
 - Strict `isValid()` looks at every name of a template, not only at the last month and weekday (`isValid('Foo Aug', 'MMMM MMM', true)` was `true`),
   and takes no timestamp beyond the range of `Date` (`isValid('9999999999999999', 'x', true)`).

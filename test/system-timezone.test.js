@@ -923,6 +923,20 @@ describe('in Chrome, also the way back is noticed', () => {
 	});
 });
 
+// (the first call after the change has to be the one that reads the text: getTimezone() would notice the change for it)
+test('a text that names the timezone the system had before is read with the clock of that timezone', () => {
+	const read = (timezone, text) =>
+		runInZone(
+			'Europe/Istanbul',
+			`process.env.TZ = 'UTC'; kk_date.setTimezone('${timezone}');
+			try { return new kk_date('${text}').toISOString(); } catch (error) { return error.message; }`,
+		);
+	expect(read('Europe/London', '2024-01-15 10:30 (Europe/Istanbul)')).toBe('Invalid Date');
+	expect(read('Asia/Riyadh', '2024-08-23 10:30 (Europe/Istanbul)')).toBe('2024-08-23T07:30:00.000Z'); // (both are UTC+3)
+	expect(read('Asia/Riyadh', 'Europe/Istanbul 2024-08-23 10:30')).toBe('2024-08-23T07:30:00.000Z');
+	expect(read('Europe/London', '2024-08-23 10:30 (UTC)')).toBe('2024-08-23T10:30:00.000Z');
+});
+
 describe('a simulated engine', () => {
 	// Everything above runs in processes of its own. Here Intl and Date answer for another timezone in this one.
 	const { DateTimeFormat } = Intl;

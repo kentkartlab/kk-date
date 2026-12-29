@@ -207,6 +207,9 @@ describe('a month in front of a day', () => {
 		expect(show(MONTHS[0], 'lt', 'MMMM, DD.MM.YYYY')).toBe('sausis, 15.01.2024');
 		expect(show(MONTHS[0], 'lt', '[MMMM] D MMMM')).toBe('MMMM 15 sausio');
 		expect(show(MONTHS[0], 'lt', 'MMMM, dddd D')).toBe('sausis, pirmadienis 15');
+		// (but the first of two dates has a form of its own)
+		expect(show(MONTHS[0], 'lt', 'YYYY [m.] MMMM D [d.] (YYYY-MM-DD)')).toBe('2024 m. sausio 15 d. (2024-01-15)');
+		expect(show(MONTHS[0], 'lt', '(YYYY-MM-DD) YYYY [m.] MMMM D [d.]')).toBe('(2024-01-15) 2024 m. sausio 15 d.');
 	});
 
 	test('is read back', () => {

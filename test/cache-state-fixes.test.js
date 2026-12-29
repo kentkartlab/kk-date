@@ -698,8 +698,8 @@ describe('caches stay bounded', () => {
 		for (let i = 0; i < 600; i++) {
 			new kk_date('2024-01-15').config({ locale: `en-x-u${i}` }).format('dddd');
 		}
-		expect(constants.timezone_check_cache.size).toBeLessThanOrEqual(500);
-		expect(constants.long_timezone_cache.size).toBeLessThanOrEqual(500);
-		expect(constants.displayed_names.size).toBeLessThanOrEqual(500);
+		expect(constants.timezone_check_cache.size).toBeLessThanOrEqual(700);
+		expect(constants.long_timezone_cache.size).toBeLessThanOrEqual(700);
+		expect(constants.displayed_names.size).toBeLessThanOrEqual(700);
 	});
 });

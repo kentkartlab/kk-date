@@ -468,6 +468,8 @@ function canBeDate(source, text, everyLanguage) {
 
 const KNOWN = { isKnown: true, isRare: false, isExact: false };
 
+const isRealRead = ({ year, month, day }) => isRealDate(year || LEAP_YEAR, month, day || 1);
+
 /**
  * Reads a text in the languages that have a month it names. When a name is another month in two of the common ones, the spaces and
  * signs decide: "15. listopada 2026." is the way of Croatian (October), and "czwartek, 15 listopada 2026" that of Polish (November).
@@ -498,7 +500,9 @@ function readInOthers(source, plain, areCommon) {
 				return read;
 			}
 			const exact = languages.map((other) => readAs(other, true)).filter(Boolean);
-			const reads = exact.length > 0 ? exact : languages.map((other) => readAs(other, false)).filter(Boolean);
+			const loose = languages.map((other) => readAs(other, false)).filter(Boolean);
+			// (a day that exists first: only the listopad of Croatian, October, has a 31st)
+			const reads = [exact.filter(isRealRead), loose.filter(isRealRead), exact].find((list) => list.length > 0) ?? loose;
 			return areCommon && reads.every(({ month }) => month === reads[0].month) ? reads[0] : null;
 		}
 	}

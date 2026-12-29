@@ -153,9 +153,11 @@ function rollsOver(y, mo, d, h, mi, s, ms) {
 
 /**
  * followSystemTimezone(), for a parse that reads its text in the timezone of the system.
+ *
+ * @param {boolean} [always] - also for one that reads it in another one, but asks for the clock of the system
  */
-function followInParse() {
-	if (global_config.timezone === system.timezone || parseTimezone === system.timezone) {
+function followInParse(always = false) {
+	if (always || global_config.timezone === system.timezone || parseTimezone === system.timezone) {
 		// (a change sets the default of the wall-clock capture again, which must not end that of the current parse)
 		const capturing = captureWall;
 		if (followSystemTimezone() && capturing) {
@@ -273,8 +275,9 @@ function refreshToday(nowMs, zone) {
 	today.month = wall.getUTCMonth();
 	today.day = wall.getUTCDate();
 	today.stamp = Date.UTC(today.year, today.month, today.day);
-	today.from = wallClockToInstant(zone, today.stamp);
-	today.until = wallClockToInstant(zone, Date.UTC(today.year, today.month, today.day + 1));
+	// (looked at again every minute: in St. John's, the clocks went from one minute after midnight back to the evening before until 2010)
+	today.from = nowMs;
+	today.until = Math.min(wallClockToInstant(zone, Date.UTC(today.year, today.month, today.day + 1)), (Math.floor(nowMs / MINUTE_MS) + 1) * MINUTE_MS);
 	today.zone = zone;
 }
 
@@ -313,6 +316,7 @@ module.exports = {
 	givenDisambiguation,
 	usedDisambiguation,
 	timezoneOfParse,
+	followInParse,
 	noteTimezoneUsed,
 	isTimezoneUsed,
 	isStrictParse,
