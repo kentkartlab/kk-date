@@ -52,6 +52,17 @@ new kk_date('2024-08-23T10:00[Europe/Istanbul]').format('YYYY-MM-DD HH:mm Z'); /
 The name of the timezone in brackets, as `Temporal.ZonedDateTime` and java.time write it, is described in the
 [API Reference](API-REFERENCE.md#iso-8601-and-other-notations).
 
+A timezone can also be in words, or between parentheses. An offset, `UTC` and the abbreviations of the United States are read. For
+another one, the text is only right where it is the timezone the text is read in, and invalid everywhere else:
+
+```javascript
+new kk_date('2024-08-23 10:00 (GMT+3)').toISOString();                               // '2024-08-23T07:00:00.000Z'
+new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Europe/Berlin' }).toISOString(); // '2024-08-23T08:00:00.000Z'
+new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Asia/Tokyo' });                  // throws 'Invalid Date'
+```
+
+A program that writes dates for another one should not leave this open: use `toISOString()`, or `format()` with an offset (`Z`).
+
 `tz()` changes the instance. To keep several, use `date.clone().tz(…)`.
 
 ## Calculations
