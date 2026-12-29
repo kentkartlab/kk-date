@@ -10,8 +10,8 @@ const read = (text, options) => {
 		return error.message;
 	}
 };
-const readAll = (rows) => rows.map(([text]) => [text, read(text)]);
-const readStrict = (rows) => rows.map(([text]) => [text, read(text, { strict: true })]);
+const readAll = (rows, options) => rows.map(([text]) => [text, read(text, options)]);
+const readStrict = (rows, options) => rows.map(([text]) => [text, read(text, { strict: true, ...options })]);
 const YEAR = new Date().getUTCFullYear();
 
 describe('a comma behind the seconds', () => {
@@ -143,6 +143,21 @@ describe('GeneralizedTime', () => {
 		];
 		expect(readAll(rows)).toEqual(rows);
 		expect(readStrict(rows)).toEqual(rows);
+	});
+
+	// The type DT of DICOM ("YYYYMMDDHHMMSS.FFFFFF&ZZXX"), TS of HL7, and SELECT NOW(6) + 0 of MySQL
+	test('with a fraction, but without a timezone', () => {
+		const rows = [
+			['20240823103000.123456', '2024-08-23T07:30:00.123Z'],
+			['20240823103000.5', '2024-08-23T07:30:00.500Z'],
+			['20240823103000.1234+0200', '2024-08-23T08:30:00.123Z'],
+			['20240823103000', '2024-08-23T07:30:00.000Z'],
+		];
+		expect(readAll(rows, { timezone: 'Europe/Istanbul' })).toEqual(rows);
+		expect(readStrict(rows, { timezone: 'Europe/Istanbul' })).toEqual(rows);
+		for (const text of ['20240231103000.5', '20240823256000.5', '20240823103000.', '2024082310300.5', '202408231030.5', '20240823.5']) {
+			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+		}
 	});
 
 	test('fewer digits with a hyphen are rather two numbers: an order of that day', () => {

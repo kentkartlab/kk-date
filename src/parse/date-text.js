@@ -180,15 +180,17 @@ function tokenize(s) {
 }
 
 /**
- * @param {number} value - the first nine significant digits after the point
+ * The first three digits behind the point. (Not from the value of the token, which leaves out the zeros in front, like that of V8: Date makes
+ * 0.123 seconds of ".012345678901".)
+ *
+ * @param {string} text
+ * @param {number} start - of the digits
  * @param {number} length - of all digits
  * @returns {number}
  */
-function milliseconds(value, length) {
-	if (length <= 3) {
-		return length === 1 ? value * 100 : length === 2 ? value * 10 : value;
-	}
-	return Math.floor(value / 10 ** (Math.min(length, 9) - 3));
+function milliseconds(text, start, length) {
+	const value = +text.slice(start, start + Math.min(length, 3));
+	return length === 1 ? value * 100 : length === 2 ? value * 10 : value;
 }
 
 /**
@@ -400,7 +402,7 @@ class LooseText {
 			if (this.kinds[at + 2] !== NUMBER) {
 				return REJECTED;
 			}
-			this.endTime(milliseconds(this.values[at + 2], this.lengths[at + 2]));
+			this.endTime(milliseconds(this.text, this.starts[at + 2], this.lengths[at + 2]));
 			return at + 3;
 		}
 		return this.readLastNumber(at, hasPoint ? at + 2 : at + 1);
@@ -572,7 +574,7 @@ function readDateText(text, monthOfWord) {
 	const read = emptyRead();
 	const behindDate = readIsoDate(read, tokens);
 	if (behindDate >= 0 && kinds[behindDate] === WORD && values[behindDate] === T) {
-		return readIsoTime(read, behindDate + 1, tokens);
+		return readIsoTime(read, behindDate + 1, tokens, text);
 	}
 	if (behindDate >= 0 && kinds[behindDate] === END) {
 		return withIsoDate(read);
@@ -615,9 +617,10 @@ function withIsoDate(read) {
  * @param {DateText} read
  * @param {number} i - the token after the T
  * @param {Tokens} tokens
+ * @param {string} text
  * @returns {DateText|null}
  */
-function readIsoTime(read, i, tokens) {
+function readIsoTime(read, i, tokens, text) {
 	const { kinds, values, lengths } = tokens;
 	const isPair = (index, highest) => kinds[index] === NUMBER && lengths[index] === 2 && values[index] <= highest;
 	const isSymbol = (index, symbol) => isSymbolAt(tokens, index, symbol);
@@ -637,7 +640,7 @@ function readIsoTime(read, i, tokens) {
 			if (kinds[next + 1] !== NUMBER || (read.hour === 24 && values[next + 1] > 0)) {
 				return null;
 			}
-			read.ms = milliseconds(values[next + 1], lengths[next + 1]);
+			read.ms = milliseconds(text, tokens.starts[next + 1], lengths[next + 1]);
 			next += 2;
 		}
 	}

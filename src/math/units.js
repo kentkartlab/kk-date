@@ -11,21 +11,6 @@ const { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter } =
 const hasLocalSetters = (date, timezone) => isSystemZone(timezone) && date.getFullYear() >= 100;
 
 /**
- * A decimal amount of a unit in milliseconds. 1.15 * 3600000 is 4139999.9999999995 for the processor, a little less than the 69 minutes it
- * is, and Date would cut off a whole millisecond. (Parts of a millisecond that are meant, as in 2.5 milliseconds, it does cut off, like moment.)
- *
- * @param {number} amount
- * @param {number} length - of the unit, a whole number
- * @returns {number}
- */
-function exactProduct(amount, length) {
-	const product = amount * length;
-	const nearest = Math.round(product);
-	// (both the amount and the product are rounded to 53 binary digits)
-	return Math.abs(product - nearest) <= Math.abs(product) * 2 ** -51 ? nearest : product;
-}
-
-/**
  * A date some units of the calendar later. Like in moment, fractional amounts are rounded (weeks first become days,
  * quarters and years months).
  *
@@ -245,4 +230,4 @@ function* calendarSteps(date, end, unit, timezone) {
 	}
 }
 
-module.exports = { addCalendarUnits, exactProduct, withUnit, calendarSteps };
+module.exports = { addCalendarUnits, withUnit, calendarSteps };

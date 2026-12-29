@@ -76,9 +76,12 @@ new kk_date('9:30').format('HH:mm');    // '09:30'
 new kk_date('2:30 pm').format('HH:mm'); // '14:30' (also 2:30PM and 2:30 p.m., alone and behind a date)
 
 // Unix timestamps: numbers of up to 10 digits (sign included) are seconds, others milliseconds
-new kk_date(1724407200).toISOString();    // '2024-08-23T10:00:00.000Z'
-new kk_date(1724407200000).toISOString(); // '2024-08-23T10:00:00.000Z'
-// (milliseconds from the first months of 1970 have so few digits, too: pass new Date(ms))
+new kk_date(1724407200).toISOString();          // '2024-08-23T10:00:00.000Z'
+new kk_date(1724407200000).toISOString();       // '2024-08-23T10:00:00.000Z'
+new kk_date(1724457599.999999).toISOString();   // '2024-08-23T23:59:59.999Z' (what is behind the milliseconds is cut off)
+new kk_date(Number('1724407200')).toISOString(); // '2024-08-23T10:00:00.000Z' (as a text, also from a BigInt, it is no date)
+new kk_date(20240823).format('YYYY-MM-DD');     // '1970-08-23' (a number is never a calendar date: pass the text '20240823')
+// (milliseconds close to 1 January 1970 have so few digits, too: pass new Date(ms))
 
 // Date, kk_date and the objects of Temporal (of the engine or a polyfill), to the millisecond
 new kk_date(new Date(0)).toISOString();                                 // '1970-01-01T00:00:00.000Z'
@@ -120,7 +123,7 @@ format is given.
 | With the name of the timezone | `2024-08-23T10:30:00+03:00[Europe/Istanbul]` | RFC 9557: `Temporal.ZonedDateTime`, java.time |
 | Logs of web servers | `23/Aug/2024:10:30:00 +0300` | Apache, nginx |
 | Photos | `2024:08:23 10:30:00` | Exif |
-| Certificates, LDAP | `20240823103000Z`, `202408231030Z` | GeneralizedTime |
+| Certificates, LDAP, DICOM, HL7 | `20240823103000Z`, `202408231030Z`, `20240823103000.123456` | GeneralizedTime |
 
 A week alone is only read in the years 1700 to 2199, like most formats.
 
@@ -162,8 +165,8 @@ new kk_date('2026-02-30', { strict: true });                   // throws 'Invali
 ```
 
 A text has to name a year, a day with the name of its month, or a time. (`'2024'` is 1 January, `'August 2024'`,
-`'2024-08'` and `'2024/08'` are 1 August.) Everything else throws `'Invalid Date'`, also where `Date` would add the missing
-parts, or skip what it does not know:
+`'2024-08'`, `'2024/08'` and `'2024.8'` are 1 August. So a decimal number from 1700 to 2199 can be a month.) Everything else throws
+`'Invalid Date'`, also where `Date` would add the missing parts, or skip what it does not know:
 
 ```javascript
 new kk_date('foo');               // throws 'Invalid Date'
@@ -544,7 +547,8 @@ new kk_date('2024-08-23 10:00').diff_range('2024-08-23 12:00', 'hours', 'HH:mm')
 new kk_date('2024-08-23').diff_range('2024-08-24', 'days', 'X');       // [1724371200, 1724457600]
 ```
 
-With `'days'`, a date the timezone has skipped is left out (Samoa had no 30 December 2011).
+With `'days'`, a date the timezone has skipped is left out (Samoa had no 30 December 2011). The list has no limit but the memory: up to
+`'9999-12-31'`, which often stands for "no end", there are 3 million days, and 70 million hours, for which a process has no room.
 
 ### Timezone
 

@@ -3,7 +3,7 @@
 
 // The KkDate class, the global configuration and the static API.
 
-const { DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS, absFloor, numberInText } = require('./core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS, absFloor, exactProduct, numberInText } = require('./core/numbers');
 const { invalidUnit, invalidAmount } = require('./core/errors');
 const {
 	EMPTY_TEMP_CONFIG,
@@ -25,7 +25,7 @@ const { system, followSystemTimezone, onSystemTimezoneChange } = require('./time
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
 const { monthDiff, durationMonths } = require('./math/months');
-const { addCalendarUnits, exactProduct, withUnit, calendarSteps } = require('./math/units');
+const { addCalendarUnits, withUnit, calendarSteps } = require('./math/units');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
@@ -403,6 +403,7 @@ class KkDate {
 		if (elapsed !== undefined) {
 			// Elapsed-time units are absolute durations, like moment: one hour is 3,600,000 ms even
 			// across a DST transition, and fractional amounts are exact (1.5 hours = 90 minutes).
+			// (parts of a millisecond that are meant, as in 2.5 milliseconds, are cut off, like in moment)
 			return moveTo(this, new Date(this.date.getTime() + exactProduct(amount, elapsed)));
 		}
 
@@ -822,14 +823,14 @@ function diffValue(start, end, type, method = 'diff') {
 		case 'seconds':
 			return (endMs - startMs) / 1000;
 		case 'minutes':
-			return (endMs - startMs) / 1000 / 60;
+			return (endMs - startMs) / MINUTE_MS;
 		case 'hours':
-			return (endMs - startMs) / 1000 / 3600;
+			return (endMs - startMs) / HOUR_MS;
 		case 'days':
 		case 'weeks': {
 			const timezone = effectiveTimezone(start);
-			const days = (wallClockOf(timezone, endKk.date) - wallClockOf(timezone, start.date)) / 1000 / 86400;
-			return type === 'weeks' ? days / 7 : days;
+			// (divided once: the result of every division is rounded)
+			return (wallClockOf(timezone, endKk.date) - wallClockOf(timezone, start.date)) / (type === 'weeks' ? 7 * DAY_MS : DAY_MS);
 		}
 		case 'months':
 			return monthDiff(start.date, endKk.date, effectiveTimezone(start));

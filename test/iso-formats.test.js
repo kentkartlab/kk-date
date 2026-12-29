@@ -137,6 +137,47 @@ describe('date and time without separators, and other precisions', () => {
 		expect(read(`2024-08-23T10:30:00.1${'0'.repeat(5000)}Z`)).toBe('2024-08-23T10:30:00.100Z');
 	});
 
+	// Trino prints a timestamp(12) as "2001-08-22 03:04:05.321 UTC" with twelve digits
+	test('the same in the other notations: the first three digits count, whatever comes behind them', () => {
+		const dates = [
+			'2024-08-23 10:30:15',
+			'23.08.2024 10:30:15',
+			'8/23/2024 10:30:15',
+			'23 Aug 2024 10:30:15',
+			'Fri, 23 Aug 2024 10:30:15',
+			'2024/08/23 10:30:15',
+		];
+		const zones = ['', ' UTC', ' GMT', ' (UTC)', ' +0000', '+00:00'];
+		const wrong = [];
+		let count = 0;
+		for (const date of dates) {
+			for (const zone of zones) {
+				for (const digits of [
+					'012345678901',
+					'0123456789',
+					'000000000001',
+					'099999999999',
+					'0012345678901234567890',
+					'100000000000',
+					'012345678',
+					'01',
+					'1',
+					'001',
+					'0999',
+				]) {
+					const text = `${date}.${digits}${zone}`;
+					const expected = `2024-08-23T10:30:15.${digits.padEnd(3, '0').slice(0, 3)}Z`;
+					count++;
+					if (read(text) !== expected || read(text, { strict: true }) !== expected) {
+						wrong.push(`${text}: ${read(text)}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBe(396);
+	});
+
 	test('a date that does not exist is none', () => {
 		// (2024-02-30T10:30:00Z rolls over, as always)
 		const list = [

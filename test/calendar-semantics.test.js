@@ -32,6 +32,38 @@ describe('diff()', () => {
 		expect(new kk_date('2024-03-03 00:00:00').diff(new kk_date('2024-03-20 12:00:00'), 'weeks', true)).toBeCloseTo(2.5, 10);
 	});
 
+	// 8.4 hours are 0.05 weeks, and were 0.049999999999999996: every division is rounded, and there were three
+	test('a decimal result is the nearest number there is, as in moment', () => {
+		const start = new kk_date('2024-01-01T00:00:00Z').tz('UTC');
+		expect([
+			start.diff('2024-01-01T08:24:00Z', 'weeks', true),
+			start.diff('2024-01-02T09:36:00Z', 'weeks', true),
+			start.diff('2024-01-01T02:24:00Z', 'days', true),
+			start.diff('2024-01-01T00:06:00Z', 'hours', true),
+			start.diff('2024-01-01T00:00:00.900Z', 'minutes', true),
+		]).toEqual([0.05, 0.2, 0.1, 0.1, 0.015]);
+		const wrong = [];
+		let fractions = 0;
+		for (let i = 0; i < 2000; i++) {
+			const [a, b] = [1711000000000 + i * 7919 * 1000, 1711000000000 + ((i * 104729) % 90000000) * 1000 + (i % 3) * 77];
+			for (const [zone, unit] of [
+				['UTC', 'minutes'],
+				['Asia/Kolkata', 'hours'],
+				['America/New_York', 'days'],
+				['Europe/Istanbul', 'weeks'],
+			]) {
+				const result = new kk_date(a).tz(zone).diff(b, unit, true);
+				const expected = moment.tz(b, zone).diff(moment.tz(a, zone), unit, true);
+				fractions += Number.isInteger(result) ? 0 : 1;
+				if (result !== expected) {
+					wrong.push([a, b, zone, unit, result, expected]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(fractions).toBeGreaterThan(6000);
+	});
+
 	test('months are symmetric at month ends (moment swaps the anchor)', () => {
 		expect(new kk_date('2024-02-29 09:00:00').diff('2023-01-30 00:00:00', 'months')).toBe(-13);
 		expect(new kk_date('2023-01-30 00:00:00').diff('2024-02-29 09:00:00', 'months')).toBe(13);

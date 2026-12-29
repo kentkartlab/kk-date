@@ -129,7 +129,7 @@ text, check this list.**
   `'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`. An offset the timezone does not have then is invalid. Without an
   offset it is the wall clock there, and `disambiguation` applies.
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
-  (`'20240823103000Z'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
+  (`'20240823103000Z'`), DICOM and HL7 (`'20240823103000.123456'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
 - **What Go, Rust and `strftime` print**: `'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there), also with
   the `m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; and the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`.
 - **Dates in the order and with the words of their language**: what `Intl` prints with the name of a month is read back, with and
@@ -209,7 +209,10 @@ text, check this list.**
 - `15 January GMT` is an instant; the timezone was ignored.
 - A `Temporal.PlainMonthDay` of another calendar than that of ISO 8601 was a day in 1972. It names no date, and throws.
 - The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
-- An ISO text with more than nine digits of a second that start with zeros was up to a second off.
+- **Seconds with microseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was the
+  next day. The digits behind the milliseconds are cut off now, as in a text.
+- A text with more than nine digits of a second that start with zeros was up to a second off (`'2024-08-23 10:30:15.012345678901 UTC'`).
+- The decimal results of `diff()` are the nearest numbers: 8.4 hours are 0.05 weeks, not 0.049999999999999996.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
 - **Servers whose timezone Node.js calls by a wrong name**: with `TZ=JST`, `PST`, `CST` and the like, `Date` is in UTC, but `Intl` says `Asia/Tokyo`, and

@@ -39,6 +39,21 @@ function absRound(number) {
 }
 
 /**
+ * A decimal amount times a whole number, without the rounding error of the processor: 1.15 * 3600000 is 4139999.9999999995 for it, a little
+ * less than the 69 minutes it is, and Date would cut off a whole millisecond. What is really behind the point stays.
+ *
+ * @param {number} amount
+ * @param {number} factor - a whole number
+ * @returns {number}
+ */
+function exactProduct(amount, factor) {
+	const product = amount * factor;
+	const nearest = Math.round(product);
+	// (the amount and the product are rounded to 53 binary digits each)
+	return Math.abs(product - nearest) <= Math.abs(product) * 2 ** -52 ? nearest : product;
+}
+
+/**
  * The number a text is ('5', ' 07 ', '-1.5'). Number() alone makes one of everything: '', ' ' and null are 0, true and
  * [1] are 1.
  *
@@ -60,5 +75,6 @@ module.exports = {
 	MAX_TEXT_LENGTH,
 	absFloor,
 	absRound,
+	exactProduct,
 	numberInText,
 };

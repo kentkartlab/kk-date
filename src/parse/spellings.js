@@ -45,7 +45,8 @@ const SPELLINGS = [
 	// "2024:08:23 10:30:00": photos (Exif)
 	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
 	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). (Without seconds, "202408231030-0012" is rather an order.)
-	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{4}Z$)/, '$1T'],
+	// "20240823103000.123456": DICOM, HL7, and a time of MySQL as a number
+	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{6}[.,]\d+$|\d{4}Z$)/, '$1T'],
 ];
 
 const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) ?\\)$`);

@@ -349,3 +349,33 @@ test('a timestamp in seconds with a fraction keeps its milliseconds', () => {
 	expect(wrong).toEqual([]);
 	expect(Math.trunc(1073748534.758 * 1000)).toBe(1073748534757);
 });
+
+// The last microsecond of a day, as Python (time.max) and PostgreSQL (extract(epoch from …)) give it, was the next day
+test('digits behind the milliseconds of a timestamp in seconds are cut off, as in a text', () => {
+	for (const [seconds, text] of [
+		[1724457599.999999, '2024-08-23T23:59:59.999999Z'],
+		[1724457599.9995, '2024-08-23T23:59:59.9995Z'],
+		[1724457600.000001, '2024-08-24T00:00:00.000001Z'],
+		[0.999999, '1970-01-01T00:00:00.999999Z'],
+		[-0.000001, '1969-12-31T23:59:59.999999Z'],
+		[-86400.0005, '1969-12-30T23:59:59.9995Z'],
+		[-999999999.000001, '1938-04-24T22:13:20.999999Z'],
+	]) {
+		const expected = `${text.slice(0, 23)}Z`;
+		expect([seconds, new kk_date(seconds).toISOString(), new kk_date(text).toISOString()]).toEqual([seconds, expected, expected]);
+		expect(new kk_date(seconds).isSame(text)).toBe(true);
+		expect(new kk_date(text).diff(seconds, 'milliseconds')).toBe(0);
+	}
+	// any time with microseconds, from whole numbers
+	const wrong = [];
+	for (let i = 0; i < 20000; i++) {
+		const second = -999999000 + i * 200003;
+		const micros = (i * 7919 + 1) % 1000000;
+		const digits = String(second < 0 ? 1000000 - micros : micros).padStart(6, '0');
+		const value = Number(second < 0 ? `-${-second - 1}.${digits}` : `${second}.${digits}`);
+		if (new kk_date(value).getTime() !== second * 1000 + Math.floor(micros / 1000)) {
+			wrong.push(value);
+		}
+	}
+	expect(wrong).toEqual([]);
+});
