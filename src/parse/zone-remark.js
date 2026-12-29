@@ -6,9 +6,10 @@
 // one in it, is skipped like every other: "Hora de Embarque", "+10 MIN", "SGT Miller", "local time, not UTC", "End of summer time".
 
 const { DAY_MS, MINUTE_MS } = require('../core/numbers');
-const { offsetAt, checkTimezone } = require('../timezone/offset');
+const { offsetAt } = require('../timezone/offset');
+const { isValidDayName } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
-const { plainName, timezoneOfCity, timezonesNamed } = require('../timezone/names');
+const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
 const { givenDisambiguation, timezoneOfParse, noteTimezoneUsed } = require('./capture');
 
@@ -83,35 +84,39 @@ const LOCAL_ABBREVIATIONS = [
 ];
 // In front of a date, where a label can be: "EDT: " is a timetable in French, "SST: ", "KST: " and "ADT: " are anything
 const IN_FRONT = new Set(['CET', 'CEST', 'EET', 'EEST', 'MEZ', 'MESZ']);
-// (small letters are read outside of the parentheses, too, but "est" can be an estimate)
-const SMALL_US_REGEX = /^(?:[ecmp]dt|[cmp]st)$/;
+// (in small letters, "est" can be an estimate, and "ast" is a word)
+const SMALL_WORDS = new Set(['est', 'ast', 'ut']);
 
 // "UTC", "GMT+3", "+03:00", "Z", and in Persian "+3 گرینویچ"
 const OFFSET_REGEX = /^(UTC|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{1,2})(?::?(\d{2}))?)?(?: گرینویچ)?$/i;
+// ("+3h" alone can be a delay)
+const UTC_AND_HOURS_REGEX = /^((?:UTC|GMT) ?[+-] ?\d{1,2}(?::?\d{2})?) ?h(?:rs|ours)?$/i;
 // "Istanbul, UTC+3", "GMT+03:00 Istanbul"
 const OFFSET_AND_PLACE_REGEX = /^(?:[^\d+-]+, ?)?((?:UTC|GMT) ?[+-] ?\d{1,2}(?::?\d{2})?)(?:[ ,][^\d+-]+)?$/i;
 // No timezone is further from UTC than 14 hours: "+30" is something else
 const MAX_OFFSET_MINUTES = 14 * 60;
-const ID_REGEX = /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)\/[\w+/-]+$/;
 // What can be around it: "all times UTC", "in CET", "TZ: Europe/Berlin", "Timestamp UTC", "UTC time", "CET timezone", "hora CET"
 const FRAME_REGEX =
-	/^(?:(?:tz|time ?zone)(?:: ?| )|(?:all )?times?:? (?:in )?|in |(?:date|timestamp|datetime|date\/time) |hora )?(\S.*?)(?: time(?: ?zone)?)?$/i;
+	/^(?:(?:tz|time ?zone)(?:: ?| ?= ?| )|(?:all )?times?:? (?:in )?|in |(?:date|timestamp|datetime|date\/time) |hora )?(\S.*?)(?: time(?: ?zone)?)?$/i;
 
-// The languages in which Intl writes the names between parentheses, by their words for "time". (None of these languages has names
-// without a capital letter or one of the other words)
+// The languages in which Intl writes the names between parentheses, by their words for "time"
 const NAMES = [
-	[['es', 'ca'], /^(?:hora(?:ri)?|horario|tiempo|temps) .*(?:\p{Lu}|central|oriental|occidental|británica|britànica|àrab|universal)/u],
+	[['es', 'ca'], /^(?:hora(?:rio?)?|tiempo) /],
 	// (Catalan ones often begin with a capital letter)
-	[['ca', 'es'], /^(?:Hora(?:ri)?|Horario|Temps) .*(?:\p{Lu}|central|oriental|occidental|británica|britànica|àrab|universal)/u],
-	[['hr'], /(?:^| )vrijeme(?: |$)/],
-	[['eu'], /(?:^| )ordu(?:a|tegia)?(?: |$)/],
-	[['uz'], / vaqti?(?: |$)/],
-	[['uz-Cyrl'], / вақти?(?: |$)/],
-	[['mn'], /[ -]цаг(?: |$)| цагийн бүс$/],
-	[['cv'], / (?:вӑхӑчӗ|вӑхӑт|вхч)(?: |$)/],
+	[['ca', 'es'], /^(?:hora(?:rio?)?|temps) /i],
+	[['hr'], /(?:^| )vrijeme(?: |$)/i],
+	[['eu'], /(?:^| )ordu(?:a|tegia)?(?: |$)/i],
+	[['uz'], / vaqti?(?: |$)/i],
+	// (and one name in each of two languages has no word for "time": those of the Maldives and of Dumont d'Urville)
+	[['uz-Cyrl'], / вақти?(?: |$)|^Мальдив ороллар$/i],
+	[['mn'], /[ -]цаг(?: |$)| цагийн бүс$/i],
+	[['cv'], / (?:вӑхӑчӗ|вӑхӑт|вхч)(?: |$)/i],
 	[['fa'], /^(?:به )?(?:وقت|زمان) /],
-	[['ps'], / وخت(?: |$)/],
+	[['ps'], / وخت(?: |$)|^ډومونټ ډي ارول$/],
 ];
+// Those with "hora" have a capital letter or one of these words: "hora de llegada" and "hora estimada" have neither. (Intl need not be
+// asked, then)
+const SPANISH_REGEX = /^.\S+ (?:.*\p{Lu}|.*(?:central|oriental|occidental|británica|britànica|àrab|universal))/u;
 // The time of a meeting. ("hora de Reunión" and the Catalan "Hora de Reunió" are that of the island, as Intl writes them)
 const MEETING_REGEX = /^(?:[Hh]ora de reuni[óo]n?|Hora de Reuni[óo]n)$/;
 // In English: "Eastern Time (US & Canada)", "US Pacific Time", "Mountain Time Zone", "London local time" -> with "Time" at the end
@@ -122,7 +127,7 @@ const UNIVERSAL_REGEX = /^(?:(?:coordinated )?universal|greenwich mean)$/i;
 // "Hora estàndard del Centre d'Europa"
 const SEASON_REGEX = new RegExp(
 	[
-		'^(?!Local )(?:\\p{Lu}[\\p{L}.-]* )+(?:Standard|Daylight|Summer) Time$',
+		'^(?!Local )(?:\\p{Lu}[\\p{L}.-]* )+(?:Standard|Daylight|Summer|STANDARD|DAYLIGHT|SUMMER) (?:Time|TIME)$',
 		"^[Hh]ora (?:est[áà]ndard?|de verano|d'estiu) (?:de|d'|l').*\\p{Lu}",
 		'^\\p{Lu}.* (?:ordu estandarra|udako ordua)$',
 		'^\\p{Lu}.* (?:standart|yozgi|kunduzgi) vaqti$',
@@ -136,14 +141,14 @@ const SEASON_REGEX = new RegExp(
 const NO_PLACE_REGEX =
 	/^(?:local|start|end|arrival|departure|boarding|opening|closing|meeting|estimated|exact|server|system|center|christmas|easter|oral|reunion|wake)$/i;
 // "hora de Madrid"
-const PLACE_REGEX = /^[Hh]ora de (\p{Lu}.*)$/u;
+const PLACE_REGEX = /^hora de (.+)$/i;
 // No name is as long: the longest of Intl has 63 characters (in Catalan)
 const MAX_NAME_LENGTH = 100;
 
 // (one more pair inside, as in "CET (Argel)"; the last can lack its end)
 const COMMENT_REGEX = /\(((?:[^()]|\([^()]*\))*)\)?/g;
-// What can be around a name in front of a date: "[UTC] ", "UTC: "
-const SIGNS_REGEX = /^[\s["'<]+|[\s\]"'>:;,|=-]+$/g;
+// "Time zone: London time"
+const ZONE_FRAME_REGEX = /^(?:tz|time ?zone)(?:: ?| ?= ?| )(?=\S)/i;
 
 const HALF_YEAR_MS = 182 * DAY_MS;
 const STYLES = ['long', 'longGeneric', 'shortGeneric'];
@@ -158,19 +163,14 @@ const areSame = (ids, here, instant) => ids.every((id) => offsetAt(id, instant) 
 // Whether a timezone has the same time as today. (Santarém has had that of Brasilia since 2008)
 const isAsToday = (here, instant) => offsetAt(here, instant) === offsetAt(here, Date.now());
 
-function isTimezone(id) {
-	try {
-		return checkTimezone(id);
-	} catch {
-		return false;
-	}
-}
-
-// The offset of "UTC+3", in minutes
+// The offset of "UTC+3", in minutes. NaN when there is no such time, "+00:60": that is no timezone of any place
 function offsetOf(text) {
 	const [match, zone, sign, hours = 0, minutes = 0] = OFFSET_REGEX.exec(text) ?? [];
 	const value = +hours * 60 + +minutes;
-	return match === undefined || (zone ?? sign) === undefined || value > MAX_OFFSET_MINUTES ? undefined : sign === '-' ? -value : value;
+	if (match === undefined || (zone ?? sign) === undefined || value > MAX_OFFSET_MINUTES) {
+		return undefined;
+	}
+	return minutes > 59 ? Number.NaN : sign === '-' ? -value : value;
 }
 
 // The offsets of an abbreviation, or an offset. Undefined for everything else
@@ -179,7 +179,7 @@ function offsetsOf(text, here) {
 	if (offset !== undefined) {
 		return [offset];
 	}
-	const name = SMALL_US_REGEX.test(text) ? text.toUpperCase() : text;
+	const name = text === text.toLowerCase() && !SMALL_WORDS.has(text) ? text.toUpperCase() : text;
 	if (!ABBREVIATIONS.has(name)) {
 		return undefined;
 	}
@@ -189,13 +189,15 @@ function offsetsOf(text, here) {
 
 // "CET", "CET/CEST", "Europe/Berlin", "Berlin, CET", "CET (Argel)"
 function isCodeHere(name, isInFront, here, instant) {
-	const text = FRAME_REGEX.exec(name)[1];
+	const text = FRAME_REGEX.exec(name)[1].replace(UTC_AND_HOURS_REGEX, '$1');
 	const withPlace = OFFSET_AND_PLACE_REGEX.exec(text);
 	if (withPlace !== null) {
 		return hasOffset(here, instant, [offsetOf(withPlace[1])]);
 	}
-	if (ID_REGEX.test(text)) {
-		return isTimezone(text) ? areSame([text], here, instant) : null;
+	const parts = text.split(/, ?/);
+	const id = timezoneOfId(text) ?? (parts.length === 2 && !isInFront ? (timezoneOfId(parts[0]) ?? timezoneOfId(parts[1])) : undefined);
+	if (id !== undefined) {
+		return areSame([id], here, instant);
 	}
 	const isAllowed = (code) => !isInFront || IN_FRONT.has(code) || /^(?:UTC|GMT)/i.test(code);
 	const codes = text.replace(/ \([^()]*\)$/, '').split('/');
@@ -203,7 +205,6 @@ function isCodeHere(name, isInFront, here, instant) {
 	if (offsets.every((list) => list !== undefined)) {
 		return hasOffset(here, instant, offsets.flat());
 	}
-	const parts = text.split(/, ?/);
 	const code = parts.length === 2 && !isInFront ? parts.find((part) => offsetsOf(part, here) !== undefined) : undefined;
 	return code === undefined ? null : hasOffset(here, instant, offsetsOf(code, here));
 }
@@ -249,14 +250,30 @@ function isEnglishNameHere(name, here, instant) {
 	return isNameHere('en', `${place} standard time`, here, instant) ?? (SEASON_REGEX.test(name) ? false : null);
 }
 
-function isHere(remark, isInFront, here, instant) {
-	const name = plainName(remark);
+// What is in front of a date: "UTC: ", "[Europe/Berlin] ", "UTC Monday, ". (Names are rather what it is the time of)
+function isFrontHere(front, here, instant) {
+	const name = plainName(front);
+	const answer = name === '' ? null : isCodeHere(name, true, here, instant);
+	const words = name.split(' ');
+	if (answer !== null || words.length === 1) {
+		return answer;
+	}
+	const without = (word, rest) => {
+		const found = isCodeHere(plainName(rest.join(' ')), true, here, instant);
+		// (asked last: the names of the weekdays are those of all languages)
+		return found !== null && isValidDayName(word.replace(/[.,:]+$/, '')) ? found : null;
+	};
+	return without(words[words.length - 1], words.slice(0, -1)) ?? without(words[0], words.slice(1));
+}
+
+function isCommentHere(comment, here, instant) {
+	const name = plainName(comment).replace(ZONE_FRAME_REGEX, '');
 	if (name === '') {
 		return null;
 	}
-	const answer = isCodeHere(name, isInFront, here, instant);
-	if (answer !== null || isInFront) {
-		return answer; // (names in front of a date are rather what it is the time of)
+	const answer = isCodeHere(name, false, here, instant);
+	if (answer !== null) {
+		return answer;
 	}
 	const languages = NAMES.find(([, regex]) => regex.test(name))?.[0];
 	if (languages === undefined || MEETING_REGEX.test(name)) {
@@ -267,6 +284,9 @@ function isHere(remark, isInFront, here, instant) {
 	if (city !== undefined) {
 		// (some versions of Intl have the Catalan name of another island for Christmas Island)
 		return areSame([city], here, instant) || languages.some((language) => isNameOf(plain, language, here, instant));
+	}
+	if (languages.includes('es') && !SPANISH_REGEX.test(plain)) {
+		return null;
 	}
 	const general = plain.replace(/ \([^()]*\)$/, ''); // ("hora de Europa oriental (Egipto)")
 	const isIn = (language) => isNameHere(language, plain, here, instant) ?? isNameHere(language, general, here, instant);
@@ -287,15 +307,15 @@ function namesOtherTimezone(comments, front, wall) {
 	// (the constructor rejects what 'reject' does not take, when the timezone is this one)
 	const isPlain = option === 'compatible' || option === 'reject';
 	const instant = isPlain ? wallClockToInstant(here, wall) : resolveWallClock(here, wall, option);
-	const isOther = (remark, isInFront) => {
+	const isOther = (text, ask) => {
 		// (first: the patterns are not made for long texts)
-		const answer = remark.length > MAX_NAME_LENGTH ? null : isHere(isInFront ? remark.replace(SIGNS_REGEX, '') : remark, isInFront, here, instant);
+		const answer = text.length > MAX_NAME_LENGTH ? null : ask(text, here, instant);
 		if (answer === true) {
 			noteTimezoneUsed();
 		}
 		return answer === false;
 	};
-	return isOther(front, true) || Array.from(comments.matchAll(COMMENT_REGEX)).some(([, comment]) => isOther(comment, false));
+	return isOther(front, isFrontHere) || Array.from(comments.matchAll(COMMENT_REGEX)).some(([, comment]) => isOther(comment, isCommentHere));
 }
 
 module.exports = { namesOtherTimezone };

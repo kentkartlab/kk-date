@@ -22,8 +22,6 @@ const ALL = [...LANGUAGES, 'en'];
 const ZONES = Intl.supportedValuesOf('timeZone').concat('UTC');
 const WINTER = Date.UTC(2024, 0, 5, 9, 5, 7);
 const SUMMER = Date.UTC(2024, 6, 18, 14, 15, 16);
-// Two names Intl has in some versions without the word for "time": the Maldives in Uzbek, Dumont d'Urville in Pashto
-const NOT_NAMES = new Set(['Мальдив ороллар', 'ډومونټ ډي ارول']);
 // Abbreviations that are something else as well: IST is also the airport of Istanbul, and the actual time in German
 const NOT_CERTAIN = ['IST', 'CAT', 'EAT', 'WAT', 'WEST', 'WET', 'WIT'];
 
@@ -76,7 +74,7 @@ describe('the names Intl gives the timezones', () => {
 			);
 			for (const name of names) {
 				// (some have no name but an offset, which can be read)
-				if (/^\W?(?:GMT|UTC|[+-])/.test(name) || NOT_NAMES.has(name)) {
+				if (/^\W?(?:GMT|UTC|[+-])/.test(name)) {
 					continue;
 				}
 				count++;
@@ -101,7 +99,7 @@ describe('the names Intl gives the timezones', () => {
 					const text = formatter.format(instant);
 					const result = read(text);
 					right += result === instant ? 1 : 0;
-					if (typeof result === 'number' && result !== instant && !text.includes('Мальдив ороллар')) {
+					if (typeof result === 'number' && result !== instant) {
 						wrong.push(`${language} ${timeZone} ${text}: ${new Date(result).toISOString()}`);
 					}
 				}
@@ -376,7 +374,8 @@ describe('abbreviations', () => {
 		}
 	});
 
-	test('in small letters those of the United States, but "est" can be an estimate', () => {
+	test('in small letters, but "est" can be an estimate', () => {
+		expect(inKathmandu(['cet', 'cet/cest', 'berlin, cet'])).toEqual(all(['cet', 'cet/cest', 'berlin, cet'], 'Invalid Date'));
 		expect(inKathmandu(['pst', 'edt', 'est'])).toEqual([
 			`pst: ${Date.UTC(2024, 0, 5, 17, 5)}`,
 			`edt: ${Date.UTC(2024, 0, 5, 13, 5)}`,
@@ -409,7 +408,94 @@ describe('offsets, ids and places', () => {
 		expect(inKathmandu(here)).toEqual(all(here, SKIPPED));
 	});
 
-	test('ids of the IANA database', () => {
+	test('ids of the IANA database, in capital and small letters, with a space as well', () => {
+		const spellings = (id) => [id, id.toLowerCase(), id.toUpperCase(), id.replace(/_/g, ' ')];
+		const wrong = [];
+		ZONES.filter((id) => id.includes('/')).forEach((id, index) => {
+			for (const spelling of [...new Set(spellings(id))]) {
+				const text = index % 2 === 0 ? `2024-01-05 09:05 (${spelling})` : `${spelling} 2024-01-05 09:05`;
+				const here = read(text, { timezone: id, strict: true });
+				const elsewhere = read(text, { timezone: 'Pacific/Marquesas', strict: true });
+				const expected = id === 'Pacific/Marquesas' ? here : 'Invalid Date';
+				if (here !== moment.tz('2024-01-05 09:05', id).valueOf() || elsewhere !== expected) {
+					wrong.push(`${text}: ${here}, ${elsewhere}`);
+				}
+			}
+		});
+		expect(wrong).toEqual([]);
+	});
+
+	test('an offset that does not exist is that of no place, in every spelling', () => {
+		const offsets = ['UTC+00:60', 'UTC +00:60', 'UTC + 00:60', 'GMT +0060', 'gmt+0060', '+00:60', '+0060', 'Berlin, UTC+00:60', 'UTC+00:60 Berlin'];
+		for (const strict of [false, true]) {
+			expect(offsets.map((offset) => `${offset}: ${read(`2024-01-05 09:05 (${offset})`, { timezone: 'Europe/Berlin', strict })}`)).toEqual(
+				all(offsets, 'Invalid Date'),
+			);
+		}
+		const right = ['UTC+01:00', 'UTC +01:00', 'UTC + 01:00', 'GMT +0100', '+01:00', 'Berlin, UTC+1'];
+		expect(right.map((offset) => read(`2024-01-05 09:05 (${offset})`, { timezone: 'Europe/Berlin', strict: true }))).toEqual(
+			right.map(() => Date.UTC(2024, 0, 5, 8, 5)),
+		);
+		expect(read('2024-01-05 09:05 (UTC +3)', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 0, 5, 6, 5));
+	});
+
+	test('in every spelling, with the signs that can be around them', () => {
+		const names = [
+			...[
+				'Europe/Berlin',
+				'America/New_York',
+				'America/St_Johns',
+				'UTC',
+				'GMT',
+				'UTC+3',
+				'UTC+03:00',
+				'GMT-0530',
+				'CET',
+				'JST',
+				'CET/CEST',
+				'Berlin, CET',
+			],
+			...['London time', 'India Time', 'Central European Standard Time', 'Eastern Time (US & Canada)', 'British Summer Time', 'Greenwich Mean Time'],
+			...[
+				'hora estándar de Europa central',
+				'hora de Madrid',
+				'srednjoeuropsko standardno vrijeme',
+				'Markaziy Yevropa standart vaqti',
+				'all times UTC',
+				'UTC time',
+			],
+		];
+		const spellings = {
+			'small letters': (name) => name.toLowerCase(),
+			'capital letters': (name) => name.toUpperCase(),
+			'other white space': (name) => name.replace(/ /g, '\u00a0 '),
+			'white space around': (name) => ` ${name} `,
+			'a sign behind it': (name) => ['.', ',', ';', ':', '!'].map((sign) => name + sign),
+			'signs around it': (name) => [`"${name}"`, `[${name}]`, `(${name})`, `= ${name}`, `- ${name} -`.slice(2)],
+			'typographic signs': (name) => [name.replace(/-/g, '\u2212'), name.replace(/-/g, '–')],
+			'white space around signs': (name) => [name.replace(/([+-])/g, ' $1 '), name.replace(/\//g, ' / ')],
+			'white space instead of _': (name) => [name.replace(/_/g, ' '), name.replace(/_/g, '-')],
+			'marks that cannot be seen': (name) => [`\u200e${name}`, `${name}\u200b`, `\ufeff${name}`],
+			'the word for it': (name) => (/time/i.test(name) ? [] : [`TZ=${name}`, `tz: ${name}`, `Time zone: ${name}`]),
+		};
+		kk_date.config({ timezone: 'Pacific/Marquesas' });
+		const local = Date.UTC(2024, 0, 5, 18, 35);
+		const skipped = [];
+		for (const name of names) {
+			for (const [kind, spell] of Object.entries(spellings)) {
+				for (const text of [spell(name)].flat()) {
+					for (const strict of [false, true]) {
+						if (read(`2024-01-05 09:05 (${text})`, { strict }) === local) {
+							skipped.push(`${kind}: ${text}`);
+						}
+					}
+				}
+			}
+		}
+		expect(skipped).toEqual([]);
+	});
+
+	test('ids that do not exist, and those of links', () => {
 		const remarks = ['Europe/Istanbul', 'America/Argentina/Buenos_Aires', 'US/Eastern', 'Etc/UTC', 'Etc/GMT+5'];
 		expect(inKathmandu(remarks)).toEqual(all(remarks, 'Invalid Date'));
 		expect(inKathmandu(['Asia/Kathmandu', 'Asia/Katmandu'])).toEqual(all(['Asia/Kathmandu', 'Asia/Katmandu'], SKIPPED));
@@ -505,6 +591,13 @@ describe('where they are', () => {
 			expect(`${text}: ${read(text)}`).toBe(`${text}: ${Date.UTC(2024, 0, 5, 9, 5)}`);
 		}
 		expect(read('CET, 5 January 2024 09:05', { timezone: 'Asia/Tokyo' })).toBe('Invalid Date');
+		// (next to a weekday, which a strict parse still checks: 5 January 2024 was a Friday)
+		for (const front of ['UTC Friday,', 'Friday UTC', 'Europe/Berlin Friday', 'Fri, America/La Paz,']) {
+			expect(`${front}: ${read(`${front} 5 January 2024 09:05`, { timezone: 'Asia/Tokyo' })}`).toBe(`${front}: Invalid Date`);
+		}
+		expect(read('UTC Friday, 5 January 2024 09:05', { strict: true })).toBe(Date.UTC(2024, 0, 5, 9, 5));
+		expect(read('UTC Monday, 5 January 2024 09:05', { strict: true })).toBe('Invalid Date');
+		expect(read('Europe/London Monday 5 January 2024 09:05', { strict: true })).toBe('Invalid Date');
 		// (the month before the clocks change, and that after it)
 		expect(read('CEST, 5 October 2024 09:05', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 9, 5, 7, 5));
 		expect(read('CET, 5 October 2024 09:05', { timezone: 'Europe/Berlin' })).toBe('Invalid Date');

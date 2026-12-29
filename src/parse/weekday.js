@@ -11,6 +11,7 @@ const {
 	isOwnMinWeekday,
 	weekdaysOfName,
 } = require('../locale/names');
+const { plainName, timezoneOfCity, withoutTimezoneIds } = require('../timezone/names');
 
 // Words, with the digit in front of an ordinal suffix ("1st", "st" being Wednesday in Czech) and the
 // periods of an abbreviation ("Mon.", "B.E.": Monday in Azeri)
@@ -18,6 +19,11 @@ const WORD_REGEX = /\d?[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*\.?/gu;
 const DIGIT_REGEX = /^\d/;
 const INNER_PERIOD_REGEX = /\.(?!$)/;
 const TWO_DIGITS_REGEX = /^\d\d$/;
+// What is in front of the first number: "Due: ", "Monday, "
+const FRONT_REGEX = /^\D+/;
+// No label with the name of a city or a timezone is longer
+const MAX_NAME_LENGTH = 100;
+const ENGLISH_ABBREVIATION_REGEX = /^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
 
 // What a word says about a weekday
 const UNKNOWN = 0;
@@ -58,6 +64,46 @@ function compareWeekday(word, weekday) {
 }
 
 /**
+ * A text without what cannot be a weekday in front of its date: the id of a timezone, a city ("La Paz"), and next to ordinary words or a
+ * whole name the short ones, which are the abbreviation of a weekday in some language ("Son tarih", "Due to", "St. Moritz"). They still
+ * count in front of a comma ("Mo, den 5. Januar"), and the English ones right in front of the date ("Meeting Mon 5 January").
+ *
+ * @param {string} text
+ * @param {number} weekday - 0-6
+ * @returns {string}
+ */
+function withoutLabel(text, weekday) {
+	const front = FRONT_REGEX.exec(text)?.[0];
+	if (front === undefined) {
+		return text;
+	}
+	const rest = text.slice(front.length);
+	// (the patterns are not made for long texts)
+	const isShort = front.length <= MAX_NAME_LENGTH;
+	const label = isShort ? withoutTimezoneIds(front) : front;
+	if (isShort && timezoneOfCity(plainName(label)) !== undefined) {
+		return rest;
+	}
+	const words = label.match(WORD_REGEX) ?? [];
+	const isLong = (word) => word.replace('.', '').length > 3;
+	const isOrdinary = (word) => compareWeekday(word, weekday) === UNKNOWN || (words.length > 1 && isLong(word) && weekdaysOfName(word) !== 0);
+	if (!words.some(isOrdinary)) {
+		return `${label}${rest}`;
+	}
+	// (the month can be between it and the day: "Meeting Mon January 5")
+	let last = words.length - 1;
+	while (last > 0 && getMonthNumber(words[last]) !== 0) {
+		last--;
+	}
+	let index = -1;
+	const isWeekday = (word, at) => {
+		index++;
+		return isLong(word) || label[at + word.length] === ',' || (index === last && ENGLISH_ABBREVIATION_REGEX.test(word));
+	};
+	return `${label.replace(WORD_REGEX, (word, at) => (isWeekday(word, at) ? word : ' '))}${rest}`;
+}
+
+/**
  * Whether two characters belong to the same word or number. (With the pattern of names, as each one with all letters of
  * Unicode takes time when the library is loaded.)
  *
@@ -91,32 +137,37 @@ function withoutName(text, name) {
 /**
  * Whether a text names a weekday other than that of its date ("Monday, 23 August 2024" was a Friday).
  *
- * @param {string} text - without comments in parentheses
+ * @param {string} source - without comments in parentheses
  * @param {number} year
  * @param {number} month - 1-12
  * @param {number} day
  * @returns {boolean}
  */
-function namesWrongWeekday(text, year, month, day) {
-	const words = text.match(WORD_REGEX);
+function namesWrongWeekday(source, year, month, day) {
+	const words = source.match(WORD_REGEX);
 	if (words === null) {
 		return false;
 	}
 	const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
+	const isWrong = (word) => compareWeekday(word, weekday) === DIFFERS;
 	if (words.every((word) => compareWeekday(word, weekday) === FITS)) {
 		return false;
 	}
+	const names = irregularNamesIn(source, true);
+	if (names.length === 0) {
+		return (withoutLabel(source, weekday).match(WORD_REGEX) ?? []).some(isWrong);
+	}
 	// The unknown word can be part of a name of several ("segunda-feira"), and so can the wrong one: "çərşənbə" is
 	// Wednesday in Azeri, "çərşənbə axşamı" Tuesday.
-	let rest = foldName(text);
-	for (const name of irregularNamesIn(text, true)) {
+	let rest = foldName(source);
+	for (const name of names) {
 		const others = withoutName(rest, foldName(name));
-		if (others !== rest && compareWeekday(name, weekday) === DIFFERS) {
+		if (others !== rest && isWrong(name)) {
 			return true;
 		}
 		rest = others;
 	}
-	return (rest.match(WORD_REGEX) ?? []).some((word) => compareWeekday(word, weekday) === DIFFERS);
+	return (rest.match(WORD_REGEX) ?? []).some(isWrong);
 }
 
 module.exports = { namesWrongWeekday };

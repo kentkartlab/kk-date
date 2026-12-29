@@ -314,3 +314,83 @@ describe('how strict is turned on', () => {
 		}
 	});
 });
+
+// A strict parse rejects a date with the name of another weekday. But "Son", "to", "St" and "Paz" are one in some language
+describe('strict: a label in front of a date is no weekday', () => {
+	const days = [1, 2, 3, 4, 5, 6, 7]; // (January 2024 began with a Monday)
+	const reads = (text) => {
+		try {
+			return new kk_date(text, { strict: true, timezone: 'UTC' }).format('YYYY-MM-DD');
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	test('ordinary words, cities and ids of timezones, on every day of the week', () => {
+		const cities = Intl.supportedValuesOf('timeZone').map((id) => id.split('/').pop().replace(/_/g, ' '));
+		const labels = [
+			'Son tarih:',
+			'Due to',
+			'St. Moritz:',
+			'Do not open before',
+			'Mi casa:',
+			'Sat nav update:',
+			'From Mr. Li:',
+			...cities.map((city) => `${city}:`),
+		];
+		const wrong = labels.flatMap((label) => days.map((day) => `${label} 2024-01-0${day}`)).filter((text) => reads(text) !== text.slice(-10));
+		expect(wrong).toEqual([]);
+		const ids = Intl.supportedValuesOf('timeZone').flatMap((id) => [id, `[${id}]`, id.toLowerCase(), id.replace(/_/g, ' ')]);
+		expect(ids.flatMap((id) => days.map((day) => `${id} 2024-01-0${day}`)).filter((text) => reads(text) !== text.slice(-10))).toEqual([]);
+	});
+
+	test('also with the month in front of the day', () => {
+		expect(reads('Meeting Fri January 5, 2024')).toBe('2024-01-05');
+		expect(reads('Son tarih: January 5, 2024')).toBe('2024-01-05');
+		for (const text of [
+			'Meeting Mon January 5, 2024',
+			'Mon January 5, 2024',
+			'Mon, Jan 5 2024',
+			'Meeting Monday January 5, 2024',
+			'Meeting Mon 5 January 2024',
+		]) {
+			expect(`${text}: ${reads(text)}`).toBe(`${text}: Invalid Date`);
+		}
+	});
+
+	test('the name of another weekday is still wrong', () => {
+		// 5 January 2024 was a Friday
+		for (const front of [
+			'Monday,',
+			'Mon',
+			'Mon:',
+			'Meeting Monday',
+			'Meeting Mon',
+			'Monday meeting:',
+			'Montag, den',
+			'Mo, den',
+			'Pazartesi',
+			'Pzt',
+			'La Paz Monday',
+			'Europe/Berlin Monday',
+		]) {
+			expect(`${front}: ${reads(`${front} 2024-01-05`)}`).toBe(`${front}: Invalid Date`);
+		}
+		for (const front of [
+			'Friday,',
+			'Fri',
+			'Fri:',
+			'Meeting Friday',
+			'Meeting Fri',
+			'Friday meeting:',
+			'Freitag, den',
+			'Fr, den',
+			'Cuma',
+			'Cum',
+			'La Paz Friday',
+			'Europe/Berlin Friday',
+		]) {
+			expect(`${front}: ${reads(`${front} 2024-01-05`)}`).toBe(`${front}: 2024-01-05`);
+		}
+	});
+});

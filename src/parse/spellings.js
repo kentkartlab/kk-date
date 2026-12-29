@@ -4,7 +4,8 @@ const { isDigitCode } = require('../core/digits');
 const { MERIDIEM_SRC } = require('./numeric');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
-const OFFSET_SRC = '(?:[Uu][Tt][Cc]|UT|[Gg][Mm][Tt])(?:[+-]\\d{1,2}(?::?\\d{2})?)?|[+-]\\d{2}:?\\d{2}|[Zz]';
+// (no timezone is further from UTC than 14 hours)
+const OFFSET_SRC = '(?:[Uu][Tt][Cc]|UT|[Gg][Mm][Tt])(?: ?[+-](?:0?\\d|1[0-4])(?::?[0-5]\\d)?)?|[+-](?:0\\d|1[0-4]):?[0-5]\\d|[Zz]';
 const US_ZONE_SRC = '[ECMP][SD]T|[ecmp]dt|[cmp]st';
 const TIME_SRC = '\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?';
 
