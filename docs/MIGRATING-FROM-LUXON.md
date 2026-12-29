@@ -1,8 +1,8 @@
 # Migrating from Luxon to kk-date
 
-The two libraries have the same idea of a date: an instant that is shown in a timezone, with the data of the engine. The
-names are different, so nearly every line changes, and most mistakes show at once. The others are [listed
-below](#what-changes-without-an-error).
+The two libraries have the same idea of a date: an instant that is shown in a timezone, with the data of the engine. The names are
+different, so nearly every line changes. Many mistakes show at once, but not all: a property that does not exist is `undefined` in
+JavaScript, and the rest is [listed below](#what-changes-without-an-error).
 
 - [Before You Start](#before-you-start)
 - [What Changes without an Error](#what-changes-without-an-error)
@@ -25,23 +25,24 @@ Luxon is maintained and calculates correctly, so there is no need to leave it. R
 - texts that are not ISO 8601, in many languages, which are read without a format;
 - code that comes from Moment.js or Day.js, and shall look like the rest.
 
-Stay with Luxon if you use `Interval`, calculate with `Duration`, or show dates in other calendars than the Gregorian one.
-kk-date needs Node.js 22 or a browser of the last years, and is a [larger download](../README.md#benchmarks).
+Stay with Luxon if you use `Interval`, calculate with `Duration`, read texts in many formats of your own, or show dates in other
+calendars than the Gregorian one. kk-date needs Node.js 22 or a browser of the last years, and is a [larger
+download](../README.md#benchmarks).
 
 ```bash
 npm install kk-date
 ```
 
-**Take the immutable class.** Luxon never changes an object. `kk_date` does, but `kk_date.immutable` is the same class
-without that. And set the defaults once, where your application starts:
+**Take the immutable class.** Luxon never changes an object. `kk_date` does, but `kk_date.immutable` is the same class without
+that. And set the defaults once, where your application starts:
 
 ```js
-const { immutable: kk_date } = require('kk-date');
+const { immutable: kk_date } = require('kk-date'); // or: import { immutable as kk_date } from 'kk-date';
 
 kk_date.config({
 	timezone: 'Europe/Istanbul', // was: Settings.defaultZone = 'Europe/Istanbul'
 	locale: 'tr',                // was: Settings.defaultLocale = 'tr'
-	weekStartDay: 1,             // Monday, as always in Luxon
+	weekStartDay: 1,             // Monday, as in Luxon
 	strict: true,                // 30 February is no date, as in Luxon
 });
 ```
@@ -50,10 +51,17 @@ This finds the calls to look at:
 
 ```bash
 grep -rnE "DateTime\.|Interval\.|Duration\.|Settings\." src
-grep -rnE "\.(diff|month|weekday|set|startOf|endOf|hasSame|plus|minus|toFormat|toISO|toJSON|isValid)\b" src
+grep -rnE "\.(diff|diffNow|set|startOf|endOf|hasSame|equals|plus|minus|toFormat|toISO|toJSON|toSQL|toString|toLocaleString|toRelative|setZone|setLocale|toUTC|toLocal)\b" src
+grep -rnE "\.(year|quarter|month|day|hour|minute|second|millisecond|weekday|weekNumber|ordinal|daysInMonth|offset|zoneName|isInDST|isValid)\b" src
 ```
 
+With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count from 1,
+a `diff()` with the wrong sign, tokens, or a format the constructor does not take.
+
 ## What Changes without an Error
+
+**A getter that was forgotten is `undefined`.** `date.day` is `date.get('days')` now, and `date.isValid` is a method, so it is
+always truthy.
 
 **Months count from 0**, as in `Date`. In Luxon, January is 1:
 
@@ -66,18 +74,23 @@ DateTime.fromISO('2026-12-29').set({ month: 1 }).toFormat('yyyy-MM-dd');    // '
 new kk_date('2026-12-29').set('months', 1).format('YYYY-MM-DD');            // '2026-02-28'
 ```
 
-**`diff()` counts the other way round, and gives whole numbers** unless the third argument is `true`:
+**`diff()` has the other sign, and gives whole numbers** unless the third argument is `true`:
 
 ```javascript
 const { DateTime } = require('luxon');
 
 const [start, end] = ['2026-12-24T00:00', '2026-12-26T12:00'];
 DateTime.fromISO(end).diff(DateTime.fromISO(start), 'days').days; // 2.5
+new kk_date(end).diff(start, 'days', true);                       // -2.5
 new kk_date(start).diff(end, 'days');                             // 2
-new kk_date(start).diff(end, 'days', true);                       // 2.5
 ```
 
-**The week starts on Sunday**, unless `weekStartDay` is 1. In Luxon, it is always Monday.
+**The option of the constructor is `timezone`.** `zone` is a name like any other, and has no effect:
+
+```javascript
+new kk_date('2026-12-29T10:30', { zone: 'America/New_York' }).toISOString();     // '2026-12-29T10:30:00.000Z'
+new kk_date('2026-12-29T10:30', { timezone: 'America/New_York' }).toISOString(); // '2026-12-29T15:30:00.000Z'
+```
 
 **A day that does not exist rolls over**, unless `strict` is on, as in the configuration above:
 
@@ -89,34 +102,46 @@ new kk_date('2026-02-30').format('YYYY-MM-DD'); // '2026-03-02'
 new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
 ```
 
-**Parts of a day, a month or a year are rounded.** `plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two
-days, as in Moment.js. Hours and smaller units are exact in both.
+**Texts for people and for programs:**
 
-**`isBetween()` includes both ends.** The end does not belong to an `Interval`.
+| | Luxon | kk-date |
+|---|---|---|
+| `toString()`, `${date}` | ISO 8601 in the timezone of the date | like `Date`, in the timezone of the system: write `format()` |
+| `toJSON()`, `JSON.stringify()` | ISO 8601 with the offset | in UTC, like `Date` |
+| `toLocaleString()` without arguments | the date | date and time: write `toLocaleDateString()` |
+| `toLocaleString(options, { locale })` | in this language | the second argument is ignored: write `toLocaleString(locale, options)` |
+| What the MongoDB driver stores | a date, by `toBSON()` | an object: give databases `date.getDate()` |
 
-**The JSON is in UTC**, as that of `Date`. Luxon writes the offset:
+**Numbers and rounding:**
 
-```javascript
-const { DateTime } = require('luxon');
+- A number of up to ten digits is seconds, with the sign as one of the digits; a longer one is milliseconds. Where the number can
+  be small or negative, give a `Date`.
+- Parts of a day, a month or a year are rounded: `plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two days, as
+  in Moment.js. Hours and smaller units are exact in both.
+- `fromNow()` rounds, `toRelative()` cuts off: 100 minutes ago is "2 hours ago" and not "1 hour ago". It also says "yesterday"
+  instead of "1 day ago".
+- `add()` with a duration adds elapsed time, with 31 days for a month. Write `add(1, 'months')`.
 
-DateTime.fromISO('2026-12-29T10:30+03:00', { setZone: true }).toJSON(); // '2026-12-29T10:30:00.000+03:00'
-new kk_date('2026-12-29T10:30+03:00').toJSON();                         // '2026-12-29T07:30:00.000Z'
-```
+**Ends belong to it.** `isBetween()` includes both ends, and `diff_range()` lists the last day as well; the end does not belong to
+an `Interval`.
 
-**A number of up to ten digits is seconds.** `DateTime.fromMillis(ms)` is `new kk_date(new Date(ms))`; `new kk_date(ms)` is
-the same from April 1970 on.
+**The week starts on Sunday**, unless `weekStartDay` is 1. In Luxon, it is Monday (but with `useLocaleWeeks`).
 
-**More texts are dates.** `fromISO()` takes ISO 8601 only, the constructor of kk-date also `'29 Aralık 2026'` or
-`'12/29/2026'`. Where only one form is right, give a format.
+**More texts are dates.** `fromISO()` takes ISO 8601 only, the constructor of kk-date also `'29 Aralık 2026'`, `'12/29/2026'` or
+`'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, true)`.
 
-**`kk_date` changes the object**, `kk_date.immutable` does not. The rest of this guide uses the second one.
+**`kk_date` changes the object**, `kk_date.immutable` does not. This guide uses the second one.
 
 ## What Throws
 
-- **What is no date.** Luxon gives an object whose `isValid` is `false` (unless `Settings.throwOnInvalid` is set); kk-date
-  always throws.
-- **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`.
-- **Units in the singular**: `'day'` is `'days'`.
+- **What is no date**: `'Invalid Date'`, where Luxon gives an object whose `isValid` is `false` (unless `Settings.throwOnInvalid`
+  is set).
+- **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
+  **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
+  Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
+- **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`. **Units in the singular**: `'day'` is `'days'`.
+- **Timezones** called `'local'`, `'system'` or `'UTC+3'`. (`'+03:00'` is one.)
+- **Years outside of 1700 to 2199, with a format**, and a day of the year without a time (`'2024-236'`).
 
 ```javascript
 const { DateTime } = require('luxon');
@@ -125,30 +150,38 @@ DateTime.fromISO('no date').isValid;            // false
 DateTime.fromISO('no date').toISODate();        // null
 kk_date.isValid('no date', 'YYYY-MM-DD', true); // false
 new kk_date('no date');                         // throws 'Invalid Date'
+
+// was: DateTime.fromFormat('03/08/2024 10:30', 'dd/MM/yyyy HH:mm')
+new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
+new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March'
+new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format('D MMMM'); // '3 August'
 ```
 
 ## What to Write Instead
 
-`kk_date` is the immutable class here, with `weekStartDay: 1`. `date` and `other` are dates, `iso` is `'2024-08-23T10:30'`,
-`ms` a number of milliseconds and `seconds` one of seconds.
+`kk_date` is the immutable class here, with `weekStartDay: 1`. `date`, `other`, `start` and `end` are dates, `iso` is
+`'2024-08-23T10:30'`, `ms` and `seconds` are numbers.
 
 | Luxon | kk-date |
 |-------|---------|
+| `DateTime.now()` | `new kk_date()` |
 | `DateTime.fromISO(iso)` | `new kk_date(iso, { strict: true })` |
 | `DateTime.fromFormat('23.08.2024', 'dd.MM.yyyy')` | `new kk_date('23.08.2024', 'DD.MM.YYYY', { strict: true })` |
 | `DateTime.fromFormat('23.08.2024', 'dd.MM.yyyy').isValid` | `kk_date.isValid('23.08.2024', 'DD.MM.YYYY', true)` |
 | `DateTime.fromMillis(ms)` | `new kk_date(new Date(ms))` |
-| `DateTime.fromSeconds(seconds)` | `new kk_date(seconds)` |
+| `DateTime.fromSeconds(seconds)` | `new kk_date(new Date(seconds * 1000))` |
 | `DateTime.fromJSDate(new Date(ms))` | `new kk_date(new Date(ms))` |
-| `DateTime.local(2024, 8, 23)` | `new kk_date(new Date(2024, 7, 23))` |
+| `DateTime.local(year, month, day)` | `` new kk_date(`${year}-${month}-${day}`, { strict: true }) `` |
 | `date.plus({ days: 1 })` | `date.add(1, 'days')` |
 | `date.minus({ months: 1 })` | `date.add(-1, 'months')` |
-| `date.plus({ days: 1, hours: 2 })` | `date.add(1, 'days').add(2, 'hours')` |
+| `date.plus({ days: 2, months: 1 })` | `date.add(1, 'months').add(2, 'days')` |
+| `date.plus({ years: 1, months: 1 })` | `date.add(13, 'months')` |
 | `date.startOf('day')` | `date.startOf('days')` |
 | `date.startOf('week')` | `date.startOf('weeks')` |
 | `date.endOf('month')` | `date.endOf('months')` |
 | `date.set({ hour: 9, minute: 30 })` | `date.set('hours', 9).set('minutes', 30)` |
 | `date.set({ month: 1 })` | `date.set('months', 0)` |
+| `date.set({ weekday: 1 })` | `date.add(1 - Number(date.format('E')), 'days')` |
 | `date.year` | `date.get('years')` |
 | `date.month` | `date.get('months') + 1` |
 | `date.quarter` | `date.get('quarters')` |
@@ -156,33 +189,59 @@ new kk_date('no date');                         // throws 'Invalid Date'
 | `date.hour` | `date.get('hours')` |
 | `date.weekday` | `Number(date.format('E'))` |
 | `date.weekNumber` | `Number(date.format('W'))` |
+| `date.weekYear` | `Number(date.format('GGGG'))` |
 | `date.ordinal` | `Number(date.format('DDD'))` |
 | `date.daysInMonth` | `date.endOf('months').get('days')` |
 | `date.isInDST` | `date.isDST()` |
-| `date.diff(other, 'days').days` | `other.diff(date, 'days', true)` |
-| `date.diff(other, 'hours').hours` | `other.diff(date, 'hours', true)` |
-| `date.diff(other).milliseconds` | `other.diff(date, 'milliseconds')` |
+| `date.diff(other, 'days').days` | `-date.diff(other, 'days', true)` |
+| `date.diff(other, 'hours').hours` | `-date.diff(other, 'hours', true)` |
+| `date.diff(other).milliseconds` | `-date.diff(other, 'milliseconds')` |
 | `date < other` | `date < other` |
-| `date.hasSame(other, 'month')` | `date.isBetween(other, other, 'months')` |
-| `DateTime.max(date, other)` | `date.isAfter(other) ? date : other` |
+| `date.hasSame(date, 'day')` | `date.isBetween(date, date, 'days')` |
+| `Interval.fromDateTimes(start, end).contains(date)` | `date >= start && date < end` |
+| `DateTime.max(date, other)` | `date.isBefore(other) ? other : date` |
 | `date.toFormat('dd.MM.yyyy HH:mm')` | `date.format('DD.MM.YYYY HH:mm')` |
+| `date.setLocale('de').toFormat('LLLL')` | `date.config({ locale: 'de' }).format('MMMM')` |
 | `date.toISODate()` | `date.format('YYYY-MM-DD')` |
-| `date.toISO()` | `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')` |
+| `date.toISOWeekDate()` | `date.format('GGGG-[W]WW-E')` |
 | `date.toUTC().toISO()` | `date.toISOString()` |
+| `date.toHTTP()` | `date.toUTCString()` |
 | `date.toMillis()` | `date.getTime()` |
-| `date.toUnixInteger()` | `date.format('X')` |
+| `date.toSeconds()` | `date.getTime() / 1000` |
 | `date.toJSDate()` | `date.getDate()` |
-| `date.toLocaleString(DateTime.DATE_FULL)` | `date.toLocaleDateString('en-US', { dateStyle: 'long' })` |
+| `date.toLocaleString(DateTime.DATE_FULL)` | `date.toLocaleDateString({ dateStyle: 'long' })` |
 | `Duration.fromObject({ minutes: 90 }).as('hours')` | `kk_date.duration(90, 'minutes').asHours()` |
 | `DateTime.isDateTime(date)` | `date instanceof kk_date` |
 
-`toRelative()` is `fromNow()`. It chooses the unit as Moment.js does ("2 months ago" for 50 days, "1 month ago" in Luxon),
-and says "yesterday" instead of "1 day ago".
+- Several units at once are added and set from the largest to the smallest, whatever their order in the object: write the chain
+  that way, years and months together as months.
+- `date.toISO()` is `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')`. Only in UTC, Luxon writes `Z` instead of `+00:00`; `toISOString()`
+  does, too.
+- `date.diff(other, ['months', 'days'])` is a `diff()` for the months, and one from there for the days:
+
+```javascript
+const [start, end] = [new kk_date.immutable('2024-01-31'), new kk_date.immutable('2024-03-15')];
+const months = start.diff(end, 'months');                  // 1
+const days = start.add(months, 'months').diff(end, 'days'); // 15
+```
 
 ## Tokens
 
-They are those of Moment.js, and text is in `[brackets]` instead of `'quotes'`. **`DD` and `D` exist in both**: in Luxon they
-are localized dates, in kk-date the day of the month.
+They are those of Moment.js, and text is in `[brackets]` instead of `'quotes'`. `yyyy` alone throws, but others are tokens in both
+and print something else:
+
+| Token | Luxon | kk-date |
+|-------|-------|---------|
+| `dd` | 23 | Fr |
+| `d` | 23 | 5 |
+| `DD` | Aug 23, 2024 | 23 |
+| `D` | 8/23/2024 | 23 |
+| `ZZ` | -04:00 | -0400 |
+| `Z` | -4 | -04:00 |
+| `z` | America/New_York | EDT |
+| `S` | 123 | 1 |
+| `kk` | 24 | 10 |
+| `a` | AM | am |
 
 | Luxon | kk-date | Example |
 |-------|---------|---------|
@@ -211,9 +270,11 @@ are localized dates, in kk-date the day of the month.
 | `ZZZZ` | `z` | EDT |
 | `X` | `X` | 1724423445 |
 
-`h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. Luxon's `EEEE` and `MMMM` are `cccc`
-and `LLLL` in English. The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and
-`toLocaleString()` with the options of `Intl`.
+- `EEEE` and `MMMM` are `dddd` and `MMMM`; the forms some languages have inside of a date (`1 января`) come from
+  `toLocaleDateString()`.
+- `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
+- The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` with the options of
+  `Intl`.
 
 ## Timezones
 
@@ -225,14 +286,23 @@ and `LLLL` in English. The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateStri
 | `date.setZone(zone)` | `date.tz(zone)` |
 | `date.setZone(zone).toFormat('yyyy-MM-dd HH:mm ZZ')` | `date.tz(zone).format('YYYY-MM-DD HH:mm Z')` |
 | `date.toUTC()` | `date.tz('UTC')` |
+| `date.toLocal()` | `date.tz(kk_date.getTimezone())` |
 | `date.setZone(zone, { keepLocalTime: true })` | `new kk_date(date.format('YYYY-MM-DDTHH:mm:ss.SSS'), { timezone: zone })` |
 | `date.setZone(zone).zoneName` | `date.tz(zone).getTimezoneInfo().timezone` |
 | `date.offset` | `date.getTimezoneInfo().offset / 60000` |
 
-Both calculate alike when the clocks change: days, months and years keep the time of day, hours are elapsed time, and a time
-that is skipped moves forward. One thing is defined in kk-date and not in Luxon: a time that occurs twice, as `2024-11-03
-01:30` in New York, is the first one, or what the option `disambiguation` says. Luxon tries the offset the timezone has
-today, so the answer depends on the season in which the program runs.
+Both calculate alike when the clocks change: days, months and years keep the time of day, hours are elapsed time, and a time that
+is skipped moves forward. What differs:
+
+- **A time that occurs twice**, as `2024-11-03 01:30` in New York, is the first one in kk-date, or what the option
+  `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the program
+  runs.
+- **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
+  takes that of `date` for both.
+- **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until the end
+  of the year.
+- **Decimal differences** of days with a clock change, and of months and years, differ behind the point. See
+  [`diff()`](API-REFERENCE.md#diffdate-unit-is_decimal).
 
 ```javascript
 const twice = '2024-11-03T01:30';
@@ -243,17 +313,19 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 ## What Has No Counterpart
 
-- `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or
-  months between two dates, cover the most common uses.
-- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `fromISO('PT1H')`, sums. A `diff()` in several
-  units (`['months', 'days']`) is a `diff()` for each.
+- `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or months
+  between two dates, cover the most common uses. Both include the end.
+- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums.
 - `setZone: true`: the offset of a text is used for the instant, but not kept. Other calendars and numbering systems
   (`reconfigure()`), except with `toLocaleString()`.
-- `Info`, `invalidReason` and `toObject()`.
+- `toRelativeCalendar()` and the options of `toRelative()`; `Settings.now` (see
+  [Testing](ADVANCED-USAGE.md#testing-code-that-uses-kk-date)) and `twoDigitCutoffYear`.
+- `Info`, `invalidReason`, `fromObject()` and `toObject()`.
 
 ## One File at a Time
 
-kk-date takes the objects of Luxon wherever it wants a date, with the same instant. To Luxon, give a `Date`:
+kk-date takes the objects of Luxon wherever it wants a date, with the same instant; the timezone is given with `tz()`. To Luxon,
+give a `Date`:
 
 ```javascript
 const { DateTime } = require('luxon');
@@ -283,12 +355,15 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 ## Checklist
 
 - [ ] `kk_date` is `require('kk-date').immutable` in every file.
-- [ ] `timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set where the application starts.
-- [ ] Months are counted from 0 in `get()` and `set()`.
-- [ ] The two sides of every `diff()` are swapped, with `true` where parts matter.
-- [ ] All tokens are changed, above all `dd`, `d`, `yyyy` and text in quotes.
-- [ ] Every place that asked `isValid` catches the error, or asks `kk_date.isValid()` first.
-- [ ] Whoever reads the JSON accepts `Z` instead of an offset.
-- [ ] Small numbers of milliseconds are given as a `Date`.
+- [ ] `timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set where the application starts, and no option is called
+  `zone`.
+- [ ] Every getter is a `get()`, `format()` or method, and months are counted from 0.
+- [ ] Every `diff()` has the right sign, with `true` where parts matter.
+- [ ] All tokens are changed, above all `dd`, `d`, `ZZ` and text in quotes.
+- [ ] Every format of the constructor is a predefined one.
+- [ ] Every place that asked `isValid` asks `kk_date.isValid()`, or catches the error.
+- [ ] Nothing prints `${date}`, databases get `getDate()`, and whoever reads the JSON accepts `Z` instead of an offset.
+- [ ] No duration is added for days, months or years.
+- [ ] Small and negative numbers are given as a `Date`.
 - [ ] Tests run in two timezones, with days on which the clocks change.
 - [ ] `luxon` is gone from `package.json`.

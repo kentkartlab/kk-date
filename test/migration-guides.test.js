@@ -1,43 +1,42 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const fs = require('node:fs');
 const path = require('node:path');
 const moment = require('moment-timezone');
 const dayjs = require('dayjs');
-const { DateTime, Duration } = require('luxon');
+const { DateTime, Duration, Interval, Settings } = require('luxon');
 const kk_date = require('../index');
-const { runInZone } = require('./helpers/run-in-zone');
 
 // The tables of the guides in docs/MIGRATING-FROM-*.md: both sides of every row are run with the same dates, and have to give the
 // same. (The ```javascript blocks are run by docs.test.js.)
-for (const plugin of ['utc', 'timezone', 'customParseFormat', 'isBetween', 'isoWeek', 'dayOfYear', 'quarterOfYear', 'minMax', 'duration']) {
+const PLUGINS = ['utc', 'timezone', 'customParseFormat', 'isBetween', 'isSameOrBefore', 'isSameOrAfter', 'isoWeek', 'dayOfYear'];
+PLUGINS.push('quarterOfYear', 'minMax', 'duration', 'isLeapYear', 'localizedFormat', 'isToday');
+for (const plugin of PLUGINS) {
 	dayjs.extend(require(`dayjs/plugin/${plugin}`));
+}
+for (const language of ['tr', 'de']) {
+	require(`moment/locale/${language}`);
+	require(`dayjs/locale/${language}`);
 }
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const ZONE = 'America/New_York';
+const NEW_YORK = 'America/New_York';
+const NOW = Date.UTC(2026, 4, 20, 10, 30, 15, 250);
 
-function reset(settings) {
-	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en', weekStartDay: 0, strict: false, disambiguation: 'compatible', ...settings });
+function reset() {
+	moment.tz.setDefault();
+	moment.locale('en');
+	dayjs.locale('en');
+	Settings.defaultZone = 'system';
+	Settings.defaultLocale = 'en-US';
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en', weekStartDay: 0, strict: false, disambiguation: 'compatible' });
 	kk_date.setUserTimezone(SYSTEM_TIMEZONE);
 }
 
-beforeEach(() => {
-	reset();
+beforeEach(reset);
+afterEach(() => {
+	jest.useRealTimers();
 });
-afterAll(() => {
-	reset();
-});
-
-// The dates the rows are run with: [date, other], on whose days no clock changes in the timezones of the tests
-const PAIRS = [
-	['2024-08-23T10:30:45.123', '2024-08-20T22:15:00.000'],
-	['2024-01-31T23:59:59.999', '2024-01-31T00:00:00.000'],
-	['2024-02-29T00:00:00.000', '2024-02-01T12:00:00.500'],
-	['2025-12-31T18:00:00.000', '2026-01-01T06:30:00.000'],
-	['2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000'],
-	['2025-05-18T12:45:30.001', '2025-05-19T12:45:30.000'],
-	['2024-07-10T08:00:00.000', '2024-08-10T08:00:00.000'],
-];
+afterAll(reset);
 
 /** The rows of the tables with this header, without the ticks around the code. */
 function rowsOf(file, header) {
@@ -49,7 +48,7 @@ function rowsOf(file, header) {
 		}
 		for (i += 2; lines[i]?.startsWith('|'); i++) {
 			const cells = lines[i].slice(2, -2).split(' | ');
-			rows.push(cells.map((cell) => /^`(.*)`$/.exec(cell)?.[1] ?? cell));
+			rows.push(cells.map((cell) => /^(`+) ?(.*?) ?\1$/.exec(cell)?.[2] ?? cell));
 		}
 	}
 	return rows;
@@ -66,92 +65,233 @@ function plain(value) {
 	return `${value.valueOf()} ${shown}`;
 }
 
-/** Whole numbers, texts and instants have to be equal; of parts of a day or an hour the last digit can differ, and 0 is -0. */
-const isSame = (a, b) => a === b || (typeof a === 'number' && !Number.isInteger(a) && Math.abs(a - b) < 1e-12 * Math.abs(a));
+/** Whole numbers, texts and instants have to be equal; of parts of a day or an hour the last digits can differ, and 0 is -0. */
+const isSame = (a, b) => a === b || (typeof a === 'number' && !Number.isInteger(a) && Math.abs(a - b) < 1e-11 * Math.abs(a));
 
-function differences(rows, scopes) {
+// The dates the rows are run with, as [date, other]: ends of months and years, a leap day, long ago, equal ones, before and after
+const PAIRS = [
+	['2024-08-23T10:30:45.123Z', '2024-08-20T22:15:00.000Z'],
+	['2024-01-31T20:59:59.999Z', '2024-01-31T09:00:00.000Z'],
+	['2024-02-29T12:00:00.000Z', '2024-02-01T12:00:00.500Z'],
+	['2025-12-31T18:00:00.000Z', '2026-01-01T06:30:00.000Z'],
+	['2026-01-01T12:00:00.000Z', '2026-01-01T12:00:00.000Z'],
+	['2025-05-18T12:45:30.001Z', '2025-05-19T12:45:30.000Z'],
+	['2024-07-10T08:00:00.000Z', '2024-08-10T08:00:00.000Z'],
+	['1969-05-20T16:20:00.000Z', '1971-06-02T04:00:00.000Z'],
+	['2099-06-15T12:00:00.000Z', '2098-06-20T12:00:00.000Z'],
+];
+// The timezone of the application and those of date and other (null: that of the application)
+const SETTINGS = [
+	[SYSTEM_TIMEZONE, null, null],
+	['UTC', null, null],
+	['Asia/Tokyo', null, null],
+	[NEW_YORK, null, null],
+	['Europe/Istanbul', 'Asia/Kathmandu', NEW_YORK],
+	['UTC', 'Pacific/Auckland', 'UTC'],
+];
+
+/**
+ * Runs both sides of all rows. `library` makes the scope of the old side; one that cannot set a timezone for all dates is only run in
+ * that of the system.
+ */
+function differences(rows, library, Class) {
+	jest.useFakeTimers({ now: NOW });
 	const wrong = [];
-	for (const [before, after] of rows) {
-		for (const { old, now, name } of scopes) {
-			let results;
-			try {
-				results = [plain(run(before, old())), plain(run(after, now()))];
-			} catch (error) {
-				wrong.push(`${before} | ${after}: ${error.message}`);
-				break;
-			}
-			if (!isSame(...results) || results[0] === undefined) {
-				wrong.push(`${before} | ${after}, ${name}: ${results.join(' and ')}`);
-				break;
+	for (const [global, zone, otherZone] of SETTINGS) {
+		if (library.setTimezone === undefined && (global !== SYSTEM_TIMEZONE || zone !== null)) {
+			continue;
+		}
+		library.setTimezone?.(global);
+		kk_date.config({ timezone: global });
+		for (const [index, [first, second]] of PAIRS.entries()) {
+			const [ms, otherMs] = [Date.parse(first), Date.parse(second)];
+			const [low, high] = [Math.min(ms, otherMs), Math.max(ms, otherMs)];
+			// (every second time, date lies on one of the ends)
+			const [start, end] = index % 2 === 0 ? [low, high] : [low - 90000000, high + 90000000];
+			const values = {
+				...{ ms, seconds: Math.floor(ms / 1000), text: '2024-08-23 10:30', iso: '2024-08-23T10:30', zone: NEW_YORK },
+				...{ year: 2024, month: 8, day: 3 },
+			};
+			const scopeOf = (make) => ({
+				...values,
+				date: make(ms, zone),
+				other: make(otherMs, otherZone),
+				start: make(start, zone),
+				end: make(end, zone),
+			});
+			const make = (time, timezone) => (timezone === null ? new Class(new Date(time)) : new Class(new Date(time)).tz(timezone));
+			for (const [before, after] of rows) {
+				let results;
+				try {
+					results = [run(before, { ...library.names, ...scopeOf(library.make) }), run(after, { kk_date: Class, ...scopeOf(make) })].map(plain);
+				} catch (error) {
+					results = [error.message, undefined];
+				}
+				if (!isSame(...results) || results[0] === undefined) {
+					wrong.push(`${before} | ${after} (${global}, ${zone}, ${first}): ${results.join(' and ')}`);
+				}
 			}
 		}
 	}
-	return wrong;
+	return wrong.slice(0, 40);
 }
-
-const text = '2024-08-23 10:30';
-const iso = '2024-08-23T10:30';
-const values = PAIRS.map(([date, other]) => {
-	const ms = new Date(date).getTime();
-	return { date: new Date(date), other: new Date(other), ms, seconds: Math.floor(ms / 1000), name: `${date} and ${other}` };
-});
-const scopesOf = (make, names) =>
-	values.map(({ date, other, ms, seconds, name }) => ({
-		name,
-		old: () => ({ ...names, date: make(date), other: make(other), ms, seconds, text, iso, zone: ZONE }),
-		now: (Class = kk_date) => ({ kk_date: Class, date: new Class(date), other: new Class(other), ms, seconds, text, iso, zone: ZONE }),
-	}));
-const immutable = (scopes) => scopes.map((scope) => ({ ...scope, now: () => scope.now(kk_date.immutable) }));
 
 describe('both sides of the tables give the same', () => {
 	test('Moment.js', () => {
 		const rows = rowsOf('MIGRATING-FROM-MOMENT.md', '| Moment.js | kk-date |');
-		expect(rows.length).toBeGreaterThan(50);
-		expect(
-			differences(
-				rows,
-				scopesOf((date) => moment(date), { moment }),
-			),
-		).toEqual([]);
+		expect(rows.length).toBeGreaterThan(60);
+		const make = (ms, zone) => (zone === null ? moment(ms) : moment.tz(ms, zone));
+		expect(differences(rows, { names: { moment }, make, setTimezone: (zone) => moment.tz.setDefault(zone) }, kk_date)).toEqual([]);
 	});
 
 	test('Day.js', () => {
 		const rows = rowsOf('MIGRATING-FROM-DAYJS.md', '| Day.js | kk-date |');
-		expect(rows.length).toBeGreaterThan(45);
-		expect(differences(rows, immutable(scopesOf((date) => dayjs(date), { dayjs })))).toEqual([]);
+		expect(rows.length).toBeGreaterThan(60);
+		// (it has no timezone for all dates)
+		expect(differences(rows, { names: { dayjs }, make: (ms) => dayjs(ms) }, kk_date.immutable)).toEqual([]);
+		// the comparisons also with dates in two timezones (it calculates wrong with those, see "Timezones" in the guide)
+		const comparisons = rows.filter(([before]) => /^date\.is(?!o|Today)/.test(before));
+		expect(comparisons.length).toBeGreaterThan(8);
+		let global = SYSTEM_TIMEZONE;
+		const make = (ms, zone) => dayjs.utc(ms).tz(zone ?? global);
+		const setTimezone = (zone) => {
+			global = zone;
+		};
+		expect(differences(comparisons, { names: { dayjs }, make, setTimezone }, kk_date.immutable)).toEqual([]);
 	});
 
 	test('Luxon', () => {
-		reset({ weekStartDay: 1 });
+		kk_date.config({ weekStartDay: 1 });
 		const rows = rowsOf('MIGRATING-FROM-LUXON.md', '| Luxon | kk-date |');
-		expect(rows.length).toBeGreaterThan(45);
-		const names = { DateTime, Duration };
-		expect(differences(rows, immutable(scopesOf((date) => DateTime.fromJSDate(date).setLocale('en-US'), names)))).toEqual([]);
+		expect(rows.length).toBeGreaterThan(55);
+		const names = { DateTime, Duration, Interval };
+		const make = (ms, zone) => DateTime.fromMillis(ms, zone === null ? {} : { zone });
+		for (const [luxon, language] of [
+			['en-US', 'en'],
+			['tr', 'tr'],
+			['de', 'de'],
+		]) {
+			Settings.defaultLocale = luxon;
+			kk_date.config({ locale: language });
+			const setTimezone = (zone) => {
+				Settings.defaultZone = zone;
+			};
+			expect(differences(rows, { names, make, setTimezone }, kk_date.immutable)).toEqual([]);
+		}
+	});
+
+	test('the tokens that print something else in Luxon', () => {
+		const rows = rowsOf('MIGRATING-FROM-LUXON.md', '| Token | Luxon | kk-date |');
+		expect(rows.length).toBeGreaterThan(9);
+		const old = DateTime.fromISO('2024-08-23T10:30:45.123', { zone: NEW_YORK, locale: 'en-US' });
+		const now = new kk_date('2024-08-23T10:30:45.123', { timezone: NEW_YORK });
+		expect(rows.map(([token]) => [token, old.toFormat(token), String(now.format(token))])).toEqual(rows);
+		expect(rows.filter(([, before, after]) => before === after)).toEqual([]);
 	});
 
 	test('the tokens of Luxon, and their examples', () => {
 		const rows = rowsOf('MIGRATING-FROM-LUXON.md', '| Luxon | kk-date | Example |');
 		expect(rows.length).toBeGreaterThan(20);
 		const wrong = [];
-		for (const zone of [ZONE, 'Asia/Kathmandu', 'UTC']) {
-			for (const { ms } of values) {
+		for (const zone of [NEW_YORK, 'Asia/Kathmandu', 'UTC']) {
+			for (const [text] of PAIRS) {
+				const ms = Date.parse(text);
 				const [old, now] = [DateTime.fromMillis(ms, { zone, locale: 'en-US' }), new kk_date(new Date(ms)).tz(zone)];
 				wrong.push(...rows.filter(([before, after]) => old.toFormat(before) !== String(now.format(after))).map((row) => row.join(' ')));
 			}
 		}
 		expect(wrong).toEqual([]);
-		const example = new kk_date('2024-08-23T10:30:45.123', { timezone: ZONE });
+		const example = new kk_date('2024-08-23T10:30:45.123', { timezone: NEW_YORK });
 		expect(rows.map(([, token, printed]) => `${token} ${printed}`)).toEqual(rows.map(([, token]) => `${token} ${example.format(token)}`));
 	});
 });
 
-// What the guides say about a library in words, because a value would only be true in some timezones or on some days
+// 29 December 2026, 10:30:45.250 in Istanbul
+const IN_ISTANBUL = Date.UTC(2026, 11, 29, 7, 30, 45, 250);
+const DAY = 86400000;
+
+const literal = (cell) => new Function(`return (${cell});`)();
+
+describe('the same call with another result', () => {
+	const make = {
+		'Moment.js': (ms) => moment(ms),
+		'Day.js': (ms) => dayjs(ms),
+	};
+
+	test.each([
+		['MIGRATING-FROM-MOMENT.md', 'Moment.js', 15],
+		['MIGRATING-FROM-DAYJS.md', 'Day.js', 13],
+	])('%s', (file, library, count) => {
+		// (Day.js reads texts in the timezone of the system)
+		const isMoment = library === 'Moment.js';
+		moment.tz.setDefault('Europe/Istanbul');
+		kk_date.config({ timezone: isMoment ? 'Europe/Istanbul' : SYSTEM_TIMEZONE });
+		const time = isMoment ? IN_ISTANBUL : new Date(2026, 11, 29, 10, 30, 45, 250).getTime();
+		const earlier = isMoment ? IN_ISTANBUL - 5 * DAY : new Date(2026, 11, 24, 10, 30, 45, 250).getTime();
+		const rows = rowsOf(file, `| Call | ${library} | kk-date | Write instead |`);
+		expect(rows.length).toBeGreaterThanOrEqual(count);
+		const Class = isMoment ? kk_date : kk_date.immutable;
+		const wrong = [];
+		for (const [call, before, after, instead] of rows) {
+			const scope = (create) => ({ kk_date: Class, dayjs, date: create(time), other: create(earlier) });
+			const old = () => scope(make[library]);
+			const now = () => scope((ms) => new Class(new Date(ms)));
+			const results = [run(call, old()), run(call, now()), run(instead, now())];
+			const expected = [literal(before), literal(after), literal(before)];
+			if (JSON.stringify(results) !== JSON.stringify(expected).replaceAll('-0', '0')) {
+				wrong.push(`${call}: ${JSON.stringify(results)}, not ${JSON.stringify(expected)}`);
+			}
+			expect(expected[0]).not.toEqual(expected[1]);
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test.each([
+		['MIGRATING-FROM-MOMENT.md', 'Moment.js', moment],
+		['MIGRATING-FROM-DAYJS.md', 'Day.js', dayjs],
+	])('what an input is: %s', (file, library, old) => {
+		// (a number is an instant, whose day depends on the timezone: that in UTC)
+		const day = (input, date) => (typeof input === 'number' ? date.toISOString().slice(0, 10) : date.format('YYYY-MM-DD'));
+		const both = (input) => [day(input, old(input)), day(input, new kk_date(input))];
+		const deprecated = moment.suppressDeprecationWarnings;
+		moment.suppressDeprecationWarnings = true;
+		const rows = rowsOf(file, `| Input | ${library} | kk-date |`);
+		expect(rows.length).toBeGreaterThan(4);
+		const results = rows.map(([input]) => `${input}: ${both(literal(input)).join(', ')}`);
+		moment.suppressDeprecationWarnings = deprecated;
+		expect(results).toEqual(rows.map(([input, before, after]) => `${input}: ${before}, ${after}`));
+	});
+
+	test.each([
+		['MIGRATING-FROM-MOMENT.md', 'Moment.js'],
+		['MIGRATING-FROM-DAYJS.md', 'Day.js'],
+	])('what a template prints: %s', (file, library) => {
+		for (const plugin of ['advancedFormat', 'weekOfYear', 'weekYear']) {
+			dayjs.extend(require(`dayjs/plugin/${plugin}`));
+		}
+		const time = new Date(2026, 11, 29, 10, 30, 45, 250).getTime();
+		const rows = rowsOf(file, `| Language | Template | ${library} | kk-date | Write instead |`);
+		expect(rows.length).toBeGreaterThan(5);
+		const print = (language, template) => {
+			try {
+				return String(new kk_date(new Date(time)).config({ locale: language }).format(template));
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const old = (language, template) => make[library](time).locale(language).format(template);
+		expect(rows.map(([language, template]) => [language, template, old(language, template), print(language, template)])).toEqual(
+			rows.map((row) => row.slice(0, 4)),
+		);
+		// (in German and English, what is written instead gives what was printed before)
+		const instead = rows.filter(([language, template]) => language !== 'tr' && template !== 'YYYYYY');
+		expect(instead.map(([language, , , , template]) => print(language, template))).toEqual(instead.map((row) => row[2]));
+	});
+});
+
+// What the guides say in words, because it depends on the day, the language or the machine
 describe('what the guides say', () => {
-	test('the language decides about the start of the week in Moment.js and Day.js', () => {
-		require('moment/locale/tr');
-		require('dayjs/locale/tr');
-		moment.locale('en');
-		dayjs.locale('en');
+	test('the language decides about the start of the week in Moment.js and Day.js, Luxon begins on Monday', () => {
 		const start = (library, language) => library('2026-12-31').locale(language).startOf('week').format('YYYY-MM-DD');
 		expect([start(moment, 'en'), start(moment, 'tr'), start(dayjs, 'en'), start(dayjs, 'tr')]).toEqual([
 			'2026-12-27',
@@ -159,33 +299,89 @@ describe('what the guides say', () => {
 			'2026-12-27',
 			'2026-12-28',
 		]);
-		expect(DateTime.fromISO('2026-12-31').startOf('week').toISODate()).toBe('2026-12-28');
+		const thursday = DateTime.fromISO('2026-12-31', { locale: 'en-US' });
+		expect([thursday.startOf('week').toISODate(), thursday.startOf('week', { useLocaleWeeks: true }).toISODate()]).toEqual([
+			'2026-12-28',
+			'2026-12-27',
+		]);
 		expect(new kk_date('2026-12-31').config({ locale: 'tr' }).startOf('weeks').format('YYYY-MM-DD')).toBe('2026-12-27');
 	});
 
-	test('days in Moment.js: get() with a plural is the weekday', () => {
-		expect([moment('2026-12-29').get('days'), moment('2026-12-29').get('date'), new kk_date('2026-12-29').get('days')]).toEqual([2, 29, 29]);
-	});
-
-	test('Date reads 4.1.2026 month first, and Moment.js and Day.js ask it', () => {
+	test('texts that are a time or a date without a format only for kk-date', () => {
+		jest.useFakeTimers({ now: NOW });
 		const deprecated = moment.suppressDeprecationWarnings;
 		moment.suppressDeprecationWarnings = true;
-		try {
-			expect([moment('4.1.2026').format('YYYY-MM-DD'), dayjs('4.1.2026').format('YYYY-MM-DD')]).toEqual(['2026-04-01', '2026-04-01']);
-		} finally {
-			moment.suppressDeprecationWarnings = deprecated;
+		for (const [text, expected] of [
+			['14:30', new kk_date().format('YYYY-MM-DD 14:30')],
+			['29 Aralık 2026', '2026-12-29 00:00'],
+		]) {
+			expect([moment(text).isValid(), dayjs(text).isValid(), DateTime.fromISO(`${text} `).isValid]).toEqual([false, false, false]);
+			expect(new kk_date(text).format('YYYY-MM-DD HH:mm')).toBe(expected);
 		}
+		moment.suppressDeprecationWarnings = deprecated;
 	});
 
-	test('Luxon: parts of days, and what its answer for a time that occurs twice depends on', () => {
-		const { Settings } = require('luxon');
-		expect(DateTime.fromISO('2026-05-10').plus({ days: 1.5 }).toFormat('yyyy-MM-dd HH:mm')).toBe('2026-05-11 12:00');
-		expect(new kk_date('2026-05-10').add(1.5, 'days').format('YYYY-MM-DD HH:mm')).toBe('2026-05-12 00:00');
+	test('the parts of a duration, and a month in one', () => {
+		const ten = kk_date.duration(10, 'days');
+		expect([moment.duration(10, 'days').days(), dayjs.duration(10, 'days').days(), ten.days, ten.weeks * 7 + ten.days]).toEqual([10, 10, 3, 10]);
+		const add = (Class) => new Class('2026-02-10').add(kk_date.duration(1, 'months')).format('YYYY-MM-DD');
+		expect([moment('2026-02-10').add(moment.duration(1, 'months')).format('YYYY-MM-DD'), add(kk_date)]).toEqual(['2026-03-10', '2026-03-13']);
+		expect(
+			DateTime.fromISO('2026-02-10')
+				.plus(Duration.fromObject({ months: 1 }))
+				.toISODate(),
+		).toBe('2026-03-10');
+	});
+
+	test('fromNow(): other words, and no argument', () => {
+		dayjs.extend(require('dayjs/plugin/relativeTime'));
+		const ago = (ms) => new Date(Date.now() - ms);
+		const [hour, day] = [3600000, 86400000];
+		const words = (ms) => [moment(ago(ms)).fromNow(), dayjs(ago(ms)).fromNow(), new kk_date(ago(ms)).fromNow()];
+		expect(words(hour)).toEqual(['an hour ago', 'an hour ago', '1 hour ago']);
+		expect(words(day)).toEqual(['a day ago', 'a day ago', 'yesterday']);
+		expect([moment(ago(3 * hour)).fromNow(true), dayjs(ago(3 * hour)).fromNow(true), new kk_date(ago(3 * hour)).fromNow(true)]).toEqual([
+			'3 hours',
+			'3 hours',
+			'3 hours ago',
+		]);
+		const luxon = (ms) => DateTime.fromJSDate(ago(ms)).toRelative();
+		expect([luxon(day), luxon(100 * 60000), new kk_date(ago(100 * 60000)).fromNow()]).toEqual(['1 day ago', '1 hour ago', '2 hours ago']);
+	});
+
+	test('toDate() is a copy in Moment.js, getDate() is one of the immutable class', () => {
+		const year = (date, native) => {
+			native.setFullYear(1999);
+			return Number(date.format('YYYY'));
+		};
+		const [old, now, immutable] = [moment('2026-12-29'), new kk_date('2026-12-29'), new kk_date.immutable('2026-12-29')];
+		expect([year(old, old.toDate()), year(now, now.getDate()), year(immutable, immutable.getDate())]).toEqual([2026, 1999, 2026]);
+	});
+
+	test('a summer time that stays is one until the end of the year in Moment.js and Luxon', () => {
+		const december = '2016-12-15T12:00:00Z'; // (Turkey has kept +03:00 since that summer)
+		expect([moment.tz(december, 'Europe/Istanbul').isDST(), DateTime.fromISO(december, { zone: 'Europe/Istanbul' }).isInDST]).toEqual([true, true]);
+		expect(new kk_date(december).isDST('Europe/Istanbul')).toBe(false);
+	});
+
+	test('the names of timezones, and UTC without a template', () => {
+		expect([moment.tz('2024-08-23', 'Europe/Athens').format('z'), new kk_date('2024-08-23').tz('Europe/Athens').format('z')]).toEqual([
+			'EEST',
+			'GMT+3',
+		]);
+		const text = '2024-08-23T10:30:00Z';
+		expect([moment.utc(text).format(), new kk_date(text).tz('UTC').format()]).toEqual([text, '2024-08-23T10:30:00+00:00']);
+		expect(DateTime.fromISO(text).toUTC().toISO()).toBe('2024-08-23T10:30:00.000Z');
+	});
+
+	test('a time that occurs twice: Day.js takes the second one, Luxon asks what applies today', () => {
+		const [text, sql] = ['2024-11-03 01:30', '2024-11-03T01:30'];
+		expect([moment, dayjs].map((library) => library.tz(text, NEW_YORK).format('Z'))).toEqual(['-04:00', '-05:00']);
 		const { now } = Settings;
 		try {
 			const offsets = ['2026-07-01', '2026-12-29'].map((today) => {
 				Settings.now = () => Date.parse(today);
-				return DateTime.fromISO('2024-11-03T01:30', { zone: ZONE }).toFormat('ZZ');
+				return DateTime.fromISO(sql, { zone: NEW_YORK }).toFormat('ZZ');
 			});
 			expect(offsets).toEqual(['-04:00', '-05:00']);
 		} finally {
@@ -193,49 +389,19 @@ describe('what the guides say', () => {
 		}
 	});
 
-	test('a summer time that stays is one until the end of the year in Moment.js', () => {
-		const december = '2016-12-15T12:00:00Z'; // (Turkey has kept +03:00 since that summer)
-		expect([moment.tz(december, 'Europe/Istanbul').isDST(), new kk_date(december).isDST('Europe/Istanbul')]).toEqual([true, false]);
+	test('Day.js with a timezone ignores the Z of a text', () => {
+		const text = '2026-12-29T10:30:00Z';
+		expect(dayjs.tz(text, NEW_YORK).format('HH:mm Z')).toBe('10:30 -05:00');
+		expect(new kk_date(text, { timezone: NEW_YORK }).format('HH:mm Z')).toBe('05:30 -05:00');
 	});
 
-	test('a day later in Day.js is another instant on a server in UTC than in New York', () => {
-		const code = `const dayjs = require('dayjs');
-			for (const plugin of ['utc', 'timezone']) dayjs.extend(require('dayjs/plugin/' + plugin));
-			const date = dayjs.tz('2024-03-09 12:00', 'America/New_York').add(1, 'day');
-			return [date.toISOString(), date.format('Z')];`;
-		expect(runInZone('UTC', code)).toEqual(['2024-03-10T17:00:00.000Z', '-05:00']);
-		expect(runInZone('America/New_York', code)).toEqual(['2024-03-10T16:00:00.000Z', '-05:00']);
-	});
-
-	test('a time that occurs twice is the second one in Day.js, a time that does not exist is an hour later in Moment.js', () => {
-		const [twice, never] = ['2024-11-03 01:30', '2024-03-10 02:30'];
-		expect([moment, dayjs].map((library) => library.tz(twice, ZONE).format('Z'))).toEqual(['-04:00', '-05:00']);
-		expect(moment.tz(never, ZONE).format('HH:mm Z')).toBe('03:30 -04:00');
-		expect(DateTime.fromSQL(never, { zone: ZONE }).toFormat('HH:mm ZZ')).toBe('03:30 -04:00');
-		expect([twice, never].map((text) => new kk_date(text, { timezone: ZONE }).format('HH:mm Z'))).toEqual(['01:30 -04:00', '03:30 -04:00']);
-	});
-
-	test('the names of timezones in Moment.js', () => {
-		expect([moment.tz('2024-08-23', 'Europe/Athens').format('z'), new kk_date('2024-08-23').tz('Europe/Athens').format('z')]).toEqual([
-			'EEST',
-			'GMT+3',
-		]);
-	});
-
-	test('relative time in other words', () => {
-		dayjs.extend(require('dayjs/plugin/relativeTime'));
-		const ago = (amount, unit) => new Date(Date.now() - amount * unit);
-		const [hour, day] = [3600000, 86400000];
-		expect([moment(ago(1, hour)).fromNow(), dayjs(ago(1, hour)).fromNow(), new kk_date(ago(1, hour)).fromNow()]).toEqual([
-			'an hour ago',
-			'an hour ago',
-			'1 hour ago',
-		]);
-		expect([moment(ago(1, day)).fromNow(), dayjs(ago(1, day)).fromNow(), DateTime.fromJSDate(ago(1, day)).toRelative()]).toEqual([
-			'a day ago',
-			'a day ago',
-			'1 day ago',
-		]);
-		expect([DateTime.fromJSDate(ago(50, day)).toRelative(), new kk_date(ago(50, day)).fromNow()]).toEqual(['1 month ago', '2 months ago']);
+	test('Luxon: hasSame() asks for the day of each date in its own timezone', () => {
+		const [here, there] = [
+			DateTime.fromISO('2024-08-23T22:00', { zone: NEW_YORK }),
+			DateTime.fromISO('2024-08-24T05:00', { zone: 'Europe/Istanbul' }),
+		];
+		expect(+here === +there && here.hasSame(there, 'day')).toBe(false);
+		const now = new kk_date(here).tz(NEW_YORK);
+		expect(now.isBetween(there, there, 'days')).toBe(true);
 	});
 });

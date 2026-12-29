@@ -180,13 +180,16 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 
 - A word is a month if it is the name of one in any language, or the first three or more letters of an English one
   (`'Sept 5, 2024'`).
-- A year has four digits, or two in a text that is nothing but a date (`'Version 1.2.10'` is none). An apostrophe marks it:
-  `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
+- A year has four digits, or two next to the day and the month in a text without other words (`'Version 1.2.10'` is none, nor is
+  `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
 - A time alone has minutes of two digits (`'2 PM'` and `'9:5'` are none). Behind a date, one digit is enough: `'2024-08-23 9:5'` is 09:05.
   But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
   `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them
-  (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point.
-- A text with a NUL character (`\0`) in it and something behind that is invalid. NUL characters at the end are skipped.
+  (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point. A fraction is one of seconds: `'2024-08-23 10:30.5'` is invalid.
+- What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'`, one timezone in two notations;
+  `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
+- NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
+- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below.
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`.
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
@@ -194,7 +197,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is what is missing outside of them:
-  `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'` and `'23 August 2024 10:30 (PM)'` are invalid.
+  `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'`, `'23 August 2024 10:30 (PM)'` and
+  `'23 August 2024 10:30 (UTC)'` are invalid.
 - With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and
   sign has to belong to the date: `'Calle 2 de Mayo'` is a street, and no date.
 
@@ -207,6 +211,8 @@ new kk_date('Avenida 9 de Julio 1200');                   // throws 'Invalid Dat
 new kk_date('10 August (1955)');                          // throws 'Invalid Date'
 new kk_date('2024-08-23 9:5').format('HH:mm');            // '09:05'
 new kk_date('2024-08-23 10::30');                         // throws 'Invalid Date' (10:00:30 for Date)
+new kk_date('2024-08-23 10:30 +03:00 -07:00');            // throws 'Invalid Date' (Date takes the last one)
+new kk_date('2024-08-23 10:30:00 -0500 EST').toISOString(); // '2024-08-23T15:30:00.000Z'
 new kk_date('23 Aug 2024 10:30:15:123').format('SSS');    // '123'
 ```
 
