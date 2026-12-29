@@ -26,6 +26,11 @@ text, check this list.**
 - **A month and a year have no time, and a range of times is none with an offset**: `'14:30-23 Aug 2024'` was 2 August,
   `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was 19:00 UTC.
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007.
+- **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
+  `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
+  milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server).
+- **What is behind a NUL character is not dropped any more**: `'23 August\0 2024'` was in the current year, `'2024-08-23\0 10:30'` at
+  midnight. Such a text throws. NUL characters at the end are skipped as before.
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this

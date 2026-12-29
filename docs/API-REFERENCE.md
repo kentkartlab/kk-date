@@ -182,7 +182,11 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   (`'Sept 5, 2024'`).
 - A year has four digits, or two in a text that is nothing but a date (`'Version 1.2.10'` is none). An apostrophe marks it:
   `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
-- A time has minutes of two digits (`'2 PM'` and `'9:5'` are none).
+- A time alone has minutes of two digits (`'2 PM'` and `'9:5'` are none). Behind a date, one digit is enough: `'2024-08-23 9:5'` is 09:05.
+  But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
+  `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them
+  (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point.
+- A text ends where it ends: with a NUL character (`\0`) in it, and more behind that, it is invalid. At its end they are skipped.
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`.
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
@@ -201,6 +205,9 @@ new kk_date("Aug '24").format('YYYY-MM-DD');              // '2024-08-01'
 new kk_date('Due: August 23');                            // throws 'Invalid Date'
 new kk_date('Avenida 9 de Julio 1200');                   // throws 'Invalid Date'
 new kk_date('10 August (1955)');                          // throws 'Invalid Date'
+new kk_date('2024-08-23 9:5').format('HH:mm');            // '09:05'
+new kk_date('2024-08-23 10::30');                         // throws 'Invalid Date' (10:00:30 for Date)
+new kk_date('23 Aug 2024 10:30:15:123').format('SSS');    // '123'
 ```
 
 #### With a format
