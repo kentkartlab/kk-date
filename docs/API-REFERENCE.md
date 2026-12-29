@@ -198,7 +198,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'` and `'2024-08-23 09:30:45 +0200 CEST'`, one timezone in
   two notations; `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
 - A range of times is no time: `'23.08.2024 19:00-21:00'` and `'2024-08-23 09:00-17:30'` are invalid. Behind a date of ISO 8601, what can be the
-  offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC.
+  offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC. No timezone is further from
+  UTC than 14 hours: `'2024-08-23 10:30 +25'` is invalid. (With a `T` in front of the time, up to 23:59, as in RFC 3339.)
 - The time can be in front of the date: `'10:30, 23 August 2024 (UTC)'` (Wikipedia).
 - A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` are 14:30.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
@@ -215,7 +216,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
   `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
-  month is a number or has its English name: `'Tarih: 23.08.2024'` is read, `'Tarih: 23 Ağustos 2024'` is invalid. A
+  month is a number or has its English name, or one that starts like it: `'Tarih: 23.08.2024'` and `'Datum: 17 Juni 2024'` are read,
+  `'Tarih: 23 Ağustos 2024'` is invalid. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is what is missing outside of them:
@@ -224,7 +226,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   `'(EST)'` are read like without parentheses. With another one the text is invalid, unless it is read in this timezone anyway:
   `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(Central European Summer Time)'` or, as `Intl` writes it in Spanish,
   `'(hora de verano de Europa central)'`. In front of a date the same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`, `MEZ`, `MESZ` and the ids of
-  the IANA database: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`.
+  the IANA database with a slash or a number: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`, `'EST5EDT 2024-08-23 10:30'`. (The others
+  can be a place: `'Japan 2024-08-23 10:30'`.)
 - Everything else between parentheses is skipped, also when it can be something else than a timezone: `'(Istanbul)'`, `'(IST)'` (an
   airport), `'(est)'` (an estimate), `'(ET)'`, `'(heure de Paris)'` (`Intl` writes the names between parentheses only in Basque, Catalan,
   Chuvash, Croatian, Mongolian, Pashto, Persian, Spanish and Uzbek; besides them, the English ones count). There are two exceptions: with

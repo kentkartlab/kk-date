@@ -41,7 +41,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment } = require('./spellings');
+const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords, hourOfPeriod } = require('./word-order');
@@ -270,6 +270,11 @@ const TEXT_DATE_FORMATS = new Set([
  * @param {string} text
  */
 function parseLooseText(kk, text) {
+	const plain = withIdBehind(text);
+	if (plain !== text) {
+		parseStringInput(kk, plain);
+		return;
+	}
 	const isCut = goesOnBehindNul(text);
 	if (!isCut && parseTextDateTime(kk, text)) {
 		return;
@@ -277,9 +282,6 @@ function parseLooseText(kk, text) {
 	const source = isCut ? null : dayFirstText(text);
 	if (source === null) {
 		kk.date = new Date(Number.NaN);
-		if (!isCut) {
-			parseOtherSpelling(kk, text); // ("Etc/GMT+3 05.07.2023 19:15", whose 3 is no part of the date)
-		}
 		return;
 	}
 	const named = source.replace(APOSTROPHE_REGEX, "'");

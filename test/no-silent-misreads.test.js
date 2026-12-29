@@ -494,6 +494,20 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 		['the day', '2024-08 (23)', '2024-08-01 00:00'],
 		['PM', '15 August 2024 10:30 (PM)', '2024-08-15 10:30'],
 		['PM', '10:30 (p.m.) 15 August 2024', '2024-08-15 10:30'],
+		// the same in other digits and signs, and in the languages that write the part of the day next to the time
+		['the year', '10 August (\u0661\u0669\u0665\u0665)', `${YEAR}-08-10 00:00`],
+		['the year', '10 August (\uff11\uff19\uff15\uff15)', `${YEAR}-08-10 00:00`],
+		['the year', 'August 23 (\u201924)', `${YEAR}-08-23 00:00`],
+		['the year', 'August 23 (\u201824)', `${YEAR}-08-23 00:00`],
+		['the day', 'August 2024 (\uff11\uff15)', '2024-08-01 00:00'],
+		['the time', '23 August 2024 (\uff11\uff10\uff1a\uff13\uff10)', '2024-08-23 00:00'],
+		['PM', '2024-08-23 2:30 (\uff30\uff2d)', '2024-08-23 02:30'],
+		['PM in Chinese', '2024-08-23 2:30 (下午)', '2024-08-23 02:30'],
+		['AM in Chinese', '2024-08-23 12:30 (上午)', '2024-08-23 12:30'],
+		['PM in Japanese', '2024/08/23 2:30 (午後)', '2024-08-23 02:30'],
+		['AM in Japanese', '2024/08/23 12:30 (午前)', '2024-08-23 12:30'],
+		['PM in Korean', '2024-08-23 2:30 (오후)', '2024-08-23 02:30'],
+		['AM in Korean', '2024-08-23 12:30 (오전)', '2024-08-23 12:30'],
 	])('%s: "%s" is invalid, and not %s', (_, text) => {
 		expect(read(text)).toBe('Invalid Date');
 	});
@@ -514,6 +528,9 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 		['August 2024 (31 days)', '2024-08-01 00:00'],
 		['2024-08 (draft 2)', '2024-08-01 00:00'],
 		['15 August 2024 10:30 PM (evening)', '2024-08-15 22:30'],
+		['2024/08/23(金) 10:30', '2024-08-23 10:30'],
+		['2024-08-23 10:30 (Raum \uff15)', '2024-08-23 10:30'],
+		['23 August 2024 (\u0663 days)', '2024-08-23 00:00'],
 	])('"%s" is %s', (text, expected) => {
 		expect(read(text)).toBe(expected);
 	});

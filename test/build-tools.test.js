@@ -158,8 +158,7 @@ test('an application started from a snapshot of Node.js keeps its timers', () =>
 		const node = (...args) => spawnSync(process.execPath, ['--snapshot-blob', 'blob', ...args], { cwd: directory, encoding: 'utf8' });
 		expect(node('--build-snapshot', 'program.js')).toMatchObject({ status: 0, signal: null });
 		const { stdout, status } = node();
-		const canBeAsked = process.getBuiltinModule !== undefined; // (not in Node.js 22.0 to 22.2)
-		expect([stdout, status]).toEqual([canBeAsked ? '2024-08-23T10:30:00.000Z and the timer\n' : expect.any(String), 0]);
+		expect([stdout, status]).toEqual(['2024-08-23T10:30:00.000Z and the timer\n', 0]);
 	} finally {
 		fs.rmSync(directory, { recursive: true, force: true });
 	}

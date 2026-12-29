@@ -37,8 +37,6 @@ const SPELLINGS = [
 		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
 		(all, front, sign, hours, minutes, zone) => (isSameOffset(zone, sign, hours, minutes) ? front : all),
 	],
-	// "Etc/GMT+3 2024-01-05 09:05", "[EST5EDT] 2024-01-05 09:05": the ids with a number, which is none of the date
-	[/^\[?(Etc\/GMT(?:0|\+(?:\d|1[0-2])|-(?:\d|1[0-4]))|GMT0|EST5EDT|CST6CDT|MST7MDT|PST8PDT)\]?:? (\d.*:\d.*)$/i, '$2 ($1)'],
 	// "Di 12 Mär 07:30:45 2024", strftime("%c") in the languages of Europe
 	[/^([^\d:]*\d{1,2}\.? [^\d:]+) (\d\d:\d\d(?::\d\d)?(?: (?:UTC|GMT)(?:[+-]\d{1,2})?)?) (\d{4})$/, '$1 $3 $2'],
 	// "Aug 23 2024 10:30AM" (SQL Server), "2024-08-23 2:30 p.m.": behind a date, like in a time alone
@@ -69,6 +67,24 @@ const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) 
  * @returns {boolean}
  */
 const hasOffsetInComment = (text) => OFFSET_IN_COMMENT_REGEX.test(text);
+
+// The ids of timezones with a number
+const ID_IN_FRONT_REGEX = /^\[?(Etc\/GMT(?:0|\+(?:\d|1[0-2])|-(?:\d|1[0-4]))|GMT0|EST5EDT|CST6CDT|MST7MDT|PST8PDT)\]?:? (?=\S)/i;
+
+/**
+ * "[EST5EDT] 5 January 2024 09:05" with the id of the timezone behind the date, as its number is none of the date.
+ *
+ * @param {string} text
+ * @returns {string} without the id when there is no time, as a date is the same in every timezone; the same text when it has none in front
+ */
+function withIdBehind(text) {
+	const id = ID_IN_FRONT_REGEX.exec(text);
+	if (id === null) {
+		return text;
+	}
+	const date = text.slice(id[0].length);
+	return /\d:/.test(date) ? `${date} (${id[1]})` : date;
+}
 
 /**
  * @param {string} text - one that could not be read
@@ -148,4 +164,4 @@ function withoutTimeWords(text) {
 	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
 }
 
-module.exports = { otherSpelling, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment };
+module.exports = { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment };

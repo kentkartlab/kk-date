@@ -3,7 +3,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, UPPER_A } = require('../core/characters');
-const { hasOtherDigits } = require('../core/signs');
+const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, isOwnWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
@@ -351,11 +351,11 @@ function isYearOrMonth(text, { numbers, lengths }) {
 const HAS_TIME_REGEX = /\d:/;
 // A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
 const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
-const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
+const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|['\u2018\u2019]\d\d(?!\d)/;
 // "Friday, ": one word that is no abbreviation (.NET writes "Utc")
 const ORDINARY_WORD_REGEX = /^(?![Uu]tc|[Gg]mt)[A-Z]?[a-z]+\W*$/;
-// "(PM)" behind a time
-const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*(?:\)|$)/i;
+// "(PM)" behind a time, and the same in Chinese, Japanese and Korean
+const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\u5348[\u524d\u5f8c]|\uc624[\uc804\ud6c4])\s*(?:\)|$)/i;
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
  *
@@ -402,7 +402,8 @@ function missingDatePart(text, read, source) {
 	if (source.indexOf('(') === -1) {
 		return missingInText(text, read);
 	}
-	const { plain, comments } = splitComments(source);
+	const { plain, comments: written } = splitComments(source);
+	const comments = latinDigits(withPlainSigns(written)); // "(\uff11\uff19\uff15\uff15)", "(\u0661\u0669\u0665\u0665)"
 	const missing = missingInText(text === source ? plain : withoutComments(text), read);
 	const isInComment =
 		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||

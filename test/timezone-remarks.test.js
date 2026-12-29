@@ -769,6 +769,28 @@ test('ids with a number in front of a date count like behind it', () => {
 			expect([text, read(text, { timezone: 'Asia/Kathmandu' })]).toEqual([text, 'Invalid Date']);
 		}
 	}
+	// in front of every notation of a date
+	const day = Date.UTC(2024, 0, 5);
+	for (const [date, time] of [
+		['05.01.2024 09:05', wall],
+		['05-01-2024 09:05', wall],
+		['1/5/2024 09:05', wall],
+		['January 5, 2024 09:05', wall],
+		['Fri, 05 Jan 2024 09:05', wall],
+		['5 Ocak 2024 09:05', wall],
+		['Cuma, 5 Ocak 2024 09:05', wall],
+		['5 January 2024 at 9:05 AM', wall],
+		['2024-01-05', day],
+		['05.01.2024', day],
+		['5 January 2024', day],
+	]) {
+		for (const id of ['Etc/GMT+3', '[Etc/GMT+3]', 'Etc/GMT+3:']) {
+			const text = `${id} ${date}`;
+			expect([text, read(text, { timezone: 'Etc/GMT+3' })]).toEqual([text, time + 3 * 3600000]);
+			// (a date alone is the same everywhere)
+			expect([text, read(text, { timezone: 'UTC' })]).toEqual([text, time === day ? day : 'Invalid Date']);
+		}
+	}
 	expect(read('Etc/GMT+3 2024-01-05 09:05', { timezone: 'Etc/GMT-3' })).toBe('Invalid Date');
 	expect(read('Etc/GMT+99 2024-01-05 09:05')).toBe('Invalid Date');
 	expect(read('ABC5DEF 2024-01-05 09:05')).toBe('Invalid Date');

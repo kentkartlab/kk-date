@@ -120,9 +120,11 @@ function isNodeJs() {
 	if (!versions?.uv || versions.deno !== undefined || versions.bun !== undefined) {
 		return false;
 	}
-	// A startup snapshot would keep the timer, and Node.js then loses the later ones of the application (up to 26)
-	if (process.getBuiltinModule?.('node:v8')?.startupSnapshot?.isBuildingSnapshot()) {
-		return false; // (it answers with 1)
+	// A startup snapshot would keep the timer, and Node.js then loses the later ones of the application (up to 26). (isBuildingSnapshot()
+	// answers with 1; Node.js 22.0 to 22.2 have no getBuiltinModule())
+	const isInOptions = process.execArgv?.some((option) => option.startsWith('--build-snapshot'));
+	if (isInOptions || process.getBuiltinModule?.('node:v8')?.startupSnapshot?.isBuildingSnapshot()) {
+		return false;
 	}
 	if (typeof globalThis.HermesInternal !== 'undefined' || typeof globalThis.WebSocketPair !== 'undefined') {
 		return false; // (WebSocketPair is a global of Cloudflare, should they give versions one day)

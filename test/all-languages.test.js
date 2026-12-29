@@ -4,7 +4,7 @@ const path = require('node:path');
 const kk_date = require('../index');
 const { monthInDate } = require('./helpers/month-in-date');
 const { languageOf } = require('./helpers/system');
-const { iso6391_languages } = require('../constants');
+const { iso6391_languages, other_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -91,6 +91,14 @@ test('what format() prints in the global language is read back and valid, in eve
 	}
 	expect(problems.slice(0, 10)).toEqual([]);
 	expect(compared).toBeGreaterThan(8000);
+});
+
+// (Bun has no names for "tl", the former code of Filipino: Node.js makes "fil" of it)
+test('every language has the code it has today', () => {
+	const codes = [...Object.keys(iso6391_languages), ...other_languages];
+	expect(codes.length).toBeGreaterThan(250);
+	expect(codes.filter((code) => Intl.getCanonicalLocales(code)[0] !== code)).toEqual([]);
+	expect(new Set(codes).size).toBe(codes.length);
 });
 
 test('names are read whatever the global language is, unless they have different meanings', () => {
