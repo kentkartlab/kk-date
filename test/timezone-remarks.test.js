@@ -727,7 +727,9 @@ describe('with the settings of kk-date', () => {
 		// (in another timezone they are refused, or skipped like every other remark)
 		const elsewhere = runInZone('Pacific/Kiritimati', body, undefined, engine).slice(1);
 		const there = wall.map((ms) => ms - 14 * 3600000);
-		elsewhere.forEach((result, index) => expect(['Invalid Date', there[index]]).toContain(result));
+		for (const [index, result] of elsewhere.entries()) {
+			expect(['Invalid Date', there[index]]).toContain(result);
+		}
 	});
 });
 
