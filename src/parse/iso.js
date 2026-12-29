@@ -10,7 +10,7 @@ const { checkTimezone, offsetAt } = require('../timezone/offset');
 const { wallClockToInstant, resolveWallClock } = require('../timezone/wall-clock');
 const { followSystemTimezone } = require('../timezone/system');
 const { localFromFields, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
-const { isRangeOfTimes } = require('./text-rules');
+const { isNoOffset } = require('./text-rules');
 
 const isLetter = (code, upper) => code === upper || code === upper + 32;
 
@@ -412,7 +412,7 @@ function parseIso(kk, text) {
 	if (isStrictParse() && Math.abs(wall - time) > MAX_OFFSET_MS && (zone === null || isOffset(zone))) {
 		noteMismatch(); // (one with a name had it: Manila was 15:56 behind UTC until 1844)
 	}
-	kk.date = new Date(isRangeOfTimes(text, offset === null ? null : offset / 1000) ? Number.NaN : time);
+	kk.date = new Date(isNoOffset(text, offset === null ? null : offset / 1000, year) ? Number.NaN : time);
 	kk.detected_format = 'ISO8601';
 	return true;
 }

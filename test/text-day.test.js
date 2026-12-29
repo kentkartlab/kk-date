@@ -113,7 +113,14 @@ test('today is the day of the clock also when a midnight comes twice', () => {
 		jest.spyOn(Date, 'now').mockReturnValue(Date.parse(text));
 		return new kk_date('12:00', { timezone }).format('YYYY-MM-DD');
 	};
-	const times = ['2010-11-07T02:29:30Z', '2010-11-07T02:30:30Z', '2010-11-07T02:31:00Z', '2010-11-07T02:45:00Z', '2010-11-07T03:30:00Z', '2010-11-07T02:30:30Z'];
+	const times = [
+		'2010-11-07T02:29:30Z',
+		'2010-11-07T02:30:30Z',
+		'2010-11-07T02:31:00Z',
+		'2010-11-07T02:45:00Z',
+		'2010-11-07T03:30:00Z',
+		'2010-11-07T02:30:30Z',
+	];
 	const expected = times.map((text) => moment.tz(text, timezone).format('YYYY-MM-DD'));
 	expect(expected).toEqual(['2010-11-06', '2010-11-07', '2010-11-06', '2010-11-06', '2010-11-07', '2010-11-07']);
 	expect(times.map(today)).toEqual(expected);

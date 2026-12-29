@@ -275,9 +275,13 @@ function refreshToday(nowMs, zone) {
 	today.month = wall.getUTCMonth();
 	today.day = wall.getUTCDate();
 	today.stamp = Date.UTC(today.year, today.month, today.day);
-	// (looked at again every minute: in St. John's, the clocks went from one minute after midnight back to the evening before until 2010)
-	today.from = nowMs;
-	today.until = Math.min(wallClockToInstant(zone, Date.UTC(today.year, today.month, today.day + 1)), (Math.floor(nowMs / MINUTE_MS) + 1) * MINUTE_MS);
+	const from = wallClockToInstant(zone, today.stamp);
+	const until = wallClockToInstant(zone, Date.UTC(today.year, today.month, today.day + 1));
+	// (a day with a change of the clocks is looked at again every second: in St. John's, they went from one minute after midnight back to the
+	// evening before until 2010)
+	const isUsual = until - from === DAY_MS && nowMs >= from && nowMs < until;
+	today.from = isUsual ? from : nowMs;
+	today.until = isUsual ? until : (Math.floor(nowMs / 1000) + 1) * 1000;
 	today.zone = zone;
 }
 

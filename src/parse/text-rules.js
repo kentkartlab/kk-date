@@ -35,8 +35,8 @@ const DATE_OUTPUT_REGEX = /^[A-Z][a-z]{2}(?: [A-Z][a-z]{2} \d{2}|, \d{2} [A-Z][a
 const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{4}(?!\d))/i;
 // Signs a date without a day or a year has nothing to do with: "May 5%", "#5 May"
 const OTHER_SIGN_REGEX = /[!-&*;-@]/;
-// "May 5-10", "Aug 23/24"
-const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
+// "May 5-10", "Aug 23/24", "Mar, 10-12", "mar 14.30" (a Tuesday)
+const TWO_DAYS_REGEX = /[\p{L}\p{M}.],?\s+\d{1,2}\s*[-/.]\s*\d{2}(?!\d)/u;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
@@ -52,6 +52,8 @@ const MAX_OFFSET = 14 * 3600;
 // No timezone is further behind UTC, except for the local mean time of Alaska and Manila in the 19th century
 const MIN_OFFSET = -12 * 3600;
 const TIME_AND_HYPHEN_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d(?: ?[ap]\.?m\.?)?-\d/i;
+const FIRST_YEAR_OF_TIMEZONES = 1900;
+const TIME_BEHIND_T_REGEX = /\dT\d/i;
 const TWO_TIMES_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d-\d{1,2}:\d\d(?![\d:])/i;
 const ISO_DATE_REGEX = /^\d{4}-\d\d-\d\d/;
 
@@ -291,7 +293,8 @@ function dayFirstText(text) {
 	const month = +match[4];
 	if (!isRealDate(year, month, day)) {
 		if (day > 31) {
-			return text; // "99.12.31" can only start with the year
+			// "99.12.31" can only start with the year
+			return isShortYear && !isRealDate(fullYear(day), month, +match[6]) ? null : text;
 		}
 		// "12-25-2024" can only be month first, but "04-31-2024" is no date in any order, and "12.30.45" is
 		// rather a time than December 30, 2045
@@ -427,23 +430,43 @@ function hasOtherTimezone(front, read, source) {
 	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
 }
 
+const NAME_SIGNS_REGEX = /^[\s.,/'-]*$/;
+
+/**
+ * Whether the day, the name of the month and the two digits of the year have nothing else between them than spaces, dots, commas, dashes,
+ * slashes, an apostrophe, and the time ("5 January 09:05 24"). (A year of four digits cannot be anything else)
+ *
+ * @param {string} text
+ * @param {DateText} read - with a month and two numbers
+ * @returns {boolean}
+ */
+function haveNameSigns(text, { positions, lengths, monthStart, monthLength }) {
+	const parts = [...positions.map((at, i) => [at, at + lengths[i]]), [monthStart, monthStart + monthLength]].sort(([a], [b]) => a - b);
+	return [1, 2].every((i) => NAME_SIGNS_REGEX.test(text.slice(parts[i - 1][1], parts[i][0]).replace(TIME_BETWEEN_REGEX, ' ')));
+}
+
 // "10 : 30 : 45", but not "2024-08-23 : 10:30"
 const isSpacedTime = (text) => text.includes(' :') && SPACED_COLON_REGEX.test(text) && !HAS_TIME_REGEX.test(text);
 
 /**
- * Whether what looks like the offset of a time is the end of a range: "23.08.2024 19:00-21:00". With seconds or a T in front of the time, a text
- * is one of a program. Behind a date like in ISO 8601, programs write an offset without seconds, too (Python: "2024-08-23 09:00-04:00"); it is a
- * range when no timezone has this offset ("2024-08-23 09:00-17:30").
+ * Whether what looks like the offset of a time is none: a range ("23.08.2024 19:00-21:00"), or a number no timezone has as its offset
+ * ("2024-08-23 09:00-17:30", "2024-08-23 10:30 +25"). Behind a date like in ISO 8601, programs write an offset without seconds, too
+ * (Python: "2024-08-23 09:00-04:00"). With a T in front of the time, a text is one of a program, whose offset only has to be less than a day.
  *
  * @param {string} text
  * @param {number|null} offset - in seconds
+ * @param {number} year - of the date
  * @returns {boolean}
  */
-function isRangeOfTimes(text, offset) {
-	if (offset === null || offset >= 0) {
-		return false;
+function isNoOffset(text, offset, year) {
+	if (offset === null || Math.abs(offset) >= 24 * 3600) {
+		return offset !== null;
 	}
-	return offset < MIN_OFFSET && TIME_AND_HYPHEN_REGEX.test(text) ? true : !ISO_DATE_REGEX.test(text) && TWO_TIMES_REGEX.test(text);
+	if (offset < 0 && !ISO_DATE_REGEX.test(text) && TWO_TIMES_REGEX.test(text)) {
+		return true;
+	}
+	const isTooFar = Math.abs(offset) > MAX_OFFSET || (offset < MIN_OFFSET && TIME_AND_HYPHEN_REGEX.test(text));
+	return isTooFar && year >= FIRST_YEAR_OF_TIMEZONES && !TIME_BEHIND_T_REGEX.test(text);
 }
 
 /**
@@ -507,7 +530,7 @@ function missingInText(text, read) {
 			return 'date';
 		}
 	}
-	if (months === 0 && isDay && first <= 12 && numbers[1] <= 12 && !text.includes('/')) {
+	if (months === 0 && isDay && first <= 12 && numbers[1] <= 12 && !text.includes('/', positions[0])) {
 		// Without slashes, a day and a month that could have been swapped are left only when
 		// dayFirstText() did not recognize the spelling ("11Z10.2023").
 		return 'date';
@@ -519,8 +542,8 @@ function missingInText(text, read) {
 		return start > 0 && hasOtherWords(text.slice(0, start)) ? 'date' : missingInPart(text, read);
 	}
 	if (lengths[yearIndex] === 2) {
-		// Not a date: two days ("May 5-10"), and an apostrophe in front of another number ("'24 Aug 23")
-		const isMistaken = months === 1 && ((monthIndex === 0 && TWO_DAYS_REGEX.test(text)) || text.includes('&'));
+		// Not a date: two days ("May 5-10"), a time ("August 10 : 30"), and an apostrophe in front of another number ("'24 Aug 23")
+		const isMistaken = months === 1 && ((monthIndex === 0 && TWO_DAYS_REGEX.test(text)) || !haveNameSigns(text, read));
 		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
 		// (behind a time, two digits can be anything: "5 January 09:05 07")
 		const isOther = isMistaken || (marked === null ? read.isYearBehindTime : +marked[1] !== numbers[yearIndex]);
@@ -595,7 +618,7 @@ module.exports = {
 	dayFirstText,
 	monthOfWord,
 	isRangeOfMonths,
-	isRangeOfTimes,
+	isNoOffset,
 	withoutWeekday,
 	missingDatePart,
 	hasOtherTimezone,

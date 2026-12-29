@@ -30,7 +30,7 @@ const {
 	dayFirstText,
 	monthOfWord,
 	isRangeOfMonths,
-	isRangeOfTimes,
+	isNoOffset,
 	withoutWeekday,
 	missingDatePart,
 	hasOtherTimezone,
@@ -238,8 +238,8 @@ const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
 const TIME_IN_FRONT_REGEX = /^\d{1,2}:\d/;
-// The typographic apostrophe of "Aug ’24"
-const APOSTROPHE_REGEX = /’(?=\d\d(?!\d))/;
+// The typographic apostrophes of "Aug ’24" and "Aug ‘24"
+const APOSTROPHE_REGEX = /[’‘](?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
 const TEXT_DATE_FORMATS = new Set([
 	'DD MMMM YYYY',
@@ -282,7 +282,7 @@ function parseLooseText(kk, text) {
 		}
 		return;
 	}
-	const named = source.indexOf('’') === -1 ? source : source.replace(APOSTROPHE_REGEX, "'");
+	const named = source.replace(APOSTROPHE_REGEX, "'");
 	const first = readDateText(named, monthOfWord);
 	const hasTime = text.indexOf(':') !== -1;
 	const isOneName = first === null && !hasTime && ONE_NAME_REGEX.test(text);
@@ -440,7 +440,7 @@ function assignDate(kk, text, read) {
 	}
 	if (read.offset === null) {
 		kk.date = localFromFields(read.year, read.month - 1, read.day, read.hour, read.minute, read.second, read.ms);
-	} else if (isRangeOfTimes(text, read.offset)) {
+	} else if (isNoOffset(text, read.offset, read.year)) {
 		kk.date = new Date(Number.NaN);
 	} else {
 		kk.date = new Date(wallClockOfText(read) - read.offset * 1000);

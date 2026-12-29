@@ -1210,8 +1210,62 @@ test('strict: an offset no timezone has is invalid, in every spelling', () => {
 	}
 	expect(wrong).toEqual([]);
 	expect(Math.min(counts.valid, counts.invalid)).toBeGreaterThan(200);
-	// without strict as before
-	expect(new kk_date('2024-08-23 10:30 +25:00').toISOString()).toBe('2024-08-22T09:30:00.000Z');
+});
+
+// "2024-08-23 10:30 +25" was 22 August, "... -4500" 25 August. (With a T, a text is one of a program: RFC 3339 allows up to 23:59, and so do
+// Temporal and Python)
+test('a number no timezone has as its offset is none, also without strict', () => {
+	const read = (text) => {
+		try {
+			return new kk_date(text).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const wrong = [];
+	for (const date of ['2024-08-23 10:30', '23.08.2024 10:30', '8/23/2024 10:30', 'Fri, 23 Aug 2024 10:30:00', 'Cuma, 23 Ağustos 2024 10:30']) {
+		for (const sign of ['+', '-']) {
+			for (const [hour, minute] of [
+				[0, 0],
+				[3, 0],
+				[5, 30],
+				[12, 0],
+				[13, 0],
+				[14, 0],
+				[14, 1],
+				[14, 30],
+				[15, 0],
+				[21, 0],
+				[23, 59],
+				[24, 0],
+				[25, 0],
+				[45, 0],
+				[99, 59],
+			]) {
+				// prettier-ignore
+				for (const offset of [`${pad(hour)}:${pad(minute)}`, `${pad(hour)}${pad(minute)}`]) {
+					const exists = hour * 60 + minute <= 14 * 60;
+					const instant = Date.UTC(2024, 7, 23, 10, 30) - (sign === '+' ? 1 : -1) * (hour * 60 + minute) * 60000;
+					const expected = exists ? new Date(instant).toISOString() : 'Invalid Date';
+					const text = `${date} ${sign}${offset}`;
+					if (read(text) !== expected) {
+						wrong.push(`${text}: ${read(text)}, not ${expected}`);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(['2024-08-23 10:30 +25', '2024-08-23 10:30 -45', '2024-08-23 10:30 +15', '23.08.2024 10:30 -9999'].map(read)).toEqual(
+		Array(4).fill('Invalid Date'),
+	);
+	expect(['2024-08-23 10:30 +3', '2024-08-23 10:30 -04'].map(read)).toEqual(['2024-08-23T07:30:00.000Z', '2024-08-23T14:30:00.000Z']);
+	// (Temporal and Python)
+	expect(['2024-08-23T10:30+23:59', '2024-08-23T10:30:00-18:00'].map(read)).toEqual(['2024-08-22T10:31:00.000Z', '2024-08-24T04:30:00.000Z']);
+	expect(['2024-08-23T10:30+24:00', '2024-08-23T10:30:00-25:00'].map(read)).toEqual(['Invalid Date', 'Invalid Date']);
+	// the local time of Manila until 1844, and that of Metlakatla, were further from UTC than any other since
+	expect(read('1844-12-30 10:30:00 -15:56')).toBe('1844-12-31T02:26:00.000Z');
+	expect(read('1844-12-30 10:30:00 +15:13')).toBe('1844-12-29T19:17:00.000Z');
 });
 
 describe('a time behind a date', () => {

@@ -396,20 +396,20 @@ describe('Intl is asked once', () => {
 	test('but neither languages nor texts are kept without limit', () => {
 		const own = load();
 		const past = (i) => new own(DAY_BEFORE).config({ locale: `en-x-u${i}` }).fromNow();
-		for (let i = 0; i < 600; i++) {
+		for (let i = 0; i < 800; i++) {
 			past(i);
 		}
 		created = [];
 		// the last one is still there, the first one is not
-		expect([past(599), past(0)]).toEqual(['1 day ago', '1 day ago']);
+		expect([past(799), past(0)]).toEqual(['1 day ago', '1 day ago']);
 		expect(created).toEqual(['en-x-u0 auto', 'en-x-u0 always']);
 
 		const ahead = (years) => new own(Date.UTC(2026 + years, 5, 15, 10)).config({ locale: 'en-x-u0' }).fromNow();
-		for (let years = 2; years < 602; years++) {
+		for (let years = 2; years < 802; years++) {
 			ahead(years);
 		}
 		asked = [];
-		expect([ahead(601), ahead(2)]).toEqual(['in 601 years', 'in 2 years']);
+		expect([ahead(801), ahead(2)]).toEqual(['in 801 years', 'in 2 years']);
 		expect(asked).toEqual(['en-x-u0 auto: 2 year']);
 	});
 
