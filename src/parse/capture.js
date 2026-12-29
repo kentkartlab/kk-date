@@ -45,6 +45,34 @@ function captureWallForParse() {
 // The timezone the current parse reads its text in, whose date "today" is (see ensureToday).
 let parseTimezone;
 
+// Whether the current parse is only right in this timezone (see noteTimezoneUsed).
+let timezoneUsed = false;
+
+/**
+ * The timezone the current parse reads its text in.
+ *
+ * @returns {string}
+ */
+function timezoneOfParse() {
+	followInParse();
+	return parseTimezone ?? global_config.timezone;
+}
+
+/**
+ * Records that the text of the current parse names the timezone it is read in, and would be wrong in another one: the constructor's
+ * parse cache does not keep it.
+ */
+function noteTimezoneUsed() {
+	timezoneUsed = true;
+}
+
+/**
+ * @returns {boolean} see noteTimezoneUsed()
+ */
+function isTimezoneUsed() {
+	return timezoneUsed;
+}
+
 // Which instant a wall clock stands for that a clock change repeats or skips, when the text itself names its timezone, and
 // whether the current parse has asked. (For every other text the constructor decides, when it is read in a timezone.)
 let parseDisambiguation = 'compatible';
@@ -213,6 +241,7 @@ function resetParseCapture(strict, timezone, disambiguation) {
 	parseTimezone = timezone;
 	parseDisambiguation = disambiguation;
 	disambiguationUsed = false;
+	timezoneUsed = false;
 	parseMismatch = false;
 	parsedWall = Number.NaN;
 	takeLocaleNamesUsed();
@@ -251,8 +280,7 @@ function refreshToday(nowMs, zone) {
  */
 function ensureToday() {
 	const nowMs = Date.now();
-	followInParse();
-	const zone = parseTimezone ?? global_config.timezone;
+	const zone = timezoneOfParse();
 	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
 		refreshToday(nowMs, zone);
 	}
@@ -278,6 +306,9 @@ module.exports = {
 	disambiguationOfParse,
 	givenDisambiguation,
 	usedDisambiguation,
+	timezoneOfParse,
+	noteTimezoneUsed,
+	isTimezoneUsed,
 	isStrictParse,
 	noteMismatch,
 	hasMismatch,

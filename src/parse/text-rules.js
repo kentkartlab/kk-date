@@ -5,8 +5,9 @@ const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, UPPER_A } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
-const { isWhiteSpaceCode } = require('./date-text');
+const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
 const { namesWrongWeekday } = require('./weekday');
+const { namesOtherTimezone } = require('./zone-remark');
 const { month_numbers } = require('../../constants');
 
 // A numeric date with dots, dashes or spaces: after words and at most one time, "4.1.2024",
@@ -301,15 +302,10 @@ const HAS_TIME_REGEX = /\d:/;
 // A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
 const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
+// "Friday, ": one word that is neither an abbreviation nor "utc"
+const ORDINARY_WORD_REGEX = /^(?!utc|gmt)[A-Z]?[a-z]+\W*$/;
 // "(PM)" behind a time
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*(?:\)|$)/i;
-// "(Turkey Standard Time)", and what Intl prints with { timeStyle: 'full' } in Spanish and Catalan ("(hora estándar de Turquía)"),
-// Croatian, Mongolian, Uzbek and Chuvash. But not "(local time)", "(hora local)" and "(1 hora)"
-const ZONE_NAME_IN_COMMENT_REGEX =
-	/\(\s*(?:hora\s(?!local)[^()\d]*|(?!lok)[^()\d]*\s(?:vrijeme|vreme|цаг|vaqti|вӑхӑчӗ)|[^()]*\b(?:standard|daylight|summer|universal|mean|eastern|central|mountain|pacific)\stime)\s*\)/i;
-// "(UTC)", "(+03:00)"
-const ZONE_IN_COMMENT_REGEX = /\(\s*(?:(?:UTC?|GMT)?\s?[+-]\d{1,2}(?::?\d{2})?|UTC?|GMT|Z|[ECMP][SD]T)\s*(?:\)|$)/i;
-
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
  *
@@ -345,8 +341,7 @@ const goesOnBehindNul = (text) => text.indexOf('\u0000') !== -1;
 
 /**
  * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has what the text
- * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight, and
- * "23 August 2024 10:30 (UTC)" not 10:30 here.
+ * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight.
  *
  * @param {string} text - after dayFirstText()
  * @param {DateText} read - of this text, with monthOfWord()
@@ -362,11 +357,30 @@ function missingDatePart(text, read, source) {
 	const isInComment =
 		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||
 		(missing !== 'year' && read.months + read.numbers.length < 3 && isPartOfDate(comments)) ||
-		(HAS_TIME_REGEX.test(plain)
-			? HALF_DAY_IN_COMMENT_REGEX.test(comments) ||
-				(read.offset === null && (ZONE_IN_COMMENT_REGEX.test(comments) || ZONE_NAME_IN_COMMENT_REGEX.test(comments)))
-			: TIME_IN_COMMENT_REGEX.test(comments));
+		(HAS_TIME_REGEX.test(plain) ? HALF_DAY_IN_COMMENT_REGEX.test(comments) : TIME_IN_COMMENT_REGEX.test(comments));
 	return isInComment ? 'date' : missing;
+}
+
+/**
+ * Whether a text names a timezone where readDateText() skips it, and not the one it is read in: "23 August 2024 10:30 (CET)",
+ * "UTC 2024-08-23 10:30".
+ *
+ * @param {string} text - after dayFirstText()
+ * @param {DateText} read - of this text, with the day and the year it lacks
+ * @param {string} source - the text as it was written
+ * @returns {boolean}
+ */
+function hasOtherTimezone(text, read, source) {
+	const hasComment = source.indexOf('(') !== -1;
+	if (read.offset !== null || (read.start === 0 && !hasComment)) {
+		return false;
+	}
+	const front = text.slice(0, read.start);
+	if (!hasComment) {
+		return !ORDINARY_WORD_REGEX.test(front) && HAS_TIME_REGEX.test(source) && namesOtherTimezone('', front, wallClockOfText(read));
+	}
+	const { plain, comments } = splitComments(source);
+	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, withoutComments(front), wallClockOfText(read));
 }
 
 /**
@@ -503,6 +517,7 @@ module.exports = {
 	isRangeOfMonths,
 	withoutWeekday,
 	missingDatePart,
+	hasOtherTimezone,
 	namesRealDate,
 	withoutPadding,
 	goesOnBehindNul,

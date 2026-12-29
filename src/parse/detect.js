@@ -30,6 +30,7 @@ const {
 	isRangeOfMonths,
 	withoutWeekday,
 	missingDatePart,
+	hasOtherTimezone,
 	namesRealDate,
 	withoutPadding,
 	goesOnBehindNul,
@@ -331,7 +332,7 @@ function readLooseText(text, source, first) {
 		read.day = 1;
 		read.year = fullYear(read.numbers[0]);
 	}
-	return read;
+	return hasOtherTimezone(named, read, text) ? null : read;
 }
 
 /**

@@ -212,7 +212,7 @@ function abbreviationAt(timezone, date) {
 			return name;
 		}
 	}
-	return formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value || timezone;
+	return printedName(formatter, date) || timezone;
 }
 
 /**
@@ -319,6 +319,42 @@ function getTimezoneAbbreviation(timezone, date = new Date()) {
 }
 
 /**
+ * The name of the timezone in what a formatter prints.
+ *
+ * @param {Intl.DateTimeFormat} formatter - with timeZoneName
+ * @param {Date} date
+ * @returns {string|undefined} undefined when it prints none
+ */
+function printedName(formatter, date) {
+	return formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value;
+}
+
+/**
+ * The name of a timezone in a language.
+ *
+ * @param {string} locale
+ * @param {string} timezone
+ * @param {'long'|'short'|'longGeneric'|'shortGeneric'} style - timeZoneName of Intl
+ * @param {Date} date
+ * @returns {string|undefined} undefined on engines without this style (Hermes)
+ */
+function timezoneName(locale, timezone, style, date) {
+	try {
+		checkTimezone(timezone);
+		const cacheKey = `${locale}_${timezone}_${style}`;
+		let formatter = timezone_long_name_cache.get(cacheKey);
+		if (formatter === undefined) {
+			// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
+			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: style, calendar: 'gregory' });
+			boundedSet(timezone_long_name_cache, cacheKey, formatter);
+		}
+		return printedName(formatter, date);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * Long localized timezone name (e.g. 'Eastern Standard Time') for the zzz
  * token. Falls back to the abbreviation on engines without timeZoneName
  * support (Hermes-style degrade, same pattern as getTimezoneAbbreviation).
@@ -329,25 +365,16 @@ function getTimezoneAbbreviation(timezone, date = new Date()) {
  * @returns {string}
  */
 function getTimezoneLongName(timezone, date = new Date(), locale = 'en') {
-	try {
-		checkTimezone(timezone);
-		const cacheKey = `${locale}_${timezone}`;
-		let formatter = timezone_long_name_cache.get(cacheKey);
-		if (formatter === undefined) {
-			// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
-			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: 'long', calendar: 'gregory' });
-			boundedSet(timezone_long_name_cache, cacheKey, formatter);
-		}
-		const parts = formatter.formatToParts(date);
-		for (let i = 0; i < parts.length; i++) {
-			if (parts[i].type === 'timeZoneName' && parts[i].value) {
-				return parts[i].value;
-			}
-		}
-		return getTimezoneAbbreviation(timezone, date);
-	} catch {
-		return getTimezoneAbbreviation(timezone, date);
-	}
+	return timezoneName(locale, timezone, 'long', date) || getTimezoneAbbreviation(timezone, date);
 }
 
-module.exports = { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation, getTimezoneLongName };
+module.exports = {
+	getTimezoneInfo,
+	convertToTimezone,
+	getAvailableTimezones,
+	isDST,
+	getTimezoneAbbreviation,
+	getTimezoneLongName,
+	printedName,
+	timezoneName,
+};

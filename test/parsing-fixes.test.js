@@ -690,6 +690,8 @@ describe('text dates in other languages', () => {
 			'9:'.repeat(n / 2),
 			'9:05 ('.repeat(n / 6),
 			`5 January 2024 10:30 (${'hora '.repeat(n / 5)})`,
+			`5 January 2024 10:30 ${'(Hora de la '.repeat(n / 12)}`,
+			`${'Time '.repeat(n / 5)}5 January 2024 10:30`,
 			'1.'.repeat(n / 2),
 			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
 			// "th" starts 48 names of several words ("tháng 1")
@@ -710,7 +712,14 @@ describe('text dates in other languages', () => {
 						}
 						expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
 						const start = process.cpuUsage();
-						expect(() => new kk_date(input, { strict })).toThrow('Invalid Date');
+						let result = 'read';
+						try {
+							new kk_date(input, { strict });
+						} catch (error) {
+							result = error.message;
+						}
+						// (a long remark is skipped)
+						expect(result).toBe(input.includes('January 2024 10:30') ? 'read' : 'Invalid Date');
 						const ms = process.cpuUsage(start).user / 1000;
 						const times = best.get(name) ?? [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
 						times[part] = Math.min(times[part], ms);

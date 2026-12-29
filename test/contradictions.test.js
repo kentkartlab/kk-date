@@ -118,6 +118,19 @@ describe('a part that is said twice', () => {
 		expect(misread(['+25:00 +03:00', '-15:00 +03:00', '+03:00 +25:00', '+99:00 Z'].map((zones) => [`09:05 ${zones}`, null]))).toEqual(NONE);
 	});
 
+	// Date takes 99 minutes, a strict parse does not: the last timezone must not hide the first one
+	test('two times the same offset, one of them with too many minutes', () => {
+		const strictly = (zones) => read(`2024-01-05 09:05 ${zones}`, { strict: true });
+		for (const zones of ['+0060', '+0060 +01:00', '+01:00 +0060', '-0460 EST', 'EST -0460', '+0099 +01:39', '+1360 +14:00', 'GMT +0060']) {
+			expect(`${zones}: ${strictly(zones)}`).toBe(`${zones}: Invalid Date`);
+		}
+		expect(['-0500 EST', '+0100 +01:00', 'GMT +0159'].map(strictly)).toEqual([
+			DAY + at(14, 5) * 60000,
+			DAY + at(8, 5) * 60000,
+			DAY + at(7, 6) * 60000,
+		]);
+	});
+
 	test('AM and PM', () => {
 		const cases = pairsOf(HALVES).map(([[a, first], [b, second]]) => [`09:05 ${a} ${b}`, first === second ? at(9, 5) + first : null]);
 		expect(misread([...cases, ['9:05AM PM', null], ['9:05 pm am', null], ['09:05:07 PM GMT AM', null]])).toEqual(NONE);
@@ -213,6 +226,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 	});
 
 	test('it is invalid where it can be something else', () => {
+		kk_date.config({ timezone: 'Asia/Kathmandu' }); // (which none of them names)
 		// ("+1" is the next day in the timetable of an airline; the last ones do not end)
 		expect(
 			misread(['09:05 (+1)', '09:05 (-7)', '9:05 PM (+3)', '09:05 (UTC', '09:05 (+03:00', '09:05 (UTC) (x)'].map((rest) => [rest, null])),
@@ -266,6 +280,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 
 	// Spanish, Croatian and others print them so with { timeStyle: 'full' }
 	test('the name of a timezone between parentheses says that there is one, but not which', () => {
+		kk_date.config({ timezone: 'Asia/Kathmandu' }); // (which none of them names)
 		const names = [
 			'Turkey Standard Time',
 			'Eastern Time',
@@ -278,7 +293,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 		];
 		expect(misread(names.map((name) => [`09:05 (${name})`, null]))).toEqual(NONE);
 		const remarks = ['local time', 'hora local', 'lokalno vrijeme', '1 hora', '2 цаг', 'last time', 'Friday', 'time to be confirmed'];
-		expect(misread(remarks.map((remark) => [`09:05 (${remark})`, at(9, 5)]))).toEqual(NONE);
+		expect(misread(remarks.map((remark) => [`09:05 (${remark})`, at(9, 5) - 345]))).toEqual(NONE);
 		expect(misread([...names, ...remarks].map((remark) => [`09:05 +03:00 (${remark})`, at(6, 5)]))).toEqual(NONE);
 	});
 

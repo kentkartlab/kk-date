@@ -5,7 +5,7 @@ const { DASH, COLON } = require('../core/characters');
 const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { configuredLanguage, takeLocaleNamesUsed } = require('../locale/names');
 const { system, followSystemTimezone } = require('../timezone/system');
-const { ensureToday, givenDisambiguation, usedDisambiguation, isStrictParse, takeParsedToday } = require('./capture');
+const { ensureToday, givenDisambiguation, usedDisambiguation, isStrictParse, isTimezoneUsed, takeParsedToday } = require('./capture');
 const { isTimeText } = require('./numeric');
 const nopeRedis = require('../../nope-redis');
 
@@ -121,7 +121,7 @@ function cachedParse(key, template) {
 }
 
 /**
- * Stores a parse, unless its format is one that is never cached.
+ * Stores a parse, unless its format is one that is never cached, or it only holds in the timezone of this one.
  *
  * @param {string} key - see cacheKeyOf()
  * @param {KkDate} kk - with the date of the parse
@@ -129,7 +129,7 @@ function cachedParse(key, template) {
  * @param {string|null} template
  */
 function keepParse(key, kk, wall, template) {
-	if (UNCACHED_FORMATS.has(kk.detected_format)) {
+	if (UNCACHED_FORMATS.has(kk.detected_format) || isTimezoneUsed()) {
 		return;
 	}
 	// z: the timezone of the system the instant was read in, by the number of its changes.
