@@ -336,6 +336,7 @@ describe('what the guides say', () => {
 
 	test('fromNow(): other words, and no argument', () => {
 		dayjs.extend(require('dayjs/plugin/relativeTime'));
+		jest.useFakeTimers({ now: NOW }); // (24 hours are no day when the clocks change)
 		const ago = (ms) => new Date(Date.now() - ms);
 		const [hour, day] = [3600000, 86400000];
 		const words = (ms) => [moment(ago(ms)).fromNow(), dayjs(ago(ms)).fromNow(), new kk_date(ago(ms)).fromNow()];
@@ -375,9 +376,23 @@ describe('what the guides say', () => {
 		expect(DateTime.fromISO(text).toUTC().toISO()).toBe('2024-08-23T10:30:00.000Z');
 	});
 
-	test('a time that occurs twice: Day.js takes the second one, Luxon asks what applies today', () => {
+	test('a time that occurs twice: Day.js and Luxon ask what applies today', () => {
 		const [text, sql] = ['2024-11-03 01:30', '2024-11-03T01:30'];
-		expect([moment, dayjs].map((library) => library.tz(text, NEW_YORK).format('Z'))).toEqual(['-04:00', '-05:00']);
+		const zonesOn = (today) => {
+			jest.useFakeTimers({ now: Date.parse(today) });
+			try {
+				return [
+					dayjs.tz(text, NEW_YORK),
+					moment.tz(text, NEW_YORK),
+					new kk_date(text, { timezone: NEW_YORK }),
+					new kk_date(text, { timezone: NEW_YORK, disambiguation: 'later' }),
+				].map((date) => date.format('Z'));
+			} finally {
+				jest.useRealTimers();
+			}
+		};
+		expect(zonesOn('2026-07-01')).toEqual(['-04:00', '-04:00', '-04:00', '-05:00']);
+		expect(zonesOn('2026-12-29')).toEqual(['-05:00', '-04:00', '-04:00', '-05:00']);
 		const { now } = Settings;
 		try {
 			const offsets = ['2026-07-01', '2026-12-29'].map((today) => {
