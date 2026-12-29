@@ -270,7 +270,8 @@ function isFrontHere(front, here, instant) {
 		return answer;
 	}
 	const without = (word, rest) => {
-		const found = isCodeHere(plainName(rest.join(' ')), true, here, instant);
+		const code = plainName(rest.join(' ')); // (none in "- Friday, ")
+		const found = code === '' ? null : isCodeHere(code, true, here, instant);
 		// (asked last: the names of the weekdays are those of all languages)
 		return found !== null && isValidDayName(word.replace(/[.,:]+$/, '')) ? found : null;
 	};

@@ -303,3 +303,69 @@ describe('two times and three numbers', () => {
 		expect(readAll(rows)).toEqual(rows);
 	});
 });
+
+// "- Friday, 23 August 2024 10:30", an entry of a list, was "Cannot read properties of null (reading '1')"
+test('signs in front of a date and behind it give the same date or "Invalid Date", and no error of the engine', () => {
+	const SIGNS = [
+		'- ',
+		'-',
+		'+ ',
+		'* ',
+		'— ',
+		'• ',
+		'> ',
+		'#',
+		'(',
+		'[',
+		'] ',
+		': ',
+		', ',
+		'. ',
+		'/ ',
+		'| ',
+		'& ',
+		'% ',
+		'" ',
+		"' ",
+		'1) ',
+		'a) ',
+		'A ',
+		'- - ',
+		'() ',
+		'- : ',
+	];
+	const DATE = Date.UTC(2024, 7, 23, 10, 30);
+	const read = (text) => {
+		try {
+			return new kk_date(text, { timezone: 'UTC' }).getTime();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const problems = [];
+	let count = 0;
+	let same = 0;
+	for (const language of ['en', 'tr', 'de', 'fr', 'es', 'nl', 'sv', 'ru', 'el', 'hu', 'vi', 'ja', 'ar', 'cy']) {
+		const print = (options) => new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC', calendar: 'gregory' }).format(DATE);
+		const weekdays = ['long', 'short'].map((weekday) => print({ weekday }));
+		const texts = [
+			...['full', 'long', 'medium', 'short'].flatMap((dateStyle) => [print({ dateStyle }), print({ dateStyle, timeStyle: 'short' })]),
+			...weekdays.flatMap((weekday) => [`${weekday}, 23 August 2024 10:30`, `${weekday}, August 23, 2024 10:30 AM`, `${weekday}, 2024-08-23 10:30`]),
+		];
+		for (const text of texts) {
+			const alone = read(text);
+			for (const sign of SIGNS) {
+				for (const other of [`${sign}${text}`, `${text} ${sign.trim()}`]) {
+					count++;
+					const result = read(other);
+					same += result === alone && result !== 'Invalid Date' ? 1 : 0;
+					if (result !== 'Invalid Date' && (typeof result === 'string' || (typeof alone === 'number' && result !== alone))) {
+						problems.push(`${other}: ${result}, alone ${alone}`);
+					}
+				}
+			}
+		}
+	}
+	expect(problems).toEqual([]);
+	expect([count, same > count / 4]).toEqual([14 * 14 * SIGNS.length * 2, true]);
+});
