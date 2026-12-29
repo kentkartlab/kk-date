@@ -138,13 +138,12 @@ describe('the names Intl gives the timezones', () => {
 
 	test('spaces, apostrophes, small letters and signs that cannot be seen make no difference', () => {
 		kk_date.config({ timezone: 'Europe/Madrid' });
-		for (const name of [
-			"Hora estàndard d'Europa central",
-			'Hora estàndard d’Europa  central',
-			' hora estàndard d’europa central ',
-			'\u200eHora estàndard d’Europa\u00a0central',
-		]) {
-			expect(`${name}: ${read(`2024-01-05 10:05 (${name})`)}`).toBe(`${name}: ${Date.UTC(2024, 0, 5, 9, 5)}`);
+		const name = nameOf('ca', 'Europe/Madrid', WINTER); // ("Hora estàndard d’Europa central" in most versions)
+		expect(name).toMatch(/^\S+ \S+ .*’/);
+		const spellings = [name, name.replace('’', "'"), name.replace(/ /g, '  '), ` ${name.toLowerCase()} `, `\u200e${name.replace(/ /g, '\u00a0')}`];
+		expect(new Set(spellings).size).toBe(5);
+		for (const spelling of spellings) {
+			expect(`${spelling}: ${read(`2024-01-05 10:05 (${spelling})`)}`).toBe(`${spelling}: ${Date.UTC(2024, 0, 5, 9, 5)}`);
 		}
 	});
 
@@ -202,7 +201,7 @@ describe('the names Intl gives the timezones', () => {
 describe('remarks that name no timezone', () => {
 	test('they are skipped', () => {
 		const remarks =
-			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
+			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|in summer time|not daylight time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
 				'|',
 			);
 		expect(inKathmandu(remarks)).toEqual(all(remarks, SKIPPED));

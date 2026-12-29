@@ -196,6 +196,9 @@ function isHereInEnglish(name, here, instant) {
 	if (region === undefined) {
 		return areHere(named.length > 0 ? named : timezonesNamed('en', `${place} standard time`), here, instant);
 	}
+	if (named.length === 0 && !/^\p{Lu}/u.test(region)) {
+		return null; // "in summer time"
+	}
 	// "Turkey Standard Time" is no name of Intl. (A country with a summer time has another name then)
 	const isSameAllYear = named.every((id) => offsetAt(id, instant) === offsetAt(id, instant - HALF_YEAR_MS));
 	return /standard/i.test(season) && isSameAllYear && areHere(named, here, instant) === true;
