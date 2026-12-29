@@ -18,9 +18,10 @@ function runInZone(tz, body, nowMs, before = '', env = {}) {
 	const index = JSON.stringify(path.join(__dirname, '..', '..', 'index.js'));
 	const pin = nowMs === undefined ? '' : `Date.now = () => ${nowMs};`;
 	const script = `${pin} ${before}; const kk_date = require(${index}); const out = (() => { ${body} })(); process.stdout.write(JSON.stringify(out));`;
-	const result = spawnSync(process.execPath, ['-e', script], { env: { ...process.env, ...env, TZ: tz }, encoding: 'utf8', timeout: 20000 });
+	// (not as an argument: Windows allows 32,767 characters for all of them)
+	const result = spawnSync(process.execPath, ['-'], { input: script, env: { ...process.env, ...env, TZ: tz }, encoding: 'utf8', timeout: 20000 });
 	if (result.status !== 0) {
-		throw new Error(result.stderr || `child process exited with ${result.status}`);
+		throw result.error ?? new Error(result.stderr || `child process exited with ${result.status}`);
 	}
 	return JSON.parse(result.stdout);
 }

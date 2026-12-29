@@ -3,6 +3,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { isWindows } = require('./helpers/system');
 const { engines } = require('../package.json');
 
 // GitHub runs the workflows, nothing here can. But a mistake in publish.yml shows only when a release fails, so the
@@ -105,6 +106,9 @@ describe('what runs on GitHub', () => {
 	});
 });
 
+// (on Windows that of Git: the one of the system runs Linux)
+const BASH = isWindows ? path.join(process.env.ProgramFiles, 'Git', 'bin', 'bash.exe') : 'bash';
+
 describe('publishing', () => {
 	const NOTES = 'Some text\n\n## Release Notes\n\n- one\n- two\n\n## Checklist\n\n- [x] done\n';
 
@@ -121,11 +125,13 @@ describe('publishing', () => {
 		fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'kk-date', version }));
 		const calls = path.join(directory, 'calls');
 		fs.rmSync(calls, { force: true });
-		const { status, stderr } = spawnSync('bash', ['-e', '-c', blockOf('publish.yml', 'Publish and release if the version is new', 'run')], {
+		const { status, stderr } = spawnSync(BASH, ['-e', '-c', blockOf('publish.yml', 'Publish and release if the version is new', 'run')], {
 			cwd: directory,
 			encoding: 'utf8',
 			env: {
-				PATH: [path.join(directory, 'bin'), path.dirname(process.execPath), '/usr/bin', '/bin'].join(':'),
+				PATH: [path.join(directory, 'bin'), path.dirname(process.execPath), ...(isWindows ? [process.env.PATH] : ['/usr/bin', '/bin'])].join(
+					path.delimiter,
+				),
 				RUNNER_TEMP: path.join(directory, 'temp'),
 				GITHUB_REPOSITORY: 'owner/repo',
 				GITHUB_SHA: 'c0ffee',
@@ -133,7 +139,7 @@ describe('publishing', () => {
 				BODY: body,
 			},
 		});
-		const lines = fs.readFileSync(calls, 'utf8').trimEnd().replaceAll(directory, '').split('\n');
+		const lines = fs.readFileSync(calls, 'utf8').trimEnd().replaceAll(directory, '').replaceAll('\\', '/').split('\n');
 		return { status, stderr, writes: lines.filter((line) => /^npm publish|^gh release create/.test(line)), calls: lines };
 	}
 

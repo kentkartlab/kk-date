@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@je
 const moment = require('moment-timezone');
 require('moment/locale/de');
 const { runInZone } = require('./helpers/run-in-zone');
+const { isWindows, SYSTEM_LANGUAGE } = require('./helpers/system');
 const { engineWithLanguages } = require('./helpers/engine-with-languages');
 
 // config() takes every well-formed language tag. For one the engine has no names for, Intl answers in the language of
@@ -65,13 +66,16 @@ describe('whatever the language of the system is', () => {
 		}
 	});
 
-	test.each([
+	const SYSTEMS = [
 		['en-US', '3 hours ago'],
 		['tr-TR', '3 saat önce'],
 		['de-DE', 'vor 3 Stunden'],
 		['ar-EG', 'قبل ٣ ساعات'],
 		['hr-HR', 'prije 3 sata'],
-	])('%s', (system, inItsLanguage) => {
+	];
+	const OWN = [[SYSTEM_LANGUAGE, new Intl.RelativeTimeFormat(SYSTEM_LANGUAGE).format(-3, 'hour')]];
+
+	test.each(isWindows ? OWN : SYSTEMS)('%s', (system, inItsLanguage) => {
 		process.env.LC_ALL = `${system.replace('-', '_')}.UTF-8`;
 		const results = runInZone(
 			'UTC',

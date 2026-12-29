@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { isWindows, SYSTEM_LANGUAGE, languageOf, longName } = require('./helpers/system');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const INSTANT = Date.UTC(2024, 7, 23, 22, 5, 7);
@@ -30,10 +31,9 @@ describe('toString(), toDateString() and toTimeString() show the timezone of the
 			'',
 			ENGLISH,
 		);
+		const name = isWindows ? longName(SYSTEM_LANGUAGE, 'America/New_York', INSTANT) : 'Eastern Daylight Time';
 		// 22:05 UTC is 18:05 in New York, and the next day in Tokyo and Istanbul
-		expect(shown).toEqual(
-			Array(4).fill(['Fri Aug 23 2024 18:05:07 GMT-0400 (Eastern Daylight Time)', 'Fri Aug 23 2024', '18:05:07 GMT-0400 (Eastern Daylight Time)']),
-		);
+		expect(shown).toEqual(Array(4).fill([`Fri Aug 23 2024 18:05:07 GMT-0400 (${name})`, 'Fri Aug 23 2024', `18:05:07 GMT-0400 (${name})`]));
 	});
 
 	test('like the methods of Date, in this timezone', () => {
@@ -59,11 +59,8 @@ describe('the language of toLocaleString() and the like', () => {
 	};
 	const inLanguage = (name, settings) => runInZone('Asia/Tokyo', show(settings), undefined, '', { LC_ALL: `${name}.UTF-8`, LANG: `${name}.UTF-8` });
 
-	test.each([
-		['tr_TR', 'tr-TR'],
-		['de_DE', 'de-DE'],
-		['en_US', 'en-US'],
-	])('is that of the system (%s) until one is configured', (name, locale) => {
+	test.each(['tr_TR', 'de_DE', 'en_US'])('is that of the system (%s) until one is configured', (name) => {
+		const locale = languageOf(name);
 		expect(inLanguage(name, '')).toEqual(expected(locale));
 		// other settings are not a language
 		expect(inLanguage(name, "kk_date.config({ timezone: 'UTC', weekStartDay: 1 }); kk_date.setTimezone('Asia/Tokyo');")).toEqual(expected(locale));

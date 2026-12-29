@@ -126,7 +126,7 @@ jobs:
   # The other jobs run on Linux. Windows has names of its own for the timezones, no variable for the timezone and the language
   # of the system, other paths and other line endings.
   windows-tests:
-    name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.timezone }})
+    name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.language }}, ${{ matrix.timezone }})
     timeout-minutes: 60
     runs-on: windows-latest
     strategy:
@@ -135,8 +135,10 @@ jobs:
         include:
           - node-version: 22
             timezone: Eastern Standard Time
+            language: en-US
           - node-version: 26
             timezone: Turkey Standard Time
+            language: tr-TR
     steps:
       - name: Check Out Repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -149,8 +151,10 @@ jobs:
           cache: 'npm'
       - name: Install packages
         run: npm ci
-      - name: Set the timezone of the computer
-        run: tzutil /s "${{ matrix.timezone }}"
+      - name: Set the timezone and the language of the computer
+        run: |
+          tzutil /s "${{ matrix.timezone }}"
+          Set-Culture ${{ matrix.language }}
       - name: Show what Node.js sees
         run: node -p "[process.version, process.versions.tz, process.env.TZ, Intl.DateTimeFormat().resolvedOptions(), new Date().toString()]"
       - name: Run tests

@@ -3,6 +3,7 @@ const moment = require('moment-timezone');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { runInZone } = require('./helpers/run-in-zone');
+const { isWindows } = require('./helpers/system');
 
 // The timezone of the system can change after kk-date was loaded: dotenv assigns process.env.TZ, a test does, a computer
 // travels with its browser open. Each scenario is a process of its own that starts in one timezone and goes on in
@@ -574,7 +575,7 @@ test('Safari, where a kept Date never follows', () => {
 
 describe('the engine has no name for the timezone of the system', () => {
 	// TZ, the fixed offset Date then has (in hours), and the timezone with this offset
-	const VALUES = [
+	const ON_UNIX = [
 		['', 0, 'UTC'],
 		['Foo/Bar', 0, 'UTC'],
 		['Etc/Unknown', 0, 'UTC'],
@@ -587,6 +588,8 @@ describe('the engine has no name for the timezone of the system', () => {
 		['GMT-3', 3, '+03:00'],
 		['TRT-3', 3, '+03:00'],
 	];
+	// (on Windows an empty TZ is none, and one that is no name is UTC)
+	const VALUES = isWindows ? ON_UNIX.filter(([tz]) => tz !== '').map(([tz]) => [tz, 0, 'UTC']) : ON_UNIX;
 	const BODY = `
 		const at = [${AT}, Date.UTC(1950, 0, 15, 12), Date.UTC(2026, 11, 28, 22, 30)];
 		const zone = kk_date.getTimezone();
@@ -680,13 +683,14 @@ describe('the engine has no name for the timezone of the system', () => {
 	});
 
 	test('an engine that takes no offset for a timezone', () => {
-		const before = engine({ takesOffsets: false });
-		expect(runInZone('UTC-3', BODY, undefined, before)).toMatchObject({
+		// (on Windows a timezone with an offset always has a name)
+		const before = engine({ takesOffsets: false, names: !isWindows });
+		expect(runInZone(isWindows ? 'Etc/GMT-3' : 'UTC-3', BODY, undefined, before)).toMatchObject({
 			timezone: 'Etc/GMT-3',
 			ofName: [10800000, '12:45 +03:00', true],
 			set: '2026-07-01T09:00:00.000Z',
 		});
-		expect(runInZone('UTC+3', BODY, undefined, before)).toMatchObject({
+		expect(runInZone(isWindows ? 'Etc/GMT+3' : 'UTC+3', BODY, undefined, before)).toMatchObject({
 			timezone: 'Etc/GMT+3',
 			ofName: [-10800000, '06:45 -03:00', true],
 			set: '2026-07-01T15:00:00.000Z',
@@ -721,11 +725,11 @@ describe('the engine has no name for the timezone of the system', () => {
 				return out;`,
 			),
 		).toEqual([
-			'2026-07-01 12:45 +03:00 GMT+3',
-			'2026-07-01 06:45 -03:00 GMT-3 -03:00',
+			isWindows ? '2026-07-01 09:45 +00:00 UTC' : '2026-07-01 12:45 +03:00 GMT+3',
+			isWindows ? '2026-07-01 09:45 +00:00 UTC UTC' : '2026-07-01 06:45 -03:00 GMT-3 -03:00',
 			'2026-07-01 11:45 +02:00 GMT+2 Europe/Berlin',
 			'2026-07-01 09:45 +00:00 UTC UTC',
-			'2026-07-01 12:45 +03:00 GMT+3 +03:00',
+			isWindows ? '2026-07-01 09:45 +00:00 UTC UTC' : '2026-07-01 12:45 +03:00 GMT+3 +03:00',
 		]);
 	});
 });

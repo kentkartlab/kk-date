@@ -1,5 +1,6 @@
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { isWindows, SYSTEM_LANGUAGE, longName } = require('./helpers/system');
 const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('Index.js Coverage Tests', () => {
@@ -98,7 +99,8 @@ describe('Index.js Coverage Tests', () => {
 			expect(new kk_date(instant).toString()).toBe(native.toString());
 			// not the UTC text, and with the offset of the system timezone in January (its name is in the language of the system)
 			const shown = runInZone('America/New_York', `return new kk_date(${instant}).toString();`, undefined, '', { LC_ALL: 'en_US.UTF-8' });
-			expect(shown).toBe('Mon Jan 15 2024 07:30:45 GMT-0500 (Eastern Standard Time)');
+			const name = isWindows ? longName(SYSTEM_LANGUAGE, 'America/New_York', instant) : 'Eastern Standard Time';
+			expect(shown).toBe(`Mon Jan 15 2024 07:30:45 GMT-0500 (${name})`);
 		});
 	});
 

@@ -3,6 +3,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const kk_date = require('../index');
 const { monthInDate } = require('./helpers/month-in-date');
+const { languageOf } = require('./helpers/system');
 const { iso6391_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -406,6 +407,7 @@ test('the language of the machine does not matter', () => {
 		const read = (text) => { try { return new kk_date(text).format('YYYY-MM-DD'); } catch (error) { return error.message; } };
 		console.log(JSON.stringify([Intl.DateTimeFormat().resolvedOptions().locale, read('15 Jänner 2024'), read('15 Januar 2024')]));`;
 	const run = (language) => JSON.parse(execFileSync(process.execPath, ['-e', script], { env: { ...process.env, LC_ALL: language, LANG: language } }));
-	expect(run('de_AT.UTF-8')).toEqual(['de-AT', 'Invalid Date', '2024-01-15']);
-	expect(run('en_US.UTF-8')).toEqual(['en-US', 'Invalid Date', '2024-01-15']);
+	for (const name of ['de_AT', 'en_US']) {
+		expect(run(`${name}.UTF-8`)).toEqual([languageOf(name), 'Invalid Date', '2024-01-15']);
+	}
 });

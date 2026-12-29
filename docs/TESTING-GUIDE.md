@@ -16,7 +16,7 @@ npx jest --randomize                       # the tests of each file in random or
 ```
 
 Every test has to pass in every timezone and language of the system, on every day of the year, in any order and alone (`-t`). Pull
-requests run all of them in 18 timezones and on Node.js 22.0.0, 22, 24 and 26 (`.github/workflows/pr-checks.yml`), and the
+requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26 and on Windows (`.github/workflows/pr-checks.yml`), and the
 tests of the fallback for Hermes in jobs of their own.
 
 ## Writing
