@@ -22,7 +22,7 @@ days and the [new days](#new-days), the tests go over the same days several time
 dates of the same months all the time. A library is only compared where its results are those of Moment.js.
 
 <!-- BENCH:perf-metrics -->
-- **Single operations**: Moment.js takes 12.1x, Day.js 6.6x, and Luxon 17.2x as long (geometric mean of 29 tests)
+- **Single operations**: Moment.js takes 12.6x, Day.js 6.8x, and Luxon 16.0x as long (geometric mean of 29 tests)
 - **Slower** in "Timezone conversion: new days, 9 days apart" (Moment.js)
 <!-- /BENCH:perf-metrics -->
 
@@ -31,11 +31,11 @@ dates of the same months all the time. A library is only compared where its resu
 <!-- BENCH:perf-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **64ms** | 628ms | 418ms | 495ms | **6.5x faster** than Day.js |
-| **Time Operations** | **57ms** | 637ms | 253ms | 1361ms | **4.4x faster** than Day.js |
-| **Timezone Conversions** | **134ms** | 1346ms | 10338ms | 2843ms | **10.1x faster** than Moment.js |
-| **Complex Operations** | **92ms** | 1320ms | 655ms | 1558ms | **7.1x faster** than Day.js |
-| **Overall** | 0.35s | 3.93s | 11.66s | 6.26s | **11.3x faster** than Moment.js |
+| **Date Creation & Formatting** | **96ms** | 1070ms | 651ms | 775ms | **6.8x faster** than Day.js |
+| **Time Operations** | **95ms** | 1100ms | 455ms | 2116ms | **4.8x faster** than Day.js |
+| **Timezone Conversions** | **248ms** | 2293ms | 22280ms | 4311ms | **9.2x faster** than Moment.js |
+| **Complex Operations** | **158ms** | 2304ms | 1034ms | 2465ms | **6.5x faster** than Day.js |
+| **Overall** | 0.60s | 6.77s | 24.42s | 9.67s | **11.3x faster** than Moment.js |
 <!-- /BENCH:perf-seq -->
 
 ### Single Operations
@@ -45,35 +45,35 @@ Microseconds per operation, over 20,000 days; `–`: the library has no such fun
 <!-- BENCH:perf-tests -->
 | Group | Test | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-------|------|---------|-----------|--------|-------|-----------------------|
-| Parsing | `YYYY-MM-DD (ISO)` | 0.13 | 2.37 | 0.29 | 1.59 | **2.3x faster** than Day.js |
-| Parsing | `YYYY-MM-DDTHH:mm:ss.SSSZ (ISO, UTC)` | 0.17 | 5.44 | 0.24 | 1.97 | **1.4x faster** than Day.js |
-| Parsing | `YYYY-MM-DD HH:mm:ss` | 0.23 | 3.96 | 1.83 | 7.67 | **7.9x faster** than Day.js |
-| Parsing | `DD.MM.YYYY` | 0.16 | 2.27 | 1.01 | 4.29 | **6.5x faster** than Day.js |
-| Parsing | `DD.MM.YYYY HH:mm:ss` | 0.23 | 3.98 | 1.83 | 7.28 | **7.8x faster** than Day.js |
-| Parsing | `DD-MM-YYYY` | 0.16 | 2.26 | 1.02 | 4.32 | **6.5x faster** than Day.js |
-| Parsing | `YYYY.MM.DD HH:mm` | 0.21 | 3.42 | 1.52 | 6.38 | **7.1x faster** than Day.js |
-| Parsing | `YYYYMMDD` | 0.15 | 1.26 | 0.91 | 3.21 | **6.1x faster** than Day.js |
-| Parsing | `YYYY-MM` | 0.14 | 2.47 | 0.82 | 3.38 | **5.7x faster** than Day.js |
-| Parsing | `HH:mm:ss` | 0.17 | 2.90 | 1.05 | 4.28 | **6.0x faster** than Day.js |
-| Parsing | `D MMMM YYYY` | 0.47 | 12.2 | 1.04 | 6.95 | **2.2x faster** than Day.js |
-| Parsing | `DD MMM YYYY` | 0.44 | 12.2 | 1.19 | 6.83 | **2.7x faster** than Day.js |
-| Parsing | `dddd, DD MMMM YYYY` | 0.54 | 21.5 | – | 10.8 | **20.0x faster** than Luxon |
-| Parsing | `MMMM YYYY` | 0.46 | 12.0 | 0.82 | 5.88 | **1.8x faster** than Day.js |
-| Creating | `from a Date` | 0.05 | 0.35 | 0.08 | 0.31 | **1.6x faster** than Day.js |
-| Creating | `from milliseconds` | 0.06 | 0.39 | 0.08 | 0.27 | **1.3x faster** than Day.js |
-| Formatting | `YYYY-MM-DD` | 0.14 | 0.85 | 1.18 | 1.08 | **6.1x faster** than Moment.js |
-| Formatting | `DD.MM.YYYY HH:mm:ss` | 0.18 | 1.17 | 1.56 | 1.60 | **6.4x faster** than Moment.js |
-| Formatting | `dddd, DD MMMM YYYY` | 0.21 | 0.96 | 1.32 | 1.62 | **4.6x faster** than Moment.js |
-| Comparing | `isBefore` | 0.17 | 0.90 | 0.69 | 0.71 | **4.1x faster** than Day.js |
-| Comparing | `difference in days` | 0.18 | 1.73 | 0.56 | 8.34 | **3.1x faster** than Day.js |
-| Comparing | `difference in months` | 0.40 | 3.96 | 5.43 | 5.55 | **9.8x faster** than Moment.js |
-| Calculating | `add 5 days` | 0.11 | 0.87 | 0.80 | 2.28 | **7.5x faster** than Day.js |
-| Calculating | `add 2 months` | 0.19 | 0.94 | 2.10 | 2.30 | **4.9x faster** than Moment.js |
-| Calculating | `start of the day` | 0.11 | 0.72 | 0.49 | 1.00 | **4.5x faster** than Day.js |
-| Calculating | `end of the month` | 0.19 | 0.69 | 0.80 | 5.22 | **3.6x faster** than Moment.js |
-| Validating | `YYYY-MM-DD (strict)` | 0.03 | 2.55 | 2.79 | 4.56 | **95.7x faster** than Moment.js |
-| Timezone conversion | `to one timezone, formatted` | 0.22 | 2.05 | 38.8 | 6.23 | **9.1x faster** than Moment.js |
-| Timezone conversion | `to 8 timezones, formatted` | 1.93 | 13.9 | 309.5 | 46.4 | **7.2x faster** than Moment.js |
+| Parsing | `YYYY-MM-DD (ISO)` | 0.23 | 4.36 | 0.51 | 2.58 | **2.2x faster** than Day.js |
+| Parsing | `YYYY-MM-DDTHH:mm:ss.SSSZ (ISO, UTC)` | 0.30 | 9.89 | 0.39 | 3.18 | **1.3x faster** than Day.js |
+| Parsing | `YYYY-MM-DD HH:mm:ss` | 0.44 | 7.13 | 3.05 | 11.8 | **7.0x faster** than Day.js |
+| Parsing | `DD.MM.YYYY` | 0.30 | 4.13 | 1.81 | 7.07 | **6.1x faster** than Day.js |
+| Parsing | `DD.MM.YYYY HH:mm:ss` | 0.45 | 7.13 | 3.09 | 11.4 | **6.9x faster** than Day.js |
+| Parsing | `DD-MM-YYYY` | 0.29 | 4.10 | 1.81 | 6.95 | **6.2x faster** than Day.js |
+| Parsing | `YYYY.MM.DD HH:mm` | 0.41 | 6.09 | 2.57 | 9.84 | **6.3x faster** than Day.js |
+| Parsing | `YYYYMMDD` | 0.28 | 2.32 | 1.62 | 5.14 | **5.8x faster** than Day.js |
+| Parsing | `YYYY-MM` | 0.27 | 4.19 | 1.51 | 5.69 | **5.6x faster** than Day.js |
+| Parsing | `HH:mm:ss` | 0.33 | 5.02 | 1.86 | 6.84 | **5.7x faster** than Day.js |
+| Parsing | `D MMMM YYYY` | 0.93 | 21.6 | 1.86 | 10.5 | **2.0x faster** than Day.js |
+| Parsing | `DD MMM YYYY` | 0.89 | 20.7 | 2.05 | 10.6 | **2.3x faster** than Day.js |
+| Parsing | `dddd, DD MMMM YYYY` | 1.00 | 38.2 | – | 16.8 | **16.8x faster** than Luxon |
+| Parsing | `MMMM YYYY` | 0.89 | 20.9 | 1.54 | 9.14 | **1.7x faster** than Day.js |
+| Creating | `from a Date` | 0.11 | 0.60 | 0.13 | 0.51 | **1.2x faster** than Day.js |
+| Creating | `from milliseconds` | 0.11 | 0.68 | 0.13 | 0.45 | **1.2x faster** than Day.js |
+| Formatting | `YYYY-MM-DD` | 0.24 | 1.59 | 1.94 | 1.78 | **6.6x faster** than Moment.js |
+| Formatting | `DD.MM.YYYY HH:mm:ss` | 0.29 | 2.14 | 2.42 | 2.49 | **7.4x faster** than Moment.js |
+| Formatting | `dddd, DD MMMM YYYY` | 0.31 | 1.78 | 2.08 | 2.68 | **5.7x faster** than Moment.js |
+| Comparing | `isBefore` | 0.26 | 1.57 | 1.16 | 1.14 | **4.3x faster** than Luxon |
+| Comparing | `difference in days` | 0.28 | 3.08 | 0.93 | 13.7 | **3.3x faster** than Day.js |
+| Comparing | `difference in months` | 0.55 | 6.89 | 9.63 | 8.89 | **12.6x faster** than Moment.js |
+| Calculating | `add 5 days` | 0.17 | 1.63 | 1.41 | 3.65 | **8.1x faster** than Day.js |
+| Calculating | `add 2 months` | 0.28 | 1.71 | 3.73 | 3.64 | **6.1x faster** than Moment.js |
+| Calculating | `start of the day` | 0.18 | 1.28 | 0.94 | 1.61 | **5.2x faster** than Day.js |
+| Calculating | `end of the month` | 0.28 | 1.23 | 1.47 | 8.44 | **4.4x faster** than Moment.js |
+| Validating | `YYYY-MM-DD (strict)` | 0.03 | 4.64 | 4.53 | 7.53 | **132.3x faster** than Day.js |
+| Timezone conversion | `to one timezone, formatted` | 0.35 | 3.51 | 87.2 | 9.41 | **10.0x faster** than Moment.js |
+| Timezone conversion | `to 8 timezones, formatted` | 2.68 | 23.9 | 705.5 | 69.8 | **8.9x faster** than Moment.js |
 <!-- /BENCH:perf-tests -->
 
 ### New Days
@@ -85,9 +85,9 @@ twice when they are nine. Then `Intl` alone is faster.
 <!-- BENCH:perf-new-days -->
 | Days | kk-date | Moment.js | Day.js | Luxon | Date / Intl | Temporal |
 |------|---------|-----------|--------|-------|-------------|----------|
-| 1 day apart | **0.63** | 2.09 | 32.9 | 6.19 | 1.05 | 1.46 |
-| 4 days apart | 1.68 | 2.14 | 32.6 | 6.12 | **1.07** | 1.48 |
-| 9 days apart | 2.56 | 2.13 | 32.6 | 6.17 | **1.07** | 1.51 |
+| 1 day apart | **0.96** | 3.59 | 75.6 | 8.99 | 1.71 | 2.07 |
+| 4 days apart | 2.76 | 3.61 | 69.9 | 9.08 | **1.73** | 2.11 |
+| 9 days apart | 4.29 | 3.60 | 70.4 | 9.09 | **1.71** | 2.10 |
 <!-- /BENCH:perf-new-days -->
 
 ### Date, Intl and Temporal
@@ -98,13 +98,13 @@ all dates; `–`: there is none.
 <!-- BENCH:perf-platform -->
 | Operation | kk-date | Date / Intl | Temporal |
 |-----------|---------|-------------|----------|
-| ISO text to milliseconds | 0.17 | **0.16** | 0.26 |
-| milliseconds to ISO text | 0.42 | **0.39** | 0.75 |
-| add 15 minutes | 0.10 | **0.04** | 0.75 |
-| add 1 month in a timezone | **0.35** | – | 1.58 |
-| format in a timezone, every 15 minutes | **0.26** | 1.04 | 1.45 |
-| format in a timezone, 60,000 dates in 55 years | **0.24** | 1.05 | 1.45 |
-| format in a timezone, 100 dates again and again | **0.08** | 1.03 | 1.44 |
+| ISO text to milliseconds | 0.30 | **0.27** | 0.34 |
+| milliseconds to ISO text | 0.64 | **0.57** | 1.16 |
+| add 15 minutes | 0.18 | **0.07** | 0.91 |
+| add 1 month in a timezone | **0.54** | – | 2.05 |
+| format in a timezone, every 15 minutes | **0.37** | 1.70 | 2.04 |
+| format in a timezone, 60,000 dates in 55 years | **0.38** | 1.72 | 2.04 |
+| format in a timezone, 100 dates again and again | **0.16** | 1.68 | 2.01 |
 <!-- /BENCH:perf-platform -->
 
 ## How It Works
@@ -159,9 +159,9 @@ again**, for example the same few dates in many rows. Looking up and storing a t
 reading it:
 
 <!-- BENCH:perf-cache -->
-- Parsing the same texts again and again: **4.1x faster** with `caching()` (0.53 µs → 0.13 µs)
-- Parsing texts that hardly ever repeat: **2.8x slower** with `caching()` (0.56 µs → 1.56 µs) — leave it off for them
-- Converting and formatting the same dates again (always cached, no setting): 0.25 µs → 0.08 µs
+- Parsing the same texts again and again: **4.5x faster** with `caching()` (1.01 µs → 0.22 µs)
+- Parsing texts that hardly ever repeat: **2.6x slower** with `caching()` (1.04 µs → 2.69 µs) — leave it off for them
+- Converting and formatting the same dates again (always cached, no setting): 0.39 µs → 0.16 µs
 <!-- /BENCH:perf-cache -->
 
 ```javascript
