@@ -186,7 +186,7 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
   `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them
   (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point.
-- A text ends where it ends: with a NUL character (`\0`) in it, and more behind that, it is invalid. At its end they are skipped.
+- A text with a NUL character (`\0`) in it and something behind that is invalid. NUL characters at the end are skipped.
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`.
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the

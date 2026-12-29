@@ -83,7 +83,9 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 - [Timezone Guide](docs/TIMEZONE-GUIDE.md): how texts are read, daylight saving time
 - [Configuration Guide](docs/CONFIGURATION-GUIDE.md): global and instance settings
 - [Performance Guide](docs/PERFORMANCE.md): all benchmarks, the first call, the optional cache
-- [Advanced Usage](docs/ADVANCED-USAGE.md): recipes, coming from moment, Day.js and Luxon
+- [Advanced Usage](docs/ADVANCED-USAGE.md): recipes
+- Migrating from [Moment.js](docs/MIGRATING-FROM-MOMENT.md), [Day.js](docs/MIGRATING-FROM-DAYJS.md) or
+  [Luxon](docs/MIGRATING-FROM-LUXON.md), and [kk-date and Temporal](docs/KK-DATE-VS-TEMPORAL.md)
 - [Changelog](CHANGELOG.md)
 
 ## Upgrading

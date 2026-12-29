@@ -113,31 +113,9 @@ test('shows how long ago a trip has left', () => {
 
 ## Coming from Other Libraries
 
-| | moment | Day.js | Luxon | kk-date |
-|---|--------|--------|-------|---------|
-| Now | `moment()` | `dayjs()` | `DateTime.now()` | `new kk_date()` |
-| Text with a format | `moment(text, 'DD.MM.YYYY')` | `dayjs(text, 'DD.MM.YYYY')` | `DateTime.fromFormat(text, 'dd.MM.yyyy')` | `new kk_date(text, 'DD.MM.YYYY')` |
-| Only dates that exist | `moment(text, format, true)` | `dayjs(text, format, true)` | always | `new kk_date(text, format, true)` |
-| Invalid text | an invalid object | an invalid object | an invalid object | throws |
-| Add | `.add(1, 'day')` | `.add(1, 'day')` | `.plus({ days: 1 })` | `.add(1, 'days')` |
-| Subtract | `.subtract(1, 'day')` | `.subtract(1, 'day')` | `.minus({ days: 1 })` | `.add(-1, 'days')` |
-| Changes the object | yes | no | no | yes (`kk_date.immutable`: no) |
-| `a` to `b` in days | `b.diff(a, 'days')` | `b.diff(a, 'day')` | `b.diff(a, 'days').days` | `a.diff(b, 'days')` |
-| Other timezone | `.tz(zone)` | `.tz(zone)` | `.setZone(zone)` | `.tz(zone)` |
-| Text in a timezone | `moment.tz(text, zone)` | `dayjs.tz(text, zone)` | `DateTime.fromISO(text, { zone })` | `new kk_date(text, { timezone: zone })` |
+What to write instead of a call, which calls give another result without an error, and how to change one file at a time:
 
-(`moment.tz` needs `moment-timezone`; Day.js needs the plugins `utc`, `timezone` and `customParseFormat`.)
-
-The constructor, the comparisons and `diff()` take the dates of these libraries as they are, so code can be moved step
-by step: `new kk_date(moment())`, `date.isBefore(dayjs())`.
-
-What to look for:
-
-- **Units are written in the plural**: `'days'`, not `'day'`.
-- **`diff()` counts the other way round**: from the instance to the argument.
-- **`isBetween()` includes both ends**; moment and Day.js exclude them.
-- **The constructor takes no language**: names are read in every one. `moment(text, format, 'tr', true)` is
-  `new kk_date(text, format, true)`.
-- **The language does not set the start of the week**: it is Sunday unless `weekStartDay` says otherwise.
-- **`get('days')` and `set('days')` are the day of the month**, not the weekday as in moment.
-- **`hh` without `A` adds AM or PM**, and the localized formats (`L`, `LT`) do not exist.
+- [Migrating from Moment.js](MIGRATING-FROM-MOMENT.md)
+- [Migrating from Day.js](MIGRATING-FROM-DAYJS.md)
+- [Migrating from Luxon](MIGRATING-FROM-LUXON.md)
+- [kk-date and Temporal](KK-DATE-VS-TEMPORAL.md)
