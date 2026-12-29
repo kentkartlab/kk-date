@@ -173,9 +173,11 @@ describe('the names Intl gives the timezones', () => {
 			['Universal Time', 'UTC'],
 			['Coordinated Universal Time', 'Atlantic/Reykjavik'],
 		]) {
-			const expected = moment.tz('2024-01-05 09:05', timezone).valueOf();
-			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`, { timezone })}`).toBe(`${name}: ${expected}`);
-			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`, { timezone: 'Asia/Kathmandu' })}`).toBe(`${name}: Invalid Date`);
+			for (const day of ['2024-01-05', '2024-07-05']) {
+				const text = `${day} 09:05 (${name})`;
+				expect(`${text}: ${read(text, { timezone })}`).toBe(`${text}: ${moment.tz(`${day} 09:05`, timezone).valueOf()}`);
+				expect(`${text}: ${read(text, { timezone: 'Asia/Kathmandu' })}`).toBe(`${text}: Invalid Date`);
+			}
 		}
 	});
 
@@ -191,6 +193,20 @@ describe('the names Intl gives the timezones', () => {
 		// Santarém has had the time of Brasilia since 2008, Fort Nelson that of the mountains since 2015
 		expect(read('1990-02-14 14:05 (Brasilia Standard Time)', { timezone: 'America/Santarem' })).toBe('Invalid Date');
 		expect(read('2009-11-07 03:00 (Mountain Standard Time)', { timezone: 'America/Fort_Nelson' })).toBe('Invalid Date');
+	});
+
+	test('one that more timezones had in the past: those that have it today count', () => {
+		for (const [name, timezone] of [
+			['Central Time', 'America/Mexico_City'],
+			['Central Time', 'Pacific/Galapagos'], // (at -06:00. Cancún had this name as well, and is at -05:00 now)
+			['hora central', 'America/Mexico_City'],
+			['Moskva vaqti', 'Europe/Moscow'],
+			['moskovsko vrijeme', 'Europe/Moscow'],
+			['hora de Moscú', 'Europe/Moscow'],
+		]) {
+			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`, { timezone })}`).toBe(`${name}: ${moment.tz('2024-01-05 09:05', timezone).valueOf()}`);
+			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`)}`).toBe(`${name}: Invalid Date`);
+		}
 	});
 
 	test('certainly a timezone, but Intl does not say which', () => {
@@ -223,7 +239,7 @@ describe('the names Intl gives the timezones', () => {
 describe('remarks that name no timezone', () => {
 	test('they are skipped', () => {
 		const remarks =
-			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|in summer time|not daylight time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|Christmas time|Wake time|End of summer time|Back to standard time|+10 MIN|+5 min|+1 DAY|DAY +1|ETA +5|+100 EUR|GATE +2|SGT Miller|IST-HKT|Tor, WEST|Go, WEST|SOLL (IST)|EST +1|Horario de verano 2024|Horario de verano del museo|horario estándar de oficina|Horari d’estiu 2024|Hora de reunión|Hora de Reunión|hora de reunió|hora de verano local|ljetno radno vrijeme|letnje računanje vremena|lokalno ljetno vrijeme|Шинэ зуны цагийн хуваарь|bertako udako ordua|وقت عادی مسابقه|د ورځې وخت|not UTC|universal|ut|Ut|TZZ|local time, not UTC|UTC offset unknown|converted from UTC|04:20 Europe/Berlin|Berlin CET|New York (EST)|+0530 IST|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
+			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|in summer time|not daylight time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|Christmas time|Wake time|End of summer time|Back to standard time|+10 MIN|+5 min|+1 DAY|DAY +1|ETA +5|+100 EUR|GATE +2|SGT Miller|IST-HKT|Gate 5, Berlin, CET|Berlin, gate, CET|Tor, WEST|Go, WEST|SOLL (IST)|EST +1|Horario de verano 2024|Horario de verano del museo|horario estándar de oficina|Horari d’estiu 2024|Hora de reunión|Hora de Reunión|hora de reunió|hora de verano local|ljetno radno vrijeme|letnje računanje vremena|lokalno ljetno vrijeme|Шинэ зуны цагийн хуваарь|bertako udako ordua|وقت عادی مسابقه|د ورځې وخت|not UTC|universal|ut|Ut|TZZ|local time, not UTC|UTC offset unknown|converted from UTC|04:20 Europe/Berlin|Berlin CET|New York (EST)|+0530 IST|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
 				'|',
 			);
 		expect(inKathmandu(remarks)).toEqual(all(remarks, SKIPPED));
@@ -406,6 +422,7 @@ describe('offsets, ids and places', () => {
 			'New York Time',
 			'São Paulo time',
 			'India Time',
+			'Egypt Time',
 			'Alaska Time',
 			'UK time',
 			'Turkey time',
@@ -488,12 +505,16 @@ describe('where they are', () => {
 			expect(`${text}: ${read(text)}`).toBe(`${text}: ${Date.UTC(2024, 0, 5, 9, 5)}`);
 		}
 		expect(read('CET, 5 January 2024 09:05', { timezone: 'Asia/Tokyo' })).toBe('Invalid Date');
+		// (the month before the clocks change, and that after it)
+		expect(read('CEST, 5 October 2024 09:05', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 9, 5, 7, 5));
+		expect(read('CET, 5 October 2024 09:05', { timezone: 'Europe/Berlin' })).toBe('Invalid Date');
+		expect(read('CET, 5 November 2024 09:05', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 10, 5, 8, 5));
 		expect(read('Friday, 5 January 2024 09:05', { timezone: 'Asia/Tokyo' })).toBe(Date.UTC(2024, 0, 5, 0, 5));
 	});
 
 	test('labels are none, also those that look like a name or an abbreviation', () => {
 		const labels =
-			'Istanbul|Due|Friday|Arrival Time|Event Time|Last login|Report time|Kalkış|Hora de Registro|Hora de Emisión|Hora de Salida|Hora del Servidor|Horario de Atención|Fecha y Hora de Registro|Hora de Início|التاريخ والوقت|وقت الوصول|تاریخ اور وقت|وقت شروع|Boshlanish vaqti|Joriy vaqt|Эхлэх цаг|Hasiera ordua|Sistemsko vrijeme|IST|SOLL/IST|CAT|Z|EST|Est|EST. DEPARTURE|WEST|WET|GST|EDT|KST|SGT Smith|MSD Sharp|TRT Haber|BKK-HKT|Wake time|Christmas time|London time|Rolex GMT|Local time (not UTC)'.split(
+			'Istanbul|Due|Friday|Arrival Time|Event Time|Last login|Report time|Kalkış|Hora de Registro|Hora de Emisión|Hora de Salida|Hora del Servidor|Horario de Atención|Fecha y Hora de Registro|Hora de Início|التاريخ والوقت|وقت الوصول|تاریخ اور وقت|وقت شروع|Boshlanish vaqti|Joriy vaqt|Эхлэх цаг|Hasiera ordua|Sistemsko vrijeme|IST|SOLL/IST|CAT|Z|EST|Est|EST. DEPARTURE|WEST|WET|GST|EDT|KST|SGT Smith|MSD Sharp|TRT Haber|BKK-HKT|Wake time|Christmas time|London time|Rolex GMT|Local time (not UTC)|Gate, CET|UTC, gate'.split(
 				'|',
 			);
 		kk_date.config({ timezone: 'Asia/Kathmandu' });
