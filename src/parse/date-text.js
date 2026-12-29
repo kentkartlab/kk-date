@@ -205,7 +205,7 @@ function milliseconds(value, length) {
  * @property {number} ms
  * @property {number|null} offset - of its timezone, in seconds; null when it has none, and for a date alone
  * (which is UTC for ECMAScript when it is written like 2024-08-23)
- * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99
+ * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99; the most of them when it is written twice
  * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds ("10:15:2024"),
  * a part of the time or the offset is missing ("10::15", "10:") or has too many digits ("10:15:001"), a fraction is not one of seconds
  * ("10:15.5"), AM or PM is behind an offset ("2:30PM-4:30PM", a range), or something is said twice and differently ("AM PM",
@@ -359,6 +359,7 @@ class LooseText {
 		if (this.saidOffset !== null && this.saidOffset !== offset) {
 			this.read.hasWrongTime = true;
 		}
+		this.read.offsetMinutes = Math.max(this.read.offsetMinutes, this.zoneMinute); // ("+0060 +01:00")
 		this.saidOffset = offset;
 	}
 
@@ -549,7 +550,6 @@ class LooseText {
 		if (this.sign !== 0) {
 			this.noteZone();
 			read.offset = this.saidOffset;
-			read.offsetMinutes = Math.max(this.zoneMinute, 0);
 		}
 		return setDate(read, this.named) && setTime(read, this.time, this.halfDay) ? read : null;
 	}
