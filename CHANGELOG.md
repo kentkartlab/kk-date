@@ -19,17 +19,19 @@ text, check this list.**
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
 - **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Eylül 10-15, 2026'` 15
-  October. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
+  October, `'mar 14.30'` (a Tuesday at half past two in Italian) 14 March 2030. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
 - **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, and `'2024-08-23 09:00-17:30'` 24 August
   02:30. Behind a date of ISO 8601, an offset some timezone has still is one (`'2024-08-23 09:00-04:00'`).
-- **A month and a year have no time**: `'14:30-23 Aug 2024'` was 2 August, `'August 2024 10:30'` the 1st. Nor are three numbers with spaces
-  around their colons a date: `'10 : 30 : 45'` was 30 October 2045.
-- **A year has two or four digits**: `'10.15.7'` was 15 October 2007. With a sign and six digits (`'-002020-01-01'`) it needs a month: `'-150000'`,
-  the amount in a table, was the year -150,000. A minus in front of four digits is not skipped: `'-2020-01-01'`, a date before Christ in Java, SQLite
-  and `format('YYYY-MM-DD')`, was in 2020 AD.
+- **A number no timezone has as its offset is none**: `'2024-08-23 10:30 +25'` was 22 August, `'2024-08-23 10:30 -4500'` 25 August. They can have up to
+  14 hours; with a `T` in front of the time, up to 23:59, as in RFC 3339.
+- **A month and a year have no time**: `'14:30-23 Aug 2024'` was 2 August, `'August 2024 10:30'` the 1st. Nor are numbers with spaces
+  around their colons a date: `'10 : 30 : 45'` was 30 October 2045, `'August 10 : 30'` 10 August 2030.
+- **A year has two or four digits**: `'10.15.7'` was 15 October 2007. With two in front, there has to be such a day: `'61.02.31'` was 3 March 1961.
+  With a sign and six digits (`'-002020-01-01'`) it needs a month: `'-150000'`, the amount in a table, was the year -150,000. A minus in front of
+  four digits is not skipped: `'-2020-01-01'`, a date before Christ in Java, SQLite and `format('YYYY-MM-DD')`, was in 2020 AD.
 - **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
   `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
   milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds: `'10:30.01'` was 10:30:10.
@@ -49,7 +51,8 @@ text, check this list.**
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning. The same in the digits
+  and words of other languages: `'2:30 (오후)'`.
 - **A timezone counts also between parentheses**, when the text has a time. It was skipped, and the text read in the global timezone.
   `'23 August 2024 10:30 (UTC)'` is UTC now. With another one the text throws, unless it is read in this timezone anyway:
   `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish and
