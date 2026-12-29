@@ -4,7 +4,7 @@
 // A remark is skipped, but not a timezone: the time would be read in another one without a word. Only where it is the one the text is
 // read in anyway, it says nothing new.
 
-const { MINUTE_MS } = require('../core/numbers');
+const { DAY_MS, MINUTE_MS } = require('../core/numbers');
 const { offsetAt, checkTimezone } = require('../timezone/offset');
 const { timezoneName } = require('../timezone/info');
 const { timezoneOfCity, timezoneOfRegion } = require('../timezone/places');
@@ -102,7 +102,7 @@ const ID_REGEX = /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|B
 const NAMES = [
 	[
 		['en'],
-		/^(?:.+ (?:standard|daylight|summer)|(?:.* )?(?:universal|greenwich mean|eastern|western|central|mountain|pacific|atlantic|european|africa|arabian|amazon|argentina|brasilia)|(?:east|west) .+) time(?!\p{L})/iu,
+		/^(?:.+ (?:standard|daylight|summer)|(?:.* )?(?:universal|greenwich mean|eastern|western|central|mountain|pacific|atlantic|european|africa|arabian|amazon|argentina|brasilia)|(?:east|west) [^,]+) time(?: zone)?(?: ?[(,/].*)?$/i,
 	],
 	[
 		['es', 'ca'],
@@ -122,8 +122,10 @@ const NAMES = [
 	[['fa'], /^(?!.*محلی).*(?:وقت|زمان هماهنگ)/],
 	[['ps'], /^(?!.*(?:محلي|ځايي)).*وخت/],
 ];
-// "London time", "Nepal Time". (The first words are only there for speed: they are no places.)
-const PLACE_AND_TIME_REGEX = /^(?!(?:Local|Start|End|Arrival|Departure|Estimated) )(\p{Lu}.*?) [Tt]ime(?: \(.*)?$/u;
+// "London time", "Nepal Time". (The first words are no places, or hardly meant as one: Easter is an island, Center in North Dakota)
+const PLACE_AND_TIME_REGEX = /^(?!(?:Local|Start|End|Arrival|Departure|Estimated|Easter|Center) time)(\p{L}.*?) time(?: \(.*)?$/iu;
+// "Turkey Standard Time": Intl has no such name
+const STANDARD_TIME_REGEX = /^(.+) standard time$/i;
 // The place in "hora de Madrid"
 const PLACE_REGEX = /^.[^\p{Lu}]*(\p{Lu}[^()]*)/u;
 // No name is as long: the longest of Intl has 63 characters (in Catalan)
@@ -134,15 +136,18 @@ const COMMENT_REGEX = /\(((?:[^()]|\([^()]*\))*)\)?/g;
 // The end of what is in front of a date: "UTC: "
 const END_REGEX = /[\s:,;-]+$/;
 
-// A name without what differs between its spellings: white space, apostrophes, signs and digits, and marks that cannot be seen
+// A name without what differs between its spellings: white space, apostrophes, signs and digits, and marks that cannot be seen. (Ruby on
+// Rails and Windows have "Eastern Time (US & Canada)")
 const plainName = (name) =>
 	name
 		.replace(/[\u200e\u200f]/g, '')
 		.replace(/[‘’ʻʼ]/g, "'")
 		.replace(/[−–](?=[\d۰-۹])/g, '-')
 		.replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+		.replace(/ \(US & Canada\)$/, '')
 		.replace(/\s+/g, ' ')
 		.trim();
+const HALF_YEAR_MS = 182 * DAY_MS;
 const STYLES = ['long', 'short', 'longGeneric', 'shortGeneric'];
 
 /**
@@ -212,9 +217,16 @@ function isOtherTimezone(name, wall, timezone) {
 		return false;
 	}
 	// "hora de Madrid" is no name of Intl
-	const place = PLACE_REGEX.exec(name);
-	const city = place === null ? undefined : timezoneOfCity(place[1]);
-	return city === undefined || offsetAt(city, instant) !== offset;
+	const other = timezoneOfCity(PLACE_REGEX.exec(name)?.[1] ?? '') ?? timezoneOfStandardTime(name, instant);
+	return other === undefined || offsetAt(other, instant) !== offset;
+}
+
+// The timezone of a place that has the same time all year: elsewhere a name with "standard" in it is none for the summer
+function timezoneOfStandardTime(name, instant) {
+	const place = STANDARD_TIME_REGEX.exec(name)?.[1];
+	const timezone = place === undefined ? undefined : timezoneOfRegion(place);
+	const isSame = timezone !== undefined && offsetAt(timezone, instant - HALF_YEAR_MS) === offsetAt(timezone, instant);
+	return isSame ? timezone : undefined;
 }
 
 /**
