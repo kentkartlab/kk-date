@@ -39,11 +39,12 @@ text, check this list.**
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
   year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
-- **A timezone counts also between parentheses and in front of the date**, when the text has a time. All of these were read in the
-  global timezone. `'23 August 2024 10:30 (UTC)'` is UTC now. The others throw: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`,
-  `'(London time)'`, `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish and similarly in eight other languages, and
-  `'UTC 2024-08-23 10:30'`. Nothing changes where the text is read in this timezone anyway, or has an offset as well. The
-  exceptions are names `Intl` does not have (`'(W. Europe Standard Time)'`): they always throw.
+- **A timezone counts also between parentheses**, when the text has a time. It was skipped, and the text read in the global timezone.
+  `'23 August 2024 10:30 (UTC)'` is UTC now. With another one the text throws, unless it is read in this timezone anyway:
+  `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish and
+  similarly in eight other languages. The same for `UTC`, `GMT`, `CET` and the like and the ids of the IANA database in front of the date:
+  `'UTC 2024-08-23 10:30'`. A name that is certainly a timezone, but none `Intl` knows, always throws (`'(W. Europe Standard Time)'`).
+  Every other remark is skipped as before, also when it could be a timezone (`'(IST)'`).
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`, and one of 60 minutes and more also in front of

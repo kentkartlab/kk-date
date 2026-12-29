@@ -198,14 +198,16 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   number of a month, have to be alone.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is what is missing outside of them:
   `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'`, `'23 August 2024 10:30 (PM)'` are invalid.
-- A timezone counts also between parentheses and in front of the date, when the text has a time. `'23 August 2024 10:30 (UTC)'`,
-  `'(GMT+3)'`, `'(+03:00)'` and `'(EST)'` are read like without parentheses. With another one, or at another place, the text is
-  invalid unless it is read in this timezone anyway: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`,
-  `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish, `'UTC 2024-08-23 10:30'`. The same for `'(+3)'`, which can be
-  a day or a delay as well.
-- What is not certainly a timezone is a remark like any other: a city or a country alone (`'(Istanbul)'`), a name `Intl` does not
-  have in Basque, Catalan, Chuvash, Croatian, English, Mongolian, Pashto, Persian, Spanish or Uzbek (`'(heure de Paris)'`), `'(ET)'`, and `'(est)'`,
-  which can be an estimate.
+- A timezone counts also between parentheses, when the text has a time. `'23 August 2024 10:30 (UTC)'`, `'(GMT+3)'`, `'(+03:00)'` and
+  `'(EST)'` are read like without parentheses. With another one the text is invalid, unless it is read in this timezone anyway:
+  `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(Central European Summer Time)'` or, as `Intl` writes it in Spanish,
+  `'(hora de verano de Europa central)'`. In front of a date the same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`, `MEZ`, `MESZ` and the ids of
+  the IANA database: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`.
+- Everything else between parentheses is skipped, also when it can be something else than a timezone: `'(Istanbul)'`, `'(IST)'` (an
+  airport), `'(est)'` (an estimate), `'(ET)'`, `'(heure de Paris)'` (`Intl` writes the names between parentheses only in Basque, Catalan,
+  Chuvash, Croatian, Mongolian, Pashto, Persian, Spanish and Uzbek; besides them, the English ones count). There are two exceptions: with
+  `'(+3)'`, a timezone, a day or a delay, the text is only read where it is no difference, and a name like `'(W. Europe Standard Time)'`, which is
+  certainly a timezone, but none that `Intl` knows, makes it invalid.
 - With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and
   sign has to belong to the date: `'Calle 2 de Mayo'` is a street, and no date.
 
