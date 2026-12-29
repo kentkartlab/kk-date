@@ -38,8 +38,9 @@ text, check this list.**
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning,
-  and `'23 August 2024 10:30 (UTC)'` at 10:30 of the global timezone.
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
+- **A timezone between parentheses behind a time counts**, as `Intl` writes it in Uzbek: `'23 August 2024 10:30 (UTC)'` was 10:30 in the global
+  timezone. With the name of a timezone in words, `'(Turkey Standard Time)'`, the text throws, unless there is an offset as well.
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.
@@ -193,6 +194,7 @@ text, check this list.**
 - `toLocaleString()` with options that have an own `"__proto__"` (from `JSON.parse`) changed the texts of all later
   calls.
 - `15 January GMT` is an instant; the timezone was ignored.
+- A `Temporal.PlainMonthDay` of another calendar than that of ISO 8601 was a day in 1972. It names no date, and throws.
 - The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
 - An ISO text with more than nine digits of a second that start with zeros was up to a second off.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.

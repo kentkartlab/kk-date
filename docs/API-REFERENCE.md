@@ -197,8 +197,10 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the
   number of a month, have to be alone.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'`, unless it is what is missing outside of them:
-  `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'`, `'23 August 2024 10:30 (PM)'` and
-  `'23 August 2024 10:30 (UTC)'` are invalid.
+  `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`, `'23 August 2024 (10:30)'`, `'23 August 2024 10:30 (PM)'` are invalid. A
+  timezone behind a time counts like one without parentheses: `'23 August 2024 10:30 (UTC)'`, `'(GMT+3)'`, `'(+03:00)'`. (`'(+1)'` is invalid, because it can be a
+  day as well. So is `'(Turkey Standard Time)'`, or `'(hora estándar de Turquía)'`, as `Intl` writes it in Spanish: a timezone, but which? `'(CET)'` is a remark
+  like any other, because it is none of the abbreviations above.)
 - With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and
   sign has to belong to the date: `'Calle 2 de Mayo'` is a street, and no date.
 
@@ -213,6 +215,7 @@ new kk_date('2024-08-23 9:5').format('HH:mm');            // '09:05'
 new kk_date('2024-08-23 10::30');                         // throws 'Invalid Date' (10:00:30 for Date)
 new kk_date('2024-08-23 10:30 +03:00 -07:00');            // throws 'Invalid Date' (Date takes the last one)
 new kk_date('2024-08-23 10:30:00 -0500 EST').toISOString(); // '2024-08-23T15:30:00.000Z'
+new kk_date('2024-08-23 10:30 (GMT+3)').toISOString();     // '2024-08-23T07:30:00.000Z'
 new kk_date('23 Aug 2024 10:30:15:123').format('SSS');    // '123'
 ```
 
