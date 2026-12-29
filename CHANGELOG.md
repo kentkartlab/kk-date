@@ -28,13 +28,18 @@ text, check this list.**
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007.
 - **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
   `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
-  milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server).
+  milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds: `'10:30.01'` was 10:30:10.
+- **A text that says something twice and differently is no date**: `'2024-08-23 10:30 +03:00 -07:00'` had the last offset, which also hid one
+  that does not exist (`'+25:00 +03:00'`), and `'10:30 AM PM'` was in the evening. The same timezone in two notations is fine, as in the
+  `'-0500 EST'` of Go.
 - **What is behind a NUL character is not dropped any more**: `'23 August\0 2024'` was in the current year, `'2024-08-23\0 10:30'` at
-  midnight. Such a text throws. NUL characters at the end are skipped as before.
+  midnight. Such a text throws. NUL characters at the end are skipped, now in every spelling (`'10:30\0'`).
+- **Two digits behind a time are no year**: `'5 January 09:05 07'` was in 2007.
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning,
+  and `'23 August 2024 10:30 (UTC)'` at 10:30 of the global timezone.
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.

@@ -79,6 +79,7 @@ const PAIRS = [
 	['2024-07-10T08:00:00.000Z', '2024-08-10T08:00:00.000Z'],
 	['1969-05-20T16:20:00.000Z', '1971-06-02T04:00:00.000Z'],
 	['2099-06-15T12:00:00.000Z', '2098-06-20T12:00:00.000Z'],
+	['2026-05-19T10:00:00.000Z', '2026-05-20T12:00:00.000Z'], // (the day before NOW)
 ];
 // The timezone of the application and those of date and other (null: that of the application)
 const SETTINGS = [
