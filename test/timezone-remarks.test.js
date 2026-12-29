@@ -215,10 +215,26 @@ describe('the names Intl gives the timezones', () => {
 describe('remarks that name no timezone', () => {
 	test('they are skipped', () => {
 		const remarks =
-			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|in summer time|not daylight time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|Christmas time|Wake time|End of summer time|Back to standard time|+10 MIN|+5 min|+1 DAY|DAY +1|ETA +5|+100 EUR|GATE +2|SGT Miller|IST-HKT|Tor, WEST|Go, WEST|SOLL (IST)|EST +1|Horario de verano 2024|Horario de verano del museo|horario estándar de oficina|Horari d’estiu 2024|Hora de reunión|Hora de Reunión|hora de reunió|hora de verano local|ljetno radno vrijeme|letnje računanje vremena|lokalno ljetno vrijeme|Шинэ зуны цагийн хуваарь|bertako udako ordua|وقت عادی مسابقه|د ورځې وخت|not UTC|local time, not UTC|UTC offset unknown|converted from UTC|04:20 Europe/Berlin|Berlin CET|New York (EST)|+0530 IST|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
+			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|in summer time|not daylight time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|Christmas time|Wake time|End of summer time|Back to standard time|+10 MIN|+5 min|+1 DAY|DAY +1|ETA +5|+100 EUR|GATE +2|SGT Miller|IST-HKT|Tor, WEST|Go, WEST|SOLL (IST)|EST +1|Horario de verano 2024|Horario de verano del museo|horario estándar de oficina|Horari d’estiu 2024|Hora de reunión|Hora de Reunión|hora de reunió|hora de verano local|ljetno radno vrijeme|letnje računanje vremena|lokalno ljetno vrijeme|Шинэ зуны цагийн хуваарь|bertako udako ordua|وقت عادی مسابقه|د ورځې وخت|not UTC|universal|ut|Ut|TZZ|local time, not UTC|UTC offset unknown|converted from UTC|04:20 Europe/Berlin|Berlin CET|New York (EST)|+0530 IST|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
 				'|',
 			);
 		expect(inKathmandu(remarks)).toEqual(all(remarks, SKIPPED));
+	});
+
+	test('ordinary words never are, except cities and countries in front of "time"', () => {
+		kk_date.config({ timezone: 'Pacific/Marquesas' });
+		const local = Date.UTC(2024, 0, 5, 18, 35);
+		const isTaken = (text) => read(text) !== local;
+		const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+		// (a second month in front of a date makes it none)
+		const months = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
+		const all3 = letters.flatMap((a) => letters.flatMap((b) => letters.map((c) => `${a}${b}${c}`)));
+		const codes = all3.filter((code) => !months.includes(code));
+		expect(codes.filter((code) => isTaken(`${code}: 2024-01-05 09:05`))).toEqual(['CET', 'EET', 'GMT', 'MEZ', 'UTC']);
+		expect(codes.filter((code) => isTaken(`2024-01-05 09:05 (${code})`)).join(' ')).toBe(
+			'ADT AST BST CDT CET CST EDT EET EST GMT GST HDT HKT HST IDT JST KST MDT MEZ MSD MSK MST NDT NST PDT PKT PST SGT SST TRT UTC WIB',
+		);
+		expect(codes.filter((code) => isTaken(`2024-01-05 09:05 (+5 ${code})`))).toEqual([]);
 	});
 
 	test('nor does a very long one', () => {

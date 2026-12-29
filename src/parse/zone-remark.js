@@ -65,6 +65,7 @@ const ABBREVIATIONS = new Map(
 		SST: -660,
 		TRT: 180,
 		TSİ: 180,
+		UT: 0,
 		WIB: 420,
 		WITA: 480,
 		МСК: 180,
@@ -85,8 +86,8 @@ const IN_FRONT = new Set(['CET', 'CEST', 'EET', 'EEST', 'MEZ', 'MESZ']);
 // (small letters are read outside of the parentheses, too, but "est" can be an estimate)
 const SMALL_US_REGEX = /^(?:[ecmp]dt|[cmp]st)$/;
 
-// "UTC", "GMT+3", "+03:00", "Z", "Coordinated Universal Time", and in Persian "+3 گرینویچ"
-const OFFSET_REGEX = /^(UTC?|GMT|Z|گرینویچ|(?:coordinated )?universal|greenwich mean)?(?: ?([+-]) ?(\d{1,2})(?::?(\d{2}))?)?(?: گرینویچ)?$/i;
+// "UTC", "GMT+3", "+03:00", "Z", and in Persian "+3 گرینویچ"
+const OFFSET_REGEX = /^(UTC|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{1,2})(?::?(\d{2}))?)?(?: گرینویچ)?$/i;
 // "Istanbul, UTC+3", "GMT+03:00 Istanbul"
 const OFFSET_AND_PLACE_REGEX = /^(?:[^\d+-]+, ?)?((?:UTC|GMT) ?[+-] ?\d{1,2}(?::?\d{2})?)(?:[ ,][^\d+-]+)?$/i;
 // No timezone is further from UTC than 14 hours: "+30" is something else
@@ -94,7 +95,7 @@ const MAX_OFFSET_MINUTES = 14 * 60;
 const ID_REGEX = /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)\/[\w+/-]+$/;
 // What can be around it: "all times UTC", "in CET", "TZ: Europe/Berlin", "Timestamp UTC", "UTC time", "CET timezone", "hora CET"
 const FRAME_REGEX =
-	/^(?:(?:tz|time ?zone):? ?|(?:all )?times?:? (?:in )?|in |(?:date|timestamp|datetime|date\/time) |hora )?(\S.*?)(?: time(?: ?zone)?)?$/i;
+	/^(?:(?:tz|time ?zone)(?:: ?| )|(?:all )?times?:? (?:in )?|in |(?:date|timestamp|datetime|date\/time) |hora )?(\S.*?)(?: time(?: ?zone)?)?$/i;
 
 // The languages in which Intl writes the names between parentheses, by their words for "time". (None of these languages has names
 // without a capital letter or one of the other words)
@@ -116,6 +117,7 @@ const MEETING_REGEX = /^(?:[Hh]ora de reuni[óo]n?|Hora de Reuni[óo]n)$/;
 // In English: "Eastern Time (US & Canada)", "US Pacific Time", "Mountain Time Zone", "London local time" -> with "Time" at the end
 const ENGLISH_REGEX = /^(?:US )?(\p{L}.*?)(?: local)? time(?: zone)?(?: \([^()]*\))?$/iu;
 const STANDARD_REGEX = /^(.+) standard$/i;
+const UNIVERSAL_REGEX = /^(?:(?:coordinated )?universal|greenwich mean)$/i;
 // "W. Europe Standard Time", "Russian Daylight Time": certainly a timezone, but Intl does not say which
 const UNKNOWN_SEASON_REGEX = /^(?!Local )(?:\p{Lu}[\p{L}.-]* )+(?:Standard|Daylight|Summer) Time$/u;
 // Cities or islands for the IANA database, but hardly meant as one. (And words that are no place: Intl need not be asked)
@@ -213,6 +215,9 @@ function isEnglishNameHere(name, here, instant) {
 	const place = ENGLISH_REGEX.exec(name)?.[1];
 	if (place === undefined || NO_PLACE_REGEX.test(place)) {
 		return null;
+	}
+	if (UNIVERSAL_REGEX.test(place)) {
+		return hasOffset(here, instant, [0]);
 	}
 	const city = timezoneOfCity(place);
 	if (city !== undefined) {
