@@ -27,6 +27,7 @@
 	},
 	"jest": {
 		"testEnvironment": "node",
+		"workerIdleMemoryLimit": "512MB",
 		"setupFilesAfterEnv": [
 			"<rootDir>/test/helpers/require-assertions.js"
 		],
