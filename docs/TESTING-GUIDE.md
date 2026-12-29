@@ -51,7 +51,8 @@ A test that passes whatever the code does hides errors.
   (`test/helpers/run-in-zone.js`), and so does what depends on its language (`LC_ALL`).
 - What depends on the current date uses fake timers. That includes every time without a date (`'14:30'`) and every date
   without a year: on some days a timezone has no midnight, or an hour twice. `pinToOrdinaryDay()` (`test/helpers/ordinary-day.js`)
-  takes a day on which no clock changes.
+  takes a day on which no clock changes. Another library can depend on it as well: `dayjs.tz()` starts with the offset of
+  today, so it reads a time that occurs twice in one way in summer and in another one in winter.
 - The settings and caches of the library stay as the test before left them. A test that needs a library nobody has
   configured loads a copy of its own (`jest.isolateModules()`).
 - Names, offsets and the list of timezones are data of the engine and differ between versions of Node.js: ask `Intl` what to

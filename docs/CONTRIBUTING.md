@@ -59,7 +59,7 @@ src/
   core/               small helpers, the messages of wrong arguments, the names of characters
   calendar/           arithmetic with years, months and days
   locale/             names of months and weekdays
-  timezone/           offsets, wall clocks (all rules for clock changes), information
+  timezone/           offsets, wall clocks (all rules for clock changes), information, names
   math/               add() and set(), periods, months, durations
   validate/           isValid()
   format/             templates, formatting, cache of formatted texts
