@@ -130,8 +130,9 @@ test('an application started from a snapshot of Node.js keeps its timers', () =>
 	const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-snapshot-')));
 	try {
 		// (a snapshot is made from one file)
+		const nameOf = (file) => `/${file.split(path.sep).join('/')}`;
 		const modules = sources.map(
-			(file) => `${JSON.stringify(path.join('/', file))}: function (exports, require, module) {${fs.readFileSync(path.join(ROOT, file), 'utf8')}\n}`,
+			(file) => `${JSON.stringify(nameOf(file))}: function (exports, require, module) {${fs.readFileSync(path.join(ROOT, file), 'utf8')}\n}`,
 		);
 		const program = `
 			const files = {${modules.join(',\n')}};
@@ -139,13 +140,13 @@ test('an application started from a snapshot of Node.js keeps its timers', () =>
 			const load = (file) => {
 				if (!loaded[file]) {
 					const module = (loaded[file] = { exports: {} });
-					const { join, dirname } = require('node:path');
+					const { join, dirname } = require('node:path').posix;
 					const find = (id) => ['', '.js', '/index.js'].map((end) => join(dirname(file), id) + end).find((name) => files[name]);
 					files[file](module.exports, (id) => (id[0] === '.' ? load(find(id)) : require(id)), module);
 				}
 				return loaded[file].exports;
 			};
-			const kk_date = load(${JSON.stringify(path.join('/', 'index.js'))});
+			const kk_date = load(${JSON.stringify(nameOf('index.js'))});
 			require('node:v8').startupSnapshot.setDeserializeMainFunction(() => {
 				const date = new kk_date('2024-08-23 10:30', { timezone: 'UTC' }).toISOString();
 				setTimeout(() => console.log(date, 'and the timer'), 1500);

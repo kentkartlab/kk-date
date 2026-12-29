@@ -574,6 +574,7 @@ test('Safari, where a kept Date never follows', () => {
 });
 
 describe('the engine has no name for the timezone of the system', () => {
+	const SHORT_NAMES = ['JST', 'PST', 'CST', 'IST', 'BST'];
 	// TZ, the fixed offset Date then has (in hours), and the timezone with this offset
 	const ON_UNIX = [
 		['', 0, 'UTC'],
@@ -588,15 +589,12 @@ describe('the engine has no name for the timezone of the system', () => {
 		['GMT-3', 3, '+03:00'],
 		['TRT-3', 3, '+03:00'],
 		// The C library does not know them and takes UTC, but Intl calls the timezone Asia/Tokyo and so on
-		['JST', 0, 'UTC'],
-		['PST', 0, 'UTC'],
-		['CST', 0, 'UTC'],
-		['IST', 0, 'UTC'],
-		['BST', 0, 'UTC'],
+		...SHORT_NAMES.map((name) => [name, 0, 'UTC']),
 	];
 	// On Windows ICU reads TZ, and not the C library: an empty one is none, "GMT-3" is behind Greenwich and not ahead of it
-	// (https://unicode-org.github.io/icu-docs/apidoc/released/icu4c/classicu_1_1TimeZone.html), and what is no name is UTC
-	const ON_WINDOWS = ON_UNIX.filter(([tz]) => tz !== '').map(([tz]) => {
+	// (https://unicode-org.github.io/icu-docs/apidoc/released/icu4c/classicu_1_1TimeZone.html), and what is no name is UTC. ("PST" is one
+	// there, with the clocks of Los Angeles)
+	const ON_WINDOWS = ON_UNIX.filter(([tz]) => tz !== '' && !SHORT_NAMES.includes(tz)).map(([tz]) => {
 		const hours = { 'GMT-3': -3, 'GMT+3': 3 }[tz] ?? 0;
 		return [tz, hours, { [-3]: '-03:00', 0: 'UTC', 3: '+03:00' }[hours]];
 	});
