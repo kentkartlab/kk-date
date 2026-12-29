@@ -1,7 +1,8 @@
 // The names format() prints (dddd, MMMM, ...) and the locale/options of the toLocale*() methods.
 
-const { boundedSet } = require('../core/bounded-set');
+const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { effectiveTimezone } = require('../core/instance');
+const { firstSpelling } = require('../timezone/offset');
 const { GREEK_REGEX, nameFormatter, monthNames, monthsAmong, weekdayNames } = require('./printed-names');
 const { resolveLocale } = require('./resolve');
 const { displayed_names, global_config } = require('../../constants');
@@ -281,7 +282,8 @@ function localeText(kk, method, locales, options = null) {
 	}
 	locale = locale ?? displayLocale(kk);
 	const values = intlOptionValues((isOnlyOptions ? locales : options) ?? NO_OPTIONS);
-	values[TIMEZONE] = values[TIMEZONE] ?? effectiveTimezone(kk);
+	const timezone = values[TIMEZONE] ?? effectiveTimezone(kk);
+	values[TIMEZONE] = typeof timezone === 'string' ? firstSpelling(timezone) : timezone;
 
 	// Texts are written with their length, so that no other language and options have the same key
 	let key = typeof locale === 'string' ? `${method} ${locale.length} ${locale}` : `${method} [${locale}]`;
@@ -316,7 +318,7 @@ function localeText(kk, method, locales, options = null) {
 			return kk.date[method](locale, given); // throws the error of Date
 		}
 		if (isKept) {
-			boundedSet(localeFormatters, key, formatter);
+			boundedSet(localeFormatters, key, formatter, TIMEZONE_CACHE_LIMIT);
 		}
 	}
 	return formatter.format(kk.date);

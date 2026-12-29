@@ -62,7 +62,7 @@ describe('no formatter is created twice', () => {
 
 // A list of the time in every timezone, with the names Intl knows besides those it lists: with more names than the maps had room for (500), every
 // call asked again, 50 times as slow
-test('the names of all timezones are kept at the same time', () => {
+describe('the names of all timezones', () => {
 	const names = moment.tz.names().filter((name) => {
 		try {
 			return kk_date.checkTimezone(name);
@@ -70,14 +70,36 @@ test('the names of all timezones are kept at the same time', () => {
 			return false;
 		}
 	});
-	expect(names.length).toBeGreaterThan(560);
-	const [first, second] = counted(
-		`const names = ${JSON.stringify(names)}; const list = () => names.map((timezone) => new kk_date(1724407200000).tz(timezone).format('HH:mm z'));
-		const run = (minute) => createdBy(() => names.forEach((timezone) => new kk_date(1724407200000 + minute * 60000).tz(timezone).format('HH:mm z')));
-		return [run(0), run(1)];`,
-	);
-	expect(first).toBeGreaterThan(names.length);
-	expect(second).toBe(0);
+
+	test.each(['HH:mm', 'HH:mm Z', 'HH:mm z', 'HH:mm zzz'])('are kept at the same time (%s)', (template) => {
+		expect(names.length).toBeGreaterThan(560);
+		const [first, second] = counted(
+			`const names = ${JSON.stringify(names)};
+			const run = (minute) => createdBy(() => names.forEach((timezone) => new kk_date(1724407200000 + minute * 60000).tz(timezone).format('${template}')));
+			return [run(0), run(1)];`,
+		);
+		expect(first).toBeGreaterThanOrEqual(names.length);
+		expect(second).toBe(0);
+	});
+
+	// A server that takes the timezone of its visitors: V8 does not see the memory of a formatter, and the process grew until it was ended
+	test('in another spelling they need nothing new', () => {
+		const [first, others, texts] = counted(
+			`const names = ${JSON.stringify(names)};
+			const run = (spell) => names.map((timezone) => {
+				const date = new kk_date(1724407200000).tz(spell(timezone));
+				return [date.format('HH:mm Z z zzz'), date.toLocaleString('de'), date.isDST(), kk_date.getTimezoneOffset(spell(timezone))].join();
+			});
+			let as_usual, small, capital;
+			return [
+				createdBy(() => { as_usual = run((name) => name); }),
+				createdBy(() => { small = run((name) => name.toLowerCase()); capital = run((name) => name.toUpperCase()); }),
+				as_usual.every((text, i) => text === small[i] && text === capital[i]),
+			];`,
+		);
+		expect(first).toBeGreaterThan(3 * names.length);
+		expect([others, texts]).toEqual([0, true]);
+	});
 });
 
 describe('toLocale…String() gives what the methods of Date give', () => {

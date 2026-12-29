@@ -1,11 +1,11 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
-const { boundedSet } = require('../core/bounded-set');
+const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
 const { presentDate, presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
-const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');
+const { getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
 const { daylightException } = require('./daylight-exceptions');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
@@ -212,11 +212,12 @@ function isRepeated(timezone, ms, offset, direction) {
  * @returns {string}
  */
 function abbreviationAt(timezone, date) {
-	let formatter = timezone_abbreviation_cache.get(timezone);
+	const first = firstSpelling(timezone);
+	let formatter = timezone_abbreviation_cache.get(first);
 	if (formatter === undefined) {
 		// the narrow weekday instead of the date Intl would add: the shortest text is the fastest
 		formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'short', weekday: 'narrow' });
-		boundedSet(timezone_abbreviation_cache, timezone, formatter);
+		boundedSet(timezone_abbreviation_cache, first, formatter, TIMEZONE_CACHE_LIMIT);
 	}
 	const { format } = formatter;
 	if (typeof format === 'function') {
@@ -363,12 +364,12 @@ function printedName(formatter, date) {
 function timezoneName(locale, timezone, style, date) {
 	try {
 		checkTimezone(timezone);
-		const cacheKey = `${locale}_${timezone}_${style}`;
+		const cacheKey = `${locale}_${firstSpelling(timezone)}_${style}`;
 		let formatter = timezone_long_name_cache.get(cacheKey);
 		if (formatter === undefined) {
 			// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
 			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: style, calendar: 'gregory' });
-			boundedSet(timezone_long_name_cache, cacheKey, formatter);
+			boundedSet(timezone_long_name_cache, cacheKey, formatter, TIMEZONE_CACHE_LIMIT);
 		}
 		return printedName(formatter, date);
 	} catch {

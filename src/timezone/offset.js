@@ -2,7 +2,7 @@
 
 const { presentDate } = require('../core/now');
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
-const { boundedSet } = require('../core/bounded-set');
+const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
 const { daysFromCivil } = require('../calendar/fields');
 const { system, UTC_ZONE_NAMES } = require('./system');
@@ -153,6 +153,18 @@ function boundedTimezoneCacheSet(key, value) {
 
 const OFFSET_REGEX = /^([+-])(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/;
 
+// How the timezones that exist were spelt first, by their id in small letters. (As many as there are, so it has no limit of its own)
+const firstSpellings = new Map();
+
+/**
+ * Intl reads "europe/BERLIN", too. One formatter for each spelling would be thousands for a server that takes the timezone of its visitors, and
+ * V8 does not see how large they are: the process grew until it was ended.
+ *
+ * @param {string} timezone
+ * @returns {string} the spelling the formatters of this timezone are kept for
+ */
+const firstSpelling = (timezone) => firstSpellings.get(timezone.toLowerCase()) ?? timezone;
+
 /**
  * @param {string} timezone
  * @returns {Intl.DateTimeFormat|null} null when the engine has no longOffset
@@ -160,6 +172,10 @@ const OFFSET_REGEX = /^([+-])(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/;
 function longOffsetFormatter(timezone) {
 	let formatter = long_timezone_cache.get(timezone);
 	if (formatter === undefined) {
+		const first = firstSpelling(timezone);
+		if (first !== timezone) {
+			return longOffsetFormatter(first);
+		}
 		try {
 			formatter = new Intl.DateTimeFormat('en-US', {
 				timeZone: timezone,
@@ -169,7 +185,7 @@ function longOffsetFormatter(timezone) {
 		} catch {
 			formatter = null; // longOffset is not supported: do not ask again
 		}
-		boundedSet(long_timezone_cache, timezone, formatter);
+		boundedSet(long_timezone_cache, timezone, formatter, TIMEZONE_CACHE_LIMIT);
 	}
 	return formatter;
 }
@@ -271,7 +287,8 @@ function getTimezoneOffsetFallback(timezone, date) {
 		date = new Date(date.getTime() - CYCLE_MS);
 	}
 	try {
-		let formatter = fallback_formatters.get(timezone);
+		const first = firstSpelling(timezone);
+		let formatter = fallback_formatters.get(first);
 		if (formatter === undefined) {
 			formatter = new Intl.DateTimeFormat('en-CA', {
 				timeZone: timezone,
@@ -283,7 +300,7 @@ function getTimezoneOffsetFallback(timezone, date) {
 				second: '2-digit',
 				hour12: false,
 			});
-			boundedSet(fallback_formatters, timezone, formatter);
+			boundedSet(fallback_formatters, first, formatter, TIMEZONE_CACHE_LIMIT);
 		}
 
 		const parts = formatter.formatToParts(date);
@@ -332,9 +349,13 @@ function checkTimezone(timezone) {
 		if (timezone_check_cache.has(timezone)) {
 			return true;
 		}
-		// Test if timezone is valid by trying to format a date
-		const text = new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
-		boundedSet(timezone_check_cache, timezone, text !== '');
+		const id = timezone.toLowerCase();
+		if (!firstSpellings.has(id)) {
+			// Test if timezone is valid by trying to format a date
+			new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
+			firstSpellings.set(id, timezone);
+		}
+		boundedSet(timezone_check_cache, timezone, true, TIMEZONE_CACHE_LIMIT);
 		return true;
 	} catch {
 		throw new Error(`Invalid timezone: ${timezone}`);
@@ -403,4 +424,4 @@ function isSystemZone(timezone) {
 	return (timezone || system.timezone) === system.dateTimezone && !system.isUtc;
 }
 
-module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };
+module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };

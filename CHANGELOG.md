@@ -272,6 +272,9 @@ text, check this list.**
   is `diff()` in months and years.
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time
   or less, also for several timezones in turn.
+- A list of the time in all 600 names of timezones takes 1 ms instead of 100 from the second time on: more was forgotten than kept.
+- **Other spellings of a timezone need no memory of their own** (`'europe/BERLIN'`). A server that took the timezone of its visitors as it was
+  given grew by 30 KB for each new spelling, and was ended when its memory was used up.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - Loading kk-date takes a fifth longer than before (31 ms instead of 26 on the same computer), as there is more to load: the
   package has 164 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
