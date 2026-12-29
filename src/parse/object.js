@@ -78,6 +78,9 @@ function readConvertible(value) {
 		return text;
 	}
 	const date = timeOfDate(call(value, 'toDate')) ?? timeOfDate(call(value, 'valueOf'));
+	if (date === undefined && `${call(value, 'toArray')}` === text) {
+		throw new TypeError('A list is no date'); // (a message of Protocol Buffers: a Duration of 3600 seconds has the text "3600")
+	}
 	const time = date ?? numberOf(value);
 	if (date === undefined && Number.isNaN(time)) {
 		return text;

@@ -22,7 +22,7 @@ const { system, followSystemTimezone, onSystemTimezoneChange } = require('./time
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
 const { monthDiff, durationMonths } = require('./math/months');
-const { addCalendarUnits, withUnit, calendarSteps } = require('./math/units');
+const { addCalendarUnits, exactProduct, withUnit, calendarSteps } = require('./math/units');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
@@ -87,7 +87,7 @@ class KkDate {
 		const choosesInstant = ownTimezone !== undefined || disambiguation !== 'compatible';
 		let wall = Number.NaN;
 		if (params.length === 0) {
-			this.date = new Date();
+			this.date = new Date(Date.now()); // (a test can have replaced this function alone, which "today" and fromNow() ask as well)
 			this.detected_format = 'now';
 		} else if (input !== null) {
 			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, choosesInstant);
@@ -400,7 +400,7 @@ class KkDate {
 		if (elapsed !== undefined) {
 			// Elapsed-time units are absolute durations, like moment: one hour is 3,600,000 ms even
 			// across a DST transition, and fractional amounts are exact (1.5 hours = 90 minutes).
-			return moveTo(this, new Date(this.date.getTime() + amount * elapsed));
+			return moveTo(this, new Date(this.date.getTime() + exactProduct(amount, elapsed)));
 		}
 
 		// Calendar units move the wall clock in this instance's timezone. A fraction that rounds to nothing (add(0.4, 'days')) leaves

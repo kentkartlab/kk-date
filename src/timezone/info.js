@@ -31,19 +31,28 @@ function getTimezoneInfo(timezone, date = new Date()) {
 	}
 }
 
-function offsetsInDaylightTime(timezone, date, offset) {
-	// The nearest standard time that is lower, for up to ten years. (The clocks do not show one that began together with the daylight time)
+// The nearest standard time that is lower than the daylight time in force at `ms`, for up to ten years back (-1) or ahead (1)
+function nearestStandardOffset(timezone, ms, offset, direction) {
 	for (let days = 30; days < 3660; days += 30) {
-		for (const ms of [date.getTime() - days * DAY_MS, date.getTime() + days * DAY_MS]) {
-			if (Math.abs(ms) <= MAX_DATE_MS) {
-				const lower = zoneOffsetMs(timezone, ms);
-				if (lower < offset && !isDaylightOffset(timezone, ms, lower)) {
-					return { standardOffset: lower, daylightOffset: offset };
-				}
-			}
+		const other = ms + direction * days * DAY_MS;
+		if (Math.abs(other) > MAX_DATE_MS) {
+			break;
+		}
+		const lower = zoneOffsetMs(timezone, other);
+		if (lower < offset && !isDaylightOffset(timezone, other, lower)) {
+			return lower;
 		}
 	}
-	return { standardOffset: offset, daylightOffset: offset };
+	return Number.NEGATIVE_INFINITY;
+}
+
+function offsetsInDaylightTime(timezone, date, offset) {
+	// When there was another one before than there is behind it, the daylight time belongs to the higher one: Samoa was 11 hours behind UTC
+	// until it moved across the date line in the summer of 2011, and is 13 hours ahead since. (The clocks do not show one that began
+	// together with the daylight time)
+	const [before, behind] = [-1, 1].map((direction) => nearestStandardOffset(timezone, date.getTime(), offset, direction));
+	const standardOffset = Math.max(before, behind);
+	return { standardOffset: Number.isFinite(standardOffset) ? standardOffset : offset, daylightOffset: offset };
 }
 
 function offsetsInStandardTime(timezone, date, offset) {

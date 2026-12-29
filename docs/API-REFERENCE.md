@@ -91,7 +91,7 @@ A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `+03`, `GMT`, `EST`, 
 other input is a wall clock, which is read in the global timezone or in that of the [options](#options): texts, and
 `Temporal.PlainDateTime`, `PlainDate`, `PlainYearMonth` and `PlainTime`.
 
-The dates of moment, Day.js and Luxon and the timestamps of Firestore and Protocol Buffers are instants, too, to the
+The dates of moment, Day.js and Luxon and the timestamps of Firestore and Protocol Buffers (`google-protobuf`) are instants, too, to the
 millisecond: every object whose `toDate()` or `valueOf()` gives a `Date`, or whose `valueOf()` is the number of
 milliseconds of the instant its text names. An object whose text is a date without a timezone, such as a `LocalDate`,
 is a wall clock like this text. Other objects are read by their text. Lists (`[2024, 7, 23]` is a day in August for
@@ -512,7 +512,8 @@ round). Units are those of `add()`. The result is cut off to a whole number unle
 Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks, months,
 quarters and years whole calendar months; the time of day counts. As in moment, months are counted from the date with the later
 day of the month: from 29 February 12:00 to 31 March 11:00 it is no whole month, because one before the end is 29 February
-11:00. (Luxon and Temporal count from the first date, and there it is one.)
+11:00. (Luxon and Temporal count from the first date, and there it is one.) A month that would end at a time the clocks skip is over when they
+show the time behind the gap.
 
 ```javascript
 const date = new kk_date('2024-08-23');
@@ -610,6 +611,11 @@ The `Date` of the instance itself, not a copy (a copy in `kk_date.immutable`).
 ```javascript
 new kk_date('2024-08-23T10:00:00Z').getDate().toISOString(); // '2024-08-23T10:00:00.000Z'
 ```
+
+**Databases** get this `Date`, and never the instance itself (as with Moment.js and Day.js). The drivers do not know it: those of PostgreSQL send its
+JSON, the time in UTC, and a column of the type `date` or `timestamp` then has another day without an error; that of MongoDB stores an object
+that is no date, and finds nothing with it. A column that has only a day gets the text, `date.format('YYYY-MM-DD')`: a `Date` is that day only in the
+timezone of the process.
 
 #### `toTemporalInstant()`
 

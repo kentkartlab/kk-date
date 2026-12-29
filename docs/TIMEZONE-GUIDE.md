@@ -145,7 +145,8 @@ For all timezones and all days from 1900 to 2026 the answer is that of the IANA 
 decisions have led to the same offsets (Russia in 1991, Cuba from 2004 to 2006, Antarctic stations): kk-date has a list of them. Two
 things are a matter of definition:
 
-- In Ireland and Namibia it is daylight saving time in summer, although the law calls or called winter the exception.
+- In Ireland and Namibia it is daylight saving time in summer, although the law calls or called winter the exception. The same in Prague
+  and Bratislava in the winter of 1946/47, when their clocks went back by an hour.
 - The hour less that Morocco had in Ramadan from 2018 to 2026 is none, nor is the rest of the year.
 
 What will be decided after that is concluded from the offsets alone, until a new version of kk-date has it in its list: where the clocks

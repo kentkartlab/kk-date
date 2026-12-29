@@ -1,5 +1,6 @@
-const { describe, test, expect } = require('@jest/globals');
+const { describe, test, expect, afterEach } = require('@jest/globals');
 const moment = require('moment-timezone');
+const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
 const { zonesWithShortPeriods } = require('../constants');
 
@@ -63,5 +64,26 @@ describe('the day of a text with a month name and a time', () => {
 		);
 		expect(forwards).toEqual(expected);
 		expect(backwards).toEqual(expected);
+	});
+});
+
+describe('a test that has replaced Date.now() alone', () => {
+	// like moment and Luxon, which ask it for the present time
+	const NOW = Date.UTC(2020, 0, 2, 12);
+	afterEach(() => {
+		jest.restoreAllMocks();
+	});
+
+	test('has one present time everywhere', () => {
+		jest.spyOn(Date, 'now').mockReturnValue(NOW);
+		const options = { timezone: 'UTC' };
+		expect(new kk_date().getTime()).toBe(NOW);
+		expect(new kk_date.immutable().getTime()).toBe(NOW);
+		expect(new kk_date('14:30', options).toISOString()).toBe('2020-01-02T14:30:00.000Z');
+		expect(new kk_date('5 March', options).toISOString()).toBe('2020-03-05T00:00:00.000Z');
+		expect(new kk_date('2020-01-02T11:00:00Z').fromNow()).toBe('1 hour ago');
+		expect(new kk_date().fromNow()).toBe(new kk_date(new Date(NOW)).fromNow());
+		Date.now.mockReturnValue(NOW + 86400000);
+		expect(new kk_date().toISOString()).toBe('2020-01-03T12:00:00.000Z');
 	});
 });

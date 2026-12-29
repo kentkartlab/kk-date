@@ -433,6 +433,28 @@ describe('add() amounts', () => {
 		expect(new kk_date('2024-01-15 10:00:00').add(-1.5, 'hours').format('HH:mm')).toBe('08:30');
 	});
 
+	// 1.15 * 3600000 is 4139999.9999999995 for the processor. The sum of a date of today has no place for such a small part, but that of
+	// 1 January 1970 has, and lost a millisecond: 01:08. The expected values are calculated with whole numbers.
+	test('also next to 1 January 1970, where they are exact to the last digit', () => {
+		const units = { hours: 3600000, minutes: 60000, seconds: 1000 };
+		const wrong = [];
+		for (const [unit, length] of Object.entries(units)) {
+			for (let hundredths = 1; hundredths <= 6000; hundredths++) {
+				const expected = (hundredths * length) / 100; // (a whole number)
+				for (const sign of [1, -1]) {
+					for (const base of [0, 3600000, Date.UTC(2024, 0, 15, 10)]) {
+						const result = new kk_date(new Date(base)).add((sign * hundredths) / 100, unit).getTime();
+						if (result !== base + sign * expected) {
+							wrong.push(`${base} ${(sign * hundredths) / 100} ${unit}: ${result - base}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect([1.15, 0.29, 2.05, 4.6, 8.2].map((hours) => new kk_date(0).add(hours, 'hours').format('HH:mm'))).toEqual(['01:09', '00:17', '02:03', '04:36', '08:12']);
+	});
+
 	test('calendar units round half away from zero like moment (weeks/years via days/months)', () => {
 		expect(new kk_date('2024-01-15').add(1.5, 'days').format('YYYY-MM-DD')).toBe('2024-01-17');
 		expect(new kk_date('2024-01-15').add(0.4, 'days').format('YYYY-MM-DD')).toBe('2024-01-15');

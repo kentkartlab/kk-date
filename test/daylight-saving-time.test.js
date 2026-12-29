@@ -56,6 +56,14 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['America/Jamaica', '1974-07-15', true, -5, -4],
 		['America/New_York', '1974-12-15', false, -5, -4],
 		['America/Havana', '2004-12-15', true, -5, -4],
+		// another standard time before the daylight time than behind it (the values of java.time): Samoa moved across the date line
+		['Pacific/Apia', '2011-12-31', true, 13, 14],
+		['Pacific/Apia', '2012-01-01', true, 13, 14],
+		['America/Bahia_Banderas', '2010-06-01', true, -6, -5],
+		['America/Indiana/Winamac', '2007-05-01', true, -5, -4],
+		['Europe/Simferopol', '1994-06-01', true, 3, 4],
+		['America/Cancun', '1998-07-30', true, -5, -4],
+		['America/Juneau', '1983-09-15', true, -8, -7],
 		// every year: north and south, half an hour, two hours, over the turn of the year, over a skipped day
 		['America/New_York', '2024-01-15', false, -5, -4],
 		['America/New_York', '2024-07-15', true, -5, -4],

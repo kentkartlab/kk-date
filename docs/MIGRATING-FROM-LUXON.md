@@ -110,7 +110,7 @@ new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
 | `toJSON()`, `JSON.stringify()` | ISO 8601 with the offset | in UTC, like `Date` |
 | `toLocaleString()` without arguments | the date | date and time: write `toLocaleDateString()` |
 | `toLocaleString(options, { locale })` | in this language | the second argument is ignored: write `toLocaleString(locale, options)` |
-| What the MongoDB driver stores | a date, by `toBSON()` | an object: give databases `date.getDate()` |
+| What the MongoDB driver stores | a date, by `toBSON()` | an object: give databases `date.getDate()`, and a column that has only a day `date.format('YYYY-MM-DD')` |
 
 **Numbers and rounding:**
 
@@ -362,7 +362,8 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 - [ ] All tokens are changed, above all `dd`, `d`, `ZZ` and text in quotes.
 - [ ] Every format of the constructor is a predefined one.
 - [ ] Every place that asked `isValid` asks `kk_date.isValid()`, or catches the error.
-- [ ] Nothing prints `${date}`, databases get `getDate()`, and whoever reads the JSON accepts `Z` instead of an offset.
+- [ ] Nothing prints `${date}`, databases get `getDate()`, or `format('YYYY-MM-DD')` for a column that has only a day, and whoever reads the JSON
+  accepts `Z` instead of an offset.
 - [ ] No duration is added for days, months or years.
 - [ ] Small and negative numbers are given as a `Date`.
 - [ ] Tests run in two timezones, with days on which the clocks change.

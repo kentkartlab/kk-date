@@ -219,6 +219,32 @@ describe('objects are recognized by what they can do', () => {
 });
 
 describe('what is no date', () => {
+	// The messages of Protocol Buffers (google-protobuf) have the text of the list of their fields: "3600" for a Duration of an hour
+	test('a message whose text is a list, also when it looks like a year', () => {
+		class Message {
+			constructor(fields) {
+				this.fields = fields;
+			}
+			toArray() {
+				return this.fields;
+			}
+			toString() {
+				return this.toArray().toString();
+			}
+		}
+		for (const fields of [[3600], [2024], [20240823], [1724407200], [3600, 500000000], [2024, 8, 23], []]) {
+			expect(() => new kk_date(new Message(fields))).toThrow(/^Invalid Date$/);
+			expect(() => new kk_date(0).isBefore(new Message(fields))).toThrow(/^Invalid Date$/);
+		}
+		class Timestamp extends Message {
+			toDate() {
+				return new Date(this.fields[0] * 1000);
+			}
+		}
+		expect(new kk_date(new Timestamp([1724407200])).getTime()).toBe(1724407200000);
+		expect(new kk_date(moment(MS)).getTime()).toBe(MS); // (it has a toArray(), too)
+	});
+
 	const revoked = () => {
 		const { proxy, revoke } = Proxy.revocable({}, {});
 		revoke();

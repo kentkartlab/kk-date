@@ -215,6 +215,12 @@ text, check this list.**
   kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
   In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
   `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
+- `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
+  `new kk_date(0).add(1.15, 'hours')` is 01:09.
+- The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Samoa in December 2011 it is
+  +13 and was -11 in this version, in Bahía de Banderas in 2010 -6 and was -7.
+- `new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`: a test that has replaced only this function had two present times.
+- A `Duration` of Protocol Buffers with 1,000 to 9,999 seconds was a year; it throws, like every list.
 - With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:
   `'2024 Jan 3'` is 3 June in Sesotho.
 - **React Native on Android: dates before 15 October 1582 had an instant that was 5 to 10 days off** in every timezone but UTC, more in the first
