@@ -116,7 +116,8 @@ describe('numeric inputs outside the templates follow the engine', () => {
 				const lacksNumber = /:(?! ?\d)|:\d+[-+]:/.test(trimmed);
 				const hasTwoZones = /Z.*[-+]\d\d:/.test(trimmed);
 				const own = madeUp || monthFirst || lacksDay || lacksNumber || hasTwoZones ? Number.NaN : engine.getTime();
-				const expected = isOtherIso ? temporalTime(trimmed) : own;
+				// (with a space in front of the offset, "12:13:14.15 Z", moment reads it, and Temporal does not)
+				const expected = isOtherIso ? temporalTime(trimmed.replace(/ (?=(?:Z|[-+]\d\d:\d\d)$)/, '')) : own;
 				let actual = Number.NaN;
 				try {
 					actual = new kk_date(text).getTime();

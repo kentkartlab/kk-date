@@ -38,7 +38,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, hasOffsetInComment } = require('./spellings');
+const { otherSpelling, withoutT, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords } = require('./word-order');
@@ -565,8 +565,13 @@ function parseLocalIso(kk, text) {
 	const read = readDateText(text);
 	if (read?.iso && !goesOnBehindNul(text)) {
 		assignDate(kk, text, read);
-	} else {
+		return;
+	}
+	const other = withoutT(text);
+	if (other === null) {
 		kk.date = new Date(Number.NaN);
+	} else {
+		parseStringInput(kk, other);
 	}
 }
 

@@ -25,7 +25,9 @@ text, check this list.**
   amount `'1250.10'` was 1 October 1250.
 - **A month and a year have no time, and a range of times is none with an offset**: `'14:30-23 Aug 2024'` was 2 August,
   `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was 19:00 UTC.
-- **A year has two or four digits**: `'10.15.7'` was 15 October 2007.
+- **A year has two or four digits**: `'10.15.7'` was 15 October 2007. With a sign and six digits (`'-002020-01-01'`) it needs a month: `'-150000'`,
+  the amount in a table, was the year -150,000. A minus in front of four digits is not skipped: `'-2020-01-01'`, a date before Christ in Java, SQLite
+  and `format('YYYY-MM-DD')`, was in 2020 AD.
 - **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
   `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
   milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds: `'10:30.01'` was 10:30:10.
@@ -120,8 +122,8 @@ text, check this list.**
   unless it is strict.
 - **ISO 8601**: without separators (`'20240823T103000Z'`, as in iCalendar), weeks (`'2024-W34-5'`), days of the year
   with a time (`'2024-236T10:30'`), hours alone, offsets of hours (`+03`) or with seconds, a comma as the decimal sign
-  (`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal). What does not
-  exist does not roll over in these notations.
+  (`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal), and a space in front of the
+  timezone (`'2024-08-23T10:30:00 UTC'`, as in Moment.js). What does not exist does not roll over in these notations.
 - **Dates with the name of their timezone** (RFC 9557), as `Temporal.ZonedDateTime` and java.time write them:
   `'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`. An offset the timezone does not have then is invalid. Without an
   offset it is the wall clock there, and `disambiguation` applies.

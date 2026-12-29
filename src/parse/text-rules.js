@@ -2,7 +2,7 @@
 // takes every word that starts like an English month for it, skips words and signs, and fills in whatever is missing.
 
 const { isDigitCode } = require('../core/digits');
-const { SPACE, OPENING, CLOSING, SLASH, UPPER_A } = require('../core/characters');
+const { SPACE, OPENING, CLOSING, SLASH, DASH, UPPER_A } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
@@ -391,11 +391,11 @@ function hasOtherTimezone(front, read, source) {
  * day, 'day' for one and a year with an apostrophe; 'date' when it names none, or none that can be trusted
  */
 function missingInText(text, read) {
-	if (read.iso) {
-		return null;
-	}
 	const { month, start, numbers, lengths, months, monthIndex, monthStart, monthLength } = read;
 	const count = numbers.length;
+	if (read.iso) {
+		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
+	}
 	const first = numbers[0];
 	if (months === 0 && count < 3) {
 		return isYearOrMonth(text, read) ? null : 'date';
@@ -418,6 +418,9 @@ function missingInText(text, read) {
 	const isDay = first >= 1 && first <= 31;
 	const isPart = count === 1;
 	const yearIndex = isPart ? (lengths[0] > 2 ? 0 : -1) : isDay ? count - 1 : 0;
+	if (yearIndex === 0 && start === 1 && text.charCodeAt(0) === DASH) {
+		return 'date'; // "-2020-01-01" is before Christ: java.time, SQLite and format() write it like that
+	}
 	for (let i = 0; i < count; i++) {
 		const length = lengths[i];
 		if (i === yearIndex ? length !== 2 && (length !== 4 || numbers[i] < 100) && !DATE_OUTPUT_REGEX.test(text) : length > 2) {

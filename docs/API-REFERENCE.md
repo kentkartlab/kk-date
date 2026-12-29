@@ -111,6 +111,7 @@ format is given.
 |----------|----------|---|
 | Without separators | `20240823T103000Z`, `20240823T1030`, `20240823 10:30:00` | iCalendar, AWS, SQL Server. Behind a space, the time needs its colons |
 | Hours alone | `2024-08-23T10`, `2024-08-23T10:30+03` | |
+| A space in front of the timezone | `2024-08-23T10:30:00 UTC`, `2024-08-23T10:30:00 +03:00` | As Moment.js reads them |
 | Fractions of a second | `2024-08-23T10:30:00.123456789Z`, `2024-08-23 10:30:00,123` | Any number of digits; those after the milliseconds are cut off |
 | Weeks | `2024-W34-5`, `2024W345`, `2024-W34` | ISO weeks (Monday is 1). A week alone is its Monday |
 | Days of the year | `2024-236T10:30`, `2024236T1030` | Only with a time: `2024-236` alone is invalid, because the numbers of orders and invoices look like it |
@@ -119,7 +120,7 @@ format is given.
 | With the name of the timezone | `2024-08-23T10:30:00+03:00[Europe/Istanbul]` | RFC 9557: `Temporal.ZonedDateTime`, java.time |
 | Logs of web servers | `23/Aug/2024:10:30:00 +0300` | Apache, nginx |
 | Photos | `2024:08:23 10:30:00` | Exif |
-| Certificates, LDAP | `20240823103000Z` | GeneralizedTime |
+| Certificates, LDAP | `20240823103000Z`, `202408231030Z` | GeneralizedTime |
 
 A week alone is only read in the years 1700 to 2199, like most formats.
 
@@ -189,7 +190,9 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'`, one timezone in two notations;
   `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
-- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below.
+- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below. A minus in front of a year
+  does stand for something: `'-2020-01-01'` is a date before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`,
+  writes such years with a sign and six digits: `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`.
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
