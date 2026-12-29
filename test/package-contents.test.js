@@ -25,22 +25,18 @@ function loadedFiles(root) {
 
 beforeAll(() => {
 	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-pack-')));
-	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', directory], {
+	// (npm is a script on Windows, which only a shell starts, and a shell would divide a path with a space)
+	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
 		cwd: ROOT,
 		encoding: 'utf8',
+		env: { ...process.env, npm_config_pack_destination: directory },
+		shell: process.platform === 'win32',
 		stdio: ['ignore', 'pipe', 'ignore'],
 	});
 	const report = Object.values(JSON.parse(output))[0];
 	packed = report.files.map((file) => file.path).sort();
-	execFileSync('tar', [
-		'-xzf',
-		path.join(
-			directory,
-			fs.readdirSync(directory).find((name) => name.endsWith('.tgz')),
-		),
-		'-C',
-		directory,
-	]);
+	// (without a path: for some versions of tar, what stands in front of a colon is the name of another computer)
+	execFileSync('tar', ['-xzf', fs.readdirSync(directory).find((name) => name.endsWith('.tgz'))], { cwd: directory });
 	installed = path.join(directory, 'package');
 }, 60000);
 
@@ -120,7 +116,7 @@ describe('the npm package', () => {
 	test('can be imported by its name, from an ES module and from CommonJS', () => {
 		const project = path.join(directory, 'project');
 		fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
-		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'dir');
+		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'junction'); // (the kind that needs no rights on Windows)
 		const show = `console.log(JSON.stringify([kk_date.isValid('2024-08-23', 'YYYY-MM-DD'), new kk_date(0).toISOString(), new immutable(0).add(1, 'days').toISOString()]));`;
 		const files = {
 			'module.mjs': `import kk_date, { immutable } from 'kk-date'; ${show}`,

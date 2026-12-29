@@ -123,6 +123,39 @@ jobs:
         env:
           TZ: ${{ matrix.timezone }}
 
+  # The other jobs run on Linux. Windows has names of its own for the timezones, no variable for the timezone and the language
+  # of the system, other paths and other line endings.
+  windows-tests:
+    name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.timezone }})
+    timeout-minutes: 60
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node-version: 22
+            timezone: Eastern Standard Time
+          - node-version: 26
+            timezone: Turkey Standard Time
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - name: Install packages
+        run: npm ci
+      - name: Set the timezone of the computer
+        run: tzutil /s "${{ matrix.timezone }}"
+      - name: Show what Node.js sees
+        run: node -p "[process.version, process.versions.tz, process.env.TZ, Intl.DateTimeFormat().resolvedOptions(), new Date().toString()]"
+      - name: Run tests
+        run: npm test
+
   hermes-fallback-tests:
     name: Hermes/React Native Fallback Tests
     timeout-minutes: 30

@@ -23,10 +23,11 @@ const read = (file) => fs.readFileSync(path.join(project, file), 'utf8');
 
 function runScript(name, args = []) {
 	fs.copyFileSync(path.join(ROOT, 'scripts', name), path.join(project, 'scripts', name));
+	const temporary = path.join(project, 'temp');
 	const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(project, 'scripts', name), ...args], {
 		cwd: project,
 		encoding: 'utf8',
-		env: { ...process.env, TMPDIR: path.join(project, 'temp') },
+		env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary }, // (the last two: Windows)
 	});
 	return { status, stdout, stderr };
 }
@@ -195,7 +196,11 @@ describe('scripts/coverage.js', () => {
 	`;
 	beforeEach(() => {
 		write('node_modules/jest/bin/jest.js', JEST);
-		fs.symlinkSync(path.dirname(require.resolve('istanbul-lib-coverage/package.json')), path.join(project, 'node_modules', 'istanbul-lib-coverage'));
+		fs.symlinkSync(
+			path.dirname(require.resolve('istanbul-lib-coverage/package.json')),
+			path.join(project, 'node_modules', 'istanbul-lib-coverage'),
+			'junction',
+		);
 	});
 
 	test('adds up three timezones and leaves only what it was asked for', () => {
