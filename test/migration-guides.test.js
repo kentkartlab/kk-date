@@ -36,6 +36,7 @@ const PAIRS = [
 	['2025-12-31T18:00:00.000', '2026-01-01T06:30:00.000'],
 	['2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000'],
 	['2025-05-18T12:45:30.001', '2025-05-19T12:45:30.000'],
+	['2024-07-10T08:00:00.000', '2024-08-10T08:00:00.000'],
 ];
 
 /** The rows of the tables with this header, without the ticks around the code. */
@@ -56,9 +57,13 @@ function rowsOf(file, header) {
 
 const run = (code, scope) => new Function(...Object.keys(scope), `return (${code});`)(...Object.values(scope));
 
-/** What is left of a result to compare it: the instant of a date, whatever library it belongs to. */
+/** What is left of a result to compare it: of a date of any library the instant, and what it shows in which timezone. */
 function plain(value) {
-	return typeof value === 'object' && value !== null ? value.valueOf() : value;
+	if (typeof value !== 'object' || value === null) {
+		return value;
+	}
+	const shown = DateTime.isDateTime(value) ? value.toFormat('yyyy-MM-dd HH:mm:ss.SSS ZZ') : value.format?.('YYYY-MM-DD HH:mm:ss.SSS Z');
+	return `${value.valueOf()} ${shown}`;
 }
 
 /** Whole numbers, texts and instants have to be equal; of parts of a day or an hour the last digit can differ, and 0 is -0. */
