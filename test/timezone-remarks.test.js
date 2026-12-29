@@ -500,6 +500,12 @@ describe('offsets, ids and places', () => {
 		expect(inKathmandu(remarks)).toEqual(all(remarks, 'Invalid Date'));
 		expect(inKathmandu(['Asia/Kathmandu', 'Asia/Katmandu'])).toEqual(all(['Asia/Kathmandu', 'Asia/Katmandu'], SKIPPED));
 		expect(read('2024-01-05 09:05 (Europe/Paris)', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 0, 5, 8, 5));
+		// next to a place, on both sides
+		const places = ['Germany, Europe/Berlin', 'Europe/Berlin, Germany'];
+		expect(inKathmandu(places)).toEqual(all(places, 'Invalid Date'));
+		expect(places.map((place) => read(`2024-01-05 09:05 (${place})`, { timezone: 'Europe/Berlin' }))).toEqual(
+			places.map(() => Date.UTC(2024, 0, 5, 8, 5)),
+		);
 	});
 
 	test('cities and countries with the word "time", and cities in the names of other languages', () => {
