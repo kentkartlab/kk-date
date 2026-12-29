@@ -147,9 +147,9 @@ const END_REGEX = /[\s:,;-]+$/;
 const HALF_YEAR_MS = 182 * DAY_MS;
 const STYLES = ['long', 'short', 'longGeneric', 'shortGeneric'];
 
-// The offset a remark says, in minutes
-function offsetOf(name) {
-	const match = OFFSET_REGEX.exec(name) ?? UTC_REGEX.exec(name);
+// The offset a remark says, in minutes. ("Z: " in front of a date is a label)
+function offsetOf(name, isInFront) {
+	const match = (isInFront ? null : OFFSET_REGEX.exec(name)) ?? UTC_REGEX.exec(name);
 	if (match === null) {
 		return undefined;
 	}
@@ -229,7 +229,7 @@ function isHere(name, isInFront, here, instant) {
 		return null;
 	}
 	const isOffsetHere = (minutes) => minutes * MINUTE_MS === offsetAt(here, instant);
-	const offset = offsetOf(name);
+	const offset = offsetOf(name, isInFront);
 	if (offset !== undefined) {
 		return isOffsetHere(offset);
 	}

@@ -427,7 +427,7 @@ describe('where they are', () => {
 
 	test('labels are none, also those that look like a name or an abbreviation', () => {
 		const labels =
-			'Istanbul|Due|Friday|Arrival Time|Event Time|Last login|Report time|Kalkış|Hora de Registro|Hora de Emisión|Hora de Salida|Hora del Servidor|Horario de Atención|Fecha y Hora de Registro|Hora de Início|التاريخ والوقت|وقت الوصول|تاریخ اور وقت|وقت شروع|Boshlanish vaqti|Joriy vaqt|Эхлэх цаг|Hasiera ordua|Sistemsko vrijeme|IST|SOLL/IST|CAT|EST|Est|EST. DEPARTURE|WEST|WET'.split(
+			'Istanbul|Due|Friday|Arrival Time|Event Time|Last login|Report time|Kalkış|Hora de Registro|Hora de Emisión|Hora de Salida|Hora del Servidor|Horario de Atención|Fecha y Hora de Registro|Hora de Início|التاريخ والوقت|وقت الوصول|تاریخ اور وقت|وقت شروع|Boshlanish vaqti|Joriy vaqt|Эхлэх цаг|Hasiera ordua|Sistemsko vrijeme|IST|SOLL/IST|CAT|Z|EST|Est|EST. DEPARTURE|WEST|WET'.split(
 				'|',
 			);
 		kk_date.config({ timezone: 'Asia/Kathmandu' });
