@@ -370,3 +370,87 @@ describe('getAvailableTimezones()', () => {
 		}
 	});
 });
+
+describe('engines whose Intl prints something else', () => {
+	/** Intl with other parts for some languages: `change` gets those of a formatter, and returns the ones of the engine. */
+	function engine(change) {
+		const Original = Intl.DateTimeFormat;
+		const create = ([locale, options]) => {
+			const formatter = new Original(locale, options);
+			const formatToParts = (date) => change(formatter.formatToParts(date), { language: String(locale).split('-')[0], options, date, Original });
+			const format = (date) =>
+				formatToParts(date)
+					.map(({ value }) => value)
+					.join('');
+			return { format, formatToParts, resolvedOptions: () => formatter.resolvedOptions() };
+		};
+		Intl.DateTimeFormat = new Proxy(Original, { construct: (_, args) => create(args), apply: (_, _self, args) => create(args) });
+		return load();
+	}
+	const read = (kk_date, text) => {
+		try {
+			return new kk_date(text).format('YYYY-MM-DD HH:mm');
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	// Chrome does so for Azeri, Bosnian, Punjabi and Uzbek, Safari for others: they are listed, but print the names of no language
+	test('"M01" and "Thu" are no names in full, of any language', () => {
+		const WITHOUT_NAMES = ['az', 'bs', 'pa', 'uz', 'kok', 'ff'];
+		const asked = new Set();
+		const kk_date = engine((parts, { language, options, date, Original }) => {
+			if (!WITHOUT_NAMES.includes(language)) {
+				return parts;
+			}
+			asked.add(language);
+			const weekday = new Original('en', { weekday: 'short', timeZone: 'UTC' }).format(date);
+			const month = `M${String(new Date(date).getUTCMonth() + 1).padStart(2, '0')}`;
+			const names = { month: options.month === 'numeric' ? undefined : month, weekday };
+			return parts.map(({ type, value }) => ({ type, value: names[type] ?? value }));
+		});
+		expect([
+			kk_date.isValid('Fri', 'dddd', true),
+			kk_date.isValid('M12', 'MMMM', true),
+			kk_date.isValid('Mon, 01 January 2024', 'dddd, DD MMMM YYYY', true),
+		]).toEqual([false, false, false]);
+		expect([read(kk_date, 'M03 2024'), read(kk_date, '5 M03 2024')]).toEqual(['Invalid Date', 'Invalid Date']);
+		// the names the engine has
+		expect([
+			kk_date.isValid('Friday', 'dddd', true),
+			kk_date.isValid('Cuma', 'dddd', true),
+			kk_date.isValid('Aralık', 'MMMM', true),
+			kk_date.isValid('Fri', 'ddd', true),
+		]).toEqual([true, true, true, true]);
+		expect(read(kk_date, '5 Mart 2024')).toBe('2024-03-05 00:00');
+		expect([...asked].sort()).toEqual([...WITHOUT_NAMES].sort());
+	});
+
+	// Safari writes "Jan 5, 2019 at 10:30 PM", Chrome and Node.js "Jan 5, 2019, 10:30 PM" in every length but the long one
+	test('a time behind a comma is read, whatever the engine writes there in English', () => {
+		const TEXTS = [
+			['5 January 2019 10:30.', '2019-01-05 10:30'],
+			['January 5, 2019, 10:30 p.m', '2019-01-05 22:30'],
+			['January 5, 2019 10:30 p.m', '2019-01-05 22:30'],
+			['January 5, 2019, 10:30.', '2019-01-05 10:30'],
+			['January 5, 2019 at 10:30 p.m', '2019-01-05 22:30'],
+		];
+		let changed = 0;
+		const safari = engine((parts, { language }) => {
+			const hour = parts.findIndex(({ type }) => type === 'hour');
+			if (language !== 'en' || hour < 1 || parts[hour - 1].value !== ', ') {
+				return parts;
+			}
+			changed++;
+			return parts.map((part, index) => (index === hour - 1 ? { type: 'literal', value: ' at ' } : part));
+		});
+		expect(TEXTS.map(([text]) => [text, read(safari, text)])).toEqual(TEXTS);
+		expect(changed).toBeGreaterThan(0);
+	});
+
+	test('one that prints no numbers does not keep kk-date from loading', () => {
+		const kk_date = engine((parts, { options }) => (options?.hourCycle === 'h23' ? parts.map(({ type }) => ({ type, value: 'x' })) : parts));
+		expect(read(kk_date, '2024-08-23 10:30')).toBe('2024-08-23 10:30');
+		expect(kk_date.getUserTimezone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	});
+});

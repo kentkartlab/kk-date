@@ -753,3 +753,19 @@ test('the clock of a device can be wrong when a name is asked for the first time
 		expect([clock, runInZone('UTC', body(clock))]).toEqual([clock, right]);
 	}
 });
+
+test('ids with a number in front of a date count like behind it', () => {
+	// (Intl.supportedValuesOf() has them in Safari and Firefox, but not in Node.js)
+	const clocks = Array.from({ length: 27 }, (_, i) => i - 12).filter((hours) => hours !== 0);
+	const ids = clocks.map((hours) => [`Etc/GMT${hours < 0 ? '+' : '-'}${Math.abs(hours)}`, hours]);
+	const wall = Date.UTC(2024, 0, 5, 9, 5);
+	for (const [id, hours] of [...ids, ['Etc/GMT0', 0], ['GMT0', 0], ['EST5EDT', -5], ['CST6CDT', -6], ['MST7MDT', -7], ['PST8PDT', -8]]) {
+		for (const text of [`${id} 2024-01-05 09:05`, `[${id}] 2024-01-05 09:05`, `${id}: 5 January 2024 09:05`, `2024-01-05 09:05 (${id})`]) {
+			expect([text, read(text, { timezone: id })]).toEqual([text, wall - hours * 3600000]);
+			expect([text, read(text, { timezone: 'Asia/Kathmandu' })]).toEqual([text, 'Invalid Date']);
+		}
+	}
+	expect(read('Etc/GMT+3 2024-01-05 09:05', { timezone: 'Etc/GMT-3' })).toBe('Invalid Date');
+	expect(read('Etc/GMT+99 2024-01-05 09:05')).toBe('Invalid Date');
+	expect(read('ABC5DEF 2024-01-05 09:05')).toBe('Invalid Date');
+});

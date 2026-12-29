@@ -8,7 +8,7 @@ const HALF_YEAR_MS = 182 * DAY_MS;
 
 const ID_SRC =
 	'(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)/[\\w+/-]+(?: [\\w+/-]+){0,3}';
-const ID_REGEX = new RegExp(`^${ID_SRC}$`, 'i');
+const ID_REGEX = new RegExp(`^(?:${ID_SRC}|GMT0|EST5EDT|CST6CDT|MST7MDT|PST8PDT)$`, 'i');
 const ID_IN_TEXT_REGEX = new RegExp(ID_SRC, 'gi');
 
 // The cities in the ids of the IANA database: "sao paulo" -> America/Sao_Paulo. Made when the first one is needed. Engines list the

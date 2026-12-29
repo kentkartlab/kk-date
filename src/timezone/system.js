@@ -171,19 +171,24 @@ const acceptsTimezone = (timezone) => {
  * have reasons of their own to differ (see below).
  *
  * @param {string} timezone - one that Intl accepts
- * @returns {boolean}
+ * @returns {boolean} also true when Intl does not print the numbers to compare
  */
 function hasClockOfDate(timezone) {
 	if (IS_HERMES || IS_FIREFOX || IS_SAFARI) {
 		return true;
 	}
-	const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 	const year = new Date().getUTCFullYear();
-	return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
-		const date = new Date(ms);
-		const [day, hour, minute] = formatter.format(date).match(/\d+/g).map(Number);
-		return day === date.getDate() && hour % 24 === date.getHours() && minute === date.getMinutes();
-	});
+	try {
+		const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+		return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
+			const date = new Date(ms);
+			const numbers = formatter.format(date).match(/\d+/g).map(Number);
+			const [day, hour, minute] = numbers;
+			return numbers.length !== 3 || (day === date.getDate() && hour % 24 === date.getHours() && minute === date.getMinutes());
+		});
+	} catch {
+		return true;
+	}
 }
 
 const OFFSET_NAME_REGEX = /^([+-])(\d\d):?(\d\d)$/;

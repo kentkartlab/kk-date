@@ -266,12 +266,12 @@ const iso6391_languages = {
 // The other languages Intl has names in (CLDR 48). A name is only looked for in them when none of the
 // languages above has it.
 const other_languages = [
-	'agq ak ars asa ast bas bem bez bgc bho blo bo brx bua ccp ceb cgg chr ckb csw dav dje doi dsb dua dyo dz ebu',
-	'ee ewo fa-AF ff fur fy ga gaa gd gl gsw guz gv ha haw he hsb ia ie ig ii jgo jmc kab kam kde kea kgp khq ki kk',
-	'kkj kl kln kok ks ksb ksf ksh ku kxv ky lag lb lg lij lkt lmo ln lo lrc lu luo luy mai mas mer mfe mg mgh mgo',
-	'mi mn mni mt mua mzn naq nb nd nds nmg nn nnh nqo nso nus nyn oc om or os pcm pms prg ps raj rm rn rof rw rwk',
-	'sa sah saq sat sbp sc scn sd se seh ses sg shi shn smn sn so sr-Latn sr-ME st sw-CD syr szl teo tg ti tk tn to',
-	'tok tt twq tyv tzm ug uz vai vec vmw vun wae wo xnr xog yav yo yrl yue za zgh',
+	'agq ak ars asa ast bas bem bez bgc bho blo bo brx bua byn ccp ceb cgg chr cic ckb csw dav dje doi dsb dua dyo dz ebu',
+	'ee ewo fa-AF ff fur fy ga gaa gd gez gl gn gsw guz gv ha haw he hsb ia ie ig ii iu jgo jmc kab kaj kam kcg kde kea kgp',
+	'khq ki kk kkj kl kln kok ks ksb ksf ksh ku kxv ky lag lb lg lij lkt lmo ln lo lrc lu luo luy mai mas mer mfe mg mgh',
+	'mgo mi mn mni mt mua mus myv mzn naq nb nd nds nmg nn nnh nqo nr nso nus nyn oc om or os osa pcm pms prg ps raj rm rn',
+	'rof rw rwk sa sah saq sat sbp sc scn sd se seh ses sg shi shn smn sn so sr-Latn sr-ME ss st sw-CD syr szl teo tg ti',
+	'tig tk tn to tok trv ts tt twq tyv tzm ug uz vai ve vec vmw vun wae wal wo xnr xog yav yo yrl yue za zgh',
 ]
 	.join(' ')
 	.split(' ');

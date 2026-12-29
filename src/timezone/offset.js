@@ -332,8 +332,8 @@ function checkTimezone(timezone) {
 			return true;
 		}
 		// Test if timezone is valid by trying to format a date
-		new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
-		boundedSet(timezone_check_cache, timezone, true);
+		const text = new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+		boundedSet(timezone_check_cache, timezone, text !== '');
 		return true;
 	} catch {
 		throw new Error(`Invalid timezone: ${timezone}`);

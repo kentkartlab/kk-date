@@ -141,7 +141,7 @@ done, and has taken 0.1 to 0.2 s of processor time and 10 to 12 MB of memory.
 - What it has not done yet, a call does itself. The results are the same.
 
 **Nothing is prepared in** browsers, React Native, Cloudflare Workers, Deno and Bun: it could slow down the start of an
-app, or use up the processor time a request may take. Neither is it in tests with fake timers.
+app, or use up the processor time a request may take. Neither is it in tests with fake timers, nor while Node.js builds a startup snapshot.
 
 `prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.3 s and 40 MB in Node.js. (The words and orders
 of dates are only prepared in English, the global language and the `locales` it is given: the first text in another one takes a few

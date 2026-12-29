@@ -32,6 +32,8 @@ const SPELLINGS = [
 		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
 		(all, front, sign, hours, minutes, zone) => (isSameOffset(zone, sign, hours, minutes) ? front : all),
 	],
+	// "Etc/GMT+3 2024-01-05 09:05", "[EST5EDT] 2024-01-05 09:05": the ids with a number, which is none of the date
+	[/^\[?(Etc\/GMT(?:0|\+(?:\d|1[0-2])|-(?:\d|1[0-4]))|GMT0|EST5EDT|CST6CDT|MST7MDT|PST8PDT)\]?:? (\d.*:\d.*)$/i, '$2 ($1)'],
 	// "Di 12 Mär 07:30:45 2024", strftime("%c") in the languages of Europe
 	[/^([^\d:]*\d{1,2}\.? [^\d:]+) (\d\d:\d\d(?::\d\d)?(?: (?:UTC|GMT)(?:[+-]\d{1,2})?)?) (\d{4})$/, '$1 $3 $2'],
 	// "Aug 23 2024 10:30AM" (SQL Server), "2024-08-23 2:30 p.m.": behind a date, like in a time alone

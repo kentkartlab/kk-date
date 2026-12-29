@@ -124,7 +124,7 @@ function textOf(value) {
 	if (Array.isArray(value) || value?.toString === Array.prototype.toString) {
 		throw new TypeError('A list is no date');
 	}
-	return `${value}`;
+	return ''.concat(value); // (some tools make `'' + value` of a template, which asks valueOf() first: a number for Luxon)
 }
 
 /**

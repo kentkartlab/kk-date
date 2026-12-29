@@ -127,10 +127,9 @@ function relativeFormatter(locale) {
 	let formatter = relativeFormatters.get(locale);
 	// (null is asked for again: an app can load a polyfill later)
 	if (formatter === undefined || (formatter === null && typeof Intl.RelativeTimeFormat === 'function')) {
-		if (typeof Intl.Locale === 'function') {
-			new Intl.Locale(locale);
-		}
-		nameFormatter(locale, { month: 'long' });
+		// (used, as Rollup takes a `new Intl.Locale()` on its own for one without an effect, and removes it)
+		const tag = typeof Intl.Locale === 'function' ? String(new Intl.Locale(locale)) : locale;
+		nameFormatter(tag, { month: 'long' });
 		formatter =
 			typeof Intl.RelativeTimeFormat === 'function'
 				? { locale, words: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), numbers: null, texts: new Map() }

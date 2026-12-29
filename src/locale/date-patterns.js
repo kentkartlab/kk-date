@@ -273,6 +273,11 @@ const DATES_WITH_TIME = [
  */
 const timePatterns = keep(knownTimes, (locale) => {
 	const times = new Map();
+	const add = (isFront, items) => {
+		for (const either of [items, inOtherHours(items, dayPeriods(locale).isInFront)]) {
+			times.set(either.join('\u0001'), { isFront, items: either });
+		}
+	};
 	const { months } = languageTable(locale);
 	const read = (options) => {
 		const format = nameFormatter(locale, options);
@@ -284,12 +289,11 @@ const timePatterns = keep(knownTimes, (locale) => {
 			const pattern = read({ ...dateOptions, ...options });
 			const time = pattern === null || date === null ? null : timeOf(pattern, date);
 			if (time !== null) {
-				for (const items of [time.items, inOtherHours(time.items, dayPeriods(locale).isInFront)]) {
-					times.set(items.join('\u0001'), { isFront: time.isFront, items });
-				}
+				add(time.isFront, time.items);
 			}
 		}
 	}
+	add(false, [', ', TIME]); // (nearly all languages have it, but not all engines: Safari always writes "at" in English)
 	const patterns = [...times.values()];
 	return { patterns, words: new Set(patterns.flatMap(({ items }) => items.filter(isWord))) };
 });

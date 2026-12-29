@@ -120,6 +120,10 @@ function isNodeJs() {
 	if (!versions?.uv || versions.deno !== undefined || versions.bun !== undefined) {
 		return false;
 	}
+	// A startup snapshot would keep the timer, and Node.js then loses the later ones of the application (up to 26)
+	if (process.getBuiltinModule?.('node:v8')?.startupSnapshot?.isBuildingSnapshot()) {
+		return false; // (it answers with 1)
+	}
 	if (typeof globalThis.HermesInternal !== 'undefined' || typeof globalThis.WebSocketPair !== 'undefined') {
 		return false; // (WebSocketPair is a global of Cloudflare, should they give versions one day)
 	}

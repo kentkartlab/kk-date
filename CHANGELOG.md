@@ -215,6 +215,10 @@ text, check this list.**
   kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
   In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
   `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
+- **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
+  whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
+- An application started from a **startup snapshot** of Node.js lost its timers, because it kept one of kk-date.
+- In a bundle made by Rollup or Vite (up to 7), `config({ locale })` did not reject what is no language; in one of uglify-js, the dates of Luxon were invalid.
 - `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
   `new kk_date(0).add(1.15, 'hours')` is 01:09.
 - The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Samoa in December 2011 it is

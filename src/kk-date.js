@@ -1,3 +1,6 @@
+// biome-ignore lint/suspicious/noRedundantUseStrict: where a tool makes functions of the class, its methods would not be strict
+'use strict';
+
 // The KkDate class, the global configuration and the static API.
 
 const { DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS, absFloor, numberInText } = require('./core/numbers');

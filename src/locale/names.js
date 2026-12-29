@@ -17,9 +17,11 @@ const ENGLISH_WEEKDAYS = { tues: 2, weds: 3, thur: 4, thurs: 4 };
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/;
 // The accents and other characters Unicode joins with the letter in front of them ("g" + U+0306 is "ğ"), and the letters
 // it always takes apart. A text without any of them is composed; the names of Intl have none, except in languages of India.
+// (With two backslashes: a tool that makes the source smaller writes the characters themselves otherwise, and in a page that is not in
+// UTF-8 they are no range)
 const COMPOSABLE = [
-	'\u0300-\u036f\u0653-\u0655\u093c\u0958-\u095f\u09be\u09d7\u09dc-\u09df\u0a33\u0a36\u0a59-\u0a5e\u0b3e\u0b56-\u0b5d\u0bbe\u0bd7',
-	'\u0c56\u0cc2\u0cd5\u0cd6\u0d3e\u0d57\u0dca\u0dcf\u0ddf\u0f43-\u0fb9\u102e\u1161-\u11c2\u1b35\u3099\u309a\ufb1d-\ufb4e\ud804-\ud806',
+	'\\u0300-\\u036f\\u0653-\\u0655\\u093c\\u0958-\\u095f\\u09be\\u09d7\\u09dc-\\u09df\\u0a33\\u0a36\\u0a59-\\u0a5e\\u0b3e\\u0b56-\\u0b5d\\u0bbe\\u0bd7',
+	'\\u0c56\\u0cc2\\u0cd5\\u0cd6\\u0d3e\\u0d57\\u0dca\\u0dcf\\u0ddf\\u0f43-\\u0fb9\\u102e\\u1161-\\u11c2\\u1b35\\u3099\\u309a\\ufb1d-\\ufb4e\\ud804-\\ud806',
 ].join('');
 const COMPOSABLE_REGEX = new RegExp(`[${COMPOSABLE}]`);
 
@@ -103,19 +105,27 @@ function emptyTable() {
 	};
 }
 
+// What Intl prints for January in a language it lists, but has no names of: Azeri, Uzbek and Punjabi in Chrome, Dhivehi in Safari
+const NO_NAME = 'M01';
+
 /**
  * Hands every month name of a language to `add`, as it is printed alone.
  *
  * @param {string} language
  * @param {(name: string, month: number, token: string) => void} add
+ * @returns {boolean} false when the engine does not have the names of this language (that of the weekdays is "Thu" then, in every form)
  */
 function eachMonthName(language, add) {
 	const long = monthNames(language, 'MMMM');
+	if (long[0] === NO_NAME) {
+		return false;
+	}
 	const short = monthNames(language, 'MMM');
 	for (let month = 1; month < 13; month++) {
 		add(long[month - 1], month, 'MMMM');
 		add(short[month - 1], month, 'MMM');
 	}
+	return true;
 }
 
 // What is written as one word with a month: "ב" in front of it, "ren" behind
@@ -263,8 +273,13 @@ function addLanguage(table, folded, month, language) {
  */
 function* tableOf(languages) {
 	const table = emptyTable();
+	const named = [];
 	for (const language of languages) {
-		eachMonthName(language, (name, month, token) => addMonth(table, name, month, token, language));
+		if (!eachMonthName(language, (name, month, token) => addMonth(table, name, month, token, language))) {
+			yield;
+			continue;
+		}
+		named.push(language);
 		eachWeekdayName(language, (name, weekday, token) => addWeekday(table, name, weekday, token));
 		if (language === 'en') {
 			for (const [name, weekday] of Object.entries(ENGLISH_WEEKDAYS)) {
@@ -275,7 +290,7 @@ function* tableOf(languages) {
 		yield;
 	}
 	const alone = new Map(table.months);
-	for (const language of languages) {
+	for (const language of named) {
 		eachMonthNameInDate(language, (name, month, token) => {
 			const folded = foldName(name);
 			const known = alone.get(folded);
@@ -351,9 +366,10 @@ function* tableOfOthers() {
 	};
 	for (const language of other_languages.filter(isSupported)) {
 		current = language;
-		eachMonthName(language, month);
-		eachMonthNameInDate(language, month);
-		eachWeekdayName(language, weekday);
+		if (eachMonthName(language, month)) {
+			eachMonthNameInDate(language, month);
+			eachWeekdayName(language, weekday);
+		}
 		yield;
 	}
 	return table;

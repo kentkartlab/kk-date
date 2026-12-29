@@ -65,13 +65,16 @@ const ABBREVIATIONS = new Map(
 		SGT: 480,
 		SST: -660,
 		TRT: 180,
-		TSİ: 180,
 		UT: 0,
 		WIB: 420,
 		WITA: 480,
-		МСК: 180,
 	}),
 );
+// "TSİ" (Turkish) and "МСК" (Russian). (Not as names of properties: in a page that is not in UTF-8, the script would not start)
+const ABBREVIATIONS_ELSEWHERE = new Map([
+	['TS\u0130', 'TRT'],
+	['\u041c\u0421\u041a', 'MSK'],
+]);
 // What else they mean, and where
 const LOCAL_ABBREVIATIONS = [
 	[/^(?:Asia\/(?:Shanghai|Chongqing|Chungking|Harbin|Macau|Macao|Taipei)|PRC|ROC)$/i, { CST: 480, CDT: 540 }],
@@ -80,7 +83,7 @@ const LOCAL_ABBREVIATIONS = [
 	[/^Asia\/(?:Riyadh|Baghdad|Kuwait|Bahrain|Qatar|Aden)$/i, { AST: 180 }],
 	[/^Pacific\/(?:Guam|Saipan)$/i, { GST: 600 }],
 	[/^Asia\/Pyongyang$/i, { KST: 510 }], // (from 2015 to 2018)
-	[/^(?:Europe\/(?:Moscow|Simferopol|Kirov|Volgograd)|W-SU)$/i, { MSK: 240, МСК: 240 }], // (from 2011 to 2014)
+	[/^(?:Europe\/(?:Moscow|Simferopol|Kirov|Volgograd)|W-SU)$/i, { MSK: 240 }], // (from 2011 to 2014)
 ];
 // Those that are something else as well, for texts that say the offset, too
 const OTHER_ABBREVIATIONS = { CAT: [120], EAT: [180], GMT: [0], IST: [330, 60, 120], UTC: [0], WAT: [60], WEST: [60], WET: [0], WIT: [540] };
@@ -181,7 +184,8 @@ function offsetsOf(text, here) {
 	if (offset !== undefined) {
 		return [offset];
 	}
-	const name = text === text.toLowerCase() && !SMALL_WORDS.has(text) ? text.toUpperCase() : text;
+	const written = text === text.toLowerCase() && !SMALL_WORDS.has(text) ? text.toUpperCase() : text;
+	const name = ABBREVIATIONS_ELSEWHERE.get(written) ?? written;
 	if (!ABBREVIATIONS.has(name)) {
 		return undefined;
 	}

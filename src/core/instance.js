@@ -119,6 +119,9 @@ function moveTo(kk, date) {
 		throw new Error('Invalid Date');
 	}
 	kk.date = date;
+	if (kk.date !== date) {
+		throw new TypeError("Cannot assign to read only property 'date' of a frozen date"); // (some tools leave out 'use strict')
+	}
 	return kk;
 }
 
