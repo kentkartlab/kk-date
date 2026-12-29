@@ -263,6 +263,23 @@ describe('no language is asked for in vain', () => {
 		expect(value).toBe(Date.UTC(2024, 0, 15, 10, 30));
 	});
 
+	// To learn the names of all timezones takes a second in a browser. A page that shows the dates of its own country does not need them.
+	test.each([
+		['Asia/Tokyo', 'Japan Standard Time', '2024-08-23T01:30:00.000Z'],
+		['Europe/Berlin', 'Central European Summer Time', '2024-08-23T08:30:00.000Z'],
+		['America/New_York', 'eastern daylight time', '2024-08-23T14:30:00.000Z'],
+	])('the name of the own timezone: %s', (timezone, name, expected) => {
+		const [created, value, other] = counted(`
+			kk_date.config({ timezone: '${timezone}' });
+			new kk_date('2024-08-23 10:30 (UTC)');
+			let value;
+			const created = createdBy(() => { value = new kk_date('2024-08-23 10:30 (${name})').toISOString(); });
+			return [created, value, createdBy(() => { try { new kk_date('2024-08-23 10:30 (Brasilia Standard Time)'); } catch {} })];`);
+		expect(value).toBe(expected);
+		expect(created).toBeLessThan(6);
+		expect(other).toBeGreaterThan(300); // (the counter works)
+	});
+
 	test('names that start with a digit are still found', () => {
 		for (const language of ['ja', 'ko']) {
 			for (let month = 1; month <= 12; month++) {

@@ -130,6 +130,7 @@ Some answers of `Intl` are needed only once, by the first call that depends on t
 | name of a month in one of 80 other common languages | 0.1 s | 20 MB |
 | word that is a name in none of them (170 more languages are asked) | 0.2 s | 20 MB |
 | date with the words or in the order of a language (`23 de agosto de 2024`) | 5 to 20 ms more | – |
+| remark behind a time that ends like the name of a timezone, but is not that of its own (`10:30 (lunch time)`) | 0.3 s, in a browser up to 1 s | 20 MB |
 
 **Node.js prepares most of it on its own**: the offsets of the global timezone from a year ago to a year ahead, the names
 of the global language, and those of the common languages. This starts a second after kk-date was loaded, so that it knows

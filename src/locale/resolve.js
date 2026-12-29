@@ -1,6 +1,7 @@
 // The language of names, fromNow() and the toLocale…String() methods when the engine does not have the one that is set.
 
 const { boundedSet } = require('../core/bounded-set');
+const { NO_NAME, longMonths } = require('./printed-names');
 const { global_config } = require('../../constants');
 
 /**
@@ -20,7 +21,7 @@ function isSupported(language) {
  */
 function findLocale(locale) {
 	if (isSupported(locale)) {
-		return locale;
+		return locale === 'en' || longMonths(locale)[0] !== NO_NAME ? locale : null;
 	}
 	const [language] = locale.split('-');
 	if (!isSupported(language)) {

@@ -111,7 +111,7 @@ function timezoneOfCity(name) {
 	return cities.get(name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
 }
 
-// The names of timezones at some dates. (For all of them, these are about 1,000 formatters that nobody needs again: about 100 ms)
+// The names of timezones at some dates. (For all of them, these are about 1,000 formatters that nobody needs again: 0.3 s)
 function namesAt(language, dates, timezones) {
 	const found = [];
 	try {
@@ -152,6 +152,12 @@ function addNames({ known, since, read }, language, timezones) {
 }
 
 /**
+ * @param {string} language
+ * @returns {boolean} whether timezonesNamed() has the names of this language: to ask for them takes 0.3 s, and up to a second in a browser
+ */
+const hasNamesOf = (language) => tables.has(language);
+
+/**
  * The timezones with a name of Intl.
  *
  * @param {string} language
@@ -174,4 +180,4 @@ function timezonesNamed(language, name, here) {
 	return table.known.get(name.toLowerCase());
 }
 
-module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed };
+module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed, hasNamesOf };

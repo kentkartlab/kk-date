@@ -9,7 +9,7 @@ const { DAY_MS, MINUTE_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
 const { isValidDayName } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
-const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed } = require('../timezone/names');
+const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
 const { givenDisambiguation, timezoneOfParse, noteTimezoneUsed } = require('./capture');
 
@@ -221,6 +221,9 @@ function isNameOf(name, language, timezone, instant) {
 }
 
 function isNameHere(language, name, here, instant) {
+	if (!hasNamesOf(language) && isNameOf(name, language, here, instant)) {
+		return true; // (its own name: nobody needs to know the others)
+	}
 	const ids = timezonesNamed(language, name, here);
 	if (ids === undefined) {
 		return null;

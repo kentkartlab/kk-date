@@ -824,6 +824,78 @@ describe('the engine has no name for the timezone of the system', () => {
 	});
 });
 
+// Chrome since version 138: a Date that was read after the first change of the timezone of the computer counts as read after the second one, too,
+// and one read after the third as read after the sixth. A laptop that is taken abroad and back showed the time of the country it came from.
+describe('in Chrome, also the way back is noticed', () => {
+	// (among them: UTC, one with a fixed offset, and two whose local mean time was the same: Belgrade and Kaliningrad)
+	const WAY = [
+		'America/New_York',
+		'Europe/Istanbul',
+		'Asia/Tokyo',
+		'Europe/Istanbul',
+		'Asia/Dubai',
+		'UTC',
+		'America/New_York',
+		'Etc/GMT-3',
+		'Europe/Istanbul',
+		'Europe/Belgrade',
+		'Europe/Kaliningrad',
+		'America/Bogota',
+		'America/New_York',
+		'UTC',
+		'Africa/Abidjan',
+		'UTC',
+	];
+	const chrome = (before) => `
+		Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '40.0.0' } });
+		let changes = ${before};
+		const kept = new WeakMap();
+		const GETTERS = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds'].map((name) => [name, Date.prototype[name]]);
+		for (const [name] of GETTERS) {
+			Date.prototype[name] = function () {
+				if (!kept.has(this) || changes !== 2 * kept.get(this).change) {
+					kept.set(this, { change: changes, fields: Object.fromEntries(GETTERS.map(([getter, original]) => [getter, original.call(this)])) });
+				}
+				return kept.get(this).fields[name];
+			};
+		}
+		for (const name of Object.getOwnPropertyNames(Date.prototype).filter((method) => method.startsWith('set'))) {
+			const original = Date.prototype[name];
+			Date.prototype[name] = function (...args) { kept.delete(this); return original.apply(this, args); };
+		}
+		const travel = (zone) => { process.env.TZ = zone; changes++; };`;
+	const WINTER = Date.UTC(2024, 0, 15, 3, 7);
+
+	// The changes the engine has seen before the page was loaded, and how many there are between two calls of kk-date
+	test.each([
+		[0, 1],
+		[1, 1],
+		[2, 1],
+		[3, 1],
+		[0, 2],
+		[1, 2],
+		[2, 2],
+		[1, 3],
+		[2, 3],
+		[3, 3],
+	])('%i changes before the page was loaded, then %i at a time', (before, step) => {
+		const stops = WAY.filter((_, index) => index % step === step - 1);
+		const body = `
+			const old = [${AT}, ${WINTER}].map((ms) => new kk_date(ms));
+			const look = () => [kk_date.getTimezone(), ...old.map((date) => date.format('${FULL}')), old[0].toLocaleString('sv'), new kk_date(${AT}).format('${FULL}'),
+				new kk_date('${TEXT}').toISOString(), new kk_date(${AT}).startOf('days').toISOString(), old[1].get('hours')];
+			const seen = [look()];
+			${JSON.stringify(WAY)}.forEach((zone, index) => { travel(zone); if (index % ${step} === ${step - 1}) { look(); seen.push(look()); } });
+			return seen;`;
+		const expected = ['Europe/Istanbul', ...stops].map((zone) => {
+			const [first, second] = [AT, WINTER].map((ms) => moment.tz(ms, zone));
+			const shown = [first.format(FULL), second.format(FULL), first.format('YYYY-MM-DD HH:mm:ss'), first.format(FULL)];
+			return [zone, ...shown, iso(moment.tz(TEXT, zone)), iso(first.clone().startOf('day')), second.hour()];
+		});
+		expect(runInZone('Europe/Istanbul', body, undefined, chrome(before))).toEqual(expected);
+	});
+});
+
 describe('a simulated engine', () => {
 	// Everything above runs in processes of its own. Here Intl and Date answer for another timezone in this one.
 	const { DateTimeFormat } = Intl;

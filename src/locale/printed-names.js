@@ -1,6 +1,8 @@
 // The names of months and weekdays as format() prints them, and as they are read.
 
+const { boundedSet } = require('../core/bounded-set');
 const { minWeekdays } = require('./min-weekdays');
+const { displayed_names } = require('../../constants');
 
 const NAME_STYLES = { MMMM: 'long', MMM: 'short', dddd: 'long', ddd: 'short', dd: 'short' };
 const MONTHS = Array.from({ length: 12 }, (_, month) => Date.UTC(2024, month, 15));
@@ -61,6 +63,25 @@ function monthNames(locale, token) {
 		return GREEK_REGEX.test(names[0]) ? standAlone(locale, names) : names;
 	}
 	return LETTER_REGEX.test(names[0]) ? names : (shortMonths[formatter.resolvedOptions().locale.split('-')[0]]?.split(' ') ?? names);
+}
+
+// What Intl prints for January in a language it lists, but has no names of: Azeri, Uzbek and Punjabi in Chrome, Corsican in Safari
+const NO_NAME = 'M01';
+
+/**
+ * The names of the months in full, kept for format().
+ *
+ * @param {string} locale
+ * @returns {string[]}
+ */
+function longMonths(locale) {
+	let tables = displayed_names.get(locale);
+	if (tables === undefined) {
+		tables = {};
+		boundedSet(displayed_names, locale, tables);
+	}
+	tables.MMMM = tables.MMMM ?? monthNames(locale, 'MMMM');
+	return tables.MMMM;
 }
 
 /**
@@ -152,6 +173,8 @@ function irregularMinWeekdays() {
 }
 
 module.exports = {
+	NO_NAME,
+	longMonths,
 	GREEK_REGEX,
 	nameFormatter,
 	printedBy,

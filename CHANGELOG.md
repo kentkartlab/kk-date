@@ -94,7 +94,8 @@ text, check this list.**
 - **`MMM` in Bulgarian and Lithuanian is a name**: `15 авг 2024` (was `15 08 2024`).
 - **A language the engine does not have no longer prints in the language of the system.** With
   `config({ locale: 'jp' })` (Japanese is `'ja'`), names depended on the machine. An instance uses the global language
-  now, as in moment, and a global one is English.
+  now, as in moment, and a global one is English. The same where the engine lists a language without its names: in Chrome, Azeri, Bosnian,
+  Kazakh, Uzbek and three more printed `'Wed, 25 M12 2024'`.
 
 ### Changed: `toLocaleString()` and the like
 
@@ -168,7 +169,7 @@ text, check this list.**
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded
   (by `dotenv`, in a test), or a laptop in another country. `Date` followed, kk-date kept the first one and mixed the
   two: started in UTC, then with Istanbul as `TZ`, `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.
-- **In Firefox, dates in periods of less than 30 days between two clock changes** were an hour off in the timezone of the system
+- **In Firefox and in Safari 14 and 15, dates in periods of less than 30 days between two clock changes** were an hour off in the timezone of the system
   (Fiji from 20 December 2020 to 17 January 2021), because its `Date` is.
 - **`TZ` values without a name in the engine** (`''`, `'UTC-3'`): `getTimezone()` was `'Etc/Unknown'` or `undefined`, and
   `getTimezoneInfo()` failed.

@@ -426,6 +426,47 @@ describe('engines whose Intl prints something else', () => {
 		expect([...asked].sort()).toEqual([...WITHOUT_NAMES].sort());
 	});
 
+	// The user of an application in Azeri saw "Wed, 25 M12 2024" in Chrome, and "-3 h" for "3 hours ago"
+	test('such a language is one the engine does not have: the global one is used, and English instead of a global one', () => {
+		const kk_date = engine((parts, { language, date, Original }) => {
+			const weekday = new Original('en', { weekday: 'short', timeZone: 'UTC' }).format(date);
+			const names = { month: `M${String(new Date(date).getUTCMonth() + 1).padStart(2, '0')}`, weekday };
+			return ['az', 'co'].includes(language) ? parts.map(({ type, value }) => ({ type, value: names[type] ?? value })) : parts;
+		});
+		const WEDNESDAY = Date.UTC(2024, 11, 25, 10);
+		const show = (date) => [
+			date.format('dddd, D MMMM YYYY'),
+			date.format('ddd dd MMM'),
+			date.toLocaleDateString({ dateStyle: 'full' }),
+			date.toLocaleTimeString(),
+			new kk_date(Date.now() - 3 * 3600000).config(date.temp_config).fromNow(),
+		];
+		const GERMAN = ['Mittwoch, 25 Dezember 2024', 'Mi Mi Dez', 'Mittwoch, 25. Dezember 2024', '10:00:00', 'vor 3 Stunden'];
+		const ENGLISH = [
+			'Wednesday, 25 December 2024',
+			'Wed We Dec',
+			'Wednesday, December 25, 2024',
+			expect.stringMatching(/^10:00:00\sAM$/),
+			'3 hours ago',
+		];
+		kk_date.config({ timezone: 'UTC' });
+		for (const locale of ['az', 'co', 'az-Latn-AZ']) {
+			for (const [global, expected] of [
+				['de', GERMAN],
+				['en', ENGLISH],
+			]) {
+				kk_date.config({ locale: global });
+				expect([locale, global, ...show(new kk_date(WEDNESDAY).config({ locale }))]).toEqual([locale, global, ...expected]);
+			}
+			kk_date.config({ locale });
+			expect([locale, ...show(new kk_date(WEDNESDAY))]).toEqual([locale, ...ENGLISH]);
+			expect(read(kk_date, '25 December 2024')).toBe('2024-12-25 00:00');
+		}
+		// one with names that begin with "M"
+		kk_date.config({ locale: 'tr' });
+		expect(new kk_date('2024-03-05').format('dddd, D MMMM')).toBe('Salı, 5 Mart');
+	});
+
 	// Safari writes "Jan 5, 2019 at 10:30 PM", Chrome and Node.js "Jan 5, 2019, 10:30 PM" in every length but the long one
 	test('a time behind a comma is read, whatever the engine writes there in English', () => {
 		const TEXTS = [

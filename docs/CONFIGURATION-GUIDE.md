@@ -68,7 +68,8 @@ new kk_date('2024-08-23').config({ locale: 'de' }).format('dddd');   // 'Freitag
 
 A text that is no language tag throws. A language the engine does not have does not, so that an application also starts where
 one is missing. An instance then uses the global language, as in moment, and instead of a global one English is used; the
-language of the system never is. Often such a tag is a mistake: it takes the code of the language, not that of the country.
+language of the system never is. Often such a tag is a mistake: it takes the code of the language, not that of the country. Chrome
+lists a few languages without having their names (`az`, `bs`, `kk`, `uz`); they are missing, too.
 
 ```javascript
 kk_date.config({ locale: 'de' });
@@ -76,7 +77,7 @@ new kk_date('2024-08-23').config({ locale: 'jp' }).format('dddd'); // 'Freitag' 
 new kk_date('2024-08-23').config({ locale: 'ja' }).format('dddd'); // '金曜日'
 kk_date.config({ locale: 'cz' });
 new kk_date('2024-08-23').format('dddd');                          // 'Friday' (Czech is 'cs')
-Intl.DateTimeFormat.supportedLocalesOf('cz').length > 0;           // false (whether the engine has a language)
+Intl.DateTimeFormat.supportedLocalesOf('cz').length > 0;           // false (whether the engine lists a language)
 ```
 
 The Node.js of nodejs.org and of the official Docker images has about 250 languages, browsers have the more common ones. The

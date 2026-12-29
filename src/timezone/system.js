@@ -23,9 +23,9 @@ const zonesWithShortPeriods = new Set([
 	'Europe/Vienna',
 ]);
 
-// The same for Firefox, whose Date misses a change that is taken back within 30 days: in Fiji, the summer time from 20 December 2020 to
-// 17 January 2021. (test/short-dst-periods.test.js calculates both lists.)
-const zonesFirefoxMisses = new Set([
+// The same for Firefox and Safari (14 and 15, not 27), whose Date misses a change that is taken back within 30 days: in Fiji, the summer time
+// from 20 December 2020 to 17 January 2021. (test/short-dst-periods.test.js calculates both lists.)
+const zonesWithBriefChanges = new Set([
 	'Africa/Cairo',
 	'America/Argentina/Catamarca',
 	'America/Argentina/ComodRivadavia',
@@ -76,6 +76,17 @@ const IS_HERMES = typeof globalThis.HermesInternal !== 'undefined';
 const IS_FIREFOX = typeof globalThis.InternalError !== 'undefined';
 // The engine of Safari and of all browsers on iOS: only its errors have a property with this name
 const IS_SAFARI = Object.getOwnPropertyDescriptor(new Error(), 'line') !== undefined;
+// Chrome, Edge and Electron, whose V8 has "compressed pointers". Node.js and Deno have the same engine without them, unless they were built so.
+const IS_CHROME = !(IS_HERMES || IS_FIREFOX || IS_SAFARI || isNodeOrDeno());
+
+function isNodeOrDeno() {
+	try {
+		const { versions, config } = process;
+		return versions.node !== undefined && versions.electron === undefined && !config?.variables?.v8_enable_pointer_compression;
+	} catch {
+		return false; // (no process, or something else of this name)
+	}
+}
 
 // Read from it, never from a copy: only followSystemTimezone() changes it.
 const system = {
@@ -83,8 +94,8 @@ const system = {
 	timezone: undefined,
 	// The timezone whose wall clock the local-time methods of Date can be asked for, which is faster than Intl: that of
 	// the system, or null. Null in Hermes (React Native): it applies the present standard offset to every date, so that in
-	// Istanbul all dates before 2016 are an hour off. Null in the timezones with short periods. And in Firefox and Safari after a
-	// change, where the Dates of all instances can still have the fields of the old timezone (see hasIntlNameChanged).
+	// Istanbul all dates before 2016 are an hour off. Null in the timezones with short periods. And in browsers after a
+	// change, where the Dates of all instances can still have the fields of the old timezone (see isTimezoneKept).
 	dateTimezone: null,
 	// whether the wall clock of the system is UTC
 	isUtc: false,
@@ -113,6 +124,8 @@ const SHARED_LOCAL_MEAN_TIMES = new Set([4920, 10660]);
 const later = [NOON_IN_2005, Date.UTC(1965, 0, 15, 12), Date.UTC(1955, 0, 15, 12)].map((ms) => new Date(ms));
 const laterFields = [0, 0, 0];
 let laterCount = 0;
+// The kept Dates the present timezone needs besides the first one
+let others = [];
 
 const dayAndHour = (date) => date.getDate() * 24 + date.getHours();
 
@@ -129,11 +142,14 @@ function keepFields() {
 	if (offset === 0 && later[0].getHours() === 12) {
 		first.setTime(NOON_IN_2005);
 		second.setTime(NOON_IN_1900);
+		others = [second];
 		return;
 	}
 	second.setTime(first.getTime() + 3599999);
+	others = [];
 	if (offset % 3600 === 0 || SHARED_LOCAL_MEAN_TIMES.has(offset)) {
 		laterCount = offset === 0 ? later.length : 1;
+		others = later.slice(0, laterCount);
 		for (let i = 0; i < laterCount; i++) {
 			laterFields[i] = dayAndHour(later[i]);
 		}
@@ -234,8 +250,8 @@ function readSystemTimezone() {
 	const timezone = readTimezone();
 	// (the name of a property is a string the engine compares by its address: Intl gives another one)
 	system.timezone = timezone === undefined ? undefined : Object.keys({ [timezone]: 0 })[0];
-	const hasShortPeriods = zonesWithShortPeriods.has(system.timezone) || (IS_FIREFOX && zonesFirefoxMisses.has(system.timezone));
-	const isDateWrong = IS_HERMES || ((IS_FIREFOX || IS_SAFARI) && system.changes > 0) || hasShortPeriods;
+	const hasShortPeriods = zonesWithShortPeriods.has(system.timezone) || ((IS_FIREFOX || IS_SAFARI) && zonesWithBriefChanges.has(system.timezone));
+	const isDateWrong = IS_HERMES || ((IS_FIREFOX || IS_SAFARI || IS_CHROME) && system.changes > 0) || hasShortPeriods;
 	system.dateTimezone = isDateWrong ? null : system.timezone;
 	system.isUtc = UTC_ZONE_NAMES.has(system.timezone);
 }
@@ -273,7 +289,24 @@ function hasIntlNameChanged() {
 	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intlName;
 }
 
-const isTimezoneKept = IS_HERMES || IS_FIREFOX || IS_SAFARI ? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged() : areFieldsKept;
+// In Chrome (since version 138), a Date that was read after the first change of the timezone counts as read after the second one, too, and one
+// that was read after the third as read after the sixth: V8 compares the number of the change with twice the number the Date has. It then
+// still has the fields of the timezone in between. The changes before the page was loaded count as well, so that nobody knows the number.
+// A Date that was set again always calculates its fields. For the first one, noon to the second is as exact as both hours.
+function areFieldsKeptInChrome() {
+	first.setTime(first.getTime());
+	for (const date of others) {
+		date.setTime(date.getTime());
+	}
+	return areFieldsKept() && first.getMinutes() === 0 && first.getSeconds() === 0;
+}
+
+const isTimezoneKept =
+	IS_HERMES || IS_FIREFOX || IS_SAFARI
+		? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged()
+		: IS_CHROME
+			? areFieldsKeptInChrome
+			: areFieldsKept;
 
 /**
  * Notices that the timezone of the system has changed. Everything that depends on it has to call this first: the public
@@ -291,4 +324,4 @@ function followSystemTimezone() {
 	return true;
 }
 
-module.exports = { system, zonesWithShortPeriods, zonesFirefoxMisses, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };
+module.exports = { system, zonesWithShortPeriods, zonesWithBriefChanges, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };

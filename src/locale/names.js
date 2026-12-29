@@ -2,7 +2,7 @@
 
 const { boundedSet } = require('../core/bounded-set');
 const { UPPER_A } = require('../core/characters');
-const { nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
+const { NO_NAME, nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { isSupported, configuredLanguage } = require('./resolve');
 const { iso6391_languages, other_languages, day_numbers } = require('../../constants');
 
@@ -104,9 +104,6 @@ function emptyTable() {
 		disputed: new Set(),
 	};
 }
-
-// What Intl prints for January in a language it lists, but has no names of: Azeri, Uzbek and Punjabi in Chrome, Dhivehi in Safari
-const NO_NAME = 'M01';
 
 /**
  * Hands every month name of a language to `add`, as it is printed alone.
