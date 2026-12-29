@@ -800,6 +800,13 @@ describe('a short month that is another one in English', () => {
 		expect(read(instant.toUTCString())).toBe('2024-01-23T10:30');
 		expect(read(instant.toString())).toBe('2024-01-23T10:30');
 		expect(read('2024 Jan 23 10:30')).toBe('2024-06-23T10:30');
+		// with the word of another language, the month is of this language, too
+		for (const text of ['Tue Jan 23 2024', 'Dienstag 23 Jan 2024', 'Date: Jan 23, 2024', 'Jan 23, 2024, Tuesday']) {
+			expect([text, read(text)]).toEqual([text, '2024-01-23T00:00']);
+		}
+		const weekday = new Intl.DateTimeFormat('st', { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 5, 23));
+		expect(read(`${weekday}, 23 Jan 2024`)).toBe('2024-06-23T00:00');
+		expect(read('Jan 23, 2024 10:30 AM')).toBe('2024-06-23T10:30');
 		// the same text, kept by caching() for one language
 		kk_date.caching({ status: true });
 		for (const [locale, month] of [

@@ -18,7 +18,7 @@ const {
 	irregularNamesIn,
 	isCommonMonth,
 	isValidDayName,
-	monthsUnlikeEnglish,
+	monthUnlikeEnglish,
 	weekdaysOfName,
 } = require('../locale/names');
 const { isValid } = require('../validate');
@@ -356,10 +356,7 @@ function readLooseText(text, source, first) {
 	}
 	if (read.monthLength === 3 && read.months === 1 && read.offset === null && named === source) {
 		// (with a timezone, the text is one of a program, and in English)
-		const others = monthsUnlikeEnglish();
-		if (others !== null) {
-			read.month = others.get(named.slice(read.monthStart, read.monthStart + 3).toLowerCase()) ?? read.month;
-		}
+		read.month = monthUnlikeEnglish(named, named.slice(read.monthStart, read.monthStart + 3)) || read.month;
 	}
 	// "10:30 (UTC)" is read by otherSpelling()
 	const isElsewhere = read.offset === null && text.indexOf('(') !== -1 && hasOffsetInComment(text);

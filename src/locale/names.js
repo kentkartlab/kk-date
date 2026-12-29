@@ -494,24 +494,33 @@ const ENGLISH_ABBREVIATIONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 
 const swappedMonths = new Map();
 
 /**
- * The English abbreviations that are another month in the global language: "Jan" is June in Sesotho.
+ * The month of a text that has the English abbreviation of one, when it is another month in the global language: "Jan" is June in Sesotho. The
+ * text has to be in this language, though: "Monday, 13 Jan 2025" is not.
  *
- * @returns {Map<string, number>|null} in small letters, with the month there (1-12); null when there are none
+ * @param {string} text
+ * @param {string} month - the abbreviation in it
+ * @returns {number} 1-12; 0 when it is the one English calls so
  */
-function monthsUnlikeEnglish() {
+function monthUnlikeEnglish(text, month) {
 	const language = languageOfParse();
 	if (language === 'en') {
-		return null;
+		return 0;
 	}
 	let swapped = swappedMonths.get(language);
 	if (swapped === undefined) {
 		const { months } = languageTable(language);
 		const own = ENGLISH_ABBREVIATIONS.map((name) => [name, months.get(name)]);
-		const others = own.filter(([, month], index) => month !== undefined && month !== index + 1);
+		const others = own.filter(([, number], index) => number !== undefined && number !== index + 1);
 		swapped = others.length === 0 ? null : new Map(others);
 		boundedSet(swappedMonths, language, swapped);
 	}
-	return swapped;
+	const own = swapped?.get(month.toLowerCase());
+	if (own === undefined) {
+		return 0;
+	}
+	const weekdays = [...languageTable(language).weekdays.keys()];
+	const isOwn = (word) => word === month || /^[ap]m$/i.test(word) || weekdays.some((name) => name.includes(foldName(word)));
+	return text.match(/[\p{L}\p{M}]+/gu).every(isOwn) ? own : 0;
 }
 
 /**
@@ -779,7 +788,7 @@ module.exports = {
 	configuredLanguage,
 	getWeekdayIndex,
 	getMonthNumber,
-	monthsUnlikeEnglish,
+	monthUnlikeEnglish,
 	isValidDayName,
 	weekdaysOfName,
 	canBeWeekday,
