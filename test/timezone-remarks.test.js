@@ -109,6 +109,32 @@ describe('the names Intl gives the timezones', () => {
 		expect(right).toBeGreaterThan(100);
 	});
 
+	// "hora de la montaña" and "hora de Europa del Este" are only names in America, and only for a timezone at any time of the year
+	test('the names in the Spanish of America', () => {
+		const names = new Map();
+		for (const zone of ZONES) {
+			const parts = new Intl.DateTimeFormat('es-419', { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(WINTER);
+			const name = parts.find(({ type }) => type === 'timeZoneName').value;
+			names.set(name, [...(names.get(name) ?? []), zone]);
+		}
+		const inSpain = new Set(ZONES.map((zone) => nameOf('es', zone, WINTER)));
+		const own = [...names].filter(([name]) => name.startsWith('hora ') && !inSpain.has(name));
+		expect(own.map(([name]) => name)).toEqual(expect.arrayContaining(['hora de la montaña', 'hora de Europa del Este']));
+		const wrong = [];
+		for (const [name, zones] of own) {
+			for (const [timezone, expected] of [
+				['Pacific/Marquesas', zones.includes('Pacific/Marquesas') ? Date.UTC(2024, 0, 5, 18, 35) : 'Invalid Date'],
+				[zones[0], new kk_date('2024-01-05 09:05', { timezone: zones[0] }).getTime()],
+			]) {
+				const result = read(`2024-01-05 09:05 (${name})`, { timezone });
+				if (result !== expected) {
+					wrong.push(`${name} in ${timezone}: ${result}, not ${expected}`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
 	test('a program reads what it has printed in its own timezone', () => {
 		for (const [language, timezone] of [
 			['es', 'Europe/Madrid'],

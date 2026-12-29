@@ -107,9 +107,10 @@ const FRAME_REGEX =
 
 // The languages in which Intl writes the names between parentheses, by their words for "time"
 const NAMES = [
-	[['es', 'ca'], /^(?:hora(?:rio?)?|tiempo) /],
+	// ("hora de la montaña" is only a name in America)
+	[['es', 'es-419', 'ca'], /^(?:hora(?:rio?)?|tiempo) /],
 	// (Catalan ones often begin with a capital letter)
-	[['ca', 'es'], /^(?:hora(?:rio?)?|temps) /i],
+	[['ca', 'es', 'es-419'], /^(?:hora(?:rio?)?|temps) /i],
 	[['hr'], /(?:^| )vrijeme(?: |$)/i],
 	[['eu'], /(?:^| )ordu(?:a|tegia)?(?: |$)/i],
 	[['uz'], / vaqti?(?: |$)/i],
@@ -122,7 +123,7 @@ const NAMES = [
 ];
 // Those with "hora" have a capital letter or one of these words: "hora de llegada" and "hora estimada" have neither. (Intl need not be
 // asked, then)
-const SPANISH_REGEX = /^.\S+ (?:.*\p{Lu}|.*(?:central|oriental|occidental|británica|britànica|àrab|universal))/u;
+const SPANISH_REGEX = /^.\S+ (?:.*\p{Lu}|.*(?:montaña|central|oriental|occidental|británica|britànica|àrab|universal))/u;
 // The time of a meeting. ("hora de Reunión" and the Catalan "Hora de Reunió" are that of the island, as Intl writes them)
 const MEETING_REGEX = /^(?:[Hh]ora de reuni[óo]n?|Hora de Reuni[óo]n)$/;
 // In English: "Eastern Time (US & Canada)", "US Pacific Time", "Mountain Time Zone", "London local time" -> with "Time" at the end

@@ -28,17 +28,22 @@ new kk_date('2026-04-20').diff_range('2026-04-30', 'days').length; // 11
 ```
 
 - **The days between two dates**: `diff_range()`. **The first moment of the next day**: `endOf('days').add(1, 'milliseconds')`.
-- **Ages, and passes counted in days, months or years**: read both dates in UTC, where every day has a midnight.
+- **Ages, and passes counted in days, months or years**: read both dates in UTC, where every day has a midnight. They have to be texts. An
+  instance keeps its instant, and when it is 01:00 in Istanbul, UTC still has the day before.
 
 ```javascript
 kk_date.setTimezone('America/Sao_Paulo');
 new kk_date('2008-10-19').diff('2026-10-19', 'years'); // 17 (born on a day that began at 01:00)
 
-function ageOn(birthday, date) {
-	return new kk_date(birthday, { timezone: 'UTC' }).diff(new kk_date(date, { timezone: 'UTC' }), 'years');
+function ageOn(birthday, day) {
+	return new kk_date(birthday, { timezone: 'UTC' }).diff(new kk_date(day, { timezone: 'UTC' }), 'years');
 }
 ageOn('2008-10-19', '2026-10-19'); // 18
 ageOn('2008-10-19', '2026-10-18'); // 17
+
+const now = new kk_date('2026-10-19 01:00');                     // new kk_date()
+ageOn('2008-10-19', now.format('YYYY-MM-DD'));                   // 18 (in Sao Paulo)
+ageOn('2008-10-19', now.tz('America/Lima').format('YYYY-MM-DD')); // 17 (it is 23:00 there, on the evening before)
 ```
 
 - **A business day that ends at 04:00**: take the hour, not four hours less, which is another day after the clocks have changed.

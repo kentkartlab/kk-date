@@ -146,7 +146,7 @@ app, or use up the processor time a request may take. Neither is it in tests wit
 
 `prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.3 s and 40 MB in Node.js. (The words and orders
 of dates are only prepared in English, the global language and the `locales` it is given: the first text in another one takes a few
-milliseconds for each language that has its month.) It also
+milliseconds for each language that has its month. The names of timezones, the last row of the table, are not prepared.) It also
 takes other timezones and languages; each timezone adds half a millisecond and 0.2 MB:
 
 ```javascript
