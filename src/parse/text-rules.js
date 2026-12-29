@@ -302,8 +302,8 @@ const HAS_TIME_REGEX = /\d:/;
 // A time in a comment, but no offset ("(GMT+03:00)"), and a year ("(1955)", "('55)")
 const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
-// "Friday, ": one word that is neither an abbreviation nor "utc"
-const ORDINARY_WORD_REGEX = /^(?!utc|gmt)[A-Z]?[a-z]+\W*$/;
+// "Friday, ": one word that is no abbreviation (.NET writes "Utc")
+const ORDINARY_WORD_REGEX = /^(?![Uu]tc|[Gg]mt)[A-Z]?[a-z]+\W*$/;
 // "(PM)" behind a time
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*(?:\)|$)/i;
 /**
@@ -365,22 +365,19 @@ function missingDatePart(text, read, source) {
  * Whether a text names a timezone where readDateText() skips it, and not the one it is read in: "23 August 2024 10:30 (CET)",
  * "UTC 2024-08-23 10:30".
  *
- * @param {string} text - after dayFirstText()
- * @param {DateText} read - of this text, with the day and the year it lacks
+ * @param {string} front - what is in front of the date
+ * @param {DateText} read - with the day and the year the text lacks
  * @param {string} source - the text as it was written
  * @returns {boolean}
  */
-function hasOtherTimezone(text, read, source) {
+function hasOtherTimezone(front, read, source) {
+	const isOrdinary = front === '' || ORDINARY_WORD_REGEX.test(front);
 	const hasComment = source.indexOf('(') !== -1;
-	if (read.offset !== null || (read.start === 0 && !hasComment)) {
+	if (read.offset !== null || (isOrdinary && !hasComment)) {
 		return false;
 	}
-	const front = text.slice(0, read.start);
-	if (!hasComment) {
-		return !ORDINARY_WORD_REGEX.test(front) && HAS_TIME_REGEX.test(source) && namesOtherTimezone('', front, wallClockOfText(read));
-	}
 	const { plain, comments } = splitComments(source);
-	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, withoutComments(front), wallClockOfText(read));
+	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
 }
 
 /**

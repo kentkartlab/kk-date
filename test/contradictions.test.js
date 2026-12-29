@@ -216,6 +216,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 			['UTC-07:00', -420],
 			[' UTC ', 0],
 			['utc', 0],
+			['Utc', 0],
 		];
 		const cases = zones.flatMap(([zone, offset]) => [
 			[`09:05 (${zone})`, at(9, 5) - offset],

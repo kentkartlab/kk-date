@@ -38,7 +38,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling } = require('./spellings');
+const { otherSpelling, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords } = require('./word-order');
@@ -186,6 +186,7 @@ const TEXT_TIME_SUFFIX_REGEX = /,?\s([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 // Everything readDateText() can read behind a date: a time and what follows it ("2:30 PM", "14:30 +03:00"), or
 // the name of a zone
 const TIME_AND_ZONE_REGEX = /^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*)$/iu;
+const FRONT_REGEX = /^\D*/;
 const MAX_TEXT_DATE_TIME_LENGTH = 128;
 // "19 Ağustos", "23 août 2024 à"
 const WORD_AT_END_REGEX = / [^\s\d]+$/;
@@ -332,7 +333,9 @@ function readLooseText(text, source, first) {
 		read.day = 1;
 		read.year = fullYear(read.numbers[0]);
 	}
-	return hasOtherTimezone(named, read, text) ? null : read;
+	// "10:30 (UTC)" is read by otherSpelling()
+	const isElsewhere = read.offset === null && text.indexOf('(') !== -1 && hasOffsetInComment(text);
+	return isElsewhere || hasOtherTimezone(named.slice(0, read.start), read, text) ? null : read;
 }
 
 /**
@@ -441,7 +444,14 @@ function parseTextDateTime(kk, date) {
 	if (read === null) {
 		return false;
 	}
-	kk.date = localFromFields(read.year, read.month, read.day, +match[1], +match[2], match[3] === undefined ? 0 : +match[3], 0);
+	const [hour, minute, second] = [+match[1], +match[2], match[3] === undefined ? 0 : +match[3]];
+	// "UTC, 5 July 2024 09:05": what is in front of the comma need not be a weekday
+	const fields = { ...read, month: read.month + 1, hour, minute, second, ms: 0, offset: null };
+	if (!isDigitCode(date.charCodeAt(0)) && hasOtherTimezone(FRONT_REGEX.exec(date)[0], fields, date)) {
+		kk.date = new Date(Number.NaN);
+		return true;
+	}
+	kk.date = localFromFields(read.year, read.month, read.day, hour, minute, second, 0);
 	kk.detected_format = null;
 	return true;
 }

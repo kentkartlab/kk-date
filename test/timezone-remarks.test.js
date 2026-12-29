@@ -156,10 +156,40 @@ describe('the names Intl gives the timezones', () => {
 		expect(read('2024-08-23 10:30 (Greece Standard Time)', { timezone: 'Europe/Athens' })).toBe('Invalid Date');
 	});
 
-	test('as Ruby on Rails and Windows write it', () => {
-		const text = '2024-08-23 10:30 (Eastern Time (US & Canada))';
-		expect(read(text, { timezone: 'America/New_York' })).toBe(Date.UTC(2024, 7, 23, 14, 30));
-		expect(read(text)).toBe('Invalid Date');
+	test('as Ruby on Rails, Windows and people write it', () => {
+		for (const [name, timezone] of [
+			['Eastern Time (US & Canada)', 'America/New_York'],
+			['Eastern Time Zone', 'America/New_York'],
+			['US Eastern Time', 'America/New_York'],
+			['Pacific Time (US & Canada)', 'America/Los_Angeles'],
+			['Atlantic Time (Canada)', 'America/Halifax'],
+			['Brasilia Time', 'America/Sao_Paulo'],
+			['Argentina Time', 'America/Argentina/Buenos_Aires'],
+			['Korea Standard Time', 'Asia/Seoul'],
+			['Tokyo Standard Time', 'Asia/Tokyo'],
+			['hora local de Colombia', 'America/Bogota'],
+			['Coordinated Universal Time', 'UTC'],
+			['Universal Time', 'UTC'],
+			['Coordinated Universal Time', 'Atlantic/Reykjavik'],
+		]) {
+			const expected = moment.tz('2024-01-05 09:05', timezone).valueOf();
+			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`, { timezone })}`).toBe(`${name}: ${expected}`);
+			expect(`${name}: ${read(`2024-01-05 09:05 (${name})`, { timezone: 'Asia/Kathmandu' })}`).toBe(`${name}: Invalid Date`);
+		}
+	});
+
+	test('one that several timezones have, but not at every time', () => {
+		// Panama has no summer time, Moscow and Samara had other times for some years
+		expect(read('2020-10-12 02:30 (Eastern Daylight Time)', { timezone: 'America/Rio_Branco' })).toBe('Invalid Date');
+		expect(read('1990-06-05 15:30 (Western European Summer Time)', { timezone: 'Africa/Accra' })).toBe('Invalid Date');
+		expect(read('2023-08-23 10:30 (East Kazakhstan Time)', { timezone: 'UTC' })).toBe('Invalid Date'); // (its name until 2024)
+	});
+
+	test('the names of the countries of Latin America', () => {
+		kk_date.config({ timezone: 'America/Denver', locale: 'es-MX' });
+		const name = nameOf('es-MX', 'America/Denver', WINTER);
+		expect(name).not.toBe(nameOf('es', 'America/Denver', WINTER));
+		expect(read(`2024-01-05 02:05:07 (${name})`)).toBe(WINTER);
 	});
 
 	test('a name with parentheses of its own', () => {
@@ -172,7 +202,7 @@ describe('the names Intl gives the timezones', () => {
 describe('remarks that name no timezone', () => {
 	test('they are skipped', () => {
 		const remarks =
-			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+15|+30|-45|+14:30|+99:00|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
+			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Hora de Embarque|Hora del Evento|Hora de Registro|الوقت المحلي|مقامی وقت|سر وقت|موقت|وقت شروع|Boshlanish vaqti|Hasiera ordua|sistemsko vrijeme|zimsko vrijeme|ljetno vrijeme|local summer time|local standard time|West African Time|East Coast time|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+15|+30|-45|est|EST. DEPARTURE|EST ARRIVAL|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
 				'|',
 			);
 		expect(inKathmandu(remarks)).toEqual(all(remarks, SKIPPED));
@@ -257,9 +287,18 @@ describe('abbreviations', () => {
 		expect(at('Europe/London', '2024-07-05 09:05 (IST)')).toBe('Invalid Date');
 	});
 
-	test('"est" can be an estimate', () => {
-		expect(inKathmandu(['est', 'pst'])).toEqual(all(['est', 'pst'], 'Invalid Date'));
-		expect(read('2024-01-05 09:05 (est)', { timezone: 'America/New_York' })).toBe(Date.UTC(2024, 0, 5, 14, 5));
+	test('next to other words, when they have no other meaning', () => {
+		const remarks = ['hora CET', 'in CET', 'all times CET', 'Berlin CET', 'CET timezone', 'hora EST', 'New York (EST)', 'Go, WEST'];
+		expect(inKathmandu(remarks)).toEqual(all(remarks, 'Invalid Date'));
+		expect(inKathmandu(['GO WEST', 'BLACK CAT', 'TO EAT', 'SOLL IST'])).toEqual(all(['GO WEST', 'BLACK CAT', 'TO EAT', 'SOLL IST'], SKIPPED));
+	});
+
+	test('in small letters those of the United States, but "est" can be an estimate', () => {
+		expect(inKathmandu(['pst', 'edt', 'est'])).toEqual([
+			`pst: ${Date.UTC(2024, 0, 5, 17, 5)}`,
+			`edt: ${Date.UTC(2024, 0, 5, 13, 5)}`,
+			`est: ${SKIPPED}`,
+		]);
 	});
 });
 
@@ -271,6 +310,12 @@ describe('offsets, ids and places', () => {
 			'GMT+03:00 Istanbul',
 			'all times UTC',
 			'UTC time',
+			'UTC + 3',
+			'TZ: UTC',
+			'+0530 IST',
+			'IST +5:30',
+			'Coordinated Universal Time',
+			'Greenwich Mean Time',
 			'GMT−5',
 			'GMT–5',
 			'GMT+۳',
@@ -304,7 +349,12 @@ describe('offsets, ids and places', () => {
 			'Hora de Bogotá',
 		];
 		expect(inKathmandu(remarks)).toEqual(all(remarks, 'Invalid Date'));
-		expect(inKathmandu(['Nepal Time', 'Kathmandu time'])).toEqual(all(['Nepal Time', 'Kathmandu time'], SKIPPED));
+		expect(inKathmandu(['Nepal Time', 'Kathmandu time', 'Kathmandu local time'])).toEqual(
+			all(['Nepal Time', 'Kathmandu time', 'Kathmandu local time'], SKIPPED),
+		);
+		// (engines list the old ids of these cities; and the capital of China is none of the ids)
+		const cities = ['Kathmandu time', 'Kolkata time', 'Kyiv time', 'Yangon time', 'Ho Chi Minh City time', 'Beijing time', 'Berlin local time'];
+		expect(cities.map((city) => read(`2024-01-05 09:05 (${city})`, { timezone: 'America/Lima' }))).toEqual(cities.map(() => 'Invalid Date'));
 		expect(read('2024-01-05 09:05 (London time)', { timezone: 'Europe/London' })).toBe(Date.UTC(2024, 0, 5, 9, 5));
 		expect(read('2024-01-05 09:05 (UK time)', { timezone: 'Europe/London' })).toBe(Date.UTC(2024, 0, 5, 9, 5));
 		expect(read('2024-01-05 09:05 (Turkey time)', { timezone: 'Europe/Istanbul' })).toBe(Date.UTC(2024, 0, 5, 6, 5));
@@ -351,16 +401,41 @@ describe('where they are', () => {
 		];
 		expect(lines.map((line) => read(line, { timezone: 'Europe/Istanbul' }))).toEqual(lines.map(() => 'Invalid Date'));
 		expect(lines.map((line) => read(line))).toEqual(lines.map(() => Date.UTC(2024, 0, 5, 9, 5)));
-		const others = ['CET 2024-01-05 09:05', 'EST: 5 January 2024 09:05', 'London time: 5 January 2024 09:05', 'Europe/Istanbul 2024-01-05 09:05'];
-		expect(others.map((line) => read(line, { timezone: 'Asia/Tokyo' }))).toEqual(others.map(() => 'Invalid Date'));
-		const words = [
-			'Istanbul, 5 January 2024 09:05',
-			'Due: 5 January 2024 09:05',
-			'Friday, 5 January 2024 09:05',
-			'Arrival Time: 5 January 2024 09:05',
-			'Last login: Fri Jan 5 09:05:00 2024',
+		const others = [
+			'CET 2024-01-05 09:05',
+			'[CET] 2024-01-05 09:05',
+			'PST: 5 January 2024 09:05',
+			'London time: 5 January 2024 09:05',
+			'Europe/Istanbul 2024-01-05 09:05',
+			'[Europe/Istanbul] 2024-01-05 09:05',
+			'Utc 2024-01-05 09:05',
+			'gmt 2024-01-05 09:05',
+			'UTC 2024-01-05 09:05 (gate 5)',
 		];
-		expect(words.map((line) => read(line))).toEqual(words.map(() => Date.UTC(2024, 0, 5, 9, 5)));
+		expect(others.map((line) => `${line}: ${read(line, { timezone: 'Asia/Tokyo' })}`)).toEqual(all(others, 'Invalid Date'));
+	});
+
+	test('in front of a comma, where a weekday can be', () => {
+		for (const text of ['UTC, 5 January 2024 09:05', 'UTC, 5 Ocak 2024 09:05', 'Utc, 5 January 2024 09:05', 'UTC, January 5, 2024 09:05']) {
+			for (const strict of [false, true]) {
+				expect(`${text}: ${read(text, { timezone: 'Asia/Tokyo', strict })}`).toBe(`${text}: Invalid Date`);
+			}
+			expect(`${text}: ${read(text)}`).toBe(`${text}: ${Date.UTC(2024, 0, 5, 9, 5)}`);
+		}
+		expect(read('CET, 5 January 2024 09:05', { timezone: 'Asia/Tokyo' })).toBe('Invalid Date');
+		expect(read('Friday, 5 January 2024 09:05', { timezone: 'Asia/Tokyo' })).toBe(Date.UTC(2024, 0, 5, 0, 5));
+	});
+
+	test('labels are none, also those that look like a name or an abbreviation', () => {
+		const labels =
+			'Istanbul|Due|Friday|Arrival Time|Event Time|Last login|Report time|Kalkış|Hora de Registro|Hora de Emisión|Hora de Salida|Hora del Servidor|Horario de Atención|Fecha y Hora de Registro|Hora de Início|التاريخ والوقت|وقت الوصول|تاریخ اور وقت|وقت شروع|Boshlanish vaqti|Joriy vaqt|Эхлэх цаг|Hasiera ordua|Sistemsko vrijeme|IST|SOLL/IST|CAT|EST|Est|EST. DEPARTURE|WEST|WET'.split(
+				'|',
+			);
+		kk_date.config({ timezone: 'Asia/Kathmandu' });
+		for (const strict of [false, true]) {
+			expect(labels.map((label) => `${label}: ${read(`${label}: 2024-01-05 09:05`, { strict })}`)).toEqual(all(labels, SKIPPED));
+		}
+		expect(read('Est: 2024-01-05 09:05 (gate 5)')).toBe(SKIPPED);
 	});
 
 	test('without a time there is nothing to read in another timezone', () => {
@@ -388,6 +463,9 @@ describe('with the settings of kk-date', () => {
 		expect(berlin('2024-10-27 02:30 (CET)', 'later')).toBe(Date.UTC(2024, 9, 27, 1, 30));
 		expect(berlin('2024-10-27 02:30 (CEST)', 'later')).toBe('Invalid Date');
 		expect(berlin('2024-10-27 02:30 (CET)', 'reject')).toMatch(/^Invalid Date/);
+		// (UTC has neither such times nor skipped ones)
+		expect(berlin('2024-10-27 02:30 (UTC)', 'reject')).toBe(Date.UTC(2024, 9, 27, 2, 30));
+		expect(berlin('2024-03-31 02:30 (GMT+5)', 'reject')).toBe(Date.UTC(2024, 2, 30, 21, 30));
 	});
 
 	test('the cache does not keep a text for another timezone', () => {
@@ -403,6 +481,12 @@ describe('with the settings of kk-date', () => {
 		const before = kk_date.caching_status().totalHits;
 		expect([read('2024-01-05 09:05 (gate 5)'), read('2024-01-05 09:05 (gate 5)')]).toEqual([Date.UTC(2024, 0, 5, 8, 5), Date.UTC(2024, 0, 5, 8, 5)]);
 		expect(kk_date.caching_status().totalHits).toBe(before + 1);
+		// (nor is one that is the same in every timezone)
+		for (const timezone of ['Europe/Paris', 'UTC', 'Asia/Tokyo']) {
+			kk_date.config({ timezone });
+			expect(read('2024-01-05 09:05 (UTC)')).toBe(Date.UTC(2024, 0, 5, 9, 5));
+		}
+		expect(kk_date.caching_status().totalHits).toBe(before + 3);
 		kk_date.caching({ status: false });
 	});
 
@@ -425,6 +509,6 @@ describe('with the settings of kk-date', () => {
 				if (args[1]?.timeZoneName && args[1].timeZoneName !== 'longOffset') { throw new RangeError('Value ' + args[1].timeZoneName + ' out of range'); } return new target(...args); } });`,
 		);
 		const local = Date.UTC(2024, 0, 5, 8, 5);
-		expect(result).toEqual([local, 'Invalid Date', 'Invalid Date', 'Invalid Date', local, local]);
+		expect(result).toEqual([local, local, 'Invalid Date', 'Invalid Date', local, local]);
 	});
 });

@@ -4,7 +4,9 @@ const { isDigitCode } = require('../core/digits');
 const { MERIDIEM_SRC } = require('./numeric');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
-const ZONE_SRC = '(?:UTC?|GMT|utc?|gmt)(?:[+-]\\d{1,2}(?::?\\d{2})?)?|[+-]\\d{2}:?\\d{2}|[Zz]|[ECMP][SD]T';
+const OFFSET_SRC = '(?:[Uu][Tt][Cc]?|[Gg][Mm][Tt])(?:[+-]\\d{1,2}(?::?\\d{2})?)?|[+-]\\d{2}:?\\d{2}|[Zz]';
+const US_ZONE_SRC = '[ECMP][SD]T|[ecmp]dt|[cmp]st';
+const TIME_SRC = '\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?';
 
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
 const SPELLINGS = [
@@ -13,7 +15,7 @@ const SPELLINGS = [
 	// "Aug 23 2024 10:30AM" (SQL Server), "2024-08-23 2:30 p.m.": behind a date, like in a time alone
 	[new RegExp(`(\\d:[0-5]\\d(?::[0-5]\\d(?:[.:]\\d+)?)?)${MERIDIEM_SRC}`, 'i'), '$1 $2m'],
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek
-	[new RegExp(`(\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?) ?\\( ?(${ZONE_SRC}) ?\\)$`), '$1 $2'],
+	[new RegExp(`(${TIME_SRC}) ?\\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2'],
 	// "23/Aug/2024:10:30:00 +0300": the log format of web servers (Apache, nginx)
 	[/^(\d\d\/[a-z]{3}\/\d{4}):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1 '],
 	// "2024:08:23 10:30:00": photos (Exif)
@@ -21,6 +23,16 @@ const SPELLINGS = [
 	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1)
 	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$)/, '$1T'],
 ];
+
+const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) ?\\)$`);
+
+/**
+ * Whether a text has an offset between parentheses behind its time, "10:30 (UTC)", which otherSpelling() puts outside of them.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+const hasOffsetInComment = (text) => OFFSET_IN_COMMENT_REGEX.test(text);
 
 /**
  * @param {string} text - one that could not be read
@@ -37,4 +49,4 @@ function otherSpelling(text) {
 	return other === text ? null : other;
 }
 
-module.exports = { otherSpelling };
+module.exports = { otherSpelling, hasOffsetInComment };
