@@ -85,6 +85,9 @@ function otherSpelling(text) {
 	return other === text ? null : other;
 }
 
+// No text of a date comes close to this length
+const MAX_LENGTH = 128;
+
 const ISO_AND_ZONE_REGEX = new RegExp(
 	`^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?) (?=\\(?(?:${OFFSET_SRC}|${US_ZONE_SRC})\\)?$)`,
 );
@@ -119,22 +122,30 @@ function withoutQuotes(text) {
 }
 
 // "at" in front of a time, in the languages of Europe, in Turkish, Indonesian and Vietnamese, and what stands behind it
-const AT_REGEX = new RegExp(
-	`^(.*[\\d\\p{L}.]),? (?:${[
-		'at|@|um|om|à|às|alle(?: ore)?|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|(?:o )?godz|o|ob|v|ve|vo|u',
-		'у|в|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
-	].join('|')})\\.? (?=\\d{1,2}:[0-5]\\d)`,
-	'iu',
-);
-// (behind a date: "9:30 Uhr" alone is no time in any of the notations)
-const HOUR_WORD_REGEX = /^(.*\d.* \d{1,2}:[0-5]\d(?::[0-5]\d)?) ?(?:Uhr|uur|hrs?|hs|h)\.?$/i;
+const AT_SRC = `(?:${[
+	'at|@|um|om|à|às|alle ore|alle|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|o godz|godz|o|ob|v|ve|vo|u',
+	'у|в|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
+].join('|')})\\.?`;
+const AT_REGEX = new RegExp(`^(.*?[\\d\\p{L}.]),? ${AT_SRC} (?=\\d{1,2}:[0-5]\\d)`, 'iu');
+const AT_AT_END_REGEX = new RegExp(`(?:^| )${AT_SRC}$`, 'iu');
+const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?) ?(?:Uhr|uur|hrs?|hs|h)\.?$/i;
 
 /**
  * "23.08.2024 um 10:30 Uhr" and "15 Ocak saat 14:30" without the words that belong to a time.
  *
  * @param {string} text
- * @returns {string}
+ * @returns {string} the same text when it has none, and when it has no other number than the time ("9:30 Uhr")
  */
-const withoutTimeWords = (text) => text.replace(HOUR_WORD_REGEX, '$1').replace(AT_REGEX, '$1 ');
+function withoutTimeWords(text) {
+	if (text.length > MAX_LENGTH) {
+		return text;
+	}
+	const behind = HOUR_WORD_REGEX.exec(text);
+	const isBehindDate = behind !== null && /\d/.test(text.slice(0, behind.index));
+	const time = isBehindDate ? text.slice(0, behind.index) + behind[1] : text;
+	const at = AT_REGEX.exec(time);
+	// (once: "at at at 10:30" would come back here for every one of them)
+	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
+}
 
 module.exports = { otherSpelling, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment };

@@ -342,13 +342,12 @@ function isDateOf(reading, pattern, times) {
 	const { text, found } = reading;
 	// (a period or a comma at the end in every language: if only Croatian took them, they would decide which month "listopada" is)
 	const isEnd = (at) => at === text.length || (!reading.isExact && at === text.length - 1 && (text[at] === '.' || text[at] === ','));
-	const isWithTime = ({ isFront, items }) =>
-		isFront
-			? matches(reading, items, 0, (at) => matches(reading, pattern, at, isEnd))
-			: matches(reading, pattern, 0, (at) => matches(reading, items, at, isEnd));
+	const isTimeAt = (at) => times.some(({ isFront, items }) => !isFront && matches(reading, items, at, isEnd));
+	const isBehindTime = ({ isFront, items }) => isFront && matches(reading, items, 0, (at) => matches(reading, pattern, at, isEnd));
 	found[TIME] = undefined;
 	found[DAY_PERIOD] = undefined;
-	return matches(reading, pattern, 0, isEnd) || times.some(isWithTime);
+	// (the date is looked for once, and not again for every way to write a time behind it)
+	return matches(reading, pattern, 0, (at) => isEnd(at) || isTimeAt(at)) || times.some(isBehindTime);
 }
 
 /**
@@ -508,6 +507,9 @@ function readInOthers(source, plain, areCommon) {
 
 // The last text that is not English: every text is tried in English first, and most invalid ones come back
 let notEnglish = '';
+// The last texts that are no dates, as an invalid text and its parts come back several times on the way through detect.js
+const refused = new Set();
+const MAX_REFUSED = 32;
 
 /**
  * Reads a date in the order and with the words of its language: the global one first, then English, then all others.
@@ -530,6 +532,30 @@ function readWords(source, languages) {
 		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
 	}
 	const language = languageOfParse();
+	const key = `${languages} ${language} ${source}`;
+	if (refused.has(key)) {
+		return null;
+	}
+	const read = readPlainWords(source, plain, languages, language);
+	if (read === null) {
+		if (refused.size >= MAX_REFUSED) {
+			refused.clear();
+		}
+		refused.add(key);
+	}
+	return read;
+}
+
+/**
+ * readWords() for a text that can be a date.
+ *
+ * @param {string} source
+ * @param {{text: string, words: string[]}} plain
+ * @param {'en'|'common'|'all'} languages
+ * @param {string} language - the global one
+ * @returns {Object|null} see readIn()
+ */
+function readPlainWords(source, plain, languages, language) {
 	if (languages === 'en') {
 		const read = readIn(plain, 'en', KNOWN);
 		if (read === null) {

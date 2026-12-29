@@ -41,6 +41,92 @@ describe('texts that are longer than any date', () => {
 	});
 });
 
+// A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
+// where 20 milliseconds are usual. (The limit is far from both, so that a busy computer does not matter)
+describe('the time grows with the length of a text, not with its square', () => {
+	const LENGTH = 60000;
+	const LIMIT_MS = 1500;
+	const PARTS = [
+		...[
+			'1',
+			'a',
+			'ğ',
+			' ',
+			'(',
+			'"',
+			"'",
+			'-',
+			'+1',
+			'?',
+			'Z',
+			'\0',
+			'\u00a0',
+			'\u200e',
+			'\u200e1',
+			'１',
+			'１：',
+			'٣',
+			'年月',
+			'２０２４年',
+			'1 年 ',
+			'오후 ',
+		],
+		...['1 ', '1:', '1.', '1/', '1-', '1,', '1a', 'a1', 'x:', ':1', '1 : ', '1 - ', '5% ', '()', '(a ', '1st '],
+		...[
+			'10:30 ',
+			'10:30 Uhr ',
+			'5 at ',
+			'at ',
+			'pm ',
+			'mar ',
+			'mar 1 ',
+			'GMT ',
+			'foo, ',
+			'2024 ',
+			'2024-08-23 ',
+			'2024-08-23T',
+			'Europe/',
+			'Europe/Berlin ',
+		],
+	];
+	const FRAMES = [
+		['', ''],
+		['', 'x'],
+		['x', '1'],
+		['', '10:30'],
+		['"', '"'],
+		['[', ']'],
+		['10:30 (', ' time)'],
+		['10NOV05:', ''],
+		['20240823T', ''],
+		['2024-08-23 10:30:15.', ' UTC'],
+		['20240823103000.', ''],
+		['', ' 10:30 Uhr'],
+		['PM ', ' 2:30 23 August 2024'],
+	];
+
+	test.each(FRAMES)('between %j and %j', (before, behind) => {
+		errorOf(() => new kk_date('1 x')); // (the names of all languages, once)
+		const slow = [];
+		for (const part of PARTS) {
+			const text = before + part.repeat(Math.ceil(LENGTH / part.length)) + behind;
+			for (const read of [
+				() => new kk_date(text),
+				() => new kk_date(text, { strict: true }),
+				() => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
+			]) {
+				const start = performance.now();
+				errorOf(read);
+				const time = performance.now() - start;
+				if (time > LIMIT_MS) {
+					slow.push([part, Math.round(time)]);
+				}
+			}
+		}
+		expect(slow).toEqual([]);
+	});
+});
+
 describe('what is kept has a size', () => {
 	test('a long template and a long text are calculated again', () => {
 		const date = new kk_date('2024-08-23T10:30:00Z').tz('Europe/Berlin');

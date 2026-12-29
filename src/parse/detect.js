@@ -70,6 +70,23 @@ const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
+// A date with a time, an offset and a timezone between parentheses has at most ten numbers. With more than 15, a text is refused before all
+// languages are asked, which took up to 50 ms for some
+const MAX_NUMBERS = 15;
+
+function hasManyNumbers(text) {
+	let count = 0;
+	let isInNumber = false;
+	for (let i = 0; i < text.length && count <= MAX_NUMBERS; i++) {
+		const isDigit = isDigitCode(text.charCodeAt(i));
+		if (isDigit && !isInNumber) {
+			count++;
+		}
+		isInNumber = isDigit;
+	}
+	return count > MAX_NUMBERS;
+}
+
 /**
  * Texts tryParseTextDate declined. One with the shape of a text template names a month kk-date does
  * not know: it is invalid, except after a weekday name and before a zero-padded day, which 5.0
@@ -82,6 +99,10 @@ const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
  * @returns {boolean} always true (kk.date is always assigned, possibly an Invalid Date)
  */
 function parseOtherText(kk, date, hasSpace) {
+	if (date.length > 2 * MAX_NUMBERS && hasManyNumbers(date)) {
+		kk.date = new Date(Number.NaN);
+		return true;
+	}
 	const text = composed(date);
 	if (text !== date) {
 		return parseStringInput(kk, text);

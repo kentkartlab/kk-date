@@ -191,6 +191,9 @@ describe('dates as they stand in a file', () => {
 			['15 gennaio alle 14:30', `${YEAR}-01-15 14:30:00`],
 			['15 januari klockan 14:30', `${YEAR}-01-15 14:30:00`],
 			['15 stycznia o 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 stycznia o godz. 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 gennaio ore 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 gennaio alle ore 14:30', `${YEAR}-01-15 14:30:00`],
 			['15 tammi klo 14:30', `${YEAR}-01-15 14:30:00`],
 			['15 января в 14:30', `${YEAR}-01-15 14:30:00`],
 			['15 de enero a las 14:30', `${YEAR}-01-15 14:30:00`],
@@ -205,6 +208,7 @@ describe('dates as they stand in a file', () => {
 			['15 Temmuz Meydanı 14:30', INVALID],
 			['15 Temmuz Meydanı saat 14:30', INVALID],
 			['Lunch at 12:30', INVALID],
+			['5 May at at 12:30', INVALID],
 			['10 at 10:30', INVALID],
 			['2024 at 10:30', INVALID],
 		];
