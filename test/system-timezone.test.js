@@ -3,7 +3,7 @@ const moment = require('moment-timezone');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { runInZone } = require('./helpers/run-in-zone');
-const { isWindows } = require('./helpers/system');
+const { isWindows, languageOf } = require('./helpers/system');
 
 // The timezone of the system can change after kk-date was loaded: dotenv assigns process.env.TZ, a test does, a computer
 // travels with its browser open. Each scenario is a process of its own that starts in one timezone and goes on in
@@ -588,8 +588,13 @@ describe('the engine has no name for the timezone of the system', () => {
 		['GMT-3', 3, '+03:00'],
 		['TRT-3', 3, '+03:00'],
 	];
-	// (on Windows an empty TZ is none, and one that is no name is UTC)
-	const VALUES = isWindows ? ON_UNIX.filter(([tz]) => tz !== '').map(([tz]) => [tz, 0, 'UTC']) : ON_UNIX;
+	// On Windows ICU reads TZ, and not the C library: an empty one is none, "GMT-3" is behind Greenwich and not ahead of it
+	// (https://unicode-org.github.io/icu-docs/apidoc/released/icu4c/classicu_1_1TimeZone.html), and what is no name is UTC
+	const ON_WINDOWS = ON_UNIX.filter(([tz]) => tz !== '').map(([tz]) => {
+		const hours = { 'GMT-3': -3, 'GMT+3': 3 }[tz] ?? 0;
+		return [tz, hours, { [-3]: '-03:00', 0: 'UTC', 3: '+03:00' }[hours]];
+	});
+	const VALUES = isWindows ? ON_WINDOWS : ON_UNIX;
 	const BODY = `
 		const at = [${AT}, Date.UTC(1950, 0, 15, 12), Date.UTC(2026, 11, 28, 22, 30)];
 		const zone = kk_date.getTimezone();
@@ -639,7 +644,9 @@ describe('the engine has no name for the timezone of the system', () => {
 			names: expect.stringMatching(new RegExp(`^${abbreviation.replace('+', '\\+')}\\|.*\\|${abbreviation.replace('+', '\\+')}$`)),
 			read,
 			readByDate: read,
-			locale: at(AT).format('M/D/YY, HH:mm'),
+			locale: new Date(AT + offset)
+				.toLocaleString(languageOf('en_US'), { dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23', timeZone: 'UTC' })
+				.replace(/[^ -~]/g, ' '),
 			startOf: iso(at(AT).startOf('day')),
 			add: iso(at(AT).add(6, 'month')),
 			info: { timezone: name, offset, isDST: false, abbreviation, standardOffset: offset, daylightOffset: offset },
