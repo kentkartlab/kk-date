@@ -655,6 +655,10 @@ const end = start.clone().add(2, 'hours');
 [start.format('HH:mm'), end.format('HH:mm')]; // ['19:00', '21:00']
 ```
 
+`clone()` makes an instance of the same class, and so does every method of `kk_date.immutable`. For a class of your own that extends one of
+them, its constructor has to work with an instance as its only argument, or the class needs a `clone()` of its own. The date is always
+that of the original.
+
 #### `isValid()`
 
 `true`: an invalid input throws in the constructor. To check a text without an exception, use the static

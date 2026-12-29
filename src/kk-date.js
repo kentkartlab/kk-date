@@ -594,7 +594,12 @@ class KkDate {
 	 */
 	clone() {
 		const copy = new this.constructor(this);
+		// (the constructor of a subclass can ignore the instance, or change the date it takes from it)
+		if (copy.date.getTime() !== this.date.getTime()) {
+			copy.date = new Date(this.date.getTime());
+		}
 		copy.detected_format = this.detected_format;
+		copy.temp_config = this.temp_config;
 		if (this.temp_config !== EMPTY_TEMP_CONFIG) {
 			const { timezone, locale, weekStartDay } = this.temp_config;
 			copy.temp_config = settingsOf(timezone, locale, weekStartDay);

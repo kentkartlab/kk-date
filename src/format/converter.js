@@ -6,7 +6,11 @@ const { system } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
 // '00' to '99'
-const PAD2 = Array.from({ length: 100 }, (_, value) => String(value).padStart(2, '0'));
+// (Array.from() with a function is not that of the language on pages with prototype.js or MooTools)
+const PAD2 = [];
+for (let value = 0; value < 100; value++) {
+	PAD2.push(String(value).padStart(2, '0'));
+}
 
 /**
  * @param {number} value - 0-999

@@ -215,13 +215,18 @@ const NO_OPTIONS = {};
 const localeFormatters = new Map();
 
 /**
- * Whether the only argument of a toLocale*() method is the language: options are neither a text nor a list.
+ * Whether the only argument of a toLocale*() method is the language: options are neither a text nor a list, nor an Intl.Locale. (That one by its
+ * name, as one of an iframe is no instance of the Intl.Locale here. Nothing is read from options but what Date reads.)
  *
  * @param {*} value
  * @returns {boolean}
  */
 function isLanguage(value) {
-	return typeof value === 'string' || Array.isArray(value) || (typeof Intl.Locale === 'function' && value instanceof Intl.Locale);
+	if (typeof value === 'string' || Array.isArray(value)) {
+		return true;
+	}
+	const isPlain = typeof value !== 'object' || value === null || Object.getPrototypeOf(value) === Object.prototype;
+	return !isPlain && Object.prototype.toString.call(value) === '[object Intl.Locale]';
 }
 
 /**

@@ -193,8 +193,8 @@ function hasClockOfDate(timezone) {
 	if (IS_HERMES || IS_FIREFOX || IS_SAFARI) {
 		return true;
 	}
-	const year = new Date().getUTCFullYear();
 	try {
+		const year = new Date().getUTCFullYear();
 		const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 		return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
 			const date = new Date(ms);
@@ -246,8 +246,9 @@ function fixedOffsetName() {
 }
 
 function readSystemTimezone() {
-	keepFields();
+	// (keepFields() at last, as it says that the change was seen: when Intl fails, the next call has to notice it again)
 	const timezone = readTimezone();
+	keepFields();
 	// (the name of a property is a string the engine compares by its address: Intl gives another one)
 	system.timezone = timezone === undefined ? undefined : Object.keys({ [timezone]: 0 })[0];
 	const hasShortPeriods = zonesWithShortPeriods.has(system.timezone) || ((IS_FIREFOX || IS_SAFARI) && zonesWithBriefChanges.has(system.timezone));
@@ -278,7 +279,8 @@ function changeSystemTimezone() {
 // a Date again (up to 2026), and Firefox only when the standard offset is another one, so not from Berlin to Lagos. Intl knows the
 // timezone; it is asked again when it was not for ten seconds. (There is no TZ to assign in any of them: the device has to travel.)
 const INTL_INTERVAL_MS = 10000;
-let intlAskedAt = Date.now();
+// (the others do not ask for the time while they load: a Compartment of SES can be without a clock)
+let intlAskedAt = IS_HERMES || IS_FIREFOX || IS_SAFARI ? Date.now() : 0;
 
 function hasIntlNameChanged() {
 	const now = Date.now();

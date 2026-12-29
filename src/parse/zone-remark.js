@@ -324,7 +324,7 @@ function namesOtherTimezone(comments, front, wall) {
 		}
 		return answer === false;
 	};
-	return isOther(front, isFrontHere) || Array.from(comments.matchAll(COMMENT_REGEX)).some(([, comment]) => isOther(comment, isCommentHere));
+	return isOther(front, isFrontHere) || [...comments.matchAll(COMMENT_REGEX)].some(([, comment]) => isOther(comment, isCommentHere));
 }
 
 /**

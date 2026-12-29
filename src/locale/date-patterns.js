@@ -63,7 +63,8 @@ function patternOf(parts, months) {
 		pattern.push(...(plainText(text).match(/[ .,،、፣⹁]+|[\p{L}\p{M}']+|[\s\S]/gu) ?? []));
 		text = '';
 	};
-	for (const [i, { type, value }] of parts.entries()) {
+	for (let i = 0; i < parts.length; i++) {
+		const { type, value } = parts[i];
 		const part = PARTS[type];
 		if (part === undefined) {
 			text += value;

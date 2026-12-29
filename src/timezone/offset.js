@@ -124,7 +124,7 @@ function countZoneOffsetEntry() {
 	if (++zoneOffsetEntries <= ZONE_OFFSET_ENTRY_LIMIT) {
 		return;
 	}
-	const sizes = Array.from(timezone_cache, ([timezone, { blocks, edges }]) => ({ timezone, size: blocks.size + edges.size }));
+	const sizes = [...timezone_cache].map(([timezone, { blocks, edges }]) => ({ timezone, size: blocks.size + edges.size }));
 	// (counted anew: entries of a record that was forgotten while it was used are in no record)
 	zoneOffsetEntries = sizes.reduce((sum, { size }) => sum + size, 1);
 	sizes.sort((a, b) => b.size - a.size);
@@ -332,7 +332,7 @@ function checkTimezone(timezone) {
 			return true;
 		}
 		// Test if timezone is valid by trying to format a date
-		const text = new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
+		const text = new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
 		boundedSet(timezone_check_cache, timezone, text !== '');
 		return true;
 	} catch {

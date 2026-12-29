@@ -234,6 +234,10 @@ text, check this list.**
   kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
   In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
   `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
+- **On pages with prototype.js or MooTools**, `format('DD.MM.YYYY')` printed `'undefined.undefined.2024'`: these libraries replace `Array.from()`.
+- **`clone()` of a subclass with a constructor of its own** has the date of the original, and so have the methods of a subclass of `kk_date.immutable`:
+  the constructor of the subclass decided about it.
+- `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
 - Strict `isValid()` looks at every name of a template, not only at the last month and weekday: `isValid('Foo Aug', 'MMMM MMM', true)` was `true`.
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
   whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.

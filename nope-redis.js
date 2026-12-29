@@ -220,7 +220,7 @@ module.exports.stats = (config = { showKeys: true, showTotal: true, showSize: fa
 			result.size = roughSizeOfStore();
 		}
 		if (config.showKeys) {
-			result.keys = Array.from(memory.store.keys());
+			result.keys = [...memory.store.keys()];
 		}
 		return result;
 	} catch (error) {

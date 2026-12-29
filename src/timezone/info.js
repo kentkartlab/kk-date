@@ -272,19 +272,26 @@ function getAvailableTimezones() {
 	return availableTimezones.names.slice();
 }
 
+// The list of the engine, undefined when it has none. (Asked a second time after an error, which can have passed)
+function supportedTimezones() {
+	try {
+		return Intl.supportedValuesOf('timeZone');
+	} catch {
+		try {
+			return Intl.supportedValuesOf('timeZone');
+		} catch {
+			return undefined;
+		}
+	}
+}
+
 function listTimezones() {
 	// Every IANA zone the engine supports (Node 18+, modern browsers). V8 omits the "UTC" alias
 	// from the list, so it is added. Engines without Intl.supportedValuesOf (e.g. older Hermes)
 	// fall back to the common-zone list below.
-	if (typeof Intl.supportedValuesOf === 'function') {
-		try {
-			const zones = Intl.supportedValuesOf('timeZone');
-			if (zones.length > 0) {
-				return zones.includes('UTC') ? zones.slice() : ['UTC', ...zones];
-			}
-		} catch {
-			// fall through to the static list
-		}
+	const zones = supportedTimezones();
+	if (zones?.length > 0) {
+		return zones.includes('UTC') ? zones.slice() : ['UTC', ...zones];
 	}
 	return COMMON_TIMEZONES.filter((tz) => {
 		try {

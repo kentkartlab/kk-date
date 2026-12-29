@@ -111,22 +111,39 @@ function timezoneOfCity(name) {
 	return cities.get(name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
 }
 
+/**
+ * Whether the engine knows a style of the names (an older Hermes only has 'long' and 'short'). Any other error of Intl, for example without
+ * memory, is one of the call: kept as "no names", it would make remarks of all timezones until the process ends.
+ *
+ * @param {string} style
+ * @returns {boolean}
+ */
+function hasStyle(style) {
+	const make = (options) => typeof new Intl.DateTimeFormat('en', options).formatToParts === 'function';
+	try {
+		return make({ timeZoneName: style });
+	} catch {
+		try {
+			return make({ timeZoneName: style });
+		} catch {
+			make({}); // (throws when it is not the style)
+			return false;
+		}
+	}
+}
+
 // The names of timezones at some dates. (For all of them, these are about 1,000 formatters that nobody needs again: 0.3 s)
 function namesAt(language, dates, timezones) {
 	const found = [];
-	try {
-		// (people write "Egypt Time", which Intl calls the time of Eastern Europe)
-		for (const timeZoneName of ['long', 'longGeneric', ...(language === 'en' ? ['shortGeneric'] : [])]) {
-			for (const timeZone of timezones) {
-				const formatter = new Intl.DateTimeFormat(language, { timeZone, timeZoneName, calendar: 'gregory' });
-				dates.forEach((date, index) => {
-					const name = plainName(printedName(formatter, date) ?? '').toLowerCase();
-					found.push([index, name, timeZoneName === 'long' ? null : timeZone]);
-				});
-			}
+	// (people write "Egypt Time", which Intl calls the time of Eastern Europe)
+	for (const timeZoneName of ['long', 'longGeneric', ...(language === 'en' ? ['shortGeneric'] : [])].filter(hasStyle)) {
+		for (const timeZone of timezones) {
+			const formatter = new Intl.DateTimeFormat(language, { timeZone, timeZoneName, calendar: 'gregory' });
+			dates.forEach((date, index) => {
+				const name = plainName(printedName(formatter, date) ?? '').toLowerCase();
+				found.push([index, name, timeZoneName === 'long' ? null : timeZone]);
+			});
 		}
-	} catch {
-		// an engine without these styles (Hermes)
 	}
 	return found;
 }

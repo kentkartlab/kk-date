@@ -5,8 +5,9 @@ const { minWeekdays } = require('./min-weekdays');
 const { displayed_names } = require('../../constants');
 
 const NAME_STYLES = { MMMM: 'long', MMM: 'short', dddd: 'long', ddd: 'short', dd: 'short' };
-const MONTHS = Array.from({ length: 12 }, (_, month) => Date.UTC(2024, month, 15));
-const WEEKDAYS = Array.from({ length: 7 }, (_, day) => Date.UTC(2024, 0, 7 + day)); // 2024-01-07 was a Sunday
+// (without Array.from(), see converter.js)
+const MONTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((month) => Date.UTC(2024, month, 15));
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6].map((day) => Date.UTC(2024, 0, 7 + day)); // 2024-01-07 was a Sunday
 const LETTER_REGEX = /\p{L}/u;
 const GREEK_REGEX = /^[\u0370-\u03ff]/;
 // A mark or a joiner belongs to the letter in front of it
@@ -140,7 +141,8 @@ function weekdayNames(locale, token) {
 function minWeekdayNames(locale, names) {
 	// "pt-PT", "pt": the tag without its last part, until there is an entry
 	for (let tag = locale; tag !== ''; tag = tag.slice(0, Math.max(tag.lastIndexOf('-'), 0))) {
-		if (minWeekdays[tag] !== undefined) {
+		// (an own one: "id" and "is" are languages, and other libraries add such names to Object.prototype)
+		if (Object.hasOwn(minWeekdays, tag)) {
 			return minWeekdays[tag].split(' ');
 		}
 	}

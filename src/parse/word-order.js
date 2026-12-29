@@ -69,6 +69,7 @@ const MAY = 5;
 // What is common besides the ways of Intl: "23rd of August 2024", and what the locales of moment print ("3 tháng 1 năm 2024",
 // "3 d’abril de 2024", "tirsdag d. 23. januar 2024")
 const OTHER_ORDERS = {
+	__proto__: null, // (see minWeekdayNames)
 	en: [
 		[DAY, ' ', 'of', ' ', MONTH],
 		[DAY, ' ', 'of', ' ', MONTH, ' ', YEAR],
