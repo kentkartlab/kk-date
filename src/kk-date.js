@@ -4,6 +4,7 @@
 // The KkDate class, the global configuration and the static API.
 
 const { DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS, absFloor, exactProduct, numberInText } = require('./core/numbers');
+const { presentDate, presentMs } = require('./core/now');
 const { invalidUnit, invalidAmount } = require('./core/errors');
 const {
 	EMPTY_TEMP_CONFIG,
@@ -90,7 +91,7 @@ class KkDate {
 		const choosesInstant = ownTimezone !== undefined || disambiguation !== 'compatible';
 		let wall = Number.NaN;
 		if (params.length === 0) {
-			this.date = new Date(Date.now()); // (a test can have replaced this function alone, which "today" and fromNow() ask as well)
+			this.date = presentDate();
 			this.detected_format = 'now';
 		} else if (input !== null) {
 			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, choosesInstant);
@@ -706,7 +707,7 @@ class KkDate {
 		// turned 90 seconds into "1 minute"), symmetrically for past and future, and months come
 		// from the calendar. Thresholds are moment's: 45 s, 45 min, 22 h, 26 d, 11 months.
 		const thisMs = this.date.getTime();
-		const nowMs = Date.now();
+		const nowMs = presentMs();
 		const diffMs = thisMs - nowMs;
 		const sign = diffMs < 0 ? -1 : 1;
 		const abs = Math.abs(diffMs);

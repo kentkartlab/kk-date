@@ -41,7 +41,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, withoutT, withoutQuotes, hasOffsetInComment } = require('./spellings');
+const { otherSpelling, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords, hourOfPeriod } = require('./word-order');
@@ -109,7 +109,7 @@ function parseOtherText(kk, date, hasSpace) {
 			assignDate(kk, english, read);
 			return true;
 		}
-		const plain = withoutQuotes(withPlainSigns(date));
+		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(date)));
 		return plain === date || parseStringInput(kk, plain);
 	}
 	return true;
@@ -256,6 +256,9 @@ function parseLooseText(kk, text) {
 	const source = isCut ? null : dayFirstText(text);
 	if (source === null) {
 		kk.date = new Date(Number.NaN);
+		if (!isCut) {
+			parseOtherSpelling(kk, text); // ("Etc/GMT+3 05.07.2023 19:15", whose 3 is no part of the date)
+		}
 		return;
 	}
 	const named = source.indexOf('’') === -1 ? source : source.replace(APOSTROPHE_REGEX, "'");
@@ -279,10 +282,7 @@ function parseLooseText(kk, text) {
 		lastWords = null; // (parseWords() can have read the date alone on the way)
 		return;
 	}
-	const other = otherSpelling(text);
-	if (other !== null) {
-		forgetMismatch(); // ("Di 12. Mär 07:30 UTC 2024" is no Tuesday in this year)
-		parseStringInput(kk, other);
+	if (parseOtherSpelling(kk, text)) {
 		return;
 	}
 	if (!isOneName && (first === null || !ONE_NAME_REGEX.test(text)) && parseWords(kk, text, 'common')) {
@@ -301,6 +301,21 @@ function parseLooseText(kk, text) {
 	}
 	kk.date = new Date(Number.NaN);
 	parseIrregularNames(kk, text);
+}
+
+/**
+ * @param {KkDate} kk
+ * @param {string} text
+ * @returns {boolean} whether there is another notation of the text (see spellings.js), which was read then
+ */
+function parseOtherSpelling(kk, text) {
+	const other = otherSpelling(text);
+	if (other === null) {
+		return false;
+	}
+	forgetMismatch(); // ("Di 12. Mär 07:30 UTC 2024" is no Tuesday in this year)
+	parseStringInput(kk, other);
+	return true;
 }
 
 /**

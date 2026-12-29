@@ -2,7 +2,8 @@
 
 const { boundedSet } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
-const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
+const { presentDate, presentMs } = require('../core/now');
+const { DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, zoneOffsetMs, checkTimezone } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
@@ -17,7 +18,7 @@ const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_l
  * @returns {object} - Timezone information. `standardOffset` and `daylightOffset` are the offsets without and
  * with daylight saving time, of which `offset` is one; they are the same when the year has none
  */
-function getTimezoneInfo(timezone, date = new Date()) {
+function getTimezoneInfo(timezone, date = presentDate()) {
 	try {
 		checkTimezone(timezone);
 
@@ -31,10 +32,13 @@ function getTimezoneInfo(timezone, date = new Date()) {
 	}
 }
 
-// The nearest standard time that is lower than the daylight time in force at `ms`, for up to ten years back (-1) or ahead (1)
+// The nearest standard time that is lower than the daylight time in force at `ms`, for up to ten years back (-1) or ahead (1). It is looked for
+// at fixed dates, so that all days of a summer have the same one: in 2004, Ushuaia had another one for three weeks
 function nearestStandardOffset(timezone, ms, offset, direction) {
-	for (let days = 30; days < 3660; days += 30) {
-		const other = ms + direction * days * DAY_MS;
+	const step = 30 * DAY_MS;
+	const start = (direction < 0 ? Math.floor(ms / step) : Math.ceil(ms / step)) * step;
+	for (let i = 0; i < 122; i++) {
+		const other = start + direction * i * step;
 		if (Math.abs(other) > MAX_DATE_MS) {
 			break;
 		}
@@ -50,8 +54,10 @@ function offsetsInDaylightTime(timezone, date, offset) {
 	// When there was another one before than there is behind it, the daylight time belongs to the higher one: Samoa was 11 hours behind UTC
 	// until it moved across the date line in the summer of 2011, and is 13 hours ahead since. (The clocks do not show one that began
 	// together with the daylight time)
-	const [before, behind] = [-1, 1].map((direction) => nearestStandardOffset(timezone, date.getTime(), offset, direction));
-	const standardOffset = Math.max(before, behind);
+	const offsets = [-1, 1].map((direction) => nearestStandardOffset(timezone, date.getTime(), offset, direction));
+	// (or to the one that is an hour behind it, as nearly every standard time is: Tehran in 1977)
+	const usual = offsets.filter((other) => offset - other === HOUR_MS);
+	const standardOffset = usual.length === 1 ? usual[0] : Math.max(...offsets);
 	return { standardOffset: Number.isFinite(standardOffset) ? standardOffset : offset, daylightOffset: offset };
 }
 
@@ -239,7 +245,7 @@ function convertToTimezone(date, targetTimezone, sourceTimezone = global_config.
 		checkTimezone(targetTimezone);
 		checkTimezone(sourceTimezone);
 
-		const instant = date === undefined ? Date.now() : clockToInstant(sourceTimezone, date.getTime());
+		const instant = date === undefined ? presentMs() : clockToInstant(sourceTimezone, date.getTime());
 		const converted = instant + zoneOffsetMs(targetTimezone, instant);
 		if (!(Math.abs(instant) <= MAX_DATE_MS && Math.abs(converted) <= MAX_DATE_MS)) {
 			throw new Error('Invalid Date');
@@ -309,7 +315,7 @@ function listTimezones() {
  * @param {Date} date - Date to check (defaults to current date)
  * @returns {boolean} - True if DST is active
  */
-function isDST(timezone, date = new Date()) {
+function isDST(timezone, date = presentDate()) {
 	try {
 		const offset = getTimezoneOffset(timezone, date);
 		return isDaylightOffset(timezone, date.getTime(), offset);
@@ -325,7 +331,7 @@ function isDST(timezone, date = new Date()) {
  * @param {Date} date - Date for abbreviation (defaults to current date)
  * @returns {string} - Timezone abbreviation
  */
-function getTimezoneAbbreviation(timezone, date = new Date()) {
+function getTimezoneAbbreviation(timezone, date = presentDate()) {
 	try {
 		checkTimezone(timezone);
 		return abbreviationAt(timezone, date);
@@ -380,7 +386,7 @@ function timezoneName(locale, timezone, style, date) {
  * @param {string} locale
  * @returns {string}
  */
-function getTimezoneLongName(timezone, date = new Date(), locale = 'en') {
+function getTimezoneLongName(timezone, date = presentDate(), locale = 'en') {
 	return timezoneName(locale, timezone, 'long', date) || getTimezoneAbbreviation(timezone, date);
 }
 

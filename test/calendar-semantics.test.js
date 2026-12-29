@@ -11,6 +11,33 @@ afterAll(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, weekStartDay: 0 });
 });
 
+// A sum of decimal hours is a little less than it should be: a hundred times 0.1 is 9.99999999999998
+test('add() takes a sum of decimal amounts for what it stands for', () => {
+	const wrong = [];
+	for (const [part, unit, unitMs] of [
+		[0.1, 'hours', 3600000],
+		[0.25, 'hours', 3600000],
+		[1.15, 'minutes', 60000],
+		[0.7, 'seconds', 1000],
+	]) {
+		let sum = 0;
+		for (let i = 1; i <= 200; i++) {
+			sum += part;
+			const expected = Math.round((i * Math.round(part * 100) * unitMs) / 100);
+			for (const start of [0, 1724407200000]) {
+				const result = new kk_date(start).add(sum, unit).getTime() - start;
+				if (result !== expected) {
+					wrong.push([sum, unit, start, result, expected]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	// parts of a millisecond that are meant are still cut off, as in moment
+	expect([2.5, 0.999].map((ms) => new kk_date(0).add(ms, 'milliseconds').getTime())).toEqual([2, 0]);
+	expect(new kk_date(0).add(2 / 3, 'seconds').getTime()).toBe(666);
+});
+
 describe('diff()', () => {
 	beforeEach(() => {
 		kk_date.config({ timezone: 'America/New_York' });

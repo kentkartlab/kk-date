@@ -1,5 +1,6 @@
 // UTC offset of a timezone at an instant, with its cache and the Hermes fallback.
 
+const { presentDate } = require('../core/now');
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
@@ -14,7 +15,7 @@ const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check
  * @param {Date} date - Date for which to calculate offset (defaults to current date)
  * @returns {number} - Offset in milliseconds
  */
-function getTimezoneOffset(timezone, date = new Date()) {
+function getTimezoneOffset(timezone, date = presentDate()) {
 	// Validate timezone first (outside try-catch for proper error handling)
 	checkTimezone(timezone);
 	const ms = date.getTime();

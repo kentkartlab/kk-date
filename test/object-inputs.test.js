@@ -236,6 +236,8 @@ describe('what is no date', () => {
 			expect(() => new kk_date(new Message(fields))).toThrow(/^Invalid Date$/);
 			expect(() => new kk_date(0).isBefore(new Message(fields))).toThrow(/^Invalid Date$/);
 		}
+		// (a StringValue is a text in a message)
+		expect(new kk_date(new Message(['2024-08-23T10:30:00Z'])).toISOString()).toBe('2024-08-23T10:30:00.000Z');
 		class Timestamp extends Message {
 			toDate() {
 				return new Date(this.fields[0] * 1000);

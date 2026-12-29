@@ -1,6 +1,8 @@
 // The timezone of the system, which can change while a program runs: process.env.TZ is assigned (by dotenv, in a test), or
 // the computer is in another country and the browser or the app stayed open. Date follows at once; so does everything here.
 
+const { presentDate } = require('../core/now');
+
 // The timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136) assumes that
 // this does not happen, and its Date is wrong between two such changes.
 const zonesWithShortPeriods = new Set([
@@ -194,7 +196,7 @@ function hasClockOfDate(timezone) {
 		return true;
 	}
 	try {
-		const year = new Date().getUTCFullYear();
+		const year = presentDate().getUTCFullYear();
 		const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 		return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
 			const date = new Date(ms);
@@ -216,16 +218,30 @@ let intlName;
  * for '', undefined for 'UTC-3' or 'europe/istanbul'), or one with the wrong sign ('+03:00' for 'GMT+3', which is three hours
  * behind UTC), or that of another timezone ('Asia/Tokyo' for 'JST'); Date then has one fixed offset, whose name is used.
  *
- * @returns {string|undefined}
+ * When Date has the clock of a timezone Intl does not name, a test has replaced it, or a polyfill Intl: its name stays, but UTC
+ * cannot be that of London.
+ *
+ * @returns {string|undefined} undefined: the system only is what Date says it is
  */
 function readTimezone() {
 	intlName = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	const offset = OFFSET_NAME_REGEX.exec(intlName);
-	if (offset === null) {
-		return typeof intlName === 'string' && acceptsTimezone(intlName) && hasClockOfDate(intlName) ? intlName : fixedOffsetName();
+	const name = isNameOfSystem(intlName) ? intlName : undefined;
+	if (name !== undefined && hasClockOfDate(name)) {
+		return name;
 	}
-	const minutes = (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]);
-	return minutes === -new Date().getTimezoneOffset() ? intlName : fixedOffsetName();
+	const fixed = fixedOffsetName();
+	if (fixed !== undefined && hasClockOfDate(fixed)) {
+		return fixed;
+	}
+	return UTC_ZONE_NAMES.has(name) ? undefined : name;
+}
+
+function isNameOfSystem(name) {
+	const offset = OFFSET_NAME_REGEX.exec(name);
+	if (offset === null) {
+		return typeof name === 'string' && acceptsTimezone(name);
+	}
+	return (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]) === -presentDate().getTimezoneOffset();
 }
 
 /**
@@ -234,9 +250,9 @@ function readTimezone() {
  * @returns {string|undefined} undefined when the engine accepts none: the system then only is what Date says it is
  */
 function fixedOffsetName() {
-	const minutes = -new Date().getTimezoneOffset();
+	const minutes = -presentDate().getTimezoneOffset();
 	if (minutes === 0) {
-		return 'UTC';
+		return hasClockOfDate('UTC') ? 'UTC' : undefined;
 	}
 	const abs = Math.abs(minutes);
 	const hours = Math.floor(abs / 60);

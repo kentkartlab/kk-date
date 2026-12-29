@@ -58,6 +58,11 @@ describe('a sign in front of a year', () => {
 			'-2007-06-28',
 			'-4713-11-24 12:00:00',
 			'-44-03-15',
+			// what format('DD.MM.YYYY') and java.time print
+			'01.01.-2020',
+			'23-05--2020',
+			'JAN--1999',
+			'jan.31.-1999',
 		];
 		expect(texts.map((text) => read(text))).toEqual(texts.map(() => 'Invalid Date'));
 		const printed = new kk_date(new Date('-002020-01-01T00:00:00Z')).tz('UTC').format('YYYY-MM-DD');
@@ -72,6 +77,10 @@ describe('a sign in front of a year', () => {
 			['-23.08.2024', '2024-08-23T00:00:00.000Z'],
 			['-23 Aug 2024', '2024-08-23T00:00:00.000Z'],
 			['+2020-01-01', '2020-01-01T00:00:00.000Z'],
+			['23-08-2024', '2024-08-23T00:00:00.000Z'],
+			['23 - 08 - 2024', '2024-08-23T00:00:00.000Z'],
+			['23.8-2024', '2024-08-23T00:00:00.000Z'],
+			['Aug-23-2024', '2024-08-23T00:00:00.000Z'],
 		];
 		expect(readAll(rows)).toEqual(rows);
 	});
@@ -143,6 +152,26 @@ describe('GeneralizedTime', () => {
 		];
 		expect(readAll(rows)).toEqual(rows);
 		expect(readStrict(rows)).toEqual(rows);
+	});
+
+	// UTCTime, the other time of certificates, has as many digits: YYMMDDHHMMSSZ (RFC 5280). "240812101530Z" is 12 August 2024, not the year 2408
+	test('a UTCTime is no time in another century', () => {
+		const wrong = [];
+		for (let i = 0; i < 4000; i++) {
+			const date = new Date(Date.UTC(1950, 0, 1) + i * 789123457);
+			const text = `${date
+				.toISOString()
+				.replace(/[-:T]|\.\d+/g, '')
+				.slice(2)}`;
+			const result = read(text);
+			if (result !== 'Invalid Date' || read(text, { strict: true }) !== 'Invalid Date') {
+				wrong.push([text, result]);
+			}
+		}
+		expect(wrong).toEqual([]);
+		// those of a certificate of this program: openssl req -x509 -not_before 20240812101530Z -not_after 20250903121500Z
+		expect([read('240812101530Z'), read('250903121500Z'), read('200812101530Z')]).toEqual(['Invalid Date', 'Invalid Date', 'Invalid Date']);
+		expect([read('20240812101530Z'), read('202408231030Z')]).toEqual(['2024-08-12T10:15:30.000Z', '2024-08-23T10:30:00.000Z']);
 	});
 
 	// The type DT of DICOM ("YYYYMMDDHHMMSS.FFFFFF&ZZXX"), TS of HL7, and SELECT NOW(6) + 0 of MySQL

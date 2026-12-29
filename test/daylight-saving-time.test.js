@@ -137,6 +137,9 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['America/Indiana/Knox', '2006-07-15', true, -6, -5],
 		['America/Indiana/Knox', '2006-11-15', false, -6, -5],
 		['Asia/Almaty', '1992-06-15', true, 6, 7],
+		// the standard time went up after the summer (+3:30 to +4), and there was another one for three weeks in 2004
+		['Asia/Tehran', '1977-05-01', true, 3.5, 4.5],
+		...['14', '20', '25'].map((day) => ['America/Argentina/Ushuaia', `1999-10-${day}`, true, -4, -3]),
 		// daylight time for longer than a year, and a double one
 		['America/Havana', '2005-07-15', true, -5, -4],
 		['America/Santiago', '2015-07-15', true, -4, -3],

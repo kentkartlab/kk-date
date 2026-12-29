@@ -2,6 +2,7 @@
 
 const { asString } = require('../core/digits');
 const { ZERO } = require('../core/characters');
+const { MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
 const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
@@ -79,8 +80,8 @@ const validatorTokenMap = {
 	// optional "m": "10:00 pm", "10:00 P", "10:00 p.m." all match "hh:mm A"
 	A: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
 	a: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
-	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: '' },
-	x: { src: '([+-]?\\d{1,16})', kind: '' },
+	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: 'unixSeconds' },
+	x: { src: '([+-]?\\d{1,16})', kind: 'unixMs' },
 	zzz: { src: '([\\p{L}\\p{M} ]+)', kind: '' },
 	zz: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	z: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
@@ -393,6 +394,12 @@ function fieldsOfMatch(slots, match, isStrict) {
 				break;
 			case 'ms':
 				fields.ms = Math.max(fields.ms, +raw);
+				break;
+			case 'unixSeconds':
+			case 'unixMs':
+				if (isStrict && Math.abs(+raw) * (slot.kind === 'unixMs' ? 1 : 1000) > MAX_DATE_MS) {
+					return null;
+				}
 				break;
 		}
 	}

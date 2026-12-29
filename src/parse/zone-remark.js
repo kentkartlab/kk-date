@@ -5,6 +5,7 @@
 // read in anyway, it says nothing new. But a remark counts only when all of it is certainly a timezone. What only looks like one, or has
 // one in it, is skipped like every other: "Hora de Embarque", "+10 MIN", "SGT Miller", "local time, not UTC", "End of summer time".
 
+const { presentMs } = require('../core/now');
 const { DAY_MS, MINUTE_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
 const { isValidDayName } = require('../locale/names');
@@ -166,7 +167,7 @@ const STYLES = ['long', 'longGeneric', 'shortGeneric'];
 const hasOffset = (here, instant, offsets) => offsets.some((minutes) => minutes * MINUTE_MS === offsetAt(here, instant));
 const areSame = (ids, here, instant) => ids.every((id) => offsetAt(id, instant) === offsetAt(here, instant));
 // Whether a timezone has the same time as today. (Santarém has had that of Brasilia since 2008)
-const isAsToday = (here, instant) => offsetAt(here, instant) === offsetAt(here, Date.now());
+const isAsToday = (here, instant) => offsetAt(here, instant) === offsetAt(here, presentMs());
 
 // The offset of "UTC+3", in minutes. NaN when there is no such time, "+00:60": that is no timezone of any place
 function offsetOf(text) {

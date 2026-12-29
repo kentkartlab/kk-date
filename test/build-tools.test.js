@@ -68,7 +68,10 @@ test('there are sources to look at, and the way they are loaded here works', () 
 // A classic script is read in the encoding of its page when the server names none, and many old pages have another one than UTF-8.
 // Letters outside of ASCII are other ones there: names in the languages of other countries are not known then, but the script has to run
 describe('in a page that is not in UTF-8', () => {
-	const ENCODINGS = ['windows-1254', 'windows-1252', 'windows-1251', 'iso-8859-2', 'euc-kr'];
+	const ENCODINGS = [
+		...['windows-1254', 'windows-1252', 'windows-1251', 'iso-8859-2', 'iso-8859-14', 'euc-kr'],
+		...['koi8-r', 'koi8-u', 'ibm866', 'macintosh', 'x-mac-cyrillic'], // (a range of Persian digits is none in these)
+	];
 
 	test.each(ENCODINGS)('%s', (encoding) => {
 		expect(PROBE(loadChanged((bytes) => new TextDecoder(encoding).decode(bytes)))).toEqual(PROBED);

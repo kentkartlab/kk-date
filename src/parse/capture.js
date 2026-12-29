@@ -1,5 +1,6 @@
 // What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
 
+const { presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
@@ -284,7 +285,7 @@ function refreshToday(nowMs, zone) {
  * @returns {{year: number, month: number, day: number, stamp: number}} month is 0-based
  */
 function ensureToday() {
-	const nowMs = Date.now();
+	const nowMs = presentMs();
 	const zone = timezoneOfParse();
 	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
 		refreshToday(nowMs, zone);

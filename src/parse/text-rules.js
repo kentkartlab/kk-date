@@ -40,6 +40,8 @@ const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
+// A second sign in front of a year is a minus: before Christ
+const MINUS_AND_YEAR_REGEX = /[./-]\s?-\d{4}(?!\d)/;
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
 const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
 const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
@@ -208,7 +210,8 @@ function hasOtherWords(front, hasSlashes = false) {
 	return plain.length > MAX_DAY_NAME_LENGTH || !isWeekdayOfPart(plain.replace(/^[\s.,]+|[\s.,]+$/g, ''), hasSlashes);
 }
 
-const DATE_SIGNS_REGEX = /^[\s./-]*'?$/;
+// (one sign, with spaces around it: "23.05.-2020" is before Christ)
+const DATE_SIGNS_REGEX = /^\s*[./-]?\s*'?$/;
 const TIME_BETWEEN_REGEX = /\s\d{1,2}:.*/;
 
 /**
@@ -459,8 +462,8 @@ function missingInText(text, read) {
 	if (read.iso) {
 		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
 	}
-	if (hasOtherDigits(text)) {
-		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips
+	if (hasOtherDigits(text) || MINUS_AND_YEAR_REGEX.test(text)) {
+		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips. "Jan--1999"
 	}
 	const first = numbers[0];
 	if (months === 0 && count < 3) {

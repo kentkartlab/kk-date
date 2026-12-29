@@ -183,6 +183,35 @@ describe('dates as they stand in a file', () => {
 		expect(readAll(rows, { strict: true })).toEqual(rows);
 	});
 
+	// Without a year, 5.2.0 read them; Intl writes "um", "alle" and "o" only behind a year
+	test('with the word for "at" in front of the time, and what stands behind it', () => {
+		const rows = [
+			['15 Januar um 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 Ocak saat 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 gennaio alle 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 januari klockan 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 stycznia o 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 tammi klo 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 января в 14:30', `${YEAR}-01-15 14:30:00`],
+			['15 de enero a las 14:30', `${YEAR}-01-15 14:30:00`],
+			['May 5 at 10:30 pm', `${YEAR}-05-05 22:30:00`],
+			['23.08.2024 um 10:30 Uhr', '2024-08-23 10:30:00'],
+			['23.08.2024 saat 10:30', '2024-08-23 10:30:00'],
+			['23-08-2024 om 10:30 uur', '2024-08-23 10:30:00'],
+			['8/23/2024 at 10:30', '2024-08-23 10:30:00'],
+			['2024-08-23 at 10:30', '2024-08-23 10:30:00'],
+			['Termin: 23.08.2024 um 10:30:15 Uhr', '2024-08-23 10:30:15'],
+			// no other word can be there, and a time needs its date
+			['15 Temmuz Meydanı 14:30', INVALID],
+			['15 Temmuz Meydanı saat 14:30', INVALID],
+			['Lunch at 12:30', INVALID],
+			['10 at 10:30', INVALID],
+			['2024 at 10:30', INVALID],
+		];
+		expect(readAll(rows)).toEqual(rows);
+		expect(readAll(rows, { strict: true })).toEqual(rows);
+	});
+
 	test('with the time in front: the signatures of Wikipedia', () => {
 		const inTokyo = (text) => {
 			try {

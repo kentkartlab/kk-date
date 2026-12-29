@@ -124,6 +124,31 @@ test('in the default mode, dddd takes what ddd takes: only the shape of a name c
 	}
 });
 
+// The range of Date: 8,640,000,000,000,000 milliseconds before and after 1970
+test('strict: a timestamp is one Date can hold', () => {
+	const rows = [
+		['8640000000000000', 'x', true],
+		['-8640000000000000', 'x', true],
+		['8640000000000001', 'x', false],
+		['9999999999999999', 'x', false],
+		['8640000000000', 'X', true],
+		['8640000000000.001', 'X', false],
+		['9999999999999', 'X', false],
+		['1724407200', 'X', true],
+		['1724407200.5', 'X', true],
+	];
+	for (const [text, template, expected] of rows) {
+		const inRange = !Number.isNaN(new Date(Number(text) * (template === 'X' ? 1000 : 1)).getTime());
+		expect([text, kk_date.isValid(text, template, true), inRange, moment(text, template, true).isValid()]).toEqual([
+			text,
+			expected,
+			expected,
+			expected,
+		]);
+		expect(kk_date.isValid(text, template)).toBe(true); // (the default mode looks at the shape only)
+	}
+});
+
 // The last of two months or weekdays counts, but the first one has to be a name as well
 test('strict: every name of a template is looked at, like in moment', () => {
 	const rows = [

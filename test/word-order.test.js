@@ -572,6 +572,45 @@ describe('a name that is another month in a second language', () => {
 		expect(readAll('en')).toEqual(['2026-10-15', '2026-11-15', 'Invalid Da', 'Invalid Da']);
 	});
 
+	// "lis" is October in Croatian and November in Czech, "srp" July and August, and "ne" and "po" are Sunday and Monday in both
+	test('is that of the global language also behind its shortest weekdays, which format() prints', () => {
+		kk_date.config({ locale: 'hr' });
+		const rows = [
+			['ne, 5. lis 2025', '2025-10-05 00:00:00'],
+			['ne 5. lis 2025', '2025-10-05 00:00:00'],
+			['po, 6. lis 2025', '2025-10-06 00:00:00'],
+			['ne, 6. srp 2025', '2025-07-06 00:00:00'],
+			['Ne  5. Lis 2025', '2025-10-05 00:00:00'], // strftime('%a %e. %b %Y') on macOS
+			['5. lis 2025 u 14:30', '2025-10-05 14:30:00'],
+		];
+		expect(rows.map(([text]) => [text, read(text)])).toEqual(rows);
+		kk_date.config({ locale: 'cs' });
+		expect([read('st 5. lis 2025'), read('5. lis 2025 v 14:30')]).toEqual(['2025-11-05 00:00:00', '2025-11-05 14:30:00']);
+	});
+
+	test('what format() prints is read back in the same language, with every weekday', () => {
+		const wrong = [];
+		const refused = new Set();
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			for (const template of ['dd, D. MMM YYYY', 'dd D MMMM YYYY', 'ddd, D. MMM YYYY', 'dddd, D MMMM YYYY']) {
+				for (let i = 0; i < 365; i += 13) {
+					const day = Date.UTC(YEAR, 0, 1 + i);
+					const text = new kk_date(day).format(template);
+					const result = read(text);
+					if (result === 'Invalid Date') {
+						refused.add(language);
+					} else if (result !== `${new Date(day).toISOString().slice(0, 10)} 00:00:00`) {
+						wrong.push(`${language} "${text}": ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		// Persian and Central Kurdish write "5th" as a digit in the short weekdays, and Meta' "A7"
+		expect([...refused].filter((language) => !['fa', 'fa-AF', 'ckb', 'mgo'].includes(language))).toEqual([]);
+	});
+
 	test('two rare languages', () => {
 		// Nyakanga: July in Kinyarwanda, September in Rundi
 		expect(read('2026 Nyakanga 21')).toBe('Invalid Date');
@@ -759,7 +798,7 @@ describe('in another engine', () => {
 	});
 
 	test('without formatToParts() only the orders without words of a language are read', () => {
-		const expected = ALL.map((date, i) => (i < 3 || i === 6 ? 'Invalid Date' : date));
+		const expected = ALL.map((date, i) => (i < 3 ? 'Invalid Date' : date));
 		expected[0] = '2024-08-23 00:00'; // ("de" is known without asking)
 		expect(readIn('Intl.DateTimeFormat.prototype.formatToParts = undefined;')).toEqual(expected);
 	});
@@ -769,7 +808,7 @@ describe('in another engine', () => {
 		const before = `
 			const { DateTimeFormat } = Intl;
 			Intl.DateTimeFormat = new Proxy(DateTimeFormat, { construct: (_, [locale, { dateStyle, timeStyle, ...options } = {}]) => new DateTimeFormat(locale, options) });`;
-		expect(readIn(before)).toEqual(ALL.map((date, i) => (i === 6 ? 'Invalid Date' : date)));
+		expect(readIn(before)).toEqual(ALL);
 	});
 
 	test('with only English', () => {

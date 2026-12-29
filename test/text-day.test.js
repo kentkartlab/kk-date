@@ -86,4 +86,78 @@ describe('a test that has replaced Date.now() alone', () => {
 		Date.now.mockReturnValue(NOW + 86400000);
 		expect(new kk_date().toISOString()).toBe('2020-01-03T12:00:00.000Z');
 	});
+
+	test('also for what applies today in a timezone', () => {
+		jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2020, 6, 2, 12));
+		const summer = [
+			kk_date.isDST('Europe/Berlin'),
+			kk_date.getTimezoneOffset('America/New_York') / 3600000,
+			kk_date.getTimezoneAbbreviation('America/New_York'),
+		];
+		expect(summer).toEqual([true, -4, 'EDT']);
+		Date.now.mockReturnValue(NOW);
+		const winter = [
+			kk_date.isDST('Europe/Berlin'),
+			kk_date.getTimezoneInfo('America/New_York').offset / 3600000,
+			kk_date.getTimezoneAbbreviation('America/New_York'),
+		];
+		expect(winter).toEqual([false, -5, 'EST']);
+	});
+});
+
+describe('a test that has replaced the class Date', () => {
+	const NOW = Date.UTC(2020, 0, 2, 12);
+	const RealDate = Date;
+	afterEach(() => {
+		globalThis.Date = RealDate;
+		jest.restoreAllMocks();
+	});
+	const present = () => {
+		const options = { timezone: 'UTC' };
+		return [new kk_date().getTime(), new kk_date('14:30', options).toISOString(), new kk_date(NOW - 3600000).fromNow()];
+	};
+
+	// The ways of the time before Jest had fake timers for it; one of them leaves nothing of Date but a function
+	test.each([
+		[
+			'by a class whose constructor has a fixed time',
+			() => {
+				globalThis.Date = class extends RealDate {
+					constructor(...args) {
+						if (args.length === 0) {
+							super(NOW);
+						} else {
+							super(...args);
+						}
+					}
+				};
+			},
+		],
+		[
+			'by a class with a now() of its own as well',
+			() => {
+				globalThis.Date = class extends RealDate {
+					constructor(...args) {
+						if (args.length === 0) {
+							super(NOW);
+						} else {
+							super(...args);
+						}
+					}
+					static now() {
+						return NOW;
+					}
+				};
+			},
+		],
+	])('%s', (_name, replace) => {
+		replace();
+		expect(present()).toEqual([NOW, '2020-01-02T14:30:00.000Z', '1 hour ago']);
+	});
+
+	test("with jest.spyOn(globalThis, 'Date')", () => {
+		const fixed = new RealDate(NOW);
+		jest.spyOn(globalThis, 'Date').mockImplementation(() => fixed);
+		expect(new kk_date().getTime()).toBe(NOW);
+	});
 });

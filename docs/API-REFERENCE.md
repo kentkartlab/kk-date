@@ -634,7 +634,8 @@ new kk_date('2024-08-23T10:00:00Z').getDate().toISOString(); // '2024-08-23T10:0
 **Databases** get this `Date`, and never the instance itself (as with Moment.js and Day.js). The drivers do not know it: those of PostgreSQL send its
 JSON, the time in UTC, and a column of the type `date` or `timestamp` then has another day without an error; that of MongoDB stores an object
 that is no date, and finds nothing with it. A column that has only a day gets the text, `date.format('YYYY-MM-DD')`: a `Date` is that day only in the
-timezone of the process.
+timezone of the process. The same when such a column is read: the drivers make midnight of the process out of the day, which is the day before
+in a global timezone west of it. Let the driver give the text (`pg.types.setTypeParser(1082, (text) => text)`, `dateStrings: ['DATE']` in mysql2).
 
 #### `toTemporalInstant()`
 

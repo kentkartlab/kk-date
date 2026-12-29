@@ -741,6 +741,33 @@ describe('the engine has no name for the timezone of the system', () => {
 		);
 	});
 
+	// timezone-mock replaces Date by one with the clock of London, and FormatJS an Intl without timezones, which then says UTC. In winter the
+	// present offset is that of UTC, but the clock is not
+	test.each([
+		['Europe/Istanbul', 0],
+		['Europe/Istanbul', 6],
+		['UTC', 0],
+		['UTC', 6],
+	])('Date has the clock of London, Intl calls it %s, and it is month %i', (intlName, month) => {
+		const now = Date.UTC(2026, month, 15, 12);
+		const summer = '2024-08-23 10:30';
+		const result = runInZone(
+			'Europe/London',
+			`const shown = (text, options) => [new kk_date(text, options).toISOString(), new kk_date(text, options).format('YYYY-MM-DD HH:mm Z')];
+			return [shown('${summer}'), shown('2024-01-23 10:30'), shown('${summer}', { timezone: 'UTC' }), new kk_date('${summer}Z').tz('Asia/Tokyo').format('HH:mm')];`,
+			now,
+			`const Original = Intl.DateTimeFormat;
+			const create = (args) => new Original(args[0], { ...args[1], timeZone: args[1]?.timeZone ?? '${intlName}' });
+			Intl.DateTimeFormat = new Proxy(Original, { construct: (target, args) => create(args), apply: (target, self, args) => create(args) });`,
+		);
+		expect(result).toEqual([
+			['2024-08-23T09:30:00.000Z', `${summer} +01:00`],
+			['2024-01-23T10:30:00.000Z', '2024-01-23 10:30 +00:00'],
+			['2024-08-23T10:30:00.000Z', `${summer} +00:00`],
+			'19:30',
+		]);
+	});
+
 	test('europe/istanbul is no name to the engine: what Date makes of it is shown, and has a name', () => {
 		// (three hours ahead or UTC, as the operating system decides)
 		const result = runInZone('europe/istanbul', BODY);

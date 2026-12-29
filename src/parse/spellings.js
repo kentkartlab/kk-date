@@ -1,6 +1,7 @@
 // Notations that only differ in a detail from one kk-date reads.
 
 const { isDigitCode } = require('../core/digits');
+const { isRealDate } = require('../calendar/fields');
 const { MERIDIEM_SRC } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
 
@@ -20,6 +21,10 @@ function isSameOffset(zone, sign, hours, minutes) {
 	}
 	return isAbbreviationOf(zone, (sign === '-' ? -1 : 1) * (+hours * 60 + +minutes));
 }
+
+// "240812101530Z": the other time of certificates (UTCTime, YYMMDDHHMMSSZ), which has as many digits. It has to be 10:15:30 on 12 August 2024, and
+// not a day in the year 2408, so that neither is read when both could be meant ("200812101530Z")
+const UTC_TIME_REGEX = /^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\dZ$/;
 
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
 const SPELLINGS = [
@@ -49,9 +54,10 @@ const SPELLINGS = [
 	[/^(\d\d?)([a-z]{3})(\d{4}|\d\d):(?=\d\d:\d\d(?::\d\d(?:\.\d+)?)?$)/i, '$1 $2 $3 '],
 	// "2024:08:23 10:30:00": photos (Exif)
 	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
-	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). (Without seconds, "202408231030-0012" is rather an order.)
-	// "20240823103000.123456": DICOM, HL7, and a time of MySQL as a number
-	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{6}[.,]\d+$|\d{4}Z$)/, '$1T'],
+	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). "20240823103000.123456": DICOM, HL7, and a time of MySQL as a number
+	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{6}[.,]\d+$)/, '$1T'],
+	// The same without seconds. ("202408231030-0012" is rather an order)
+	[/^(\d{8})(\d{4})Z$/, (all, date, time) => (UTC_TIME_REGEX.test(all) ? all : `${date}T${time}Z`)],
 ];
 
 const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) ?\\)$`);
@@ -91,7 +97,11 @@ const ISO_AND_ZONE_REGEX = new RegExp(
  */
 function withoutT(text) {
 	const match = ISO_AND_ZONE_REGEX.exec(text);
-	return match === null ? null : `${match[1]} ${match[2].replace(',', '.')} ${text.slice(match[0].length)}`;
+	// (a day that does not exist is an error in all notations of ISO 8601 Date does not read)
+	if (match === null || !isRealDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))) {
+		return null;
+	}
+	return `${match[1]} ${match[2].replace(',', '.')} ${text.slice(match[0].length)}`;
 }
 
 // (with more than a year, which has to be alone: "[10:30]" is a part of a list in some programming languages)
@@ -108,4 +118,23 @@ function withoutQuotes(text) {
 	return match === null ? text : (match[1] ?? match[2] ?? match[3]);
 }
 
-module.exports = { otherSpelling, withoutT, withoutQuotes, hasOffsetInComment };
+// "at" in front of a time, in the languages of Europe, in Turkish, Indonesian and Vietnamese, and what stands behind it
+const AT_REGEX = new RegExp(
+	`^(.*[\\d\\p{L}.]),? (?:${[
+		'at|@|um|om|à|às|alle(?: ore)?|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|(?:o )?godz|o|ob|v|ve|vo|u',
+		'у|в|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
+	].join('|')})\\.? (?=\\d{1,2}:[0-5]\\d)`,
+	'iu',
+);
+// (behind a date: "9:30 Uhr" alone is no time in any of the notations)
+const HOUR_WORD_REGEX = /^(.*\d.* \d{1,2}:[0-5]\d(?::[0-5]\d)?) ?(?:Uhr|uur|hrs?|hs|h)\.?$/i;
+
+/**
+ * "23.08.2024 um 10:30 Uhr" and "15 Ocak saat 14:30" without the words that belong to a time.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+const withoutTimeWords = (text) => text.replace(HOUR_WORD_REGEX, '$1').replace(AT_REGEX, '$1 ');
+
+module.exports = { otherSpelling, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment };

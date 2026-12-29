@@ -153,6 +153,8 @@ text, check this list.**
   `'23 Ağustos, 2024'` and `'23-août-2024'`.
 - **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays behind a date and with the format `dddd` as well (they were in front of a date), and a short weekday
   behind a date does not need the period `Intl` writes (`'17 août 2023 jeu'`).
+- The word for "at" in front of a time in the languages of Europe and some others, and the one for the hour behind it: `'23.08.2024 um 10:30 Uhr'`,
+  `'8/23/2024 at 10:30'`.
 - **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
 - **Digits of another script next to an English month**: `'٢٣ August 2024'` was 1 August, and `'٢٠٢٤ August 23'` in the current year. And the part of the
@@ -240,13 +242,14 @@ text, check this list.**
 - **`clone()` of a subclass with a constructor of its own** has the date of the original, and so have the methods of a subclass of `kk_date.immutable`:
   the constructor of the subclass decided about it.
 - `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
-- Strict `isValid()` looks at every name of a template, not only at the last month and weekday: `isValid('Foo Aug', 'MMMM MMM', true)` was `true`.
+- Strict `isValid()` looks at every name of a template, not only at the last month and weekday (`isValid('Foo Aug', 'MMMM MMM', true)` was `true`),
+  and takes no timestamp beyond the range of `Date` (`isValid('9999999999999999', 'x', true)`).
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
   whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
 - An application started from a **startup snapshot** of Node.js lost its timers, because it kept one of kk-date.
 - In a bundle made by Rollup or Vite (up to 7), `config({ locale })` did not reject what is no language; in one of uglify-js, the dates of Luxon were invalid.
 - `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
-  `new kk_date(0).add(1.15, 'hours')` is 01:09.
+  `new kk_date(0).add(1.15, 'hours')` is 01:09. The same for sums of such fractions.
 - The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Samoa in December 2011 it is
   +13 and was -11 in this version, in Bahía de Banderas in 2010 -6 and was -7.
 - `new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`: a test that has replaced only this function had two present times.

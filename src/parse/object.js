@@ -59,6 +59,8 @@ function isOtherInstance(value) {
 	return typeof value === 'object' && value !== null && value.detected_format !== undefined && timeOfDate(value.date) !== undefined;
 }
 
+const isListOfNumbers = (list, text) => Array.isArray(list) && `${list}` === text && !list.some((item) => typeof item === 'string');
+
 /**
  * The instant of an object of another library, which its text does not have to the millisecond (moment, Day.js) or
  * not at all (the timestamps of Firestore and Protocol Buffers); the text of everything else.
@@ -78,7 +80,7 @@ function readConvertible(value) {
 		return text;
 	}
 	const date = timeOfDate(call(value, 'toDate')) ?? timeOfDate(call(value, 'valueOf'));
-	if (date === undefined && `${call(value, 'toArray')}` === text) {
+	if (date === undefined && isListOfNumbers(call(value, 'toArray'), text)) {
 		throw new TypeError('A list is no date'); // (a message of Protocol Buffers: a Duration of 3600 seconds has the text "3600")
 	}
 	const time = date ?? numberOf(value);

@@ -130,6 +130,9 @@ function weekdayNames(locale, token) {
 	return token === 'dd' ? minWeekdayNames(formatter.resolvedOptions().locale, names) : names;
 }
 
+// (without a prototype: "id" and "is" are languages, and other libraries add such names to Object.prototype)
+const minWeekdaysOf = { __proto__: null, ...minWeekdays };
+
 /**
  * The names of dd. Intl has no option for them: they are the first two letters of the short names, or those of
  * the table where that will not do.
@@ -141,9 +144,8 @@ function weekdayNames(locale, token) {
 function minWeekdayNames(locale, names) {
 	// "pt-PT", "pt": the tag without its last part, until there is an entry
 	for (let tag = locale; tag !== ''; tag = tag.slice(0, Math.max(tag.lastIndexOf('-'), 0))) {
-		// (an own one: "id" and "is" are languages, and other libraries add such names to Object.prototype)
-		if (Object.hasOwn(minWeekdays, tag)) {
-			return minWeekdays[tag].split(' ');
+		if (minWeekdaysOf[tag] !== undefined) {
+			return minWeekdaysOf[tag].split(' ');
 		}
 	}
 	return firstLetters(names);

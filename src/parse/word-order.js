@@ -120,6 +120,7 @@ function searchedNames(names) {
 // language -> its names (bounded)
 const searchedMonths = new Map();
 const searchedWeekdays = new Map();
+const searchedOwnWeekdays = new Map();
 const searchedPeriods = new Map();
 
 function monthsOf(language) {
@@ -136,6 +137,16 @@ function weekdaysOf(language) {
 	if (weekdays === undefined) {
 		weekdays = searchedNames(new Map([...languageTable(language).weekdaySets, ...datesOf(language).weekdays]));
 		boundedSet(searchedWeekdays, language, weekdays);
+	}
+	return weekdays;
+}
+
+// Those of the global language and of English, with the shortest ones, which format('dd') prints. (In other languages, these are everyday words)
+function ownWeekdaysOf(language) {
+	let weekdays = searchedOwnWeekdays.get(language);
+	if (weekdays === undefined) {
+		weekdays = [...weekdaysOf(language), ...searchedNames(languageTable(language).minWeekdaySets)].sort((a, b) => b.text.length - a.text.length);
+		boundedSet(searchedOwnWeekdays, language, weekdays);
 	}
 	return weekdays;
 }
@@ -356,7 +367,7 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 	if (months.length === 0) {
 		return null;
 	}
-	const weekdays = weekdaysOf(language).filter(isInText);
+	const weekdays = (isKnown ? ownWeekdaysOf : weekdaysOf)(language).filter(isInText);
 	const hasTime = TIME_IN_TEXT_REGEX.test(text);
 	const { patterns: times, words: timeWords } = hasTime ? timePatterns(language) : NO_TIMES;
 	const periods = hasTime ? periodsOf(language).filter(isInText) : [];
@@ -470,7 +481,17 @@ const KNOWN = { isKnown: true, isRare: false, isExact: false };
  */
 function readInOthers(source, plain, areCommon) {
 	const languages = languagesOfMonths(source, areCommon);
-	const readAs = (language, isExact) => readIn(plain, language, { isKnown: false, isRare: !areCommon, isExact });
+	const own = languageTable(languageOfParse());
+	const readAs = (language, isExact) => {
+		const read = readIn(plain, language, { isKnown: false, isRare: !areCommon, isExact });
+		if (read === null || (own.months.get(read.name) ?? read.month) === read.month) {
+			return read;
+		}
+		// It is another month in the global language ("lis" is October in Croatian, and November in Czech): only with a weekday that is none there
+		// is the text certainly of the other one
+		const day = read.weekday?.name;
+		return day === undefined || own.weekdaySets.has(day) || own.minWeekdaySets.has(day) ? null : read;
+	};
 	for (const language of languages) {
 		const read = readAs(language, false);
 		if (read !== null) {

@@ -199,6 +199,8 @@ it is the global one. They come from the engine, too, so there is no list of the
 - **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
   `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`, also as French, Croatian and Finnish write an
   offset (`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).
+- **The word for "at" in front of a time**, and one for the hour behind it: `'15 Ocak saat 14:30'`, `'23.08.2024 um 10:30 Uhr'`,
+  `'23-08-2024 om 10:30'`, `'5 May 2024 at 10:30 pm'`.
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
   `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`. Ordinals are read as `Do` writes them
   (`'August 23rd, 2024'`), and as `1er` and `1º`.

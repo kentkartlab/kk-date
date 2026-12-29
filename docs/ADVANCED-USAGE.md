@@ -141,8 +141,10 @@ workingDays('2024-08-23', '2024-08-30'); // 6 (Friday to Friday)
 ## Testing Code that Uses kk-date
 
 - Set the global timezone in the setup of the tests. Otherwise, the results depend on the machine.
-- `new kk_date()` is the time of `Date`, so fake timers work: `jest.useFakeTimers({ now })`. So does `jest.spyOn(Date, 'now')`.
-- Another timezone of the system is `process.env.TZ`, which kk-date follows, or `vi.stubEnv('TZ', …)`. A package that replaces the class
+- `new kk_date()` is the time of `Date`, so fake timers work: `jest.useFakeTimers({ now })`. So does `jest.spyOn(Date, 'now')`, and a class
+  in the place of `Date` whose constructor has a fixed time.
+- Another timezone of the system is `process.env.TZ`, which kk-date follows, or `vi.stubEnv('TZ', …)`. In Jest it has to be set before the tests
+  start (`TZ=America/New_York npx jest`): a test only has a copy of `process.env`, which changes nothing. A package that replaces the class
   `Date`, such as `timezone-mock`, is not noticed: load kk-date after it, and again for the next timezone. Do not replace
   `Date.prototype.getTimezoneOffset()` alone: the other methods of `Date` stay in the real timezone, and the dates are a mixture.
 - The global settings stay from one test to the next.
