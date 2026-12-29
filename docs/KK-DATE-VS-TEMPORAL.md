@@ -1,7 +1,7 @@
 # kk-date and Temporal
 
-`Temporal` is the new date API of JavaScript itself. This page says what it does better, what kk-date does better, and how to use
-both: they are no opponents, and kk-date takes and gives the objects of Temporal.
+`Temporal` is the new date API of JavaScript itself. This page says what it does better, what kk-date does better, and how to
+use both: they are no opponents, and kk-date takes and gives the objects of Temporal.
 
 - [Which One?](#which-one)
 - [Side by Side](#side-by-side)
@@ -9,17 +9,17 @@ both: they are no opponents, and kk-date takes and gives the objects of Temporal
 - [Where Results Differ](#where-results-differ)
 - [Using Both](#using-both)
 
-This page compares kk-date 5.3 with the standard as Node.js 26 has it. Its examples are run by the [tests](TESTING-GUIDE.md) of
-kk-date.
+This page compares kk-date 5.3 with the standard as Node.js 26 has it. Its examples are run by the [tests](TESTING-GUIDE.md)
+of kk-date.
 
 ## Which One?
 
 **Take Temporal** if every engine you support has it, or you can load a polyfill, and you want
 
-- types that keep apart what is different: a day without a time (a birthday), a time without a day (an alarm), an instant, and a
-  time in a timezone;
-- durations as values: differences in several units ("2 years, 4 months and 6 days"), sums, rounding to a quarter of an hour, ISO
-  8601;
+- types that keep apart what is different: a day without a time (a birthday), a time without a day (an alarm), an instant,
+  and a time in a timezone;
+- durations as values: differences in several units ("2 years, 4 months and 6 days"), sums, rounding to a quarter of an hour,
+  ISO 8601;
 - nanoseconds, or other calendars (Hebrew, Islamic, Japanese) to calculate in;
 - texts that keep the name of the timezone, or the next clock change of one;
 - no dependency at all.
@@ -28,11 +28,12 @@ kk-date.
 
 - run where Temporal is missing. Firefox has it since version 139, Chrome since 144 and Node.js since 26;
   [caniuse.com](https://caniuse.com/temporal) has the present state;
-- read texts that are not ISO 8601 (`'23.08.2024'`, `'August 23, 2024'`, `'23 Ağustos 2024'`), or check them against a format;
+- read texts that are not ISO 8601 (`'23.08.2024'`, `'August 23, 2024'`, `'23 Ağustos 2024'`), or check them against a
+  format;
 - print with templates (`'DD.MM.YYYY HH:mm'`), or say "3 days ago";
 - need the start and end of weeks, months and quarters, or the list of the days between two dates;
-- handle many dates in a timezone. For single days far apart Temporal is faster, see the [Performance
-  Guide](PERFORMANCE.md#new-days);
+- handle many dates in a timezone. For single days far apart Temporal is faster, see the
+  [Performance Guide](PERFORMANCE.md#new-days);
 - have code in the style of Moment.js.
 
 You can start with one of them: an instant moves from one to the other, [to the millisecond](#using-both).
@@ -80,8 +81,8 @@ new kk_date(skipped, { timezone: zone, disambiguation: 'earlier' }).toISOString(
 
 ## Where Results Differ
 
-**Texts of days and times that do not exist** are an error for Temporal. kk-date lets days and the hours 24 to 29 roll over unless
-`strict` is on, and takes a month above 12 for the day, also with `strict`:
+**Texts of days and times that do not exist** are an error for Temporal. kk-date lets days and the hours 24 to 29 roll over
+unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
 
 ```javascript
 Temporal.PlainDate.from('2026-02-30');                         // throws
@@ -100,8 +101,8 @@ new kk_date('2024-02-10').set('days', 31).format('YYYY-MM-DD');       // '2024-0
 ```
 
 **Months and years between two dates** can differ by one at the end of a month. From 31 January to 29 February is a month for
-kk-date, as for Moment.js: `add(1, 'months')` leads there. For Temporal it is 29 days, because no 31st was reached. In the same
-way, who was born on 29 February is a year older on 28 February for kk-date, and on 1 March for Temporal:
+kk-date, as for Moment.js: `add(1, 'months')` leads there. For Temporal it is 29 days, because no 31st was reached. In the
+same way, who was born on 29 February is a year older on 28 February for kk-date, and on 1 March for Temporal:
 
 ```javascript
 Temporal.PlainDate.from('2024-01-31').until('2024-02-29', { largestUnit: 'months' }).months; // 0
@@ -109,11 +110,11 @@ new kk_date('2024-01-31').diff('2024-02-29', 'months');                         
 ```
 
 **Days between two times** can differ by one when one of them falls into the hour that is skipped or occurs twice. kk-date
-compares the two clocks, Temporal also the instants. And decimal months and years (`diff(…, true)`, `total()`) differ behind the
-point.
+compares the two clocks, Temporal also the instants. And decimal months and years (`diff(…, true)`, `total()`) differ behind
+the point.
 
-**Adding days, weeks, months or years that ends at a time which occurs twice**: Temporal takes the first one, kk-date the one with
-the offset the date had before, like Moment.js and Luxon. Both keep the time of day:
+**Adding days, weeks, months or years that ends at a time which occurs twice**: Temporal takes the first one, kk-date the one
+with the offset the date had before, like Moment.js and Luxon. Both keep the time of day:
 
 ```javascript
 const monday = '2024-11-04T01:30:00-05:00[America/New_York]';
@@ -121,15 +122,15 @@ Temporal.ZonedDateTime.from(monday).add({ days: -1 }).offset;                   
 new kk_date(monday).tz('America/New_York').add(-1, 'days').format('YYYY-MM-DD HH:mm Z'); // '2024-11-03 01:30 -05:00'
 ```
 
-**A duration of days** adds elapsed time in kk-date: `add(kk_date.duration(1, 'days'))` is 24 hours, `add(1, 'days')` the next day
-at the same time. `add()` does not take a `Temporal.Duration`.
+**A duration of days** adds elapsed time in kk-date: `add(kk_date.duration(1, 'days'))` is 24 hours, `add(1, 'days')` the
+next day at the same time. `add()` does not take a `Temporal.Duration`.
 
-**The week** starts on Monday in Temporal, and in kk-date on the day `weekStartDay` says, Sunday by default. The number of the ISO
-week, `weekOfYear`, is the token `W` whatever it says.
+**The week** starts on Monday in Temporal, and in kk-date on the day `weekStartDay` says, Sunday by default. The number of
+the ISO week, `weekOfYear`, is the token `W` whatever it says.
 
-**A day without a time** does not exist in kk-date: `new kk_date('2026-12-29')` is midnight in the global timezone, so in another
-timezone it can be the day before. For birthdays and holidays, keep the text or a `Temporal.PlainDate`, or read and print them in
-the same timezone.
+**A day without a time** does not exist in kk-date: `new kk_date('2026-12-29')` is midnight in the global timezone, so in
+another timezone it can be the day before. For birthdays and holidays, keep the text or a `Temporal.PlainDate`, or read and
+print them in the same timezone.
 
 ## Using Both
 
@@ -150,9 +151,9 @@ Temporal.PlainDate.from(date.format('YYYY-MM-DD')).toString();                  
 ```
 
 - **A `ZonedDateTime` and a text in brackets keep their instant, not their timezone**: give it with `tz()`, as above.
-- A `PlainDate` and a `PlainDateTime` are read in the global timezone, or that of the option `timezone`, like a text without an
-  offset. A `PlainYearMonth` is its first day, a `PlainTime` a time of today. In `diff()` and the comparisons it is always the
-  global timezone, also when the date has another one. Then give `new kk_date(plainDate, { timezone })`:
+- A `PlainDate` and a `PlainDateTime` are read in the global timezone, or that of the option `timezone`, like a text without
+  an offset. A `PlainYearMonth` is its first day, a `PlainTime` a time of today. In `diff()` and the comparisons it is always
+  the global timezone, also when the date has another one. Then give `new kk_date(plainDate, { timezone })`:
 
 ```javascript
 const eve = new kk_date('2026-12-24', { timezone: 'America/New_York' });
@@ -163,5 +164,5 @@ eve.diff(new kk_date(plainDate, { timezone: 'America/New_York' }), 'days'); // 5
 
 - A `PlainMonthDay` and a `Duration` name no date, and throw `'Invalid Date'`.
 - What is smaller than a millisecond is lost.
-- `toTemporalInstant()` needs `globalThis.Temporal`. A polyfill such as `@js-temporal/polyfill` does not set it by itself: assign
-  it, or write `Temporal.Instant.fromEpochMilliseconds(date.getTime())`. Everything else works without.
+- `toTemporalInstant()` needs `globalThis.Temporal`. A polyfill such as `@js-temporal/polyfill` does not set it by itself:
+  assign it, or write `Temporal.Instant.fromEpochMilliseconds(date.getTime())`. Everything else works without.

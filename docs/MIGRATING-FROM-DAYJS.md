@@ -1,7 +1,7 @@
 # Migrating from Day.js to kk-date
 
-Most calls have the same name, and `format()` takes the same tokens. What needs care are the calls that run in both libraries and
-give another result: they are [listed below](#same-call-other-result), and should be searched for first.
+Most calls have the same name, and `format()` takes the same tokens. What needs care are the calls that run in both libraries
+and give another result: they are [listed below](#same-call-other-result), and should be searched for first.
 
 - [Before You Start](#before-you-start)
 - [Same Call, Other Result](#same-call-other-result)
@@ -14,8 +14,8 @@ give another result: they are [listed below](#same-call-other-result), and shoul
 - [One File at a Time](#one-file-at-a-time)
 - [Checklist](#checklist)
 
-This guide compares kk-date 5.3 with Day.js 1.11. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md) of
-kk-date.
+This guide compares kk-date 5.3 with Day.js 1.11. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md)
+of kk-date.
 
 ## Before You Start
 
@@ -32,8 +32,8 @@ kk-date needs Node.js 22 or a browser of the last years, and is a [much larger d
 npm install kk-date
 ```
 
-**Take the immutable class.** Day.js never changes an object. `kk_date` does, but `kk_date.immutable` is the same class without
-that:
+**Take the immutable class.** Day.js never changes an object. `kk_date` does, but `kk_date.immutable` is the same class
+without that:
 
 ```js
 const { immutable: kk_date } = require('kk-date'); // or: import { immutable as kk_date } from 'kk-date';
@@ -49,8 +49,9 @@ kk_date.config({
 });
 ```
 
-`timezone` is more than `dayjs.tz.setDefault()`, which only counts for `dayjs.tz()`: every text without an offset is read in it,
-and every date is shown in it. If your code uses plain `dayjs()` in the timezone of the browser or the server, leave it out.
+`timezone` is more than `dayjs.tz.setDefault()`, which only counts for `dayjs.tz()`: every text without an offset is read in
+it, and every date is shown in it. If your code uses plain `dayjs()` in the timezone of the browser or the server, leave it
+out.
 
 This finds the calls to look at. The first line is for those that can change their result without an error:
 
@@ -60,9 +61,9 @@ grep -rnE "\.(subtract|toDate|startOf|endOf|isValid|unix|years?|months?|date|day
 grep -rnE "dayjs(\.\w+)*\(|dayjs/plugin" src
 ```
 
-With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`, and a
-`diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format the
-constructor does not take.
+With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
+and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
+the constructor does not take.
 
 ## Same Call, Other Result
 
@@ -86,8 +87,9 @@ None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250,
 
 In words:
 
-- **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in
-  front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same.
+- **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus
+  in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same. (For equal dates the
+  minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, wants the earlier one first, and ignores a fourth argument.
 - **`'days'` in `get()` and `set()` is the day of the month**, not the weekday as `'day'` in Day.js.
@@ -103,10 +105,10 @@ What an input is can differ as well. This is `dayjs(input)` and `new kk_date(inp
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
 | `'31.06.2026'` | Invalid Date | 2026-07-01 |
 
-- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the number
-  can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
-- **Without a format, dates with dots, dashes or spaces are day first.** Day.js hands them to `Date`, which reads the month first.
-  Dates with slashes are month first in both.
+- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the
+  number can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
+- **Without a format, dates with dots, dashes or spaces are day first.** Day.js hands them to `Date`, which reads the month
+  first. Dates with slashes are month first in both.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. A form that relied on
   `dayjs(text).isValid()` accepts more: ask `kk_date.isValid(text, format, true)`.
 - **A text with an offset is an instant**, also with a timezone: `dayjs.tz('2026-12-29T10:30:00Z', zone)` ignores the `Z` and
@@ -117,10 +119,12 @@ And some things that do not fit into a table:
 - **`kk_date` itself changes the object** in `add()`, `set()`, `startOf()`, `endOf()`, `tz()` and `config()`. This guide uses
   `kk_date.immutable`, which does not.
 - **The week starts on Sunday in every language**, unless `weekStartDay` says otherwise.
-- **`tz()` has one argument.** `date.tz(zone, true)`, which keeps the time of day, has [another spelling](#timezones); the `true` is ignored.
+- **`tz()` has one argument.** `date.tz(zone, true)`, which keeps the time of day, has [another spelling](#timezones); the
+  `true` is ignored.
 - **Parts of a duration include weeks**: ten days are `weeks: 1` and `days: 3`. `d.days()` is `d.weeks * 7 + d.days`.
 - **`add()` with a duration adds elapsed time**, and a month has 31 days in it. Write `add(1, 'months')`.
-- **`toString()`, and with it `${date}`, is not in UTC**, but in the timezone of the system. Use `format()` or `toUTCString()`.
+- **`toString()`, and with it `${date}`, is not in UTC**, but in the timezone of the system. Use `format()` or
+  `toUTCString()`.
 - **`fromNow()` uses the words of `Intl`** ("1 hour ago" instead of "an hour ago", "yesterday" instead of "a day ago"), and
   ignores its argument.
 - **`format('X')` and `format('x')` are numbers**, not texts, when they are the whole template.
@@ -230,9 +234,9 @@ Months count from 0 in both.
 ## Plugins You No Longer Need
 
 These are built in: `utc`, `timezone`, `isBetween`, `isSameOrBefore`, `isSameOrAfter`, `isoWeek`, `weekOfYear`, `weekYear`,
-`dayOfYear`, `quarterOfYear`, `relativeTime` (`fromNow()`), `advancedFormat`, `customParseFormat` for the [predefined
-formats](FORMATTING-GUIDE.md#predefined-formats), and what is most used of `duration`. No language has to be loaded either
-(`require('dayjs/locale/tr')`).
+`dayOfYear`, `quarterOfYear`, `relativeTime` (`fromNow()`), `advancedFormat`, `customParseFormat` for the
+[predefined formats](FORMATTING-GUIDE.md#predefined-formats), and what is most used of `duration`. No language has to be
+loaded either (`require('dayjs/locale/tr')`).
 
 With `badMutable`, take `kk_date` instead of the immutable class.
 
@@ -267,9 +271,10 @@ new kk_date('2024-03-09 12:00', { timezone: 'America/New_York' });
 | `date.utcOffset()` | `date.getTimezoneInfo().offset / 60000` |
 | `dayjs.tz.guess()` | `kk_date.getUserTimezone()` |
 
-**After a clock change, objects with a timezone are wrong in Day.js.** What `dayjs.tz()` and `.tz()` return keeps its offset in
-`add()` and `set()`, so results on the other side of a clock change are an hour off: a day later as well as half a year later.
-(Dates in the timezone of the machine, `dayjs()`, are not affected.) In New York the clocks went forward on 10 March 2024:
+**After a clock change, objects with a timezone are wrong in Day.js.** What `dayjs.tz()` and `.tz()` return keeps its offset
+in `add()` and `set()`, so results on the other side of a clock change are an hour off: a day later as well as half a year
+later. (Dates in the timezone of the machine, `dayjs()`, are not affected.) In New York the clocks went forward on 10 March
+2024:
 
 ```javascript
 const dayjs = require('dayjs');
@@ -286,12 +291,12 @@ date.format('YYYY-MM-DD HH:mm Z'); // '2024-03-10 12:00 -04:00'
 date.toISOString();                // '2024-03-10T16:00:00.000Z'
 ```
 
-If your application has stored instants that were calculated like this, they are an hour off, and stay so after the change of the
-library. A test that compares both libraries shows such differences: check them with `Temporal`, Luxon or a calendar, not with
-Day.js.
+If your application has stored instants that were calculated like this, they are an hour off, and stay so after the change of
+the library. A test that compares both libraries shows such differences: check them with `Temporal`, Luxon or a calendar, not
+with Day.js.
 
-A time that occurs twice is the first one in kk-date (the second one in Day.js, in this example), and the option `disambiguation`
-changes that:
+A time that occurs twice is the first one in kk-date (the second one in Day.js, in this example), and the option
+`disambiguation` changes that:
 
 ```javascript
 const twice = '2024-11-03 01:30';
@@ -301,9 +306,9 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'later' }).fo
 
 ## Formats and Languages
 
-All [tokens](FORMATTING-GUIDE.md#tokens) are built in. Without the plugins `advancedFormat` and `isoWeek`, Day.js prints `Q`, `w`
-or `W` as they are, and some tokens it never knows (`E`, `DDD`): put text in brackets. For the `date` from above, with these
-plugins:
+All [tokens](FORMATTING-GUIDE.md#tokens) are built in. Without the plugins `advancedFormat` and `isoWeek`, Day.js prints `Q`,
+`w` or `W` as they are, and some tokens it never knows (`E`, `DDD`): put text in brackets. For the `date` from above, with
+these plugins:
 
 | Language | Template | Day.js | kk-date | Write instead |
 |----------|----------|--------|---------|---------------|
@@ -314,15 +319,16 @@ plugins:
 | `en` | `LL` | December 29, 2026 | template is not right | `MMMM D, YYYY` |
 | `en` | `LT` | 10:30 AM | template is not right | `h:mm A` |
 
-- **Week numbers**: `w`, `gggg` and `date.week()` count from the week with 1 January in kk-date. In languages with ISO weeks (most
-  of Europe), Day.js counts from the one with 4 January: write `W` and `GGGG`.
+- **Week numbers**: `w`, `gggg` and `date.week()` count from the week with 1 January in kk-date. In languages with ISO weeks
+  (most of Europe), Day.js counts from the one with 4 January: write `W` and `GGGG`.
 - **Ordinals (`Do`) and `A` are English in every language.**
-- **Names come from `Intl`** and can differ from the lists of Day.js, above all short ones: `Pzt` instead of `Pts` for Monday in
-  Turkish.
-- **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`, `toLocaleTimeString()`
-  and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has none.
-- `date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does. When a text is read, names are known
-  in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`.
+- **Names come from `Intl`** and can differ from the lists of Day.js, above all short ones: `Pzt` instead of `Pts` for Monday
+  in Turkish.
+- **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`,
+  `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has
+  none.
+- `date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does. When a text is read, names are
+  known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`.
 
 ```javascript
 const date = new kk_date('2026-01-04 14:30');
@@ -334,8 +340,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' }); // '14:30'
 ## What Has No Counterpart
 
 - `from()`, `to()`, `toNow()`, `calendar()` and `duration().humanize()` or `.format()`; `fromNow()` exists.
-- Durations that are calculated with, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of one
-  unit, split into parts.
+- Durations that are calculated with, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
+  one unit, split into parts.
 - Plugins of your own (`dayjs.extend()`), `updateLocale`, `localeData` and changed `thresholds`.
 - `toObject()`, `toArray()`, `objectSupport`, `arraySupport`, `isoWeeksInYear()`, eras and `buddhistEra`.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
@@ -353,8 +359,8 @@ new kk_date('2026-12-24').isBefore(old);                    // true
 dayjs(new kk_date('2026-12-29T10:30:00Z')).toISOString();   // '2026-12-29T10:30:00.000Z'
 ```
 
-The timezone of the object is not taken over: give it again with `tz()`. While both are there, a test can compare them with dates
-of your own:
+The timezone of the object is not taken over: give it again with `tz()`. While both are there, a test can compare them with
+dates of your own:
 
 ```javascript
 const dayjs = require('dayjs');
@@ -374,12 +380,14 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`).
 - [ ] `locale` and `weekStartDay` are set where the application starts, and `timezone` is a decision.
 - [ ] Every `diff()` has a unit and the right sign.
 - [ ] `isSame()`, `isBefore()`, `isAfter()`, `isSameOrBefore()` and `isSameOrAfter()` have no unit any more.
-- [ ] Every `isBetween()` may include its ends and has the earlier one first, or is written with `isAfter()` and `isBefore()`.
+- [ ] Every `isBetween()` may include its ends and has the earlier one first, or is written with `isAfter()` and
+  `isBefore()`.
 - [ ] Small and negative numbers are given as a `Date`.
 - [ ] Every format of the constructor is a predefined one.
 - [ ] Units are in the plural, `subtract()` is `add()` with a minus, and `'days'` is meant as the day of the month.
 - [ ] Code that asked `isValid()` asks `kk_date.isValid()`, or catches the error.
-- [ ] Templates have no `L`, `LT`, `w` or `Do` that prints something else, no `h` without `A`, and text in them is in brackets.
+- [ ] Templates have no `L`, `LT`, `w` or `Do` that prints something else, no `h` without `A`, and text in them is in
+  brackets.
 - [ ] Nothing prints `${date}`.
 - [ ] Tests run in two timezones, with days on which the clocks change, and differences there were looked at one by one.
 - [ ] `dayjs`, its plugins and its language files are gone.

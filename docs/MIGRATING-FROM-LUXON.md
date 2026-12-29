@@ -1,8 +1,8 @@
 # Migrating from Luxon to kk-date
 
-The two libraries have the same idea of a date: an instant that is shown in a timezone, with the data of the engine. The names are
-different, so nearly every line changes. Many mistakes show at once, but not all: a property that does not exist is `undefined` in
-JavaScript, and the rest is [listed below](#what-changes-without-an-error).
+The two libraries have the same idea of a date: an instant that is shown in a timezone, with the data of the engine. The
+names are different, so nearly every line changes. Many mistakes show at once, but not all: a property that does not exist is
+`undefined` in JavaScript, and the rest is [listed below](#what-changes-without-an-error).
 
 - [Before You Start](#before-you-start)
 - [What Changes without an Error](#what-changes-without-an-error)
@@ -25,16 +25,16 @@ Luxon is maintained and calculates correctly, so there is no need to leave it. R
 - texts that are not ISO 8601, in many languages, which are read without a format;
 - code that comes from Moment.js or Day.js, and shall look like the rest.
 
-Stay with Luxon if you use `Interval`, calculate with `Duration`, read texts in many formats of your own, or show dates in other
-calendars than the Gregorian one. kk-date needs Node.js 22 or a browser of the last years, and is a [larger
-download](../README.md#benchmarks).
+Stay with Luxon if you use `Interval`, calculate with `Duration`, read texts in many formats of your own, or show dates in
+other calendars than the Gregorian one. kk-date needs Node.js 22 or a browser of the last years, and is a
+[larger download](../README.md#benchmarks).
 
 ```bash
 npm install kk-date
 ```
 
-**Take the immutable class.** Luxon never changes an object. `kk_date` does, but `kk_date.immutable` is the same class without
-that. And set the defaults once, where your application starts:
+**Take the immutable class.** Luxon never changes an object. `kk_date` does, but `kk_date.immutable` is the same class
+without that. And set the defaults once, where your application starts:
 
 ```js
 const { immutable: kk_date } = require('kk-date'); // or: import { immutable as kk_date } from 'kk-date';
@@ -55,13 +55,13 @@ grep -rnE "\.(diff|diffNow|set|startOf|endOf|hasSame|equals|plus|minus|toFormat|
 grep -rnE "\.(year|quarter|month|day|hour|minute|second|millisecond|weekday|weekNumber|ordinal|daysInMonth|offset|zoneName|isInDST|isValid)\b" src
 ```
 
-With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count from 1,
-a `diff()` with the wrong sign, tokens, or a format the constructor does not take.
+With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count
+from 1, a `diff()` with the wrong sign, tokens, or a format the constructor does not take.
 
 ## What Changes without an Error
 
-**A getter that was forgotten is `undefined`.** `date.day` is `date.get('days')` now, and `date.isValid` is a method, so it is
-always truthy.
+**A getter that was forgotten is `undefined`.** `date.day` is `date.get('days')` now, and `date.isValid` is a method, so it
+is always truthy.
 
 **Months count from 0**, as in `Date`. In Luxon, January is 1:
 
@@ -114,28 +114,28 @@ new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
 
 **Numbers and rounding:**
 
-- A number of up to ten digits is seconds, with the sign as one of the digits; a longer one is milliseconds. Where the number can
-  be small or negative, give a `Date`.
-- Parts of a day, a month or a year are rounded: `plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two days, as
-  in Moment.js. Hours and smaller units are exact in both.
-- `fromNow()` rounds, `toRelative()` cuts off: 100 minutes ago is "2 hours ago" and not "1 hour ago". It also says "yesterday"
-  instead of "1 day ago".
+- A number of up to ten digits is seconds, with the sign as one of the digits; a longer one is milliseconds. Where the number
+  can be small or negative, give a `Date`.
+- Parts of a day, a month or a year are rounded: `plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two
+  days, as in Moment.js. Hours and smaller units are exact in both.
+- `fromNow()` rounds, `toRelative()` cuts off: 100 minutes ago is "2 hours ago" and not "1 hour ago". It also says
+  "yesterday" instead of "1 day ago".
 - `add()` with a duration adds elapsed time, with 31 days for a month. Write `add(1, 'months')`.
 
-**Ends belong to it.** `isBetween()` includes both ends, and `diff_range()` lists the last day as well; the end does not belong to
-an `Interval`.
+**Ends belong to it.** `isBetween()` includes both ends, and `diff_range()` lists the last day as well; the end does not
+belong to an `Interval`.
 
-**The week starts on Sunday**, unless `weekStartDay` is 1. In Luxon, it is Monday (but with `useLocaleWeeks`).
+**The week starts on Sunday**, unless `weekStartDay` is 1. In Luxon, it is Monday, except with `useLocaleWeeks`.
 
-**More texts are dates.** `fromISO()` takes ISO 8601 only, the constructor of kk-date also `'29 Aralık 2026'`, `'12/29/2026'` or
-`'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, true)`.
+**More texts are dates.** `fromISO()` takes ISO 8601 only, the constructor of kk-date also `'29 Aralık 2026'`, `'12/29/2026'`
+or `'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, true)`.
 
 **`kk_date` changes the object**, `kk_date.immutable` does not. This guide uses the second one.
 
 ## What Throws
 
-- **What is no date**: `'Invalid Date'`, where Luxon gives an object whose `isValid` is `false` (unless `Settings.throwOnInvalid`
-  is set).
+- **What is no date**: `'Invalid Date'`, where Luxon gives an object whose `isValid` is `false` (unless
+  `Settings.throwOnInvalid` is set).
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
   Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
@@ -213,10 +213,10 @@ new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format(
 | `Duration.fromObject({ minutes: 90 }).as('hours')` | `kk_date.duration(90, 'minutes').asHours()` |
 | `DateTime.isDateTime(date)` | `date instanceof kk_date` |
 
-- Several units at once are added and set from the largest to the smallest, whatever their order in the object: write the chain
-  that way, years and months together as months.
-- `date.toISO()` is `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')`. Only in UTC, Luxon writes `Z` instead of `+00:00`; `toISOString()`
-  does, too.
+- Several units at once are added and set from the largest to the smallest, whatever their order in the object: write the
+  chain that way, years and months together as months.
+- `date.toISO()` is `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')`. Only in UTC, Luxon writes `Z` instead of `+00:00`;
+  `toISOString()` does, too.
 - `date.diff(other, ['months', 'days'])` is a `diff()` for the months, and one from there for the days:
 
 ```javascript
@@ -227,8 +227,8 @@ const days = start.add(months, 'months').diff(end, 'days'); // 15
 
 ## Tokens
 
-They are those of Moment.js, and text is in `[brackets]` instead of `'quotes'`. `yyyy` alone throws, but others are tokens in both
-and print something else:
+They are those of Moment.js, and text is in `[brackets]` instead of `'quotes'`. `yyyy` alone throws, but others are tokens in
+both and print something else:
 
 | Token | Luxon | kk-date |
 |-------|-------|---------|
@@ -273,8 +273,8 @@ and print something else:
 - `EEEE` and `MMMM` are `dddd` and `MMMM`; the forms some languages have inside of a date (`1 января`) come from
   `toLocaleDateString()`.
 - `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
-- The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` with the options of
-  `Intl`.
+- The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` with the
+  options of `Intl`.
 
 ## Timezones
 
@@ -291,16 +291,16 @@ and print something else:
 | `date.setZone(zone).zoneName` | `date.tz(zone).getTimezoneInfo().timezone` |
 | `date.offset` | `date.getTimezoneInfo().offset / 60000` |
 
-Both calculate alike when the clocks change: days, months and years keep the time of day, hours are elapsed time, and a time that
-is skipped moves forward. What differs:
+Both calculate alike when the clocks change: days, months and years keep the time of day, hours are elapsed time, and a time
+that is skipped moves forward. What differs:
 
 - **A time that occurs twice**, as `2024-11-03 01:30` in New York, is the first one in kk-date, or what the option
-  `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the program
-  runs.
+  `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the
+  program runs.
 - **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
   takes that of `date` for both.
-- **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until the end
-  of the year.
+- **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until
+  the end of the year.
 - **Decimal differences** of days with a clock change, and of months and years, differ behind the point. See
   [`diff()`](API-REFERENCE.md#diffdate-unit-is_decimal).
 
@@ -313,8 +313,8 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 ## What Has No Counterpart
 
-- `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or months
-  between two dates, cover the most common uses. Both include the end.
+- `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or
+  months between two dates, cover the most common uses. Both include the end.
 - `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums.
 - `setZone: true`: the offset of a text is used for the instant, but not kept. Other calendars and numbering systems
   (`reconfigure()`), except with `toLocaleString()`.
@@ -324,8 +324,8 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 ## One File at a Time
 
-kk-date takes the objects of Luxon wherever it wants a date, with the same instant; the timezone is given with `tz()`. To Luxon,
-give a `Date`:
+kk-date takes the objects of Luxon wherever it wants a date, with the same instant; the timezone is given with `tz()`. To
+Luxon, give a `Date`:
 
 ```javascript
 const { DateTime } = require('luxon');
@@ -355,8 +355,8 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 ## Checklist
 
 - [ ] `kk_date` is `require('kk-date').immutable` in every file.
-- [ ] `timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set where the application starts, and no option is called
-  `zone`.
+- [ ] `timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set where the application starts, and no option is
+  called `zone`.
 - [ ] Every getter is a `get()`, `format()` or method, and months are counted from 0.
 - [ ] Every `diff()` has the right sign, with `true` where parts matter.
 - [ ] All tokens are changed, above all `dd`, `d`, `ZZ` and text in quotes.

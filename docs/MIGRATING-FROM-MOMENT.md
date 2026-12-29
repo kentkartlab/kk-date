@@ -1,7 +1,7 @@
 # Migrating from Moment.js to kk-date
 
-Most calls have the same name, and `format()` takes the same tokens. What needs care are the calls that run in both libraries and
-give another result: they are [listed below](#same-call-other-result), and should be searched for first.
+Most calls have the same name, and `format()` takes the same tokens. What needs care are the calls that run in both libraries
+and give another result: they are [listed below](#same-call-other-result), and should be searched for first.
 
 - [Before You Start](#before-you-start)
 - [Same Call, Other Result](#same-call-other-result)
@@ -13,14 +13,14 @@ give another result: they are [listed below](#same-call-other-result), and shoul
 - [One File at a Time](#one-file-at-a-time)
 - [Checklist](#checklist)
 
-This guide compares kk-date 5.3 with Moment.js 2.31 and Moment Timezone 0.6. Its examples and tables are run with all of them by
-the [tests](TESTING-GUIDE.md) of kk-date.
+This guide compares kk-date 5.3 with Moment.js 2.31 and Moment Timezone 0.6. Its examples and tables are run with all of them
+by the [tests](TESTING-GUIDE.md) of kk-date.
 
 ## Before You Start
 
-Moment.js is a finished project: it still works, but its authors [advise against it](https://momentjs.com/docs/#/-project-status/)
-for new code. kk-date is close to it, much [faster](PERFORMANCE.md), and has timezones without `moment-timezone` and its data. It
-may not be for you if you
+Moment.js is a finished project: it still works, but its authors
+[advise against it](https://momentjs.com/docs/#/-project-status/) for new code. kk-date is close to it, much
+[faster](PERFORMANCE.md), and has timezones without `moment-timezone` and its data. It may not be for you if you
 
 - support Node.js before 22, or Internet Explorer;
 - need the smallest download in a browser: with all languages for reading, kk-date is larger than Moment.js (see the
@@ -44,8 +44,8 @@ kk_date.config({
 });
 ```
 
-`strict` also makes every format strict, like `true` as the last argument of `moment()`: `'9:30'` does not match `HH:mm` then. If
-your application relies on that being read, leave it out and give `{ strict: true }` where it matters.
+`strict` also makes every format strict, like `true` as the last argument of `moment()`: `'9:30'` does not match `HH:mm`
+then. If your application relies on that being read, leave it out and give `{ strict: true }` where it matters.
 
 This finds the calls to look at. The first line is for those that can change their result without an error:
 
@@ -55,13 +55,14 @@ grep -rnE "\.(subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?
 grep -rnE "moment(\.\w+)*\(" src
 ```
 
-With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`, and a
-`diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format the
-constructor does not take.
+With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
+and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
+the constructor does not take.
 
 ## Same Call, Other Result
 
-None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250 in Istanbul, and `other` is five days earlier.
+None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250 in Istanbul, and `other` is five days
+earlier.
 
 | Call | Moment.js | kk-date | Write instead |
 |------|-----------|---------|---------------|
@@ -83,8 +84,9 @@ None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250 
 
 In words:
 
-- **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in
-  front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same.
+- **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a
+  minus in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same. (For equal dates
+  the minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, and ignores a fourth argument.
 - **`'days'` in `get()` and `set()` is the day of the month**, not the weekday.
@@ -99,11 +101,12 @@ What an input is can differ as well. This is `moment(input)` and `new kk_date(in
 | `'4.1.2026'` | 2026-04-01 | 2026-01-04 |
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
 
-- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the number
-  can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
-- **A day that does not exist rolls over**, unless `strict` is on. And a month above 12 is taken for the day, also when it is.
-- **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the month
-  first. Dates with slashes are month first in both.
+- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the
+  number can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
+- **A day that does not exist rolls over**, unless `strict` is on. A month above 12 is taken for the day, with `strict` as
+  well.
+- **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the
+  month first. Dates with slashes are month first in both.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. Where only one form is right, give a
   format.
 
@@ -117,20 +120,20 @@ And some things that do not fit into a table:
 - **`toString()`, and with it `${date}`, shows the timezone of the system.** Use `format()`.
 - **`fromNow()` uses the words of `Intl`** ("1 hour ago" instead of "an hour ago", "yesterday" instead of "a day ago"), and
   ignores its argument.
-- **Decimal differences of months, quarters and years** can differ behind the point: `-date.diff(other, 'months', true)` is exact
-  in one timezone.
+- **Decimal differences of months, quarters and years** can differ behind the point: `-date.diff(other, 'months', true)` is
+  exact in one timezone.
 
 What does not change: `add()`, `startOf()` and the like **change the object** in both.
-[`kk_date.immutable`](API-REFERENCE.md#kk_dateimmutable) is the same class, with methods that return a new one. Then `date.add(1,
-'days')` alone does nothing: a loop that counts with it never ends.
+[`kk_date.immutable`](API-REFERENCE.md#kk_dateimmutable) is the same class, with methods that return a new one. Then
+`date.add(1, 'days')` alone does nothing: a loop that counts with it never ends.
 
 ## What Throws
 
 These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Moment.js gives an object whose `isValid()` is `false`. That includes `null`,
-  `undefined` (now, in Moment.js), and arrays and objects of fields. A text that does not match its format throws `'Invalid format
-  ! … !'`.
+  `undefined` (now, in Moment.js), and arrays and objects of fields. A text that does not match its format throws
+  `'Invalid format ! … !'`.
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
   Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
@@ -222,8 +225,8 @@ new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format(
 | `moment.duration(90, 'minutes').minutes()` | `kk_date.duration(90, 'minutes').minutes` |
 | `moment.isMoment(date)` | `date instanceof kk_date` |
 
-Several units at once are added from the largest to the smallest, whatever their order in the object: write the chain that way.
-Months count from 0 in both.
+Several units at once are added from the largest to the smallest, whatever their order in the object: write the chain that
+way. Months count from 0 in both.
 
 ## Timezones
 
@@ -243,15 +246,15 @@ Without a plugin and without data to load: kk-date asks the engine. `zone` is `'
 | `date.utcOffset()` | `date.getTimezoneInfo().offset / 60000` |
 | `date.tz(zone).isDST()` | `date.tz(zone).isDST()` |
 
-The timezone of the user, `moment.tz.guess()`, is `kk_date.getUserTimezone()`. A text without a timezone is read in the global
-one, a text with an offset is an instant, in both. `format()` without a template is the same, but for UTC: Moment.js writes `Z`,
-kk-date `+00:00`.
+The timezone of the user, `moment.tz.guess()`, is `kk_date.getUserTimezone()`. A text without a timezone is read in the
+global one, a text with an offset is an instant, in both. `format()` without a template is the same, but for UTC: Moment.js
+writes `Z`, kk-date `+00:00`.
 
-When the clocks change, the two agree with these exceptions. More is in the [Timezone
-Guide](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never).
+When the clocks change, the two agree with these exceptions. More is in the
+[Timezone Guide](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never).
 
-- **`add()` and `set()` that lead to a time which is skipped** go forward in kk-date, to a time that exists. `moment.tz()` shows
-  the skipped time:
+- **`add()` and `set()` that lead to a time which is skipped** go forward in kk-date, to a time that exists. `moment.tz()`
+  shows the skipped time:
 
 ```javascript
 const moment = require('moment-timezone');
@@ -270,8 +273,8 @@ new kk_date(noon).tz('America/Santiago').startOf('days').format('YYYY-MM-DD HH:m
 
 ## Formats and Languages
 
-The [tokens](FORMATTING-GUIDE.md#tokens) are those of Moment.js, and `[text in brackets]` works as before. These print something
-else, for the `date` from above:
+The [tokens](FORMATTING-GUIDE.md#tokens) are those of Moment.js, and `[text in brackets]` works as before. These print
+something else, for the `date` from above:
 
 | Language | Template | Moment.js | kk-date | Write instead |
 |----------|----------|-----------|---------|---------------|
@@ -283,13 +286,14 @@ else, for the `date` from above:
 | `en` | `LL` | December 29, 2026 | template is not right | `MMMM D, YYYY` |
 | `en` | `LT` | 10:30 AM | template is not right | `h:mm A` |
 
-- **Week numbers**: `w` and `gggg` count from the week with 1 January. In languages with ISO weeks (most of Europe), Moment.js
-  counts from the one with 4 January: write `W` and `GGGG`.
-- **Ordinals (`Do`) and `A` are English in every language**, and digits are always 0 to 9 (Moment.js has others in Arabic, Persian
-  and Hindi).
+- **Week numbers**: `w` and `gggg` count from the week with 1 January. In languages with ISO weeks (most of Europe),
+  Moment.js counts from the one with 4 January: write `W` and `GGGG`.
+- **Ordinals (`Do`) and `A` are English in every language**, and digits are always 0 to 9 (Moment.js has others in Arabic,
+  Persian and Hindi).
 - **`z`** is the short name of `Intl`: for Athens `GMT+3` instead of `EEST`.
-- **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`, `toLocaleTimeString()`
-  and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has none.
+- **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`,
+  `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has
+  none.
 
 ```javascript
 const date = new kk_date('2026-01-04 14:30');
@@ -300,8 +304,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
 
 - No language has to be loaded (`require('moment/locale/tr')`). Names come from the engine and can differ from the lists of
   Moment.js, above all short ones. `date.config({ locale: 'tr' })` sets one for an instance, as `date.locale('tr')` does.
-- A language is no argument when a text is read: names are read in every language. `moment(text, format, 'tr', true)` is `new
-  kk_date(text, format, { strict: true })`.
+- A language is no argument when a text is read: names are read in every language. `moment(text, format, 'tr', true)` is
+  `new kk_date(text, format, { strict: true })`.
 
 ## What Has No Counterpart
 
@@ -326,8 +330,8 @@ new kk_date(old).toISOString();                      // '2026-12-29T10:30:00.000
 new kk_date('2026-12-24').isBefore(old);             // true
 ```
 
-**Not the other way round:** Moment.js does not know the objects of kk-date, and says so with a wrong answer instead of an error.
-Give it a `Date`:
+**Not the other way round:** Moment.js does not know the objects of kk-date, and says so with a wrong answer instead of an
+error. Give it a `Date`:
 
 ```javascript
 const moment = require('moment');
@@ -338,8 +342,8 @@ moment('2026-12-24').isBefore(date);           // false
 moment('2026-12-24').isBefore(date.getDate()); // true
 ```
 
-So start with the code that calls others, such as pages and routes, or convert at the border between old and new files. While both
-are there, a test can compare them with dates of your own:
+So start with the code that calls others, such as pages and routes, or convert at the border between old and new files. While
+both are there, a test can compare them with dates of your own:
 
 ```javascript
 const moment = require('moment');
