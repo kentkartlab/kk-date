@@ -133,7 +133,7 @@ const MAX_NAME_LENGTH = 100;
 
 // (one more pair inside, as in "CET (Argel)"; the last can lack its end)
 const COMMENT_REGEX = /\(((?:[^()]|\([^()]*\))*)\)?/g;
-// The end of what is in front of a date: "UTC: "
+// What can be behind a name: "UTC: "
 const END_REGEX = /[\s:,;-]+$/;
 
 // A name without what differs between its spellings: white space, apostrophes, signs and digits, and marks that cannot be seen. (Ruby on
@@ -240,9 +240,13 @@ function timezoneOfStandardTime(name, instant) {
 function namesOtherTimezone(comments, front, wall) {
 	const timezone = timezoneOfParse();
 	const remarks = Array.from(comments.matchAll(COMMENT_REGEX), ([, comment]) => comment);
-	return [...remarks, front.replace(END_REGEX, '')].some((remark) => {
-		const name = plainName(remark);
-		return name !== '' && name.length <= MAX_NAME_LENGTH && isOtherTimezone(name, wall, timezone);
+	return [...remarks, front].some((remark) => {
+		// (first: the patterns are not made for long texts)
+		if (remark.length > MAX_NAME_LENGTH) {
+			return false;
+		}
+		const name = plainName(remark.replace(END_REGEX, ''));
+		return name !== '' && isOtherTimezone(name, wall, timezone);
 	});
 }
 

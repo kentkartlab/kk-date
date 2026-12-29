@@ -172,7 +172,7 @@ describe('the names Intl gives the timezones', () => {
 describe('remarks that name no timezone', () => {
 	test('they are skipped', () => {
 		const remarks =
-			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+30|-45|+99:00|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
+			'local time|Local Time|start time|Start Time|Arrival Time|Boarding Time|estimated time|time to be confirmed|last time|summer time|on time|Friday|Room 5|Istanbul|TBD|VIP|DRAFT|START|WESTERN|est.|hora local|hora estimada|Hora estimada|hora aproximada|hora de llegada|hora de llegada a Madrid|Hora de Llegada|hora de inicio|hora por confirmar|hora límite|horario de apertura|lokalno vrijeme|mjesno vrijeme|procijenjeno vrijeme|vrijeme dolaska|vrijeme nije potvrđeno|lokalno vreme|mahalliy vaqt|орон нутгийн цаг|Орон нутгийн цаг|yerel saat|tahmini|Ortszeit|heure locale|ora locale|1 hora|2 цаг|Tokiko ordua|به وقت محلی|سیمه ځايي وخت|Yes/No|Europe/Nowhere|West Ham, time tbc|East wing|Easter Time|Center time|prayer time|+15|+30|-45|+14:30|+99:00|07:05 UTC|10:05 CET|03:20 GMT+0'.split(
 				'|',
 			);
 		expect(inKathmandu(remarks)).toEqual(all(remarks, SKIPPED));
@@ -221,6 +221,26 @@ describe('abbreviations', () => {
 		expect(inKathmandu(Object.keys(american))).toEqual(
 			Object.entries(american).map(([name, hours]) => `${name}: ${Date.UTC(2024, 0, 5, 9 + hours, 5)}`),
 		);
+	});
+
+	// (Intl in German, Russian and Basque, Java, and what people write in Turkey and in Singapore)
+	test('those of others than the IANA database', () => {
+		for (const [name, timezone, text, offset] of [
+			['MEZ', 'Europe/Berlin', '2024-01-05', 60],
+			['MESZ', 'Europe/Berlin', '2024-07-05', 120],
+			['МСК', 'Europe/Moscow', '2024-01-05', 180],
+			['TRT', 'Europe/Istanbul', '2024-01-05', 180],
+			['TSİ', 'Europe/Istanbul', '2024-01-05', 180],
+			['SGT', 'Asia/Singapore', '2024-01-05', 480],
+			['GST', 'Asia/Dubai', '2024-01-05', 240],
+			['HAST', 'Pacific/Honolulu', '2024-01-05', -600],
+			['HADT', 'America/Adak', '2024-07-05', -540],
+			['AST', 'Asia/Riyadh', '2024-01-05', 180],
+			['PST', 'Asia/Manila', '2024-01-05', 480],
+		]) {
+			const result = read(`${text} 09:05 (${name})`, { timezone });
+			expect(`${name}: ${result}`).toBe(`${name}: ${Date.parse(`${text}T09:05Z`) - offset * 60000}`);
+		}
 	});
 
 	test('one with several meanings has the others only where they are used', () => {
