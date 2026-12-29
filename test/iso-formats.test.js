@@ -763,7 +763,7 @@ describe('the notations of other systems', () => {
 			'10:15:2024',
 			'2024 10:30',
 			'2024 2:30pm',
-			'2024-08-23 10:30:00 +0200 CEST', // CEST and other abbreviations have more than one meaning
+			'2024-08-23 10:30:00 CEST', // CEST and other abbreviations have more than one meaning (with the offset they have one)
 			'Fri Aug 23 10:30:00 EEST 2024',
 			'20240823-10:30:00', // (FIX: in UTC, without saying so)
 			'2024-08-23_10-30-00',

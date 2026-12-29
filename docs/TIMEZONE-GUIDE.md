@@ -61,6 +61,9 @@ new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Europe/Berlin' }).toISOStrin
 new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Asia/Tokyo' });                  // throws 'Invalid Date'
 ```
 
+The abbreviations `EST`, `CST`, `MST`, `PST` and those of their summer time are the American ones, except between parentheses in a timezone
+that has one of them itself: `'2024-08-23 10:00 (CST)'` is the time of Shanghai when it is read there, `'2024-08-23 10:00 CST'` that of Chicago.
+
 A program that writes dates for another one should not leave this open: use `toISOString()`, or `format()` with an offset (`Z`).
 
 `tz()` changes the instance. To keep several, use `date.clone().tz(…)`.
@@ -152,7 +155,7 @@ longer than a year it is not recognized from the second year on.
 ## Names of Timezones
 
 A timezone is a name of the IANA database, such as `Europe/Istanbul`: `kk_date.getAvailableTimezones()` lists them. What
-else the `Intl` of the engine accepts can be used, too: `UTC`, and in newer engines (since Node.js 22) an offset such as
+else the `Intl` of the engine accepts can be used, too: `UTC`, and in newer engines (since Node.js 22, not in Hermes) an offset such as
 `+03:00`, which is the same all year round.
 
 ```javascript
@@ -200,6 +203,11 @@ If the engine has no name for the timezone of the system, `Date` has a fixed off
 that offset: `'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`. Names are case-sensitive in `TZ`:
 `europe/berlin` is not Berlin, but UTC or one hour ahead of it all year, as the operating system decides.
 
+The same where `Intl` has a name, but that of another timezone: with `TZ=JST` or `PST`, `Date` is in UTC on most systems, and `Intl` says
+`Asia/Tokyo` or `America/Los_Angeles`. In a container without the files of the timezones (`tzdata`) that has a copy of
+`Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`; `getTimezone()` is `'+03:00'` there. Set `TZ` to the name of the
+timezone: Node.js needs no files for that.
+
 ## Timezone Data
 
 The rules come from the engine (`Intl`); kk-date contains none. Engines of different age can therefore disagree about
@@ -209,4 +217,5 @@ Before the introduction of standard time, offsets are the local mean time with s
 
 **React Native with Hermes**: its `Date` applies the present standard offset of the system timezone to every date, so that all
 dates in Istanbul before 2016 are an hour off. kk-date does not use the local time of `Date` there, but `Intl`. Older
-versions of Hermes have no `longOffset` in `Intl.DateTimeFormat`; the offset is then calculated from the displayed time.
+versions of Hermes have no `longOffset` in `Intl.DateTimeFormat`; the offset is then calculated from the displayed time. Hermes has no list of
+the timezones either: `getAvailableTimezones()` returns the common ones, and a remark with a city (`'10:00 (London time)'`) is skipped.

@@ -15,6 +15,8 @@ LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system
 npx jest --randomize                       # the tests of each file in random order
 ```
 
+(They also start `npm` and `bash`; the images of Node.js with Alpine Linux do not have the latter.)
+
 Every test has to pass in every timezone and language of the system, on every day of the year, in any order and alone (`-t`). Pull
 requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26 and on Windows (`.github/workflows/pr-checks.yml`), and the
 tests of the fallback for Hermes in jobs of their own.

@@ -156,6 +156,48 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 				}
 			}
 		});
+
+		// ECMA-402 wants the Gregorian calendar for all dates. Hermes on Android leaves it to ICU, which shows those before
+		// 15 October 1582 in the Julian one: 10 days behind it at the end, and 5 or 6 around the year 1000.
+		it('is right when Intl shows early dates in the Julian calendar, as on Android', () => {
+			const DAY = 24 * HOUR;
+			const CHANGE = Date.UTC(1582, 9, 15);
+			const daysAhead = (ms) => {
+				const date = new Date(ms);
+				const year = date.getUTCFullYear() - (date.getUTCMonth() < 2 ? 1 : 0);
+				return Math.floor(year / 100) - Math.floor(year / 400) - 2;
+			};
+			const shown = [];
+			Intl.DateTimeFormat = function DateTimeFormat(locale, options) {
+				if (options?.timeZoneName === 'longOffset') {
+					throw new RangeError('Invalid timeZoneName option');
+				}
+				const real = new originalDateTimeFormat(locale, options);
+				const formatToParts = (date) => {
+					shown.push(+date);
+					return real.formatToParts(+date < CHANGE ? +date - daysAhead(+date) * DAY : date);
+				};
+				return { formatToParts, format: (date) => real.format(date), resolvedOptions: () => real.resolvedOptions() };
+			};
+			for (const [zone, offset] of [
+				['Europe/Istanbul', 6952],
+				['Asia/Manila', -57368], // (Manila had the date of Mexico until 1844)
+				['America/Juneau', 54139], // (and Alaska that of Russia until 1867)
+			]) {
+				for (const instant of [
+					-8.64e15,
+					Date.UTC(-90, 0, 1),
+					Date.UTC(1000, 0, 1),
+					Date.UTC(1500, 5, 1),
+					CHANGE - DAY,
+					CHANGE + DAY,
+					Date.UTC(1800, 0, 1),
+				]) {
+					expect(`${zone} ${instant}: ${getTimezoneOffset(zone, new Date(instant)) / 1000}`).toBe(`${zone} ${instant}: ${offset}`);
+				}
+			}
+			expect(shown.length).toBeGreaterThan(0);
+		});
 	});
 
 	// The same with calculations. Without longOffset, as in older versions of Hermes, and with HermesInternal, which keeps

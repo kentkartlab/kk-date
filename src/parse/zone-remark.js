@@ -82,6 +82,8 @@ const LOCAL_ABBREVIATIONS = [
 	[/^Asia\/Pyongyang$/i, { KST: 510 }], // (from 2015 to 2018)
 	[/^(?:Europe\/(?:Moscow|Simferopol|Kirov|Volgograd)|W-SU)$/i, { MSK: 240, МСК: 240 }], // (from 2011 to 2014)
 ];
+// Those that are something else as well, for texts that say the offset, too
+const OTHER_ABBREVIATIONS = { CAT: [120], EAT: [180], GMT: [0], IST: [330, 60, 120], UTC: [0], WAT: [60], WEST: [60], WET: [0], WIT: [540] };
 // In front of a date, where a label can be: "EDT: " is a timetable in French, "SST: ", "KST: " and "ADT: " are anything
 const IN_FRONT = new Set(['CET', 'CEST', 'EET', 'EEST', 'MEZ', 'MESZ']);
 // (in small letters, "est" can be an estimate, and "ast" is a word)
@@ -215,7 +217,7 @@ function isNameOf(name, language, timezone, instant) {
 }
 
 function isNameHere(language, name, here, instant) {
-	const ids = timezonesNamed(language, name);
+	const ids = timezonesNamed(language, name, here);
 	if (ids === undefined) {
 		return null;
 	}
@@ -243,7 +245,7 @@ function isEnglishNameHere(name, here, instant) {
 	// "Argentina Time" has a name with "standard" in it for Intl, "Turkey Standard Time" one without. (A country with a summer time has
 	// another name then)
 	const country = STANDARD_REGEX.exec(place)?.[1];
-	const [id] = country === undefined ? [] : [timezoneOfCity(country), ...(timezonesNamed('en', `${country} time`) ?? [])].filter(Boolean);
+	const [id] = country === undefined ? [] : [timezoneOfCity(country), ...(timezonesNamed('en', `${country} time`, here) ?? [])].filter(Boolean);
 	if (id !== undefined && offsetAt(id, instant) === offsetAt(id, instant - HALF_YEAR_MS)) {
 		return areSame([id], here, instant);
 	}
@@ -318,4 +320,16 @@ function namesOtherTimezone(comments, front, wall) {
 	return isOther(front, isFrontHere) || Array.from(comments.matchAll(COMMENT_REGEX)).some(([, comment]) => isOther(comment, isCommentHere));
 }
 
-module.exports = { namesOtherTimezone };
+/**
+ * Whether a timezone with this abbreviation has this offset: "+0200 CEST", as Go prints both.
+ *
+ * @param {string} abbreviation
+ * @param {number} offset - in minutes
+ * @returns {boolean}
+ */
+const isAbbreviationOf = (abbreviation, offset) =>
+	ABBREVIATIONS.get(abbreviation) === offset ||
+	OTHER_ABBREVIATIONS[abbreviation]?.includes(offset) === true ||
+	LOCAL_ABBREVIATIONS.some(([, local]) => local[abbreviation] === offset);
+
+module.exports = { namesOtherTimezone, isAbbreviationOf };

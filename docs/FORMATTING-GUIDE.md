@@ -196,8 +196,8 @@ it is the global one. They come from the engine, too, so there is no list of the
   same as parts), with and without weekday and year: `'23 de agosto de 2024'`, `'1 января 2026 г.'`, `'1. März'`,
   `'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`, also in the digits of the language (`'٢٣ أغسطس ٢٠٢٤'`).
 - **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
-  `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`
-  (`'August 23, 2024 at 10:30:00 PM UTC'`).
+  `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`, also as French, Croatian and Finnish write an
+  offset (`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
   `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`. Ordinals are read as `Do` writes them
   (`'August 23rd, 2024'`), and as `1er` and `1º`.
@@ -209,6 +209,8 @@ What is not read:
 
 - hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`), and the parts of the
   day of `zh-TW` (`'8月23日 上午1:30'`) in some hours;
+- a timezone behind the time in the letters of a language (`Гринуич+3`, `غرينتش+3`), or with other words or signs around it, as in Persian,
+  Bengali, Thai, Vietnamese and Basque;
 - a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
 - a year outside 1700-2199 or with two digits in one of these spellings;
 - a month in front of the day without a year, when the language does not write it that way and is not the global one:

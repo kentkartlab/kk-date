@@ -2,6 +2,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { MERIDIEM_SRC } = require('./numeric');
+const { isAbbreviationOf } = require('./zone-remark');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
 // (no timezone is further from UTC than 14 hours)
@@ -12,12 +13,27 @@ const TIME_SRC = '\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?';
 // "5 Jan 10:00:00,2021": four digits behind the comma are the year, if there is none in front of the time
 const isYearBehindTime = (digits, front) => /^(?:19|20)\d\d$/.test(digits) && !/\d{4}/.test(front);
 
+// Whether the name behind an offset, if there is one, is that of a timezone that has it: "+0200 CEST", "+0300 +03"
+function isSameOffset(zone, sign, hours, minutes) {
+	if (zone === undefined || zone === `${sign}${hours}${minutes}` || (minutes === '00' && zone === `${sign}${hours}`)) {
+		return true;
+	}
+	return isAbbreviationOf(zone, (sign === '-' ? -1 : 1) * (+hours * 60 + +minutes));
+}
+
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
 const SPELLINGS = [
 	// "23 Aug 2024 10:30:00,123" (log4j). (What starts like ISO 8601 has been read, unless there is no such day.)
 	[/^((?!\d{4}-\d\d-\d\d)[^:]*\d:[0-5]\d:[0-5]\d),(\d+)/, (all, front, digits) => (isYearBehindTime(digits, front) ? all : `${front}.${digits}`)],
-	// "20240823 9:30": behind a date, one digit is enough
-	[/^(\d{8}) (?=\d:)/, '$1 0'],
+	// "20240823 9:30", "2024-08-23 7:30:45.5 +00:00:00" (Rust): behind a date, one digit is enough
+	[/^(\d{8}|\d{4}-\d\d-\d\d) (?=\d:)/, '$1 0'],
+	// "2024-08-23 09:30:45 +0200 CEST m=+0.005" (Go): the second notation of the offset, and the clock of the program
+	[
+		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
+		(all, front, sign, hours, minutes, zone) => (isSameOffset(zone, sign, hours, minutes) ? front : all),
+	],
+	// "Di 12 Mär 07:30:45 2024", strftime("%c") in the languages of Europe
+	[/^([^\d:]*\d{1,2}\.? [^\d:]+) (\d\d:\d\d(?::\d\d)?(?: (?:UTC|GMT)(?:[+-]\d{1,2})?)?) (\d{4})$/, '$1 $3 $2'],
 	// "Aug 23 2024 10:30AM" (SQL Server), "2024-08-23 2:30 p.m.": behind a date, like in a time alone
 	[new RegExp(`(\\d:[0-5]\\d(?::[0-5]\\d(?:[.:]\\d+)?)?)${MERIDIEM_SRC}`, 'i'), '$1 $2m'],
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek

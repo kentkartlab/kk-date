@@ -187,14 +187,15 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
   `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them
   (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point. A fraction is one of seconds: `'2024-08-23 10:30.5'` is invalid.
-- What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'`, one timezone in two notations;
-  `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
+- What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'` and `'2024-08-23 09:30:45 +0200 CEST'`, one timezone in
+  two notations; `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
 - Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below. A minus in front of a year
   does stand for something: `'-2020-01-01'` is a date before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`,
   writes such years with a sign and six digits: `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
-  more than one meaning: `'2024-08-23 10:30 CEST'`.
+  more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
+  `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).
 - Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
   month is a number or has its English name: `'Tarih: 23.08.2024'` is read, `'Tarih: 23 Ağustos 2024'` is invalid. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the

@@ -23,9 +23,11 @@ const OTHER_CITIES = [
 	['yangon', 'Asia/Rangoon'],
 ];
 
-// language -> the names Intl has in it -> the timezones with this name all year: "nepal time" -> ["Asia/Kathmandu"], and none for
-// "central european summer time"
-const names = new Map();
+// For each language `known`: the names Intl has in it -> the timezones with this name all year: "nepal time" -> ["Asia/Kathmandu"], and
+// none for "central european summer time"; `since`: how many of YEARS back it was found; `read`: the timezones whose names these are; and
+// `year`: when Intl was asked, as the names of today count first
+const tables = new Map();
+const MAX_TIMEZONES = 1000;
 // (Intl writes Türkiye and South Korea)
 const OTHER_NAMES = [
 	['korea time', ['Asia/Seoul']],
@@ -109,13 +111,13 @@ function timezoneOfCity(name) {
 	return cities.get(name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
 }
 
-// The names of all timezones at some dates, with those timezones. (About 1,000 formatters that nobody needs again: about 100 ms)
-function namesAt(language, dates) {
+// The names of timezones at some dates. (For all of them, these are about 1,000 formatters that nobody needs again: about 100 ms)
+function namesAt(language, dates, timezones) {
 	const found = [];
 	try {
 		// (people write "Egypt Time", which Intl calls the time of Eastern Europe)
 		for (const timeZoneName of ['long', 'longGeneric', ...(language === 'en' ? ['shortGeneric'] : [])]) {
-			for (const timeZone of getAvailableTimezones()) {
+			for (const timeZone of timezones) {
 				const formatter = new Intl.DateTimeFormat(language, { timeZone, timeZoneName, calendar: 'gregory' });
 				dates.forEach((date, index) => {
 					const name = plainName(printedName(formatter, date) ?? '').toLowerCase();
@@ -129,16 +131,14 @@ function namesAt(language, dates) {
 	return found;
 }
 
-function readNames(language) {
+function addNames({ known, since, read }, language, timezones) {
 	const now = Date.now();
-	const known = new Map(OTHER_NAMES);
-	const since = new Map();
 	// today's names first: an older one only counts when no timezone has it any more
 	const dates = [now, now + HALF_YEAR_MS, ...YEARS.flatMap((year) => [Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)])];
-	const found = namesAt(language, dates).sort(([a], [b]) => a - b);
+	const found = namesAt(language, dates, timezones).sort(([a], [b]) => a - b);
 	for (const [index, name, id] of found) {
 		const year = Math.floor(index / 2);
-		if (!known.has(name)) {
+		if (!known.has(name) || since.get(name) > year) {
 			known.set(name, []);
 			since.set(name, year);
 		}
@@ -146,7 +146,9 @@ function readNames(language) {
 			known.get(name).push(id);
 		}
 	}
-	return known;
+	for (const timezone of timezones) {
+		read.add(timezone);
+	}
 }
 
 /**
@@ -154,15 +156,22 @@ function readNames(language) {
  *
  * @param {string} language
  * @param {string} name - see plainName()
+ * @param {string} here - a timezone whose names have to be known, also in an engine without a list of the timezones (Hermes)
  * @returns {string[]|undefined} the ids of those that have it all year; undefined for another name
  */
-function timezonesNamed(language, name) {
-	let known = names.get(language);
-	if (known === undefined) {
-		known = readNames(language);
-		names.set(language, known);
+function timezonesNamed(language, name, here) {
+	const year = new Date().getUTCFullYear();
+	let table = tables.get(language);
+	// (the clock of a device can be in 1970 until it is in a network)
+	if (table === undefined || table.year !== year) {
+		table = { known: new Map(OTHER_NAMES), since: new Map(), read: new Set(), year };
+		addNames(table, language, getAvailableTimezones());
+		tables.set(language, table);
 	}
-	return known.get(name.toLowerCase());
+	if (typeof Intl.supportedValuesOf !== 'function' && !table.read.has(here) && table.read.size < MAX_TIMEZONES) {
+		addNames(table, language, [here]);
+	}
+	return table.known.get(name.toLowerCase());
 }
 
 module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed };

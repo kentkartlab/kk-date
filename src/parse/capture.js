@@ -126,6 +126,11 @@ function noteMismatch() {
 	parseMismatch = true;
 }
 
+/** For a text that is read from the start again: what the first attempt noted is about a date it is not. */
+function forgetMismatch() {
+	parseMismatch = false;
+}
+
 /**
  * Whether the current parse has recorded a mismatch.
  *
@@ -311,6 +316,7 @@ module.exports = {
 	isTimezoneUsed,
 	isStrictParse,
 	noteMismatch,
+	forgetMismatch,
 	hasMismatch,
 	localFromFields,
 	lastParsedDay,

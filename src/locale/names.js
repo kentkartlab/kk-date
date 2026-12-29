@@ -489,6 +489,31 @@ function getMonthNumber(monthName) {
 	return numberOfName(monthName, 'months');
 }
 
+const ENGLISH_ABBREVIATIONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// For each language those of them that are another month in it, null for nearly all languages
+const swappedMonths = new Map();
+
+/**
+ * The English abbreviations that are another month in the global language: "Jan" is June in Sesotho.
+ *
+ * @returns {Map<string, number>|null} in small letters, with the month there (1-12); null when there are none
+ */
+function monthsUnlikeEnglish() {
+	const language = languageOfParse();
+	if (language === 'en') {
+		return null;
+	}
+	let swapped = swappedMonths.get(language);
+	if (swapped === undefined) {
+		const { months } = languageTable(language);
+		const own = ENGLISH_ABBREVIATIONS.map((name) => [name, months.get(name)]);
+		const others = own.filter(([, month], index) => month !== undefined && month !== index + 1);
+		swapped = others.length === 0 ? null : new Map(others);
+		boundedSet(swappedMonths, language, swapped);
+	}
+	return swapped;
+}
+
 /**
  * Whether a month name is one of the global language or of the common ones. Without a year, the name of any other
  * language is too little to make a date of a text: "5 masa" is 5 June in Ewe, and five tables in Turkish.
@@ -754,6 +779,7 @@ module.exports = {
 	configuredLanguage,
 	getWeekdayIndex,
 	getMonthNumber,
+	monthsUnlikeEnglish,
 	isValidDayName,
 	weekdaysOfName,
 	canBeWeekday,

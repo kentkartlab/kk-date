@@ -777,3 +777,74 @@ describe('in another engine', () => {
 		expect(readIn(before)).toEqual(ALL.map((date, i) => (i < 5 ? 'Invalid Date' : date)));
 	});
 });
+
+describe('the timezone behind the time of Intl', () => {
+	// The texts are those of Intl, which prints them for a known instant. The offsets are UTC-5, UTC-4, UTC+3 and UTC+5:30
+	const ZONES = ['UTC', 'America/Bogota', 'America/New_York', 'Europe/Istanbul', 'Asia/Kolkata'];
+	// Danish, Finnish and Indonesian have dots in the time ("07.30.45 UTC+5.30"), French, Swedish and Estonian the minus sign of
+	// mathematics, Croatian and Slovenian a space ("GMT +3"), Czech, Romanian and Spanish words that are weekdays elsewhere ("v", "la")
+	const LANGUAGES = [
+		'en',
+		'en-CA',
+		'tr',
+		'de',
+		'fr',
+		'es',
+		'es-MX',
+		'it',
+		'pt',
+		'nl',
+		'cs',
+		'ro',
+		'hr',
+		'sl',
+		'sv',
+		'da',
+		'nb',
+		'fi',
+		'et',
+		'id',
+		'ms',
+		'ru',
+		'uk',
+		'pl',
+		'ja',
+	];
+	const instants = Array.from({ length: 24 }, (_, i) => Date.UTC(2025, i % 12, 1 + ((i * 5) % 28), i % 2 === 0 ? 2 : 21, 5, 9));
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).getTime();
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	test.each(LANGUAGES)('%s: with and without strict', (language) => {
+		const wrong = [];
+		for (const timeZone of ZONES) {
+			for (const dateStyle of ['full', 'long']) {
+				const { format } = new Intl.DateTimeFormat(language, { dateStyle, timeStyle: 'long', timeZone, calendar: 'gregory' });
+				for (const instant of instants) {
+					const text = format(instant);
+					for (const strict of [false, true]) {
+						const result = read(text, { strict, timezone: 'Asia/Tokyo' });
+						if (result !== instant) {
+							wrong.push(`${text}, strict ${strict}: ${result}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test.each(['en-CA', 'cs', 'es-MX', 'ro', 'fr', 'da', 'he', 'el'])('%s: strict wants the right weekday', (language) => {
+		const text = (instant) => new Intl.DateTimeFormat(language, { dateStyle: 'full', timeStyle: 'long', timeZone: 'UTC' }).format(instant);
+		const weekday = (instant) => new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(instant);
+		for (const instant of instants) {
+			const other = text(instant).replace(weekday(instant), weekday(instant + 86400000));
+			expect(other).not.toBe(text(instant));
+			expect([other, read(other), read(other, { strict: true })]).toEqual([other, instant, 'Invalid Date']);
+		}
+	});
+});

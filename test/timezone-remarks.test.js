@@ -702,4 +702,54 @@ describe('with the settings of kk-date', () => {
 		const local = Date.UTC(2024, 0, 5, 8, 5);
 		expect(result).toEqual([local, local, 'Invalid Date', 'Invalid Date', local, local]);
 	});
+
+	// Hermes: it has the names of a timezone, but no list of the timezones
+	test.each([
+		['es', 'Europe/Madrid'],
+		['es', 'America/Bogota'],
+		['ca', 'Europe/Andorra'],
+		['hr', 'Europe/Zagreb'],
+		['eu', 'Europe/Madrid'],
+		['mn', 'Asia/Ulaanbaatar'],
+		['uz', 'Asia/Tashkent'],
+		['fa', 'Asia/Tehran'],
+		['en', 'America/New_York'],
+	])('an engine without a list of the timezones: the name of its own is known in %s, %s', (language, timezone) => {
+		const names = [WINTER, SUMMER].map((instant) => nameOf(language, timezone, instant));
+		const body = `const read = (text) => { try { return new kk_date(text).getTime(); } catch (error) { return error.message; } };
+			const texts = ${JSON.stringify(names)}.map((name, index) => ['2024-01-05 09:05:07', '2024-07-18 14:15:16'][index] + ' (' + name + ')');
+			return [typeof Intl.supportedValuesOf, ...texts.map(read)];`;
+		const engine = `delete Intl.supportedValuesOf; const Original = Intl.DateTimeFormat; Intl.DateTimeFormat = new Proxy(Original, { construct(target, args) {
+			if (/Generic|Offset/.test(args[1]?.timeZoneName)) { throw new RangeError('Invalid timeZoneName option'); } return new target(...args); } });`;
+		const wall = [Date.UTC(2024, 0, 5, 9, 5, 7), Date.UTC(2024, 6, 18, 14, 15, 16)];
+		const local = wall.map((ms) => ms - moment.tz(moment.utc(ms).format('YYYY-MM-DDTHH:mm:ss'), timezone).utcOffset() * 60000);
+		expect(runInZone(timezone, body, undefined, engine)).toEqual(['undefined', ...local]);
+		// (in another timezone they are refused, or skipped like every other remark)
+		const elsewhere = runInZone('Pacific/Kiritimati', body, undefined, engine).slice(1);
+		const there = wall.map((ms) => ms - 14 * 3600000);
+		elsewhere.forEach((result, index) => expect(['Invalid Date', there[index]]).toContain(result));
+	});
+});
+
+test('the clock of a device can be wrong when a name is asked for the first time', () => {
+	// (Greenland has had its present name for the summer time since 2023 only, East Kazakhstan has none any more)
+	const cases = [
+		'2024-07-18 13:15:16 (Greenland Summer Time)',
+		'2024-07-18 19:15 (Kazakhstan Time)',
+		'2024-07-18 10:15 (Central European Summer Time)',
+	];
+	const body = (clock) => `
+		const real = Date.now; const RealDate = Date;
+		const read = () => ${JSON.stringify(cases)}.map((text, index) => {
+			try { return new kk_date(text, { timezone: ['America/Godthab', 'UTC', 'Europe/Berlin'][index] }).toISOString(); } catch (error) { return error.message; }
+		});
+		globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length === 0 ? [${clock}] : args)); } static now() { return ${clock}; } };
+		read();
+		globalThis.Date = RealDate;
+		return read();`;
+	const right = runInZone('UTC', body('real()'));
+	expect(right[0]).toBe('2024-07-18T14:15:16.000Z');
+	for (const clock of [0, Date.UTC(2000, 1, 29), Date.UTC(2060, 5, 1)]) {
+		expect([clock, runInZone('UTC', body(clock))]).toEqual([clock, right]);
+	}
 });

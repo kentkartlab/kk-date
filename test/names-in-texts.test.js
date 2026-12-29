@@ -745,3 +745,72 @@ describe('a weekday between the month and the year, with a time behind it', () =
 		}
 	});
 });
+
+describe('a short month that is another one in English', () => {
+	// "Jan" is June in Sesotho, "Mar" May in Teso, "may" November in Basaa and October in Duala. The texts are those of Intl, or have its names
+	const LANGUAGES = ['st', 'teo', 'bas', 'dua'];
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, { timezone: 'UTC', ...options }).toISOString().slice(0, 16);
+		} catch (error) {
+			return error.message;
+		}
+	};
+	afterEach(() => {
+		kk_date.config({ locale: 'en' });
+		kk_date.caching({ status: false });
+	});
+
+	test.each(LANGUAGES)('is that of the global language: %s', (locale) => {
+		kk_date.config({ locale });
+		const format = (options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC', calendar: 'gregory' });
+		const wrong = [];
+		let short = 0;
+		for (let month = 0; month < 12; month++) {
+			for (const day of [3, 23]) {
+				const date = new Date(Date.UTC(2024, month, day));
+				const name = format({ month: 'short', day: 'numeric' })
+					.formatToParts(date)
+					.find(({ type }) => type === 'month').value;
+				short += /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)$/i.test(name);
+				const iso = date.toISOString().slice(0, 10);
+				for (const [text, expected] of [
+					[format({ dateStyle: 'medium' }).format(date), `${iso}T00:00`],
+					[`2024 ${name} ${day}`, `${iso}T00:00`],
+					[`${name} ${day}, 2024`, `${iso}T00:00`],
+					[`${day}-${name}-2024`, `${iso}T00:00`],
+					[`${day} ${name} 2024 10:30`, `${iso}T10:30`],
+					[`2024 ${name} ${day} 10:30`, `${iso}T10:30`],
+				]) {
+					for (const strict of [false, true]) {
+						if (read(text, { strict }) !== expected) {
+							wrong.push(`${text}, strict ${strict}: ${read(text, { strict })}, not ${expected}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(short).toBeGreaterThan(0);
+	});
+
+	test('but not in the texts of programs, which are English and have a timezone, nor in another language', () => {
+		kk_date.config({ locale: 'st' });
+		const instant = new Date(Date.UTC(2024, 0, 23, 10, 30));
+		expect(read(instant.toUTCString())).toBe('2024-01-23T10:30');
+		expect(read(instant.toString())).toBe('2024-01-23T10:30');
+		expect(read('2024 Jan 23 10:30')).toBe('2024-06-23T10:30');
+		// the same text, kept by caching() for one language
+		kk_date.caching({ status: true });
+		for (const [locale, month] of [
+			['en', '01'],
+			['st', '06'],
+			['tr', '01'],
+			['st', '06'],
+			['en', '01'],
+		]) {
+			kk_date.config({ locale });
+			expect([locale, read('Jan 23, 2024'), read('Jan 23, 2024')]).toEqual([locale, `2024-${month}-23T00:00`, `2024-${month}-23T00:00`]);
+		}
+	});
+});

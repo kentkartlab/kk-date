@@ -249,7 +249,7 @@ function exactTimezoneOffset(timezone, date) {
 	return getTimezoneOffsetFallback(timezone, date);
 }
 
-const YEAR_1000_MS = Date.UTC(1000, 0, 1);
+const YEAR_1600_MS = Date.UTC(1600, 0, 1);
 
 /**
  * Fallback method for timezone offset calculation
@@ -260,11 +260,11 @@ const YEAR_1000_MS = Date.UTC(1000, 0, 1);
  * @returns {number} - Offset in milliseconds
  */
 function getTimezoneOffsetFallback(timezone, date) {
-	// Every zone is on its constant local mean time before the 1800s: earlier instants are read at
-	// year 1000, where the year Intl prints needs no era and Date.UTC() takes it literally (it maps
-	// years 0-99 to 1900-1999).
-	if (date.getTime() < YEAR_1000_MS) {
-		date = new Date(YEAR_1000_MS);
+	// Every zone is on its constant local mean time before the 1800s: earlier instants are read in the year 1600, whose
+	// number needs no era and is taken literally by Date.UTC() (it maps years 0-99 to 1900-1999). And on Android, Intl
+	// shows the dates before 15 October 1582 in the Julian calendar, up to 10 days behind this one.
+	if (date.getTime() < YEAR_1600_MS) {
+		date = new Date(YEAR_1600_MS);
 	} else if (date.getTime() > MAX_DATE_MS - DAY_MS) {
 		// The clocks in the east show a time no Date can hold; the rules for the future repeat with the calendar
 		date = new Date(date.getTime() - CYCLE_MS);

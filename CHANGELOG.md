@@ -129,6 +129,8 @@ text, check this list.**
   offset it is the wall clock there, and `disambiguation` applies.
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
   (`'20240823103000Z'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
+- **What Go, Rust and `strftime` print**: `'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there), also with
+  the `m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; and the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`.
 - **Dates in the order and with the words of their language**: what `Intl` prints with the name of a month is read back, with and
   without weekday, year and time, in the 80 most common languages whatever language is set, and in about 170 others when it is the
   global one (without that most, but not all). `'23 de agosto de 2024'`,
@@ -152,7 +154,7 @@ text, check this list.**
   `duration(-90, 'minutes')` has -1 hours and -30 minutes.
 - **Timestamps of Firestore and Protocol Buffers** and other objects with `toDate()` are dates.
 - **The time of `Intl` with its timezone** behind a date in the words of a language: `'August 23, 2024 at 10:30:00 PM UTC'`,
-  `'9. April 2024 um 03:19:22 GMT+2'`.
+  `'9. April 2024 um 03:19:22 GMT+2'`, `'23. august 2024 kl. 07.30.45 UTC'`, `'23 août 2024 à 02:30:45 UTC−5'`.
 - `convertToTimezone(undefined, timezone)` is the present clock there; it threw.
 - `null` stands for "not given" in every option.
 
@@ -209,6 +211,14 @@ text, check this list.**
 - An ISO text with more than nine digits of a second that start with zeros was up to a second off.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
+- **Servers whose timezone Node.js calls by a wrong name**: with `TZ=JST`, `PST`, `CST` and the like, `Date` is in UTC, but `Intl` says `Asia/Tokyo`, and
+  kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
+  In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
+  `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
+- With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:
+  `'2024 Jan 3'` is 3 June in Sesotho.
+- **React Native on Android: dates before 15 October 1582 had an instant that was 5 to 10 days off** in every timezone but UTC, more in the first
+  centuries. `Intl` shows them in the Julian calendar there, and Hermes does not give the offset itself. What was displayed was right.
 - **The last hours a `Date` can hold, in engines without `longOffset`** (older versions of Hermes) are right in timezones east of UTC: `format()`
   gave `0000-03-00`.
 

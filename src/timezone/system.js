@@ -164,6 +164,28 @@ const acceptsTimezone = (timezone) => {
 	}
 };
 
+/**
+ * Whether Date has the clock of a timezone in January and in July of this year. In Node.js, 'JST' in TZ gives Date the clock of UTC, unless the
+ * system has a timezone of this name, but Intl reads it as Asia/Tokyo; the same with 'PST', 'CST', 'CET' and others, and where /etc/localtime
+ * is that of Shanghai (CST) and the system has no other timezones. The name is believed in the other engines: there is no TZ, and their Dates
+ * have reasons of their own to differ (see below).
+ *
+ * @param {string} timezone - one that Intl accepts
+ * @returns {boolean}
+ */
+function hasClockOfDate(timezone) {
+	if (IS_HERMES || IS_FIREFOX || IS_SAFARI) {
+		return true;
+	}
+	const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+	const year = new Date().getUTCFullYear();
+	return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
+		const date = new Date(ms);
+		const [day, hour, minute] = formatter.format(date).match(/\d+/g).map(Number);
+		return day === date.getDate() && hour % 24 === date.getHours() && minute === date.getMinutes();
+	});
+}
+
 const OFFSET_NAME_REGEX = /^([+-])(\d\d):?(\d\d)$/;
 // The answer of Intl, which is not always system.timezone
 let intlName;
@@ -171,7 +193,7 @@ let intlName;
 /**
  * The timezone of the system as Intl calls it. For some values of TZ it has no name that it accepts itself ('Etc/Unknown'
  * for '', undefined for 'UTC-3' or 'europe/istanbul'), or one with the wrong sign ('+03:00' for 'GMT+3', which is three hours
- * behind UTC); Date then has one fixed offset, whose name is used.
+ * behind UTC), or that of another timezone ('Asia/Tokyo' for 'JST'); Date then has one fixed offset, whose name is used.
  *
  * @returns {string|undefined}
  */
@@ -179,7 +201,7 @@ function readTimezone() {
 	intlName = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const offset = OFFSET_NAME_REGEX.exec(intlName);
 	if (offset === null) {
-		return typeof intlName === 'string' && acceptsTimezone(intlName) ? intlName : fixedOffsetName();
+		return typeof intlName === 'string' && acceptsTimezone(intlName) && hasClockOfDate(intlName) ? intlName : fixedOffsetName();
 	}
 	const minutes = (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]);
 	return minutes === -new Date().getTimezoneOffset() ? intlName : fixedOffsetName();

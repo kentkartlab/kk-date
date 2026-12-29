@@ -18,6 +18,7 @@ const {
 	irregularNamesIn,
 	isCommonMonth,
 	isValidDayName,
+	monthsUnlikeEnglish,
 	weekdaysOfName,
 } = require('../locale/names');
 const { isValid } = require('../validate');
@@ -35,7 +36,7 @@ const {
 	withoutPadding,
 	goesOnBehindNul,
 } = require('./text-rules');
-const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
 const { otherSpelling, withoutT, hasOffsetInComment } = require('./spellings');
@@ -97,8 +98,14 @@ function parseOtherText(kk, date, hasSpace) {
 			parseIrregularNames(kk, date);
 		}
 	}
-	if (Number.isNaN(kk.date.getTime())) {
-		parseWords(kk, date, 'all');
+	if (Number.isNaN(kk.date.getTime()) && !parseWords(kk, date, 'all')) {
+		// "5 Ιαν 2024, 2:07 π.μ. UTC"
+		forgetMismatch();
+		const english = withEnglishWords(date, 'all');
+		const read = english === null ? null : readDateText(english);
+		if (read !== null && missingDatePart(english, read, english) === null) {
+			assignDate(kk, english, read);
+		}
 	}
 	return true;
 }
@@ -128,6 +135,24 @@ const ENGLISH_REGEX = /\d(?:st|nd|rd|th)(?![a-z])| (?:of|at) /i;
 
 // What parseWords() has read, null for a text something else has read
 let lastWords = null;
+// The English text withEnglishDate() has made of one, each of whose words belongs to the date in its language; else null
+let lastEnglish = null;
+
+/**
+ * Notes a weekday that is not that of the date, for a strict parse.
+ *
+ * @param {Object} read - see readWords()
+ * @param {number} year
+ * @param {number} day
+ */
+function checkWeekday({ weekday, month }, year, day) {
+	if (isStrictParse() && weekday !== null) {
+		const days = weekday.value | weekdaysOfName(weekday.name);
+		if ((days & (1 << weekdayOf(daysFromCivil(year, month - 1, day)))) === 0) {
+			noteMismatch();
+		}
+	}
+}
 
 /**
  * A date in the order and with the words of its language (see word-order.js), and with a time as the language writes it.
@@ -142,16 +167,10 @@ function parseWords(kk, text, languages) {
 	if (read === null || (languages === 'common' && canBeTemplate(read, text))) {
 		return false;
 	}
-	const { month, time, weekday } = read;
 	const day = read.day === 0 ? 1 : read.day;
 	const year = read.year === 0 ? parseToday().year : read.year;
-	if (isStrictParse() && weekday !== null) {
-		const days = weekday.value | weekdaysOfName(weekday.name);
-		if ((days & (1 << weekdayOf(daysFromCivil(year, month - 1, day)))) === 0) {
-			noteMismatch();
-		}
-	}
-	kk.date = localFromFields(year, month - 1, day, ...(time ?? [0, 0, 0]), 0);
+	checkWeekday(read, year, day);
+	kk.date = localFromFields(year, read.month - 1, day, ...(read.time ?? [0, 0, 0]), 0);
 	lastWords = read;
 	return true;
 }
@@ -247,14 +266,16 @@ function parseLooseText(kk, text) {
 			return; // (before any other language is asked for)
 		}
 	}
+	lastEnglish = null;
 	const read = readLooseText(text, named, first);
 	if (read !== null) {
-		assignDate(kk, text, read);
+		assignDate(kk, lastEnglish ?? text, read);
 		lastWords = null; // (parseWords() can have read the date alone on the way)
 		return;
 	}
 	const other = otherSpelling(text);
 	if (other !== null) {
+		forgetMismatch(); // ("Di 12. Mär 07:30 UTC 2024" is no Tuesday in this year)
 		parseStringInput(kk, other);
 		return;
 	}
@@ -332,6 +353,13 @@ function readLooseText(text, source, first) {
 	} else if (missing === 'day') {
 		read.day = 1;
 		read.year = fullYear(read.numbers[0]);
+	}
+	if (read.monthLength === 3 && read.months === 1 && read.offset === null && named === source) {
+		// (with a timezone, the text is one of a program, and in English)
+		const others = monthsUnlikeEnglish();
+		if (others !== null) {
+			read.month = others.get(named.slice(read.monthStart, read.monthStart + 3).toLowerCase()) ?? read.month;
+		}
 	}
 	// "10:30 (UTC)" is read by otherSpelling()
 	const isElsewhere = read.offset === null && text.indexOf('(') !== -1 && hasOffsetInComment(text);
@@ -468,36 +496,58 @@ function parseTextDateTime(kk, date) {
  */
 function withEnglishDate(text) {
 	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH || !TEXT_HAS_LETTER_REGEX.test(text) ? null : TIME_AND_ZONE_REGEX.exec(text);
+	if (match !== null && WORD_BEHIND_YEAR_REGEX.test(match[1])) {
+		// "1 ianuarie 2025 la 21:05 UTC": "la" is Saturday in Finnish, but Romanian has it in front of the time
+		const english = withEnglishWords(text, 'common');
+		if (english !== null) {
+			return english;
+		}
+	}
 	// (parseTextDateTime() has tried what is in front of a time at the end)
 	const endsWithDigit = isDigitCode(text.charCodeAt(text.length - 1));
 	const isTried = match !== null && endsWithDigit && TEXT_TIME_SUFFIX_REGEX.exec(text)?.index === match[1].length;
 	const read = match === null || isTried ? null : readTextDate(match[1]);
 	if (read === null) {
-		return withEnglishWords(text);
+		return withEnglishWords(text, 'common');
 	}
 	// (31 February is 2 March, like without a time)
 	const civil = civilFromDays(daysFromCivil(read.year, read.month, read.day));
-	return `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${match[2]}`;
+	const english = `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${plainZone(match[2])}`;
+	if (lastWords !== null) {
+		lastEnglish = english;
+	}
+	return english;
 }
 
-// A timezone behind a time: "UTC", "GMT+3", "EDT"
-const ZONE_BEHIND_TIME_REGEX = /^(.*\d.*) ((?:UTC?|GMT)(?:[+-]\d{1,2}(?::?\d{2})?)?|Z|[ECMP][SD]T)$/i;
+// A timezone behind a time: "UTC", "GMT+3", "EDT", "GMT +3" (Croatian), "UTC+5.30" (Finnish), "UTC\u22125" (French)
+const ZONE_BEHIND_TIME_REGEX = /^(.*\d.*) ((?:UTC?|GMT)(?: ?[-+\u2212]\d{1,2}(?:[:.]?\d{2})?)?|Z|[ECMP][SD]T)$/i;
+const OFFSET_BEHIND_NAME_REGEX = /(UTC?|GMT) ?([-+\u2212])(\d{1,2})(?:[:.]?(\d\d))?$/i;
+
+// The timezone behind a time as English writes it: "GMT +5.30" -> "GMT+5:30"
+const plainZone = (text) =>
+	text.replace(
+		OFFSET_BEHIND_NAME_REGEX,
+		(_, name, sign, hours, minutes) => `${name}${sign === '\u2212' ? '-' : sign}${hours}${minutes === undefined ? '' : `:${minutes}`}`,
+	);
 
 /**
  * withEnglishDate() for a date and a time in the words of a language: "August 23, 2024 at 10:30 PM UTC", "9. April 2024 um 03:19:22
  * GMT+2", as Intl prints them with { timeStyle: 'long' }.
  *
  * @param {string} text
+ * @param {'common'|'all'} languages - see readWords()
  * @returns {string|null}
  */
-function withEnglishWords(text) {
-	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH || text.indexOf(':') === -1 ? null : ZONE_BEHIND_TIME_REGEX.exec(text);
-	const read = match === null ? null : (readWords(match[1], 'en') ?? readWords(match[1], 'common'));
+function withEnglishWords(text, languages) {
+	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH ? null : ZONE_BEHIND_TIME_REGEX.exec(text);
+	const read = match === null ? null : (readWords(match[1], 'en') ?? readWords(match[1], languages));
 	if (read === null || read.time === null || read.day === 0 || read.year === 0) {
 		return null;
 	}
+	checkWeekday(read, read.year, read.day);
 	const time = read.time.map((value) => String(value).padStart(2, '0')).join(':');
-	return `${read.day} ${month_numbers[read.month]} ${read.year} ${time} ${match[2]}`;
+	lastEnglish = `${read.day} ${month_numbers[read.month]} ${read.year} ${time} ${plainZone(match[2])}`;
+	return lastEnglish;
 }
 
 /**

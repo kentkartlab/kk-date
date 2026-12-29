@@ -587,6 +587,12 @@ describe('the engine has no name for the timezone of the system', () => {
 		['GMT+3', -3, '-03:00'],
 		['GMT-3', 3, '+03:00'],
 		['TRT-3', 3, '+03:00'],
+		// The C library does not know them and takes UTC, but Intl calls the timezone Asia/Tokyo and so on
+		['JST', 0, 'UTC'],
+		['PST', 0, 'UTC'],
+		['CST', 0, 'UTC'],
+		['IST', 0, 'UTC'],
+		['BST', 0, 'UTC'],
 	];
 	// On Windows ICU reads TZ, and not the C library: an empty one is none, "GMT-3" is behind Greenwich and not ahead of it
 	// (https://unicode-org.github.io/icu-docs/apidoc/released/icu4c/classicu_1_1TimeZone.html), and what is no name is UTC
@@ -656,6 +662,85 @@ describe('the engine has no name for the timezone of the system', () => {
 			set: read,
 		});
 		expect(result.names).not.toMatch(/undefined|Unknown/);
+	});
+
+	// The name Intl gives the timezone of the system was believed, and the local time of Date was taken for that of Tokyo
+	test.each([
+		['JST', 'Asia/Tokyo'],
+		['PST', 'America/Los_Angeles'],
+		['CST', 'America/Chicago'],
+		['IST', 'Asia/Kolkata'],
+		['BST', 'Asia/Dhaka'],
+		['CET', 'Europe/Brussels'],
+		['EST', 'America/Panama'],
+	])('TZ=%s does not change what is said about %s', (tz, timezone) => {
+		const result = runInZone(
+			tz,
+			`const name = ${JSON.stringify(timezone)};
+			const date = new kk_date(${AT});
+			const shown = [date.clone().tz(name).format('${FULL}'), new kk_date(${AT}).tz(name).add(6, 'months').format('${FULL}')];
+			const read = [new kk_date('${TEXT}', { timezone: name }).toISOString(), new kk_date('${TEXT}[' + name + ']').toISOString()];
+			const others = [kk_date.getTimezoneOffset(name, ${AT}), date.getTimezoneInfo(name).offset, new kk_date(${AT}).isDST(name)];
+			kk_date.config({ timezone: name, locale: 'en' });
+			const configured = [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), new kk_date(${AT}).toLocaleTimeString({ hour12: false })];
+			return { shown, read, others, configured };`,
+		);
+		const there = moment.tz(AT, timezone);
+		const read = iso(moment.tz(TEXT, timezone));
+		const offset = there.utcOffset() * 60000;
+		expect(result).toEqual({
+			shown: [there.format(FULL), there.clone().add(6, 'month').format(FULL)],
+			read: [read, read],
+			others: [offset, offset, there.isDST()],
+			configured: [there.format(FULL), read, there.format('HH:mm:ss')],
+		});
+	});
+
+	// A container with a copy of Europe/Istanbul as /etc/localtime, but without the other files of the timezones: Date is right, but Intl
+	// calls the timezone Europe/Athens, which is an hour behind it in winter (and that of Shanghai America/Chicago)
+	test.each([
+		['Europe/Istanbul', 'Europe/Athens', '+03:00'],
+		['Asia/Shanghai', 'America/Chicago', '+08:00'],
+		['Asia/Kolkata', 'Asia/Colombo', 'Asia/Colombo'], // (these two have the same clock)
+	])('the clock of %s, which Intl calls %s', (timezone, intlName, expectedName) => {
+		const winter = Date.UTC(2026, 0, 15, 9);
+		const result = runInZone(
+			timezone,
+			`return [${winter}, ${AT}].map((ms) => {
+				const date = new kk_date(ms);
+				const info = date.getTimezoneInfo();
+				return {
+					name: [kk_date.getTimezone(), info.timezone],
+					shown: [date.format('${FULL}'), date.toLocaleString('sv')],
+					offsets: [info.offset, info.isDST, date.isDST()],
+					named: new kk_date(ms).tz('${intlName}').format('${FULL}'),
+					converted: kk_date.convertToTimezone(ms, 'Asia/Tokyo').toISOString(),
+				};
+			});`,
+			undefined,
+			`const Original = Intl.DateTimeFormat;
+			Intl.DateTimeFormat = new Proxy(Original, {
+				construct(target, args) {
+					const formatter = new target(...args);
+					if (args[1]?.timeZone !== undefined) { return formatter; }
+					const resolved = { ...formatter.resolvedOptions(), timeZone: '${intlName}' };
+					return new Proxy(formatter, { get: (_, key) => (key === 'resolvedOptions' ? () => resolved : typeof formatter[key] === 'function' ? formatter[key].bind(formatter) : formatter[key]) });
+				},
+				apply: (target, self, args) => new Intl.DateTimeFormat(...args),
+			});`,
+		);
+		expect(result).toEqual(
+			[winter, AT].map((ms) => {
+				const local = moment.tz(ms, timezone);
+				return {
+					name: [expectedName, expectedName],
+					shown: [local.format(FULL), local.format('YYYY-MM-DD HH:mm:ss')],
+					offsets: [local.utcOffset() * 60000, false, false],
+					named: moment.tz(ms, intlName).format(FULL),
+					converted: iso(ms + (9 * 60 - local.utcOffset()) * 60000),
+				};
+			}),
+		);
 	});
 
 	test('europe/istanbul is no name to the engine: what Date makes of it is shown, and has a name', () => {

@@ -160,3 +160,113 @@ describe('GeneralizedTime', () => {
 		}
 	});
 });
+
+describe('time.Time of Go', () => {
+	// What String() prints for 2024-08-23T07:30:45Z in some timezones (Go 1.26)
+	const TEXTS = [
+		'2024-08-23 09:30:45 +0200 CEST',
+		'2024-08-23 13:00:45 +0530 IST', // India
+		'2024-08-23 08:30:45 +0100 IST', // Ireland
+		'2024-08-23 15:30:45 +0800 CST', // China, not Chicago
+		'2024-08-23 17:30:45 +1000 AEST',
+		'2024-08-23 17:30:45 +1000 ChST',
+		'2024-08-23 19:30:45 +1200 NZST',
+		'2024-08-23 05:00:45 -0230 NDT',
+		'2024-08-23 08:30:45 +0100 BST',
+		'2024-08-23 08:30:45 +0100 WAT',
+		'2024-08-23 08:30:45 +0100 WEST',
+		'2024-08-23 10:30:45 +0300 EAT',
+		'2024-08-23 14:30:45 +0700 WIB',
+		'2024-08-23 03:30:45 -0400 EDT',
+		'2024-08-23 10:30:45 +0300 +03',
+		'2024-08-23 04:30:45 -0300 -03',
+		'2024-08-23 07:30:45 +0000 UTC',
+	];
+	const INSTANT = '2024-08-23T07:30:45.000Z';
+
+	test('the abbreviation behind the offset is that of a timezone with this offset', () => {
+		expect(TEXTS.map((text) => [text, read(text)])).toEqual(TEXTS.map((text) => [text, INSTANT]));
+		expect(TEXTS.map((text) => [text, read(text, { strict: true })])).toEqual(TEXTS.map((text) => [text, INSTANT]));
+	});
+
+	test('time.Now() also prints its monotonic clock', () => {
+		const rows = [
+			['2026-12-29 22:31:45.691081 +0300 +03 m=+0.005636293', '2026-12-29T19:31:45.691Z'],
+			['2026-12-29 20:31:45.691081123 +0100 CET m=+12.000000001', '2026-12-29T19:31:45.691Z'],
+			['2026-12-29 19:31:45 +0000 UTC m=-0.000012345', '2026-12-29T19:31:45.000Z'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+	});
+
+	test('another abbreviation contradicts the offset, or is none', () => {
+		for (const text of [
+			'2024-08-23 09:30:45 +0200 CET',
+			'2024-08-23 09:30:45 +0300 CEST',
+			'2024-08-23 15:30:45 +0900 CST',
+			'2024-08-23 13:00:45 +0400 IST',
+			'2024-08-23 10:30:45 +0300 UTC',
+			'2024-08-23 10:30:45 +0300 ABC',
+			'2024-08-23 09:30:45 CEST',
+			'2024-08-23 10:30:45 +0300 +04',
+			'2024-08-23 10:30:45 +0300 +03 m=x',
+			'2024-08-23 10:30:45 m=+0.005636293 foo',
+		]) {
+			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+		}
+	});
+});
+
+describe('the year behind the time', () => {
+	// "date +%c" of macOS, strftime("%c") in C, Python and Perl, and "date" of Linux in German
+	test('in every language, as in English', () => {
+		const rows = [
+			['Fri Aug 23 07:30:45 2024', '2024-08-23T07:30:45.000Z'],
+			['Fr 23 Aug 07:30:45 2024', '2024-08-23T07:30:45.000Z'],
+			['Di 12 Mär 07:30:45 2024', '2024-03-12T07:30:45.000Z'],
+			['Cum 23 Ağu 07:30:45 2024', '2024-08-23T07:30:45.000Z'],
+			['Sal 12 Mar 07:30:45 2024', '2024-03-12T07:30:45.000Z'],
+			['Fr 23. Aug 07:30:45 UTC 2024', '2024-08-23T07:30:45.000Z'],
+			['Di 12. Mär 07:30:45 UTC 2024', '2024-03-12T07:30:45.000Z'],
+			['12 Mart 07:30 2024', '2024-03-12T07:30:00.000Z'],
+			['12 février 07:30:45 GMT+3 2024', '2024-02-12T04:30:45.000Z'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+		expect(readStrict(rows)).toEqual(rows);
+	});
+
+	test('with a weekday that is not that of the date, only without strict', () => {
+		expect(read('Mo 12 Mär 07:30:45 2024')).toBe('2024-03-12T07:30:45.000Z');
+		expect(read('Mo 12 Mär 07:30:45 2024', { strict: true })).toBe('Invalid Date');
+	});
+
+	test('nothing else that looks like it', () => {
+		for (const text of [
+			'12 Mär 2023 07:30:45 2024',
+			'12 foo 07:30:45 2024',
+			'32 Mär 07:30:45 2024',
+			'12 Mär 07:30:45 24',
+			'12 Mär 07:30:45 20245',
+			'12 Mär 07:30:45 CEST 2024',
+			'12 07:30:45 2024',
+			'Raum 12 Mär 07:30:45 2024',
+			'12 Mär 07:30 08:30 2024',
+		]) {
+			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+		}
+	});
+});
+
+test('an hour of one digit in front of a fraction or an offset with seconds', () => {
+	// OffsetDateTime of the crate "time" of Rust: "[hour padding:none]" and always the seconds of the offset
+	const rows = [
+		['2024-08-23 7:30:45.5 +00:00:00', '2024-08-23T07:30:45.500Z'],
+		['2024-08-23 9:30:45.123456789 +02:00:00', '2024-08-23T07:30:45.123Z'],
+		['2024-08-23 10:30:45.5 +03:00:00', '2024-08-23T07:30:45.500Z'],
+		['1850-08-23 9:26:37.5 +01:55:52', '1850-08-23T07:30:45.500Z'],
+		['2024-08-23 9:30', '2024-08-23T09:30:00.000Z'],
+	];
+	expect(readAll(rows)).toEqual(rows);
+	for (const text of ['2024-08-23 7:30:45 foo', '2024-08-23 7:30:45.5 +00:00:60', '2024-13-23 7:30:45 +00:00:00', '2024-08-23 7:3:45 +00:00:00']) {
+		expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+	}
+});
