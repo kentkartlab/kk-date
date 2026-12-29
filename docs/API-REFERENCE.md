@@ -192,10 +192,18 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point. A fraction is one of seconds: `'2024-08-23 10:30.5'` is invalid.
 - What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'` and `'2024-08-23 09:30:45 +0200 CEST'`, one timezone in
   two notations; `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
+- A range of times is no time: `'23.08.2024 19:00-21:00'` and `'2024-08-23 09:00-17:30'` are invalid. Behind a date of ISO 8601, what can be the
+  offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC.
+- A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` are 14:30.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
 - Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below. A minus in front of a year
   does stand for something: `'-2020-01-01'` is a date before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`,
   writes such years with a sign and six digits: `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
+- Other signs than those of ASCII are read like these when they mean the same: the full-width ones of Chinese and Japanese keyboards
+  (`'２０２４/０８/２３'`), the quotation marks and hyphens of word processors (`'“2024-08-23”'`), and marks of direction, which nobody sees and
+  Windows copies with a date. A numeric date with slashes and such marks between its numbers is invalid: `Intl` writes the day first in
+  Arabic. The digits of other scripts are read next to the name of a month (`'٢٣ August 2024'`), but not in a date of numbers alone
+  (`'٢٠٢٤-٠٨-٢٣'`).
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
   `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).

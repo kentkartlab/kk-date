@@ -277,9 +277,9 @@ describe('what Intl prints is read back', () => {
 		const languages = LANGUAGES.filter((language) => !LOOKS_ENGLISH.includes(language) && !isOther(language, style));
 		const { read, notRead, wrong } = readAll(languages, STYLES[style], { isOwn: true });
 		expect(wrong).toEqual([]);
-		// Dzongkha has words between hours and minutes, Yoruba minutes of one digit ("15:4"), Buryat and Dzongkha another form of the month
-		// in some dates, and Bodo another part of the day than alone
-		expect([...notRead].filter(([language]) => !['dz', 'yo', 'bua', 'brx'].includes(language))).toEqual([]);
+		// Dzongkha has words between hours and minutes, Buryat and Dzongkha another form of the month in some dates, and Bodo another part of
+		// the day than alone
+		expect([...notRead].filter(([language]) => !['dz', 'bua', 'brx'].includes(language))).toEqual([]);
 		expect(read.size).toBeGreaterThan(220);
 	});
 

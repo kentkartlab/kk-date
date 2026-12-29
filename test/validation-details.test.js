@@ -123,3 +123,26 @@ test('in the default mode, dddd takes what ddd takes: only the shape of a name c
 		expect(accepted.dddd).not.toContain(text);
 	}
 });
+
+// The last of two months or weekdays counts, but the first one has to be a name as well
+test('strict: every name of a template is looked at, like in moment', () => {
+	const rows = [
+		['August Aug', 'MMMM MMM'],
+		['Foo Aug', 'MMMM MMM'],
+		['Aug Foo', 'MMM MMMM'],
+		['Aug August', 'MMMM MMM'],
+		['Foo 2024 (Aug)', 'MMMM YYYY (MMM)'],
+		['August 2024 (Aug)', 'MMMM YYYY (MMM)'],
+		['Friday Fri', 'dddd ddd'],
+		['Foo Fri', 'dddd ddd'],
+		['Fri Friday', 'dddd ddd'],
+		['Fri Fr', 'ddd dd'],
+		['Foo Fr', 'ddd dd'],
+		['Friday, 23 August 2024 Fri', 'dddd, DD MMMM YYYY ddd'],
+		['Foo, 23 August 2024 Fri', 'dddd, DD MMMM YYYY ddd'],
+	];
+	const results = (isValid) => rows.map(([text, template]) => [text, template, isValid(text, template)]);
+	const actual = results((text, template) => kk_date.isValid(text, template, true));
+	expect(actual).toEqual(results((text, template) => moment(text, template, true).isValid()));
+	expect(actual.map(([, , isValid]) => isValid)).toEqual([true, false, false, false, false, true, true, false, false, true, false, true, false]);
+});

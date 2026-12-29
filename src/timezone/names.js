@@ -1,6 +1,7 @@
 // The timezones by their names, for texts like "09:05 (London time)" and "09:05 (hora de Europa central)".
 
 const { DAY_MS } = require('../core/numbers');
+const { latinDigits, withPlainSigns } = require('../core/signs');
 const { checkTimezone } = require('./offset');
 const { getAvailableTimezones, printedName } = require('./info');
 
@@ -38,19 +39,18 @@ const OTHER_NAMES = [
 const YEARS = [2023, 2017, 2012, 2004, 1998, 1992];
 
 /**
- * A name without what differs between its spellings: white space, apostrophes, signs and digits, marks that cannot be seen, and what is
+ * A name without what differs between its spellings: white space, apostrophes, dashes and digits, marks that cannot be seen, and what is
  * around it ("[UTC]", "UTC:", '"UTC"', "= UTC"). The patterns are not made for long texts.
  *
  * @param {string} name
  * @returns {string}
  */
 const plainName = (name) =>
-	name
-		.replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+	latinDigits(withPlainSigns(name))
+		.replace(/\u200c|\u200d|\ufeff/g, '')
 		.replace(/[‘’ʻʼ]/g, "'")
-		.replace(/[−–](?=\s?[\d۰-۹])/g, '-')
+		.replace(/[\u2010\u2011]|[\u2012\u2013−](?=\s?\d)/g, '-')
 		.replace(/±(?=0{1,2}(?::?00)?(?!\d))/g, '+')
-		.replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
 		.replace(/\s+/g, ' ')
 		.replace(/ ?\/ ?/g, '/')
 		.replace(/^\((.*)\)$/, '$1')

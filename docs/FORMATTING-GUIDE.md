@@ -194,7 +194,8 @@ it is the global one. They come from the engine, too, so there is no list of the
 
 - **What `Intl.DateTimeFormat` prints** with the name of the month (`dateStyle` `'full'`, `'long'` and `'medium'`, or the
   same as parts), with and without weekday and year: `'23 de agosto de 2024'`, `'1 января 2026 г.'`, `'1. März'`,
-  `'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`, also in the digits of the language (`'٢٣ أغسطس ٢٠٢٤'`).
+  `'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`, also in the digits of the language (`'٢٣ أغسطس ٢٠٢٤'`) and with
+  spaces around the characters (`'2024 年 8 月 23 日'`).
 - **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
   `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`, also as French, Croatian and Finnish write an
   offset (`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).

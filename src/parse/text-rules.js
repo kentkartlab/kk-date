@@ -3,6 +3,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, UPPER_A } = require('../core/characters');
+const { hasOtherDigits } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
@@ -34,6 +35,7 @@ const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
 const RANGE_OF_DAYS_REGEX = /^\D*\d{1,2}\s*-\s*\d{1,2}\s*,/;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
+const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
 const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
 const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
@@ -41,6 +43,11 @@ const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCa
 const MAX_DAY_NAME_LENGTH = 64;
 // 14 hours, in seconds (see isValidUtcOffset in validate/dynamic.js)
 const MAX_OFFSET = 14 * 3600;
+// No timezone is further behind UTC, except for the local mean time of Alaska and Manila in the 19th century
+const MIN_OFFSET = -12 * 3600;
+const TIME_AND_HYPHEN_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d(?: ?[ap]\.?m\.?)?-\d/i;
+const TWO_TIMES_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d-\d{1,2}:\d\d(?![\d:])/i;
+const ISO_DATE_REGEX = /^\d{4}-\d\d-\d\d/;
 
 /**
  * The year a 2-digit year stands for in a text without a template, as `Date` reads it ("1/4/24",
@@ -380,6 +387,25 @@ function hasOtherTimezone(front, read, source) {
 	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
 }
 
+// "10 : 30 : 45", but not "2024-08-23 : 10:30"
+const isSpacedTime = (text) => text.includes(' :') && SPACED_COLON_REGEX.test(text) && !HAS_TIME_REGEX.test(text);
+
+/**
+ * Whether what looks like the offset of a time is the end of a range: "23.08.2024 19:00-21:00". With seconds or a T in front of the time, a text
+ * is one of a program. Behind a date like in ISO 8601, programs write an offset without seconds, too (Python: "2024-08-23 09:00-04:00"); it is a
+ * range when no timezone has this offset ("2024-08-23 09:00-17:30").
+ *
+ * @param {string} text
+ * @param {number|null} offset - in seconds
+ * @returns {boolean}
+ */
+function isRangeOfTimes(text, offset) {
+	if (offset === null || offset >= 0) {
+		return false;
+	}
+	return offset < MIN_OFFSET && TIME_AND_HYPHEN_REGEX.test(text) ? true : !ISO_DATE_REGEX.test(text) && TWO_TIMES_REGEX.test(text);
+}
+
 /**
  * What the date of a text lacks. readDateText() completes whatever is missing, like `Date`: a lone "5" is
  * May 1, 2001, "Jan 15" is in 2001, "12:60" is 1960, and it skips what it does not know ("Agustos 2024" and
@@ -396,6 +422,9 @@ function missingInText(text, read) {
 	if (read.iso) {
 		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
 	}
+	if (hasOtherDigits(text)) {
+		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips
+	}
 	const first = numbers[0];
 	if (months === 0 && count < 3) {
 		return isYearOrMonth(text, read) ? null : 'date';
@@ -403,8 +432,8 @@ function missingInText(text, read) {
 	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
 		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90", "5 Jan 2024 12::30"
 	}
-	if (months === 0 ? (first === 0 && lengths[0] < 3) || RANGE_OF_DAYS_REGEX.test(text) : text.includes('%')) {
-		return 'date'; // "00, 4, 6", "Eylül 10-15, 2026", "5% May 2024"
+	if (months === 0 ? (first === 0 && lengths[0] < 3) || RANGE_OF_DAYS_REGEX.test(text) || isSpacedTime(text) : text.includes('%')) {
+		return 'date'; // "00, 4, 6", "Eylül 10-15, 2026", "10 : 30 : 45", "5% May 2024"
 	}
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
@@ -515,6 +544,7 @@ module.exports = {
 	dayFirstText,
 	monthOfWord,
 	isRangeOfMonths,
+	isRangeOfTimes,
 	withoutWeekday,
 	missingDatePart,
 	hasOtherTimezone,

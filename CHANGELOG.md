@@ -23,8 +23,10 @@ text, check this list.**
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
-- **A month and a year have no time, and a range of times is none with an offset**: `'14:30-23 Aug 2024'` was 2 August,
-  `'August 2024 10:30'` the 1st, `'Aug 23, 2024 2:30 PM-4:30 PM'` was 19:00 UTC.
+- **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, and `'2024-08-23 09:00-17:30'` 24 August
+  02:30. Behind a date of ISO 8601, an offset some timezone has still is one (`'2024-08-23 09:00-04:00'`).
+- **A month and a year have no time**: `'14:30-23 Aug 2024'` was 2 August, `'August 2024 10:30'` the 1st. Nor are three numbers with spaces
+  around their colons a date: `'10 : 30 : 45'` was 30 October 2045.
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007. With a sign and six digits (`'-002020-01-01'`) it needs a month: `'-150000'`,
   the amount in a table, was the year -150,000. A minus in front of four digits is not skipped: `'-2020-01-01'`, a date before Christ in Java, SQLite
   and `format('YYYY-MM-DD')`, was in 2020 AD.
@@ -144,6 +146,10 @@ text, check this list.**
   behind a date does not need the period `Intl` writes (`'17 août 2023 jeu'`).
 - **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
+- **Digits of another script next to an English month**: `'٢٣ August 2024'` was 1 August, and `'٢٠٢٤ August 23'` in the current year. And the part of the
+  day in front of the time: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30.
+- What Chinese and Japanese keyboards, word processors and Windows make of a date: `'２０２４/０８/２３'`, `'2024年8月23日（金）'`,
+  `'2024 年 8 月 23 日'`, `'“2024-08-23”'`, and invisible marks of direction.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.`
   in Ukrainian).
 - **Months with a preposition or an ending in the same word**, as `Intl` prints them: `'15 בינואר 2024'` (Hebrew),

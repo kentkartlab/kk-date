@@ -242,8 +242,7 @@ describe('date and time without separators, and other precisions', () => {
 			'20240823T103000Z/20240824T103000Z',
 			'2024-08-23T10:30:00Z/PT1H',
 			'P1DT12H',
-			'２０２４0823T103000',
-			'2024-08-23T10:30:00\u221203:00', // the minus sign of mathematics
+			'٢٠٢٤0823T103000',
 		];
 		for (const text of list) {
 			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);

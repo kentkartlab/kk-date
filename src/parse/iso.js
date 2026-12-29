@@ -10,6 +10,7 @@ const { checkTimezone, offsetAt } = require('../timezone/offset');
 const { wallClockToInstant, resolveWallClock } = require('../timezone/wall-clock');
 const { followSystemTimezone } = require('../timezone/system');
 const { localFromFields, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
+const { isRangeOfTimes } = require('./text-rules');
 
 const isLetter = (code, upper) => code === upper || code === upper + 32;
 
@@ -362,7 +363,7 @@ function readNoTime() {
  * @param {KkDate} kk
  * @param {string} text
  * @returns {boolean} false when it is none, or when there is no such date (for the caller to try the other ways); a text whose offset
- * is not that of its timezone is claimed as an Invalid Date
+ * is not that of its timezone is claimed as an Invalid Date, and so is a range of times
  */
 function parseIso(kk, text) {
 	// (seen at once: "4.8.2024", "2024-8-3" and "2024-8-23" are none)
@@ -411,7 +412,7 @@ function parseIso(kk, text) {
 	if (isStrictParse() && Math.abs(wall - time) > MAX_OFFSET_MS && (zone === null || isOffset(zone))) {
 		noteMismatch(); // (one with a name had it: Manila was 15:56 behind UTC until 1844)
 	}
-	kk.date = new Date(time);
+	kk.date = new Date(isRangeOfTimes(text, offset === null ? null : offset / 1000) ? Number.NaN : time);
 	kk.detected_format = 'ISO8601';
 	return true;
 }

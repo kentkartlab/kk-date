@@ -2,6 +2,7 @@
 // of Intl ("23 de agosto de 2024", "1 января 2026 г.", "2026. január 1., csütörtök"), when a text needs them.
 
 const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
+const { latinDigits, withoutInvisible } = require('../core/signs');
 const { foldName, languageTable } = require('./names');
 const { nameFormatter } = require('./printed-names');
 const { boundedSet } = require('../core/bounded-set');
@@ -17,25 +18,16 @@ const DAY_PERIOD = 7; // PM
 const HOUR = 8; // (only until a pattern is finished)
 const MINUTE = 9;
 const SECOND = 10;
+const SHORT_MINUTE = 11; // 9:5 (Yoruba)
+const SHORT_TIME = 12;
 const PARTS = { day: DAY, month: MONTH, year: YEAR, weekday: WEEKDAY, dayPeriod: DAY_PERIOD, hour: HOUR, minute: MINUTE, second: SECOND };
 
 const SAMPLE_DAY = Date.UTC(2021, 0, 4);
 const SAMPLE = SAMPLE_DAY + 15 * HOUR_MS + 4 * MINUTE_MS + 5000;
-// The signs that say nothing: spaces, periods and commas, also those of Arabic, Chinese and Ethiopic
-const isGap = (item) => typeof item === 'string' && ' .,،、፣'.includes(item[0]);
+// The signs that say nothing: spaces, periods and commas, also those of Arabic, Chinese, Ethiopic and Adlam
+const isGap = (item) => typeof item === 'string' && ' .,،、፣⹁'.includes(item[0]);
 const isPart = (item) => typeof item === 'number';
 const isWord = (item) => typeof item === 'string' && /^\p{L}/u.test(item);
-// The zeros of the digits Intl writes in other scripts, from Arabic to Santali and Chakma
-const ZEROS = [
-	0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xe50, 0xed0, 0xf20, 0x1040, 0x17e0, 0x1c50, 0x11136,
-];
-
-function latinDigit(character) {
-	const code = character.codePointAt(0);
-	const zero = ZEROS.find((first) => code >= first && code < first + 10);
-	return zero === undefined ? character : String(code - zero);
-}
-
 // (without characters that are changed, and with single spaces)
 const ASCII_REGEX = /^(?:[!-~]| (?! ))*$/;
 
@@ -50,9 +42,7 @@ function plainText(text) {
 	if (ASCII_REGEX.test(text)) {
 		return text.toLowerCase();
 	}
-	return text
-		.replace(/(?![0-9])\p{Nd}/gu, latinDigit)
-		.replace(/[\u061c\u200b\u200e\u200f]/g, '')
+	return latinDigits(withoutInvisible(text))
 		.replace(/[\u02bc\u2019]/g, "'")
 		.replace(/\s+/g, ' ')
 		.replace(/[\p{L}\p{M}]+/gu, foldName);
@@ -70,7 +60,7 @@ function patternOf(parts, months) {
 	const pattern = [];
 	let text = '';
 	const endText = () => {
-		pattern.push(...(plainText(text).match(/[ .,،、፣]+|[\p{L}\p{M}']+|[\s\S]/gu) ?? []));
+		pattern.push(...(plainText(text).match(/[ .,،、፣⹁]+|[\p{L}\p{M}']+|[\s\S]/gu) ?? []));
 		text = '';
 	};
 	for (const [i, { type, value }] of parts.entries()) {
@@ -80,7 +70,7 @@ function patternOf(parts, months) {
 			continue;
 		}
 		endText();
-		pattern.push(part);
+		pattern.push(part === MINUTE && value.length === 1 ? SHORT_MINUTE : part);
 		if (part === MONTH && !/\p{L}/u.test(value)) {
 			// "1" and "月" are the name in Chinese and Japanese
 			const behind = parts[i + 1]?.value ?? '';
@@ -127,14 +117,15 @@ function timeOf(pattern, date) {
 	}
 	const hour = pattern.indexOf(HOUR);
 	const separator = pattern[hour + 1];
-	if ((separator !== ':' && separator !== '.') || pattern[hour + 2] !== MINUTE) {
+	const isShort = pattern[hour + 2] === SHORT_MINUTE;
+	if ((separator !== ':' && separator !== '.') || !(isShort || pattern[hour + 2] === MINUTE)) {
 		return null;
 	}
 	const hasSeconds = pattern[hour + 3] === separator && pattern[hour + 4] === SECOND;
 	const items = [
 		...(gap === '' ? [] : [gap]),
 		...pattern.slice(start, hour),
-		separator === ':' ? TIME : TIME_WITH_PERIODS,
+		isShort ? SHORT_TIME : separator === ':' ? TIME : TIME_WITH_PERIODS,
 		...pattern.slice(hour + (hasSeconds ? 5 : 3), Math.max(end, last + 1)),
 	];
 	return { isFront, items };
@@ -152,7 +143,7 @@ function inOtherHours(items, isInFront) {
 	const period = items.indexOf(DAY_PERIOD);
 	if (period === -1) {
 		return items.flatMap((item) => {
-			const isTime = item === TIME || item === TIME_WITH_PERIODS;
+			const isTime = item === TIME || item === TIME_WITH_PERIODS || item === SHORT_TIME;
 			return !isTime ? [item] : isInFront ? [DAY_PERIOD, ' ', item] : [item, ' ', DAY_PERIOD];
 		});
 	}
@@ -298,4 +289,4 @@ const timePatterns = keep(knownTimes, (locale) => {
 	return { patterns, words: new Set(patterns.flatMap(({ items }) => items.filter(isWord))) };
 });
 
-module.exports = { DAY, MONTH, YEAR, WEEKDAY, TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods };
+module.exports = { DAY, MONTH, YEAR, WEEKDAY, TIME, SHORT_TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods };

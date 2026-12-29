@@ -9,6 +9,7 @@
 const { cc2, cc4, isDigitCode } = require('../core/digits');
 const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
+const { withPlainSigns } = require('../core/signs');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
 const { civilFromDays, daysFromCivil, weekdayOf } = require('../calendar/fields');
 const {
@@ -29,6 +30,7 @@ const {
 	dayFirstText,
 	monthOfWord,
 	isRangeOfMonths,
+	isRangeOfTimes,
 	withoutWeekday,
 	missingDatePart,
 	hasOtherTimezone,
@@ -42,7 +44,7 @@ const { parseIso } = require('./iso');
 const { otherSpelling, withoutT, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
-const { readWords } = require('./word-order');
+const { readWords, hourOfPeriod } = require('./word-order');
 const { DAY, MONTH, YEAR, WEEKDAY, isGap } = require('../locale/date-patterns');
 const { format_types, format_types_regex_cache, month_numbers } = require('../../constants');
 
@@ -105,13 +107,16 @@ function parseOtherText(kk, date, hasSpace) {
 		const read = english === null ? null : readDateText(english);
 		if (read !== null && missingDatePart(english, read, english) === null) {
 			assignDate(kk, english, read);
+			return true;
 		}
+		const plain = withPlainSigns(date);
+		return plain === date || parseStringInput(kk, plain);
 	}
 	return true;
 }
 
 // "23.08.2024 г." and "23.08.2024 р.": Bulgarian, Russian and Ukrainian have the abbreviation of "year" behind it
-const YEAR_WORD_REGEX = /^(\d{1,2}\.(?:0?[1-9]|1[0-2])\.\d{4}) ?[гр]\.?(?:,? (\d{1,2}:\d{2}(?::\d{2})?))?$/;
+const YEAR_WORD_REGEX = /^(\d{1,2}\.(?:0?[1-9]|1[0-2])\.\d{4}) ?[гр]\.?(?:,? (\d{1,2}:\d{2}(?::\d{2})?))?$/i;
 
 // The orders of the templates of parseIrregularNames(), as the numbers of word-order.js
 const TEMPLATE_ORDERS = new Set(
@@ -211,6 +216,7 @@ const MAX_TEXT_DATE_TIME_LENGTH = 128;
 const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
+const TIME_IN_FRONT_REGEX = /^\d{1,2}:\d/;
 // The typographic apostrophe of "Aug ’24"
 const APOSTROPHE_REGEX = /’(?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
@@ -358,9 +364,17 @@ function readLooseText(text, source, first) {
 		// (with a timezone, the text is one of a program, and in English)
 		read.month = monthUnlikeEnglish(named, named.slice(read.monthStart, read.monthStart + 3)) || read.month;
 	}
+	const front = named.slice(0, read.start);
+	if (front !== '' && read.hour <= 12 && TIME_IN_FRONT_REGEX.test(named.slice(read.start, read.start + 4))) {
+		// "PM 2:30 23 August 2024", "오후 2:30 2024-08-23" (readDateText() only knows AM and PM behind the time)
+		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour);
+		if (read.hour === -1) {
+			return null;
+		}
+	}
 	// "10:30 (UTC)" is read by otherSpelling()
 	const isElsewhere = read.offset === null && text.indexOf('(') !== -1 && hasOffsetInComment(text);
-	return isElsewhere || hasOtherTimezone(named.slice(0, read.start), read, text) ? null : read;
+	return isElsewhere || hasOtherTimezone(front, read, text) ? null : read;
 }
 
 /**
@@ -390,6 +404,8 @@ function assignDate(kk, text, read) {
 	}
 	if (read.offset === null) {
 		kk.date = localFromFields(read.year, read.month - 1, read.day, read.hour, read.minute, read.second, read.ms);
+	} else if (isRangeOfTimes(text, read.offset)) {
+		kk.date = new Date(Number.NaN);
 	} else {
 		kk.date = new Date(wallClockOfText(read) - read.offset * 1000);
 		kk.detected_format = ISO_DATE_PREFIX_REGEX.test(text) ? 'ISO8601' : 'RFC2822';
@@ -614,8 +630,8 @@ function parseLocalIso(kk, text) {
 		assignDate(kk, text, read);
 		return;
 	}
-	const other = withoutT(text);
-	if (other === null) {
+	const other = withoutT(text) ?? withPlainSigns(text);
+	if (other === text) {
 		kk.date = new Date(Number.NaN);
 	} else {
 		parseStringInput(kk, other);

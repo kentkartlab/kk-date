@@ -396,7 +396,6 @@ describe('offsets, ids and places', () => {
 			'TZ: UTC',
 			'Coordinated Universal Time',
 			'Greenwich Mean Time',
-			'GMT−5',
 			'GMT–5',
 			'GMT+۳',
 			'\u200e+۳ گرینویچ',
@@ -404,6 +403,9 @@ describe('offsets, ids and places', () => {
 			'+3',
 		];
 		expect(inKathmandu(remarks)).toEqual(all(remarks, 'Invalid Date'));
+		// other signs of ASCII than the keyboard has: a minus, a hyphen without a break, and the full width of Chinese and Japanese
+		const signs = ['GMT-5', 'GMT−5', 'GMT‑5', 'GMT－５', 'ＧＭＴ－５'];
+		expect(inKathmandu(signs)).toEqual(all(signs, Date.UTC(2024, 0, 5, 14, 5)));
 		const here = ['UTC+5:45', 'UTC+05:45', '+0545', 'Nepal, GMT+5:45', 'GMT+۵:۴۵', '\u200e+۵:۴۵ گرینویچ'];
 		expect(inKathmandu(here)).toEqual(all(here, SKIPPED));
 	});

@@ -5,17 +5,31 @@
 // is a street.
 
 const { TIME_WORDS, isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
-const { DAY, MONTH, YEAR, WEEKDAY, TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods } = require('../locale/date-patterns');
+const {
+	DAY,
+	MONTH,
+	YEAR,
+	WEEKDAY,
+	TIME,
+	SHORT_TIME,
+	DAY_PERIOD,
+	isGap,
+	plainText,
+	datesOf,
+	timePatterns,
+	dayPeriods,
+} = require('../locale/date-patterns');
 const { getOrdinal, isRealDate } = require('../calendar/fields');
 const { boundedSet } = require('../core/bounded-set');
+const { iso6391_languages, other_languages } = require('../../constants');
 
 // No text of a date comes close to this length
 const MAX_LENGTH = 128;
 // "Set 12", "out 5": abbreviations that are everyday words in other languages
 const SHORT_NAME_REGEX = /^[a-z\d]{1,3}\.?$/;
-const TIME_IN_TEXT_REGEX = /\d[:.][0-5]\d(?!\d)/;
+const TIME_IN_TEXT_REGEX = /\d[:.][0-5]\d(?!\d)|\d:\d(?!\d)/;
 // (all of these are used at one position of the text)
-const GAP_REGEX = / ?\.? ?[,،、፣]? ?/y;
+const GAP_REGEX = / ?\.? ?[,،、፣⹁]? ?/y;
 const DAY_REGEX = /(0?[1-9]|[12]\d|3[01])(?!\d)/y;
 const ORDINAL_REGEX = /(?:er|ème|te|º|ª|-й)(?=[ .,])/y;
 const ORDINALS = new Set(['st', 'nd', 'rd', 'th', 'er', 'ème', 'te', 'º', 'ª', 'й']);
@@ -23,6 +37,7 @@ const ENGLISH_ORDINAL_REGEX = /^(?:st|nd|rd|th)(?![a-z])/;
 // The years the formats with names take. 1447 is one of the Islamic calendar, 2569 one of the Buddhist
 const YEAR_REGEX = /((?:1[7-9]|2[01])\d\d)(?!\d)/y;
 const TIME_REGEX = /([01]?\d|2[0-3])([:.])([0-5]\d)(?:\2([0-5]\d))?(?![\d:])/y;
+const SHORT_TIME_REGEX = /([01]?\d|2[0-3])(:)([0-5]?\d)(?::([0-5]?\d))?(?![\d:])/y;
 
 // The orders that are read in all of the common languages, with the month in front as in English, too: "Ağustos 23, 2024", "mardi, mai
 // 14, 2024" (and with "de", as the names of Romance languages are often the same: "4 de decembro de 2024" is Galician). Those without a
@@ -141,6 +156,72 @@ function periodsOf(language) {
 	return periods;
 }
 
+const ASCII_REGEX = /^[ -~]*$/;
+// The parts of the day in the common languages, and in all others, made for the first text that needs them. Without those that can be an
+// everyday word elsewhere: "du" is the afternoon in Hungarian, and a word in French ("du." is not)
+let commonPeriods = null;
+let otherPeriods = null;
+// The last words, as a list often has the same in every line
+const last = { words: '', language: '', hours: undefined };
+
+// Whether a name is one of the words, not the end of an abbreviation ("م." in "غ.م."). One in ASCII has to be the last ("I am late 12:30")
+function isWordOf(text, name) {
+	const at = text.lastIndexOf(name);
+	if (at === -1) {
+		return false;
+	}
+	if (isUnspaced(name.charCodeAt(0))) {
+		return true;
+	}
+	const behind = text.slice(at + name.length);
+	return !/[\p{L}\p{M}.]$/u.test(text.slice(0, at)) && (ASCII_REGEX.test(name) ? /^[^a-z]*$/ : /^(?![\p{L}\p{M}])/u).test(behind);
+}
+
+/**
+ * @param {string} words
+ * @param {string} language - the global one
+ * @returns {Map<number, number>|undefined} the hours of the part of the day that is one of the words, by the number they have with it
+ */
+function hoursOfPeriod(words, language) {
+	const text = plainText(words);
+	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text)) {
+		return undefined; // ("AM/PM: 10:30", a label)
+	}
+	const isPeriod = (period) => isWordOf(text, period.text);
+	const isAscii = ASCII_REGEX.test(text);
+	let period = [language, 'en'].flatMap(periodsOf).find(isPeriod);
+	if (period === undefined && (!isAscii || text.includes('.'))) {
+		commonPeriods =
+			commonPeriods ??
+			Object.keys(iso6391_languages)
+				.flatMap(periodsOf)
+				.filter((other) => !ASCII_REGEX.test(other.text) || other.text.includes('.'));
+		period = commonPeriods.find(isPeriod);
+	}
+	if (period === undefined && !isAscii) {
+		otherPeriods = otherPeriods ?? other_languages.flatMap(periodsOf).filter((other) => !ASCII_REGEX.test(other.text));
+		period = otherPeriods.find(isPeriod);
+	}
+	return period?.value;
+}
+
+/**
+ * The hour of a time with the words in front of it: 14 for "오후 2:30" and "PM 2:30". Korean, Chinese, Japanese and Ewe write it like that.
+ *
+ * @param {string} words
+ * @param {number} hour - 0-12
+ * @returns {number} the hour itself when none of the words is a part of the day; -1 when one is and does not go with it ("PM 0:30")
+ */
+function hourOfPeriod(words, hour) {
+	const language = languageOfParse();
+	if (last.words !== words || last.language !== language) {
+		last.hours = hoursOfPeriod(words, language);
+		last.words = words;
+		last.language = language;
+	}
+	return last.hours === undefined ? hour : (last.hours.get(hour) ?? -1);
+}
+
 /**
  * What is read from a text, and how.
  *
@@ -174,7 +255,7 @@ function endOf({ text, isExact, found }, item, at) {
 	if (typeof item === 'string') {
 		return text.startsWith(item, at) ? at + item.length : -1;
 	}
-	const regex = item === DAY ? DAY_REGEX : item === YEAR ? YEAR_REGEX : TIME_REGEX;
+	const regex = item === DAY ? DAY_REGEX : item === YEAR ? YEAR_REGEX : item === SHORT_TIME ? SHORT_TIME_REGEX : TIME_REGEX;
 	regex.lastIndex = at;
 	const match = regex.exec(text);
 	if (match === null || (item === TIME && match[2] !== ':')) {
@@ -412,4 +493,4 @@ function readWords(source, languages) {
 	);
 }
 
-module.exports = { readWords };
+module.exports = { readWords, hourOfPeriod };

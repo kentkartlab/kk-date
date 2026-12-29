@@ -1,0 +1,305 @@
+const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const kk_date = require('../index');
+const { iso6391_languages, other_languages } = require('../constants');
+
+// Digits, marks and signs that are not those of ASCII, and the parts of the day in front of a time. What the texts mean is known from how
+// they were made: from a date, with the digits and names Intl has.
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const INVALID = 'Invalid Date';
+
+beforeEach(() => {
+	kk_date.config({ timezone: 'UTC', locale: 'en' });
+});
+
+afterAll(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
+});
+
+const read = (text, options) => {
+	try {
+		return new kk_date(text, options).format('YYYY-MM-DD HH:mm');
+	} catch (error) {
+		return error.message;
+	}
+};
+const readAll = (rows, options) => rows.map(([text]) => [text, read(text, options)]);
+
+describe('digits of another script', () => {
+	// Every numbering system of Intl with ten digits: Arabic, Hindi, Bengali, Thai, Adlam ...
+	const SYSTEMS = Intl.supportedValuesOf('numberingSystem').filter((system) => {
+		const digits = new Intl.NumberFormat('en', { numberingSystem: system, useGrouping: false }).format(9876543210);
+		return system !== 'latn' && /^\p{Nd}{10}$/u.test(digits);
+	});
+	const inDigits = (system) => (value) =>
+		new Intl.NumberFormat('en', { numberingSystem: system, useGrouping: false, minimumIntegerDigits: value < 10 ? 2 : 1 }).format(value);
+
+	// "٢٣ August 2024" was 1 August, and "٢٠٢٤ August 23" in the current year
+	test('one number in them next to an English month is read, or the text is invalid', () => {
+		const wrong = [];
+		let right = 0;
+		for (const system of SYSTEMS) {
+			const n = inDigits(system);
+			const texts = {
+				[`${n(23)} August 2024`]: '2024-08-23 00:00',
+				[`Friday, ${n(23)} August 2024`]: '2024-08-23 00:00',
+				[`${n(23)}-Aug-2024`]: '2024-08-23 00:00',
+				[`${n(2024)} August 23`]: '2024-08-23 00:00',
+				[`23 August ${n(2024)}`]: '2024-08-23 00:00',
+				[`23 Aug${n(2024)}`]: '2024-08-23 00:00',
+				[`August ${n(23)}, 2024`]: '2024-08-23 00:00',
+				[`${n(10)}:${n(30)} 23 August 2024`]: '2024-08-23 10:30',
+				[`${n(10)}:${n(30)} 23.08.2024`]: '2024-08-23 10:30',
+				[`2024-08-23 ${n(10)}:${n(30)}`]: '2024-08-23 10:30',
+				[`2024-08-23 10:30 (UTC+${n(3)})`]: '2024-08-23 07:30',
+			};
+			for (const [text, expected] of Object.entries(texts)) {
+				for (const strict of [false, true]) {
+					const result = read(text, { strict });
+					right += result === expected ? 1 : 0;
+					if (result !== expected && result !== INVALID) {
+						wrong.push(`${system} ${text}: ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(SYSTEMS.length).toBeGreaterThan(60);
+		expect(right).toBeGreaterThan(SYSTEMS.length * 8);
+	});
+
+	test('all numbers in them, as Intl writes a date with them', () => {
+		const notRead = [];
+		for (const system of SYSTEMS) {
+			const format = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC', numberingSystem: system });
+			const text = format.format(Date.UTC(2024, 7, 23, 15, 4));
+			if (read(text) !== '2024-08-23 15:04') {
+				notRead.push(`${system} ${text}: ${read(text)}`);
+			}
+		}
+		expect(notRead).toEqual([]);
+	});
+
+	test('a sign that is no digit of a number is still a word: "CO₂ 23.08.2024"', () => {
+		expect(readAll([['CO₂ 23.08.2024'], ['5 m² 23.08.2024']])).toEqual([
+			['CO₂ 23.08.2024', '2024-08-23 00:00'],
+			['5 m² 23.08.2024', INVALID],
+		]);
+	});
+});
+
+describe('the part of the day in front of the time', () => {
+	const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+	const isSupported = (language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
+	const COMMON = Object.keys(iso6391_languages).filter(isSupported);
+	const OTHERS = other_languages.filter(isSupported);
+	const partsOf = (language, hour) => {
+		const format = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12: true, timeZone: 'UTC', numberingSystem: 'latn' });
+		const parts = format.formatToParts(Date.UTC(2024, 7, 23, hour));
+		return ['dayPeriod', 'hour'].map((type) => parts.find((part) => part.type === type)?.value);
+	};
+
+	test('"PM 2:30" is 14:30, in English and in the languages that write it like that', () => {
+		const rows = [
+			['PM 2:30 23 August 2024', '2024-08-23 14:30'],
+			['AM 2:30 23 August 2024', '2024-08-23 02:30'],
+			['AM 12:30 23 August 2024', '2024-08-23 00:30'],
+			['PM 12:30 23 August 2024', '2024-08-23 12:30'],
+			['pm 02:30:15 August 23, 2024', '2024-08-23 14:30'],
+			['p.m. 2:30 23.08.2024', '2024-08-23 14:30'],
+			['p. m. 2:30 23.08.2024', '2024-08-23 14:30'],
+			['Fri PM 2:30 23 August 2024', '2024-08-23 14:30'],
+			['오후 2:30 2024-08-23', '2024-08-23 14:30'],
+			['오늘 오후 2:30 2024-08-23', '2024-08-23 14:30'],
+			['下午 2:30 2024/8/23', '2024-08-23 14:30'],
+			['午前 12:30 2024-08-23', '2024-08-23 00:30'],
+			['ÖS 2:30 23.08.2024', '2024-08-23 14:30'],
+			['ɣetrɔ ga 2:30:00 8/23/2024', '2024-08-23 14:30'], // what Intl prints by default in Ewe
+			['odp. 2:30 23.08.2024', '2024-08-23 14:30'], // Czech
+			['PM 0:30 23.08.2024', INVALID],
+			// a label, a word with the letters in it, and an hour that is none of twelve
+			['AM/PM 2:30 23.08.2024', '2024-08-23 02:30'],
+			['Spam 2:30 23.08.2024', '2024-08-23 02:30'],
+			['I am late: 12:30 23.08.2024', '2024-08-23 12:30'],
+			['PM 14:30 23.08.2024', '2024-08-23 14:30'],
+			// everyday words that are a part of the day in a language that is not the global one ("Sa" in Vietnamese, "du" in Hungarian)
+			['Sa 12:30 24.08.2024', '2024-08-24 12:30'],
+			['du 2:30 23.08.2024', '2024-08-23 02:30'],
+			['Termin 12:30 24.08.2024', '2024-08-24 12:30'],
+			['Toplantı 2:30 23.08.2024', '2024-08-23 02:30'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+		expect(readAll(rows, { strict: true })).toEqual(rows);
+		kk_date.config({ locale: 'hu' });
+		expect([read('du. 2:30 23.08.2024'), read('de. 12:30 23.08.2024')]).toEqual(['2024-08-23 14:30', '2024-08-23 00:30']);
+	});
+
+	const wrongHours = (languages, isWanted, isGlobal) => {
+		const wrong = [];
+		let count = 0;
+		for (const language of languages) {
+			if (isGlobal) {
+				kk_date.config({ locale: language });
+			}
+			const names = HOURS.map((hour) => partsOf(language, hour));
+			names.forEach(([period, shown], hour) => {
+				// (a name that is two hours: nobody can know)
+				const isClear = names.every(([other, number], index) => index === hour || other !== period || number !== shown);
+				// (and "दपेहरा/संजा" of Kangri looks like a label)
+				if (period === undefined || !isClear || period.includes('/') || !isWanted(period)) {
+					return;
+				}
+				count++;
+				const text = `${period} ${shown}:30 2024-08-23`;
+				const result = read(text);
+				if (result !== `2024-08-23 ${String(hour).padStart(2, '0')}:30`) {
+					wrong.push(`${language} "${text}": ${result}`);
+				}
+			});
+		}
+		return { wrong, count };
+	};
+
+	// Names in ASCII without a period can be anything in another language, see above
+	test('in the common languages, and in all others when the name is not in ASCII', () => {
+		const isOutsideAscii = (name) => /[^\0-\x7f]/.test(name.replace(/[\u00a0\u202f’]/g, ''));
+		const isNamed = (name) => isOutsideAscii(name) || name.includes('.');
+		const common = wrongHours(COMMON, isNamed, false);
+		expect(common.wrong).toEqual([]);
+		expect(common.count).toBeGreaterThan(24 * 25);
+		// ("ip." is the morning in Inari Sami, and the afternoon in Finnish)
+		const others = wrongHours(OTHERS, isOutsideAscii, false);
+		expect(others.wrong).toEqual([]);
+		expect(others.count).toBeGreaterThan(24 * 30);
+	});
+
+	test('in every language when it is the global one', () => {
+		const { wrong, count } = wrongHours(COMMON, () => true, true);
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(24 * 70);
+	});
+});
+
+describe('marks and signs', () => {
+	// Marks of direction: Windows Explorer copies "‎23.‎08.‎2024 ‏‎10:30", Internet Explorer 11 had them around every part, Fluent around every value
+	test('marks nobody sees do not matter', () => {
+		const rows = [
+			['\u200e2024-08-23', '2024-08-23 00:00'],
+			['\u200e23.\u200e08.\u200e2024 \u200f\u200e10:30', '2024-08-23 10:30'],
+			['\u206823 August 2024\u2069', '2024-08-23 00:00'],
+			['\u202b٢٣ أغسطس ٢٠٢٤\u202c', '2024-08-23 00:00'],
+			['Sep\u00adtember 5, 2024', '2024-09-05 00:00'],
+			['2024-08-23T10:30\u200b', '2024-08-23 10:30'],
+			['2024-08-23T10:30:00Z\u200b', '2024-08-23 10:30'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+		expect(readAll(rows, { strict: true })).toEqual(rows);
+	});
+
+	// "٠٣‏/٠١‏/٢٠٢٦" and "03‏/01‏/2026" are 3 January in Arabic; without the marks, the second one would be 1 March
+	test('but no numeric date of Intl becomes another one without them', () => {
+		const wrong = [];
+		let marked = 0;
+		for (const language of [...Object.keys(iso6391_languages), ...other_languages, 'ar-EG', 'ar-AE', 'ar-MA', 'he', 'ur', 'fa-AF']) {
+			for (const numberingSystem of [undefined, 'latn']) {
+				for (const options of [{}, { dateStyle: 'medium' }, { dateStyle: 'short', timeStyle: 'short' }]) {
+					const format = new Intl.DateTimeFormat(language, { ...options, numberingSystem, calendar: 'gregory', timeZone: 'UTC' });
+					const text = format.format(Date.UTC(2026, 0, 3, 9, 5));
+					if (!/[\u061c\u200e\u200f]/.test(text)) {
+						continue;
+					}
+					marked++;
+					const result = read(text);
+					if (result !== INVALID && !result.startsWith('2026-01-03')) {
+						wrong.push(`${language} ${JSON.stringify(text)}: ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(marked).toBeGreaterThan(5);
+	});
+
+	test('the signs of a keyboard for Chinese or Japanese, and what a word processor makes of quotation marks and hyphens', () => {
+		const rows = [
+			['２０２４/０８/２３', '2024-08-23 00:00'],
+			['２０２４－０８－２３　１０：３０', '2024-08-23 10:30'],
+			['２０２４年８月２３日（金）', '2024-08-23 00:00'],
+			['2024年8月23日（金） 14:30', '2024-08-23 14:30'],
+			['2024 年 8 月 23 日', '2024-08-23 00:00'],
+			['2024 年 8 月 23 日 14:30', '2024-08-23 14:30'],
+			['2024 년 8 월 23 일 오후 2:30', '2024-08-23 14:30'],
+			['“2024-08-23”', '2024-08-23 00:00'],
+			['2024-08-23…', '2024-08-23 00:00'],
+			['2024\u201108\u201123', '2024-08-23 00:00'],
+			['2024\u221208\u221223', '2024-08-23 00:00'],
+			['2024-08-23T10:30:00\u221203:00', '2024-08-23 13:30'], // (the minus sign of mathematics, which ISO 8601 means)
+			['23.08.2024 Г.', '2024-08-23 00:00'],
+			// a range stays one
+			['5\u221210 May 2024', INVALID],
+			['5\u201310 May 2024', INVALID],
+			['2024-08-23 09:00\u201317:30', INVALID],
+		];
+		expect(readAll(rows)).toEqual(rows);
+	});
+
+	test('what was read before these signs were known still is', () => {
+		const rows = [
+			['23 August％2024', '2024-08-23 00:00'],
+			['23 August：2024', '2024-08-23 00:00'],
+			['Fri％ 23 Aug 2024 10:30:45 GMT', '2024-08-23 10:30'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+	});
+});
+
+describe('two times and three numbers', () => {
+	test('three numbers with spaces around their colons are no date', () => {
+		for (const text of ['10 : 30 : 45', '10 :30 :45', '10\u00a0:\u00a030\u00a0:\u00a045', '8 : 23 : 24', '10 : 30']) {
+			expect([text, read(text), read(text, { strict: true })]).toEqual([text, INVALID, INVALID]);
+		}
+		const rows = [
+			['2024-08-23 : 10:30', '2024-08-23 10:30'],
+			['Due : 23.08.2024', '2024-08-23 00:00'],
+		];
+		expect(readAll(rows)).toEqual(rows);
+	});
+
+	// "2024-08-23 09:00-17:30" was 02:30 on the next day: 17:30 looks like an offset
+	test('a range of times is no time with an offset', () => {
+		for (const text of [
+			// (the usual way of events and shifts; no program writes an offset like that behind such a date)
+			'23.08.2024 19:00-21:00',
+			'23.08.2024 09:00-10:00',
+			'23 Ağustos 2024 9:00-10:00',
+			'Fri, 23 Aug 2024 09:00-04:00',
+			'8/23/2024 09:00-10:00',
+			'09:00-10:00 2024-08-23',
+			// behind a date of ISO 8601, when no timezone has this offset
+			'2024-08-23 09:00-17:30',
+			'2024-08-23 9:00-17',
+			'2024-08-23 10:30-45',
+			'2024-08-23 09:00-12:30',
+			'23.08.2024 09:00-17:30',
+			'23 August 2024 09:00-17:30',
+			'23 Ağustos 2024 09:00-17:30',
+			'8/23/2024 9:00-17:30',
+			'09:00-17:30 2024-08-23',
+			'2024-08-23 09:00\u201017:30',
+		]) {
+			expect([text, read(text)]).toEqual([text, INVALID]);
+		}
+		// the offsets there are, and texts of programs
+		const rows = [
+			['2024-08-23 09:00-10:00', '2024-08-23 19:00'], // (as ISO 8601 says)
+			['2024-08-23 09:00-12:00', '2024-08-23 21:00'], // "anywhere on earth"
+			['23.08.2024 09:00 -10:00', '2024-08-23 19:00'],
+			['23.08.2024 09:00:00-10:00', '2024-08-23 19:00'],
+			['23.08.2024 09:00+03:00', '2024-08-23 06:00'],
+			['Fri, 23 Aug 2024 09:00-0400', '2024-08-23 13:00'],
+			['2024-08-23T09:00-17:30', '2024-08-24 02:30'],
+			['1800-01-01 00:00:00-15:56', '1800-01-01 15:56'], // Manila
+		];
+		expect(readAll(rows)).toEqual(rows);
+	});
+});

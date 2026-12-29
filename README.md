@@ -95,6 +95,7 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 | Code | Before | Now |
 |------|--------|-----|
 | `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'` | some date | `Invalid Date` |
+| `'23.08.2024 19:00-21:00'`, `'2024-08-23 09:00-17:30'` | 19:00 with the offset -21:00, on the next day | `Invalid Date` |
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
 | `format('dd')` in Turkish, Arabic, Portuguese and others | the first two letters, `Pz` for Monday | a name for each day, `Pt` |
 | `fromNow()` 35 hours ago, when that was the day before yesterday | "yesterday" | "1 day ago" |

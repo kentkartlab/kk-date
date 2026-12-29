@@ -310,6 +310,9 @@ const noFields = () => ({
 	offset: null,
 });
 
+// Whether a template had a name before that is none, as "Foo" for "MMMM MMM": of two months the last one counts, as in moment
+const isNoName = (name, token) => name !== null && !isNameOfForm(name, token);
+
 /**
  * The fields of a text that matches a template, by the kinds of validatorTokenMap. What the template does not have is -1,
  * or null for a name and the offset.
@@ -372,10 +375,16 @@ function fieldsOfMatch(slots, match, isStrict) {
 				fields.isoWeekYear = +raw;
 				break;
 			case 'monthName':
+				if (isStrict && isNoName(fields.monthName, fields.monthToken)) {
+					return null;
+				}
 				fields.monthName = raw;
 				fields.monthToken = slot.token;
 				break;
 			case 'weekdayName':
+				if (isStrict && isNoName(fields.weekdayName, fields.weekdayToken)) {
+					return null;
+				}
 				fields.weekdayName = raw;
 				fields.weekdayToken = slot.token;
 				break;
