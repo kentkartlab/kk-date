@@ -633,10 +633,10 @@ describe('weekdays as people and other libraries write them', () => {
 
 	// (the languages in which it has the short names of CLDR, or nearly)
 	test('what moment prints with "D MMM YYYY ddd" is read', () => {
-		require('moment/min/locales');
 		const wrong = [];
 		let count = 0;
 		for (const locale of ['sv', 'it', 'fr', 'tr', 'cs', 'fi', 'ru', 'el']) {
+			require(`moment/locale/${locale}`);
 			for (let day = 0; day < 730; day += 5) {
 				const date = moment.utc(Date.UTC(2025, 0, 1 + day)).locale(locale);
 				const text = date.format('D MMM YYYY ddd');

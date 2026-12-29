@@ -9,7 +9,8 @@ const { localFromFields, parseToday } = require('./capture');
  *
  * @param {object} value
  * @returns {number|number[]|undefined} the time of an instant; the fields of a wall clock (see
- * parseTemporalFields); undefined when it is no object of Temporal, or one that names no date
+ * parseTemporalFields); NaN for one that names no date (the text of a PlainMonthDay in another calendar than that of ISO 8601 has the
+ * year 1972); undefined when it is no object of Temporal
  */
 function readTemporal(value) {
 	switch (Object.prototype.toString.call(value)) {
@@ -24,6 +25,9 @@ function readTemporal(value) {
 			return [...dateFields(value.toPlainDate({ day: 1 })), 0, 0, 0, 0];
 		case '[object Temporal.PlainTime]':
 			return timeFields(value);
+		case '[object Temporal.PlainMonthDay]':
+		case '[object Temporal.Duration]':
+			return Number.NaN;
 		default:
 			return undefined;
 	}

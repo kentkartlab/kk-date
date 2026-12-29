@@ -88,6 +88,23 @@ describe.each(implementations)('objects of Temporal (%s)', (_, Temporal) => {
 		expect(() => new kk_date(plain, undefined, { disambiguation: 'reject' })).toThrow('occurs twice');
 	});
 
+	// (the text of a day without a year has one in every other calendar: "1972-01-05[u-ca=gregory]")
+	test('a day without a year and a duration are invalid, in every calendar and wherever a date is taken', () => {
+		const values = [
+			...['iso8601', 'gregory', 'buddhist'].map((calendar) => Temporal.PlainDate.from('2026-01-05').withCalendar(calendar).toPlainMonthDay()),
+			Temporal.Duration.from('P1D'),
+			Temporal.Duration.from({ years: 2024 }),
+		];
+		expect(String(values[1])).toContain('1972');
+		for (const value of values) {
+			for (const Class of [kk_date, kk_date.immutable]) {
+				expect(() => new Class(value)).toThrow('Invalid Date');
+				expect(() => new Class('2026-12-22').isBefore(value)).toThrow('Invalid Date');
+				expect(() => new Class('2026-12-22').diff(value, 'days')).toThrow('Invalid Date');
+			}
+		}
+	});
+
 	test('types that name no date are invalid', () => {
 		expect(() => new kk_date(Temporal.PlainMonthDay.from('12-22'))).toThrow('Invalid Date');
 		expect(() => new kk_date(Temporal.Duration.from({ days: 3 }))).toThrow('Invalid Date');
