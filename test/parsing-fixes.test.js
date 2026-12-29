@@ -577,7 +577,7 @@ describe('naive strings the engine parses keep their wall clock in the global ti
 		const out = runInZone(
 			'America/New_York',
 			`kk_date.setTimezone('Europe/Istanbul');
-			return ['2024-01-15 10:00:00\\u0000', 'Jan 15 2024 10:00 (note', 'Jan 15 2024 10:00 (a (b) c', '2024-01-15T10:00:00.123\\u0000x'].map((s) => new kk_date(s).format('YYYY-MM-DD HH:mm'));`,
+			return ['2024-01-15 10:00:00\\u0000', 'Jan 15 2024 10:00 (note', 'Jan 15 2024 10:00 (a (b) c', '2024-01-15T10:00:00.123\\u0000'].map((s) => new kk_date(s).format('YYYY-MM-DD HH:mm'));`,
 		);
 		expect(out).toEqual(['2024-01-15 10:00', '2024-01-15 10:00', '2024-01-15 10:00', '2024-01-15 10:00']);
 	});

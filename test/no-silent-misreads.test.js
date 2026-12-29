@@ -1212,3 +1212,133 @@ test('strict: an offset no timezone has is invalid, in every spelling', () => {
 	// without strict as before
 	expect(new kk_date('2024-08-23 10:30 +25:00').toISOString()).toBe('2024-08-22T09:30:00.000Z');
 });
+
+describe('a time behind a date', () => {
+	// each of them is 5 January 2024
+	const DATES_OF_ONE_DAY = [
+		'2024-01-05',
+		'2024.01.05',
+		'05.01.2024',
+		'05-01-2024',
+		'05.01.24',
+		'1/5/2024',
+		'2024/01/05',
+		'5 January 2024',
+		'January 5, 2024',
+		'Fri, 05 Jan 2024',
+		'5th January 2024',
+		'5 Ocak 2024',
+		'5 janvier 2024',
+		'5 de enero de 2024',
+		'2024年1月5日',
+		'Due: 05.01.2024',
+	];
+	const outcome = (text, options) => {
+		try {
+			return new kk_date(text, options).format('YYYY-MM-DD HH:mm:ss.SSS');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const outcomes = (time, options) => new Set(DATES_OF_ONE_DAY.map((date) => outcome(`${date} ${time}`, options)));
+
+	// Date reads the first ones as 09:00:05, 09:00 and 09:05, and "001" as 1
+	test.each([
+		'09::05',
+		'09::',
+		'09:',
+		'09:05:',
+		'09: PM',
+		'009:05',
+		'09:005',
+		'09:05:001',
+		'09:05:007.5',
+		'09:05:00:0001',
+		'09:05 +3:',
+		'09:05 +03:001',
+		'09:05 GMT+003:00',
+		'09:05 GMT+:30',
+		'09:/05',
+	])('"%s" has a part that is missing or too long', (time) => {
+		expect(new Date(`5 January 2024 ${time}`).getTime()).not.toBeNaN();
+		expect([...outcomes(time)]).toEqual(['Invalid Date']);
+		expect([...outcomes(time, { strict: true })]).toEqual(['Invalid Date']);
+	});
+
+	test('in front of the date as well', () => {
+		for (const time of ['09::05', '09:005', '09:05:001']) {
+			expect(new Date(`${time} 1/5/2024`).getTime()).not.toBeNaN();
+			expect(`${time} ${outcome(`${time} 1/5/2024`)}`).toBe(`${time} Invalid Date`);
+		}
+	});
+
+	test('spaces and comments can be behind a colon', () => {
+		for (const text of [
+			'5 January 2024 09:(x)05',
+			'1/5/2024 09: (x) 05',
+			'5 January 2024 09: 05',
+			'5 January 2024 09:  05: 07',
+			'1/5/2024 09: 05',
+			'5 January 2024 09:05 GMT+3: 00',
+		]) {
+			const expected = new Date(text).getTime();
+			expect(expected).not.toBeNaN();
+			expect(`${text}: ${new kk_date(text).getTime()}`).toBe(`${text}: ${expected}`);
+		}
+	});
+
+	// What programs write: getHours() and getMinutes() next to each other, Intl in Yoruba, SQL Server (style 113)
+	test.each([
+		['9:5', '09:05:00.000'],
+		['9:5:7', '09:05:07.000'],
+		['9:5 PM', '21:05:00.000'],
+		['09:05:07:123', '09:05:07.123'],
+		['09:05:07:1', '09:05:07.001'],
+		['09:05:07.1', '09:05:07.100'],
+	])('"%s" is %s', (time, expected) => {
+		const local = new Date(`5 January 2024 ${time}`);
+		expect(new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString()).toBe(`2024-01-05T${expected}Z`);
+		expect([...outcomes(time)]).toEqual([`2024-01-05 ${expected}`]);
+		expect([...outcomes(time, { strict: true })]).toEqual([`2024-01-05 ${expected}`]);
+	});
+});
+
+describe('a NUL character', () => {
+	const TEXTS = [
+		'2024',
+		'2024-08',
+		'2024-08-23',
+		'23.08.2024',
+		'8/23/2024',
+		'23 August',
+		'August 2024',
+		'23 August 2024',
+		'23 Ağustos 2024',
+		'23 de agosto de 2024',
+		'Fri, 23 Aug 2024 10:30:00 GMT',
+		'2024-08-23 10:30',
+		'2024-08-23T10:30:00',
+		'2024-08-23T10:30:00Z',
+		'2024-08-23T10:30:00+03:00',
+	];
+
+	// Date stops there: "23 August\0 2024" lost its year, "2024-08-23\0 10:30" its time
+	test('does not hide what is behind it', () => {
+		for (const text of TEXTS) {
+			for (const rest of ['x', ' 2024', ' 10:30', '\u0000x', ' (x)', '!']) {
+				for (const strict of [false, true]) {
+					expect(() => new kk_date(`${text}\u0000${rest}`, { strict })).toThrow('Invalid Date');
+				}
+			}
+		}
+		expect(() => new kk_date('2024-08-23 (a\u0000b) 10:30')).toThrow('Invalid Date');
+	});
+
+	test('at the end is padding', () => {
+		for (const text of ['2024-08-23', '2024-08-23 10:30', '2024-08-23T10:30:00Z', '23 August 2024', 'Fri, 23 Aug 2024 10:30:00 GMT']) {
+			for (const padding of ['\u0000', '\u0000\u0000\u0000', '\u0000 ']) {
+				expect(new kk_date(text + padding).getTime()).toBe(new kk_date(text).getTime());
+			}
+		}
+	});
+});

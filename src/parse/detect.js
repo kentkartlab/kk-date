@@ -23,7 +23,16 @@ const {
 const { isValid } = require('../validate');
 const { matchesWithKnownNames, parseTemplateFields } = require('../validate/template-fields');
 const { isWhiteSpaceCode, readDateText, wallClockOfText } = require('./date-text');
-const { fullYear, dayFirstText, monthOfWord, isRangeOfMonths, withoutWeekday, missingDatePart, namesRealDate } = require('./text-rules');
+const {
+	fullYear,
+	dayFirstText,
+	monthOfWord,
+	isRangeOfMonths,
+	withoutWeekday,
+	missingDatePart,
+	namesRealDate,
+	goesOnBehindNul,
+} = require('./text-rules');
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
@@ -215,7 +224,7 @@ function parseLooseText(kk, text) {
 	if (parseTextDateTime(kk, text)) {
 		return;
 	}
-	const source = dayFirstText(text);
+	const source = goesOnBehindNul(text) ? null : dayFirstText(text);
 	if (source === null) {
 		kk.date = new Date(Number.NaN);
 		return;
@@ -519,7 +528,7 @@ function parseUtcIso(kk, text) {
 		return true;
 	}
 	const read = readDateText(text);
-	if (!read?.iso) {
+	if (!read?.iso || goesOnBehindNul(text)) {
 		return false;
 	}
 	assignDate(kk, text, read);
@@ -538,7 +547,7 @@ function parseLocalIso(kk, text) {
 		return;
 	}
 	const read = readDateText(text);
-	if (read?.iso) {
+	if (read?.iso && !goesOnBehindNul(text)) {
 		assignDate(kk, text, read);
 	} else {
 		kk.date = new Date(Number.NaN);

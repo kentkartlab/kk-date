@@ -313,6 +313,18 @@ function isPartOfDate(comments) {
 }
 
 /**
+ * Whether a text goes on behind a NUL character, where readDateText() stops like V8: "23 August\0 2024" would lose its year.
+ * NUL characters at the end say nothing (a field of a fixed length is filled up with them).
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function goesOnBehindNul(text) {
+	const nul = text.indexOf('\u0000');
+	return nul !== -1 && text.slice(nul).split('\u0000').join('').trim() !== '';
+}
+
+/**
  * What the date of a text lacks (see missingInText()). A comment in parentheses is skipped, but not when it has what the text
  * lacks: "10 August (1955)" is not in this year, "2024 (August)" not in January, "23 August 2024 (10:30)" not at midnight.
  *
@@ -355,7 +367,7 @@ function missingInText(text, read) {
 		return isYearOrMonth(text, read) ? null : 'date';
 	}
 	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
-		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90"
+		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90", "5 Jan 2024 12::30"
 	}
 	if (months === 0 ? (first === 0 && lengths[0] < 3) || RANGE_OF_DAYS_REGEX.test(text) : text.includes('%')) {
 		return 'date'; // "00, 4, 6", "Eylül 10-15, 2026", "5% May 2024"
@@ -458,4 +470,15 @@ function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMin
 	);
 }
 
-module.exports = { fullYear, isDayName, isEnglishMonth, dayFirstText, monthOfWord, isRangeOfMonths, withoutWeekday, missingDatePart, namesRealDate };
+module.exports = {
+	fullYear,
+	isDayName,
+	isEnglishMonth,
+	dayFirstText,
+	monthOfWord,
+	isRangeOfMonths,
+	withoutWeekday,
+	missingDatePart,
+	namesRealDate,
+	goesOnBehindNul,
+};

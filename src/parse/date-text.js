@@ -205,8 +205,9 @@ function milliseconds(value, length) {
  * @property {number|null} offset - of its timezone, in seconds; null when it has none, and for a date alone
  * (which is UTC for ECMAScript when it is written like 2024-08-23)
  * @property {number} offsetMinutes - the minutes of the offset as they are written, 0-99
- * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds ("10:15:2024"), or
- * AM or PM behind an offset ("2:30PM-4:30PM", a range)
+ * @property {boolean} hasWrongTime - whether one of the numbers is behind a colon, too high for minutes or seconds ("10:15:2024"),
+ * a part of the time or the offset is missing ("10::15", "10:") or has too many digits ("10:15:001"), or AM or PM is behind an offset
+ * ("2:30PM-4:30PM", a range)
  * @property {number} start - where the first number or month name of the text is
  * @property {number} months - how many month names the text has: the last one counts
  * @property {number} monthIndex - how many of the numbers are in front of it
@@ -326,6 +327,23 @@ class LooseText {
 		this.timeLength = 4;
 	}
 
+	// The number `at` is a part of the time or the offset: it has up to so many digits, and another number behind its colon
+	notePart(at, digits) {
+		if (this.lengths[at] > digits || (isSymbolAt(this.tokens, at + 1, COLON) && !this.isNumberNext(at + 2))) {
+			this.read.hasWrongTime = true;
+		}
+	}
+
+	// Whether the next token is a number, apart from white space and comments
+	isNumberNext(at) {
+		const { kinds, starts, text } = this;
+		let next = at;
+		while (kinds[next] === GAP || (kinds[next] === OTHER && text.charCodeAt(starts[next]) === OPENING)) {
+			next++;
+		}
+		return kinds[next] === NUMBER;
+	}
+
 	// The first number or month name of the text begins here
 	noteStart(at) {
 		if (!this.hasNumber && this.named === 0) {
@@ -347,6 +365,7 @@ class LooseText {
 		// a point after a number is skipped, unless it is the one in front of milliseconds
 		const hasPoint = isSymbolAt(tokens, at + 1, DOT);
 		if (hasPoint && this.isExpected(this.values[at])) {
+			this.notePart(at, 2);
 			this.addTime(this.values[at]);
 			if (this.kinds[at + 2] !== NUMBER) {
 				return REJECTED;
@@ -360,6 +379,7 @@ class LooseText {
 	// a number in front of a colon
 	readHourOrMinute(at) {
 		const { tokens } = this;
+		this.notePart(at, 2);
 		if (isSymbolAt(tokens, at + 2, COLON)) {
 			if (this.timeLength > 0) {
 				return REJECTED;
@@ -381,10 +401,12 @@ class LooseText {
 		const { kinds, values } = this;
 		const n = values[at];
 		if (this.zoneHour !== -1 && this.zoneMinute === -1 && n <= 59) {
+			this.notePart(at, 2);
 			this.zoneMinute = n;
 			return next;
 		}
 		if (this.isExpected(n)) {
+			this.notePart(at, this.timeLength === 3 ? 3 : 2);
 			this.endTime(n);
 			return kinds[next] === END || kinds[next] === GAP || isSignAt(tokens, next) || isZuluAt(tokens, next) ? next : REJECTED;
 		}
@@ -463,6 +485,7 @@ class LooseText {
 			if (value > 99) {
 				return REJECTED; // (the only case V8 accepts, with an offset that has overflown)
 			}
+			this.notePart(at + 1, hasDigits ? 2 : 0); // ("+:30" has no hours)
 			this.zoneHour = value;
 			this.zoneMinute = -1;
 		} else if (length === 1 || length === 2) {
