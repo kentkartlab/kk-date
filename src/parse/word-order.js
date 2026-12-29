@@ -4,7 +4,7 @@
 // A text is only read when a pattern accounts for all of it, names, words and signs. Nothing is skipped: "Calle 2 de Mayo"
 // is a street.
 
-const { TIME_WORDS, isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
+const { TIME_WORDS, irregularNamesIn, isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
 const {
 	DAY,
 	MONTH,
@@ -384,8 +384,8 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		const isOwn = ownOrders.includes(pattern);
 		const weekday = pattern.includes(WEEKDAY) ? found[WEEKDAY] : null;
 		const { name, value: month } = found[MONTH];
-		if (day === -1 && !isKnown && TIME_WORDS.has(name)) {
-			continue; // "2024 EST" has a timezone, though "Est" is August in Cornish
+		if (day === -1 && !isKnown && (TIME_WORDS.has(name) || (isRare && !languageTable(language).forms.MMMM.has(name)))) {
+			continue; // "2024 EST" has a timezone, though "Est" is August in Cornish, and "1984 mies." are months in Polish
 		}
 		// ("mai", "maj" and "mei" are whole names, "maj." is none of theirs)
 		const isMay = month === MAY && languageTable(language).forms.MMMM.has(name) && !text.includes(`${name}.`);
@@ -398,7 +398,8 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		if (!isKnown && canBeOther) {
 			// Only read as the language writes it: "1. Mai" is German, but "here 12", "Set 12", "12. set" and "10 August St." are no dates
 			// ("here" is October in Breton, "set" September in Filipino, "M8" August in Rombo), and "23 August 2024 10.30" can have an amount
-			const isAmbiguous = !isOwn || (isShort && !hasYear && isMonthFirst && pattern.length === MONTH_AND_DAY);
+			// ("1898 DU" and "2024 MET" are no months, though Cornish has them behind the year)
+			const isAmbiguous = !isOwn || (isShort && (day === -1 || (!hasYear && isMonthFirst && pattern.length === MONTH_AND_DAY)));
 			if (isAmbiguous || !isDateOf({ ...reading, isExact: true, canBeCut: false }, pattern, times)) {
 				continue;
 			}
@@ -421,6 +422,37 @@ function timeOf(found) {
 	const [, hour, , minute, second = 0] = found[TIME];
 	const period = found[DAY_PERIOD];
 	return [period === undefined ? +hour : (period.value.get(+hour) ?? -1), +minute, +second];
+}
+
+// A time in front of the date or behind it, without the numbers it has
+const TIME_IN_FRONT_REGEX = /^\D*\d{1,2}([:.])\d{1,2}(?:\1\d{1,2})?(?!\d)/;
+const TIME_BEHIND_REGEX = /(\D)\d{1,2}([:.])\d{1,2}(?:\2\d{1,2})?\D*$/;
+const DAY_OR_YEAR_REGEX = /^(?:0?[1-9]|[12]\d|3[01]|(?:1[7-9]|2[01])\d\d)$/;
+
+function areDayAndYear(text) {
+	const numbers = text.match(/\d+/g) ?? [];
+	const years = numbers.filter((number) => number.length > 2).length;
+	return years <= 1 && numbers.length - years <= 1 && numbers.length > 0 && numbers.every((number) => DAY_OR_YEAR_REGEX.test(number));
+}
+
+/**
+ * Whether the numbers of a text can be those of a date with the name of its month: a day, a year or both, and a time in front of them or
+ * behind them. Everything else is refused here at once ("21.5 Mai", "Marseille 1 - 9 Mar"), as to try the orders of all languages with this
+ * month takes half a millisecond.
+ *
+ * @param {string} source
+ * @param {string} text - in its plain form
+ * @param {boolean} everyLanguage - false: only the common ones and the global one
+ * @returns {boolean} true also when a name has a number itself, "8月" or "tháng 8"
+ */
+function canBeDate(source, text, everyLanguage) {
+	const front = text.replace(TIME_BEHIND_REGEX, '$1');
+	return (
+		areDayAndYear(text) ||
+		(areDayAndYear(front) && /\p{L}/u.test(front)) || // (not "21.5.20 December")
+		areDayAndYear(text.replace(TIME_IN_FRONT_REGEX, '')) ||
+		irregularNamesIn(source, everyLanguage).some((name) => /\p{Nd}/u.test(name))
+	);
 }
 
 const KNOWN = { isKnown: true, isRare: false, isExact: false };
@@ -472,7 +504,7 @@ function readWords(source, languages) {
 		return null;
 	}
 	const plain = { text, words: (text.match(/[\p{L}\p{M}']+/gu) ?? []).filter((word) => !ORDINALS.has(word)) };
-	if (plain.words.length > MAX_WORDS) {
+	if (plain.words.length > MAX_WORDS || !canBeDate(source, text, languages === 'all')) {
 		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
 	}
 	const language = languageOfParse();

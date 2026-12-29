@@ -221,6 +221,7 @@ function milliseconds(text, start, length) {
  * @property {number[]} numbers - those the date was made of, in their order. Missing ones are filled in: a
  * lone "5" is May 1, 2001
  * @property {number[]} lengths - how many digits they have
+ * @property {number[]} positions - where they are in the text
  */
 
 /**
@@ -247,6 +248,7 @@ function emptyRead() {
 		monthLength: 0,
 		numbers: [],
 		lengths: [],
+		positions: [],
 	};
 }
 
@@ -257,6 +259,7 @@ const isZuluAt = ({ kinds, values, lengths }, index) => kinds[index] === WORD &&
 function addNumber(read, tokens, index, value) {
 	read.numbers.push(value);
 	read.lengths.push(tokens.lengths[index]);
+	read.positions.push(tokens.starts[index]);
 }
 
 /**

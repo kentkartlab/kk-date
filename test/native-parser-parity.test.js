@@ -117,7 +117,12 @@ describe('numeric inputs outside the templates follow the engine', () => {
 				const hasTwoZones = /Z.*[-+]\d\d:/.test(trimmed);
 				// ("12:13-14" is a range of times: no timezone is 14 hours behind UTC)
 				const isRangeOfTimes = / \d\d:\d\d-1[3-9]$/.test(trimmed);
-				const own = madeUp || monthFirst || lacksDay || lacksNumber || hasTwoZones || isRangeOfTimes ? Number.NaN : engine.getTime();
+				// Three numbers with other signs between them than those of a date are none, nor with two different ones, unless the last number
+				// is a year of four digits
+				const [, , one, , other, last] = /^(\d+)(\D+)(\d+)(\D+)(\d+)(?![\d:])/.exec(trimmed) ?? [];
+				const hasOtherSigns = last !== undefined && (/[^\s./-]/.test(one + other) || (last.length !== 4 && one.trim() !== other.trim()));
+				const isNone = madeUp || monthFirst || lacksDay || lacksNumber || hasTwoZones || isRangeOfTimes || hasOtherSigns;
+				const own = isNone ? Number.NaN : engine.getTime();
 				// (with a space in front of the offset, "12:13:14.15 Z", moment reads it, and Temporal does not)
 				const expected = isOtherIso ? temporalTime(trimmed.replace(/ (?=(?:Z|[-+]\d\d:\d\d)$)/, '')) : own;
 				let actual = Number.NaN;

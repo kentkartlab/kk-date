@@ -232,9 +232,18 @@ describe('what is said, but not where kk-date looks for it', () => {
 		expect(
 			misread(['09:05 (+1)', '09:05 (-7)', '9:05 PM (+3)', '09:05 (UTC', '09:05 (+03:00', '09:05 (UTC) (x)'].map((rest) => [rest, null])),
 		).toEqual(NONE);
-		for (const text of ['09:05 5 January 2024 (UTC)', '09:05 1/5/2024 (EST)']) {
-			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+	});
+
+	test('behind a date whose time is in front, as in the signatures of Wikipedia', () => {
+		kk_date.config({ timezone: 'Asia/Kathmandu' });
+		for (const [text, minutes] of [
+			['09:05 5 January 2024 (UTC)', at(9, 5)],
+			['09:05, 5 January 2024 (UTC)', at(9, 5)],
+			['09:05 1/5/2024 (EST)', at(14, 5)],
+		]) {
+			expect(`${text}: ${read(text)}`).toBe(`${text}: ${DAY + minutes * 60000}`);
 		}
+		expect(read('09:05 5 January 2024 (CEST)')).toBe('Invalid Date');
 	});
 
 	test('without a time it is a remark like every other one, which some spellings do not take at all', () => {

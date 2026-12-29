@@ -13,8 +13,8 @@ const LETTER_REGEX = /\p{L}/u;
 const TIME_WORDS = new Set(['t', 'am', 'pm', 'z', 'ut', 'utc', 'gmt', 'est', 'edt', 'cst', 'cdt', 'mst', 'mdt', 'pst', 'pdt']);
 // Abbreviations that are common in English besides those of CLDR ("Tue", "Wed", "Thu"): 1 (Monday) - 7
 const ENGLISH_WEEKDAYS = { tues: 2, weds: 3, thur: 4, thurs: 4 };
-// "out", "no", "ok", "tom": the short names of many languages are everyday words in others
-const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/;
+// "out", "no", "ok", "tom": the short names of many languages are everyday words in others, and "m2" is February in Rombo
+const SHORT_WORD_REGEX = /^[a-z]{1,3}\d{0,2}\.?$/;
 // The accents and other characters Unicode joins with the letter in front of them ("g" + U+0306 is "ğ"), and the letters
 // it always takes apart. A text without any of them is composed; the names of Intl have none, except in languages of India.
 // (With two backslashes: a tool that makes the source smaller writes the characters themselves otherwise, and in a page that is not in
@@ -640,7 +640,9 @@ function isNameOfForm(name, token) {
 	if (token === 'dd') {
 		return minWeekdays(folded) !== 0;
 	}
-	return ownTable().forms[token].has(folded) || sharedTable(folded).forms[token].has(folded);
+	// ("Est" is August in Cornish)
+	const isTimeWord = token[0] === 'M' && TIME_WORDS.has(folded);
+	return ownTable().forms[token].has(folded) || (!isTimeWord && sharedTable(folded).forms[token].has(folded));
 }
 
 // The names are looked for at every place of a text. None of the texts that can have one is longer (see
@@ -772,6 +774,17 @@ function isOwnMinWeekday(word) {
 }
 
 /**
+ * Whether a word is the short name of a weekday in the global language or in English, with or without its period.
+ *
+ * @param {string} word
+ * @returns {boolean}
+ */
+function isOwnWeekday(word) {
+	const folded = foldName(word);
+	return [ownTable(), languageTable('en')].some(({ weekdays }) => weekdays.has(folded) || weekdays.has(`${folded}.`));
+}
+
+/**
  * Whether a name of dd stands for a weekday.
  *
  * @param {string} name
@@ -808,4 +821,5 @@ module.exports = {
 	takeLocaleNamesUsed,
 	isMinWeekday,
 	isOwnMinWeekday,
+	isOwnWeekday,
 };

@@ -40,8 +40,13 @@ const SPELLINGS = [
 	[new RegExp(`(\\d:[0-5]\\d(?::[0-5]\\d(?:[.:]\\d+)?)?)${MERIDIEM_SRC}`, 'i'), '$1 $2m'],
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek
 	[new RegExp(`(${TIME_SRC}) ?\\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2'],
+	// "10:30, 23 August 2024 (UTC)": the signatures of Wikipedia
+	[new RegExp(`^(\\d?${TIME_SRC}),? ([^:]*\\d{4}) \\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2 $3'],
+	[new RegExp(`^(\\d?${TIME_SRC}), (?=[^:]*\\d{4}$)`), '$1 '],
 	// "23/Aug/2024:10:30:00 +0300": the log format of web servers (Apache, nginx)
-	[/^(\d\d\/[a-z]{3}\/\d{4}):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1 '],
+	[/^(\d\d)([-/])([a-z]{3})\2(\d{4}|\d\d):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1$2$3$2$4 '],
+	// "10NOV05:03:49:19", "10NOV2005:03:49:19.123": SAS (DATETIME)
+	[/^(\d\d?)([a-z]{3})(\d{4}|\d\d):(?=\d\d:\d\d(?::\d\d(?:\.\d+)?)?$)/i, '$1 $2 $3 '],
 	// "2024:08:23 10:30:00": photos (Exif)
 	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
 	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). (Without seconds, "202408231030-0012" is rather an order.)
@@ -89,4 +94,18 @@ function withoutT(text) {
 	return match === null ? null : `${match[1]} ${match[2].replace(',', '.')} ${text.slice(match[0].length)}`;
 }
 
-module.exports = { otherSpelling, withoutT, hasOffsetInComment };
+// (with more than a year, which has to be alone: "[10:30]" is a part of a list in some programming languages)
+const ENCLOSED_REGEX = /^(?=.*\d{4})(?:"([^"]{8,})"|'([^']{8,})'|\[([^[\]]{8,})\])$/;
+
+/**
+ * '"2024-08-23 10:30:00"' and "[23/Aug/2024:10:30:00 +0300]", as they stand in a CSV file or a log.
+ *
+ * @param {string} text
+ * @returns {string} what is between the quotation marks or brackets around it, or the same text
+ */
+function withoutQuotes(text) {
+	const match = ENCLOSED_REGEX.exec(text);
+	return match === null ? text : (match[1] ?? match[2] ?? match[3]);
+}
+
+module.exports = { otherSpelling, withoutT, withoutQuotes, hasOffsetInComment };

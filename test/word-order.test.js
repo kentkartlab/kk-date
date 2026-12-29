@@ -293,7 +293,7 @@ describe('what Intl prints is read back', () => {
 		const others = readAll(
 			LANGUAGES.filter((language) => !COMMON.includes(language) && !LOOKS_ENGLISH.includes(language)),
 			STYLES[style],
-			{ isOwn: false, isNamed: (name) => /\p{L}/u.test(name) && !/^[a-z]{1,3}\.?$/i.test(name) },
+			{ isOwn: false, isNamed: (name) => /\p{L}/u.test(name) && !/^[a-z]{1,3}\d{0,2}\.?$/i.test(name) },
 		);
 		expect(others.wrong).toEqual([]);
 		expect(others.read.size).toBeGreaterThan(3);

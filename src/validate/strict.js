@@ -29,6 +29,9 @@ function strictTemplateCheck(template, input) {
 			return false;
 		}
 		month = getMonthNumber(f.monthName);
+		if (month === 0) {
+			return false; // ("Nyakanga" is July in Kinyarwanda and September in Rundi)
+		}
 	}
 	if (f.day !== -1) {
 		// (without a month, which isValid() has no such template for: only for kk-date/functions)

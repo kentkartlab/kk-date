@@ -41,7 +41,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, withoutT, hasOffsetInComment } = require('./spellings');
+const { otherSpelling, withoutT, withoutQuotes, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords, hourOfPeriod } = require('./word-order');
@@ -109,7 +109,7 @@ function parseOtherText(kk, date, hasSpace) {
 			assignDate(kk, english, read);
 			return true;
 		}
-		const plain = withPlainSigns(date);
+		const plain = withoutQuotes(withPlainSigns(date));
 		return plain === date || parseStringInput(kk, plain);
 	}
 	return true;

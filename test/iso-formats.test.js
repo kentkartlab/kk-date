@@ -807,7 +807,7 @@ describe('the notations of other systems', () => {
 			'Fri Aug 23 10:30:00 EEST 2024',
 			'20240823-10:30:00', // (FIX: in UTC, without saying so)
 			'2024-08-23_10-30-00',
-			'[23/Aug/2024:10:30:00 +0300]',
+			'[23/Aug/2024:10:30:00 +0300] "GET / HTTP/1.1"',
 		]) {
 			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
 		}

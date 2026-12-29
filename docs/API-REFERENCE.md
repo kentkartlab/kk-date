@@ -122,6 +122,7 @@ format is given.
 | Offsets with seconds | `1800-01-01T10:00:00+01:55:52` | java.time and Python write them for the time before timezones |
 | With the name of the timezone | `2024-08-23T10:30:00+03:00[Europe/Istanbul]` | RFC 9557: `Temporal.ZonedDateTime`, java.time |
 | Logs of web servers | `23/Aug/2024:10:30:00 +0300` | Apache, nginx |
+| SAS | `10NOV05:03:49:19`, `23AUG2024:10:30:00.5` | DATETIME |
 | Photos | `2024:08:23 10:30:00` | Exif |
 | Certificates, LDAP, DICOM, HL7 | `20240823103000Z`, `202408231030Z`, `20240823103000.123456` | GeneralizedTime |
 
@@ -185,7 +186,11 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A word is a month if it is the name of one in any language, or the first three or more letters of an English one
   (`'Sept 5, 2024'`).
 - A year has four digits, or two next to the day and the month in a text without other words (`'Version 1.2.10'` is none, nor is
-  `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `'Aug 24'` is 24 August.
+  `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `'Aug 24'` is 24 August. A weekday can be in
+  front (`'Fr 23.08.24'`), but one of a single letter, and one of two in front of slashes, only in the global language or in English:
+  `'v. 1.2.10'` and `'PO 3/4/24'` are invalid.
+- Between three numbers there have to be the signs of a date: dashes, dots, slashes or spaces, and twice the same, unless a year of four digits
+  is behind them. `'10,20,30'`, `'1 3/16'` and `'8-16.00'` are invalid, `'23.8 2024'` is read. `'Version 2, June 1991'` has no day, and is invalid.
 - A time alone has minutes of two digits (`'2 PM'` and `'9:5'` are none). Behind a date, one digit is enough: `'2024-08-23 9:5'` is 09:05.
   But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
   `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them
@@ -194,9 +199,11 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   two notations; `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
 - A range of times is no time: `'23.08.2024 19:00-21:00'` and `'2024-08-23 09:00-17:30'` are invalid. Behind a date of ISO 8601, what can be the
   offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC.
+- The time can be in front of the date: `'10:30, 23 August 2024 (UTC)'` (Wikipedia).
 - A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` are 14:30.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
-- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below. A minus in front of a year
+- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below, and so are quotation marks and
+  brackets around a date with its year (`'"2024-08-23 10:30:15"'`, `'[23/Aug/2024:10:30:00 +0300]'`). A minus in front of a year
   does stand for something: `'-2020-01-01'` is a date before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`,
   writes such years with a sign and six digits: `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
 - Other signs than those of ASCII are read like these when they mean the same: the full-width ones of Chinese and Japanese keyboards

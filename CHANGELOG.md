@@ -39,6 +39,13 @@ text, check this list.**
 - **What is behind a NUL character is not dropped any more**: `'23 August\0 2024'` was in the current year, `'2024-08-23\0 10:30'` at
   midnight. Such a text throws. NUL characters at the end are skipped, now in every spelling (`'10:30\0'`).
 - **Two digits behind a time are no year**: `'5 January 09:05 07'` was in 2007.
+- **Three numbers need the signs of a date between them**: `'10,20,30'`, `'12*25*24'` and `'1 1 20%'` were dates, and so were `'1 3/16'`, `'8-16.00'`
+  (opening hours) and `'10.10.10.10:53'` (an address with its port), which have two different ones. With a year of four digits behind them,
+  dots, dashes, slashes and spaces can still be mixed (`'23.8 2024'`).
+- **One or two letters in front of a short date are no weekday of any language**: `'v. 1.2.10'`, `'§ 1.2.10'` and `'PO 3/4/24'` were dates. German
+  and other ones with dots are read (`'Fr 23.08.24'`), and those of the global language. Nor is a number with a comma in front of the month a day,
+  when there is another word: `'Version 2, June 1991'` was 2 June.
+- **`'20 m2'` is an area**: it was 20 February, because that is `M2` in Rombo.
 - **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
@@ -132,6 +139,8 @@ text, check this list.**
   offset it is the wall clock there, and `disambiguation` applies.
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
   (`'20240823103000Z'`), DICOM and HL7 (`'20240823103000.123456'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
+- **The datetime of SAS**: `'10NOV05:03:49:19'` was 10 November of the current year at 05:03:49, and is 03:49:19 in 2005.
+- The signatures of Wikipedia (`'10:30, 23 August 2024 (UTC)'`), and dates in quotation marks or brackets (`'"2024-08-23 10:30:15"'`).
 - **What Go, Rust and `strftime` print**: `'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there), also with
   the `m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; and the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`.
 - **Dates in the order and with the words of their language**: what `Intl` prints with the name of a month is read back, with and
@@ -225,6 +234,7 @@ text, check this list.**
   kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
   In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
   `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
+- Strict `isValid()` looks at every name of a template, not only at the last month and weekday: `isValid('Foo Aug', 'MMMM MMM', true)` was `true`.
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
   whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
 - An application started from a **startup snapshot** of Node.js lost its timers, because it kept one of kk-date.

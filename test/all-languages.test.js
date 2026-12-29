@@ -111,7 +111,7 @@ test('names are read whatever the global language is, unless they have different
 	for (const [language, names] of NAMES) {
 		for (const { name, month } of names) {
 			// short names of rare languages are only read when it is the global one (see everyday words)
-			if (!commonNames.has(name.toLowerCase()) && /^[a-z]{1,3}\.?$/i.test(name)) {
+			if (!commonNames.has(name.toLowerCase()) && /^[a-z]{1,3}\d{0,2}\.?$/i.test(name)) {
 				short++;
 				if (read(`15 ${name} 2024`) !== 'Invalid Date') {
 					problems.push(`${language} ${name} is read`);

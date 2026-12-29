@@ -416,6 +416,9 @@ function isInCalendar(fields) {
 		return false;
 	}
 	const month = monthName !== null ? getMonthNumber(monthName) : fields.month;
+	if (month === 0 && monthName !== null) {
+		return false; // ("Nyakanga" is July in Kinyarwanda and September in Rundi)
+	}
 	// Year-less templates use a leap year so "29 Feb" stays acceptable without a year context.
 	if (month !== -1 && day !== -1 && !isRealDate(year !== -1 ? year : 2000, month, day)) {
 		return false;

@@ -151,7 +151,7 @@ describe('strict: the weekday has to be that of the date, also when its name has
 			WEEKDAYS.get(language).forEach((name, i) => {
 				const folded = name.toLowerCase();
 				const is_common = COMMON_DAYS_OF_NAME.has(folded);
-				if (locale === 'en' && !is_common && /^[a-z]{1,3}\.?$/.test(folded)) {
+				if (locale === 'en' && !is_common && /^[a-z]{1,3}\d{0,2}\.?$/.test(folded)) {
 					return; // (short names of rare languages are everyday words elsewhere)
 				}
 				// Names of the common languages win: "Ahad" is Sunday in Malay, and Wednesday in Kabyle

@@ -166,8 +166,9 @@ describe('numeric dates that are not separated by slashes are day-month-year', (
 
 test('one wrong character in a date with a 2-digit year never gives a date it does not name', () => {
 	// The rule, by hand: day.month.year; if that date does not exist, month-day-year (not with dots: rather a
-	// time) or, when the first number cannot be a day, year-month-day; if none of them exists, no date.
-	const DATE = /^(\d{1,2})([ .-]+)(\d{1,2})[ .-]+(\d{2}) +(\d{2}):(\d{2})(?::(\d{2}))?$/;
+	// time) or, when the first number cannot be a day, year-month-day; if none of them exists, no date. Neither is one
+	// with two different signs between the numbers ("8-16.24").
+	const DATE = /^(\d{1,2})([ .-]+)(\d{1,2})([ .-]+)(\d{2}) +(\d{2}):(\d{2})(?::(\d{2}))?$/;
 	const instant = (year, month, day, hour, minute, second) => {
 		const y = year > 49 ? 1900 + year : 2000 + year;
 		const exists = month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(y, month, 0)).getUTCDate();
@@ -175,11 +176,11 @@ test('one wrong character in a date with a 2-digit year never gives a date it do
 	};
 	const expectedInstant = (text) => {
 		const match = DATE.exec(text.trim());
-		if (match === null) {
+		if (match === null || match[2].trim() !== match[4].trim()) {
 			return null;
 		}
 		const separator = match[2];
-		const [a, b, c, hour, minute, second] = [1, 3, 4, 5, 6, 7].map((group) => Number(match[group] ?? 0));
+		const [a, b, c, hour, minute, second] = [1, 3, 5, 6, 7, 8].map((group) => Number(match[group] ?? 0));
 		if (hour > 29 || minute > 59 || second > 59) {
 			return null;
 		}
@@ -847,7 +848,7 @@ describe('texts that are no dates', () => {
 				names.push(new Intl.DateTimeFormat(locale, { weekday }).format(new Date(YEAR, 0, 15)));
 			}
 		}
-		for (const name of names.filter((name) => !/^[a-z]{1,3}\.?$/i.test(name))) {
+		for (const name of names.filter((name) => !/^[a-z]{1,3}\d{0,2}\.?$/i.test(name))) {
 			expect(`${name} ${read(`15 January ${name}`)}`).toBe(`${name} ${YEAR}-01-15 00:00`);
 		}
 		for (const text of [

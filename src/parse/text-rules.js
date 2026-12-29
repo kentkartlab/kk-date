@@ -5,7 +5,7 @@ const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, UPPER_A } = require('../core/characters');
 const { hasOtherDigits } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
-const { TIME_WORDS, isValidDayName, isOwnMinWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
+const { TIME_WORDS, isValidDayName, isOwnMinWeekday, isOwnWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
 const { namesWrongWeekday } = require('./weekday');
 const { namesOtherTimezone } = require('./zone-remark');
@@ -22,6 +22,12 @@ const COMPLETE_DATE_REGEX = /\d\D.*\d{4}$/;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
 const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
+// "§ 1.2.10", "# 1.2.10", "№ 1.2.10"
+const NUMBER_SIGN_REGEX = /[#§№]/;
+// "10.10.10.10:53" is an address with its port
+const PORT_REGEX = /^\.\d{1,3}:/;
+// "10NOV05:03:49:19", "23/Aug/21:10:30:00": SAS writes the year in front of the first colon
+const TIME_AT_MONTH_REGEX = /^[-/.]?\d{1,2}:\d/;
 // Date itself is the only one to write years with more than four digits: "Sat Sep 13 275760 00:00:00 GMT+0000 (…)"
 const DATE_OUTPUT_REGEX = /^[A-Z][a-z]{2}(?: [A-Z][a-z]{2} \d{2}|, \d{2} [A-Z][a-z]{2}) \d{5,6}(?: \d{2}:\d{2}:\d{2} GMT.*)?$/;
 // What can be between the name of a month and the number behind it: "Aug. 23", "Aug-23", "Aug '24"; in front of a year
@@ -31,8 +37,6 @@ const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{
 const OTHER_SIGN_REGEX = /[!-&*;-@]/;
 // "May 5-10", "Aug 23/24"
 const TWO_DAYS_REGEX = /[\p{L}\p{M}.]\s+\d{1,2}\s*[-/]\s*\d{2}(?!\d)/u;
-// "10-15, 2026": two days of a month whose name readDateText() does not know (but not the end of "2024-08-23, 14:30")
-const RANGE_OF_DAYS_REGEX = /^\D*\d{1,2}\s*-\s*\d{1,2}\s*,/;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
@@ -168,6 +172,12 @@ function isDayName(word) {
 
 const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`) || isOwnMinWeekday(word);
 
+// Whether a word in front of a date with a part missing is a weekday. Of the shortest ones, only those of the global language and of English:
+// "v. 1.2.10" is a version, though V is Sunday in Hungarian, and "PO 3/4/24" an order, though Po is Monday in Czech (in languages that write
+// their dates with slashes, the names are longer)
+const isWeekdayOfPart = (word, hasSlashes) =>
+	word.length > (hasSlashes ? 2 : 1) ? isDayNameInFront(word) : isOwnWeekday(word) || isOwnMinWeekday(word);
+
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
 
 /**
@@ -175,10 +185,14 @@ const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(n
  * ("Tarih: 04.01.2024"), but one with a part missing can be something else: "Version 1.2.10".
  *
  * @param {string} front - can have a time, with AM, PM or a timezone behind it, and end with the "de" of "de marso 12"
+ * @param {boolean} [hasSlashes] - whether the date has
  * @returns {boolean}
  */
-function hasOtherWords(front) {
+function hasOtherWords(front, hasSlashes = false) {
 	const plain = withoutComments(front);
+	if (NUMBER_SIGN_REGEX.test(plain)) {
+		return true;
+	}
 	const words = plain.match(WORD_REGEX);
 	if (words === null) {
 		return false;
@@ -187,11 +201,28 @@ function hasOtherWords(front) {
 		words.pop();
 	}
 	const hasTime = /\d/.test(plain);
-	if (words.every((word) => (hasTime && TIME_WORDS.has(word.toLowerCase())) || isDayNameInFront(word))) {
+	if (words.every((word) => (hasTime && TIME_WORDS.has(word.toLowerCase())) || isWeekdayOfPart(word, hasSlashes))) {
 		return false;
 	}
 	// a name of several words: "segunda-feira", "Thứ Hai"
-	return plain.length > MAX_DAY_NAME_LENGTH || !isDayNameInFront(plain.replace(/^[\s.,]+|[\s.,]+$/g, ''));
+	return plain.length > MAX_DAY_NAME_LENGTH || !isWeekdayOfPart(plain.replace(/^[\s.,]+|[\s.,]+$/g, ''), hasSlashes);
+}
+
+const DATE_SIGNS_REGEX = /^[\s./-]*'?$/;
+const TIME_BETWEEN_REGEX = /\s\d{1,2}:.*/;
+
+/**
+ * Whether three numbers are written like a date: with dashes, dots, slashes or spaces between them. "10,20,30" is a list. When the last one is
+ * no year of four digits, both signs have to be the same: "1 3/16" is a fraction, "8-16.00" are opening hours, and "2015 2/2" is a part of two.
+ *
+ * @param {string} first - what is between the first two
+ * @param {string} second - what is between the other two, with the apostrophe of a year ("8/23/'24")
+ * @param {boolean} hasYearBehind - whether the last number has four digits
+ * @returns {boolean}
+ */
+function areDateSigns(first, second, hasYearBehind) {
+	const areSigns = DATE_SIGNS_REGEX.test(first) && DATE_SIGNS_REGEX.test(second);
+	return areSigns && (hasYearBehind || first.trim() === second.trim().replace("'", ''));
 }
 
 const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padStart(4, '0')}`;
@@ -224,8 +255,14 @@ function dayFirstText(text) {
 	}
 	let before = match[1];
 	const isShortYear = match[6].length === 2;
+	if (!areDateSigns(match[3], match[5], !isShortYear)) {
+		return null;
+	}
 	const year = isShortYear ? fullYear(+match[6]) : +match[6];
 	const rest = source.slice(match[0].length);
+	if (isShortYear && PORT_REGEX.test(rest)) {
+		return null;
+	}
 	if (before !== '') {
 		const weekday = FIRST_WORD_REGEX.exec(source);
 		if (weekday !== null && isValidDayName(weekday[1])) {
@@ -417,7 +454,7 @@ function isRangeOfTimes(text, offset) {
  * day, 'day' for one and a year with an apostrophe; 'date' when it names none, or none that can be trusted
  */
 function missingInText(text, read) {
-	const { month, start, numbers, lengths, months, monthIndex, monthStart, monthLength } = read;
+	const { month, start, numbers, lengths, positions, months, monthIndex, monthStart, monthLength } = read;
 	const count = numbers.length;
 	if (read.iso) {
 		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
@@ -432,8 +469,15 @@ function missingInText(text, read) {
 	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
 		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90", "5 Jan 2024 12::30"
 	}
-	if (months === 0 ? (first === 0 && lengths[0] < 3) || RANGE_OF_DAYS_REGEX.test(text) || isSpacedTime(text) : text.includes('%')) {
-		return 'date'; // "00, 4, 6", "Eylül 10-15, 2026", "10 : 30 : 45", "5% May 2024"
+	if (text.includes('%')) {
+		return 'date'; // "5% May 2024", "1 1 20%"
+	}
+	if (months === 0) {
+		// (the time can be in front of the year: "1/5 09:05 2024")
+		const [one, other] = [0, 1].map((i) => text.slice(positions[i] + lengths[i], positions[i + 1]).replace(TIME_BETWEEN_REGEX, ' '));
+		if ((first === 0 && lengths[0] < 3) || isSpacedTime(text) || !areDateSigns(one, other, lengths[2] === 4)) {
+			return 'date'; // "00, 4, 6", "10 : 30 : 45", "10,20,30"
+		}
 	}
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
@@ -441,6 +485,10 @@ function missingInText(text, read) {
 		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(text.slice(end))) {
 			return 'date'; // "You may pay 20", "Marion, IN 46952"
 		}
+	}
+	const isBehindNumber = months === 1 && monthIndex === 1 && count === 2 && start > 0;
+	if (isBehindNumber && text.slice(positions[0], monthStart).includes(',') && hasOtherWords(text.slice(0, start))) {
+		return 'date'; // "Version 2, June 1991"
 	}
 	// Days and months have one or two digits, years two or four ("0023" would be 2023). The order is that of setDate()
 	// in date-text.js; a single number of up to two digits is a day.
@@ -473,7 +521,7 @@ function missingInText(text, read) {
 		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
 		// (behind a time, two digits can be anything: "5 January 09:05 07")
 		const isOther = isMistaken || (marked === null ? read.isYearBehindTime : +marked[1] !== numbers[yearIndex]);
-		return isOther || (start > 0 && hasOtherWords(text.slice(0, start))) ? 'date' : null;
+		return isOther || (start > 0 && hasOtherWords(text.slice(0, start), text.includes('/'))) ? 'date' : null;
 	}
 	if (start === 0) {
 		return null;
@@ -496,7 +544,7 @@ function missingInText(text, read) {
  * @returns {string|null}
  */
 function missingInPart(text, { month, monthIndex, numbers, lengths, monthStart, monthLength, offset }) {
-	if (OTHER_SIGN_REGEX.test(text) || Math.abs(offset) > MAX_OFFSET) {
+	if (OTHER_SIGN_REGEX.test(text) || Math.abs(offset) > MAX_OFFSET || TIME_AT_MONTH_REGEX.test(text.slice(monthStart + monthLength))) {
 		return 'date'; // ("10:30 26-nov.-2024" has an offset of 20:24 instead of a year)
 	}
 	// (behind the month: "'28-Apr" is a text in a spreadsheet, whose sign for it is an apostrophe in front)
