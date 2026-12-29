@@ -125,7 +125,7 @@ describe('publishing', () => {
 		fs.writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'kk-date', version }));
 		const calls = path.join(directory, 'calls');
 		fs.rmSync(calls, { force: true });
-		const { status, stderr } = spawnSync(BASH, ['-e', '-c', blockOf('publish.yml', 'Publish and release if the version is new', 'run')], {
+		const { status, stderr, error } = spawnSync(BASH, ['-e', '-c', blockOf('publish.yml', 'Publish and release if the version is new', 'run')], {
 			cwd: directory,
 			encoding: 'utf8',
 			env: {
@@ -139,6 +139,9 @@ describe('publishing', () => {
 				BODY: body,
 			},
 		});
+		if (error) {
+			throw error; // "spawnSync bash ENOENT": the images with Alpine Linux have none
+		}
 		const lines = fs.readFileSync(calls, 'utf8').trimEnd().replaceAll(directory, '').replaceAll('\\', '/').split('\n');
 		return { status, stderr, writes: lines.filter((line) => /^npm publish|^gh release create/.test(line)), calls: lines };
 	}

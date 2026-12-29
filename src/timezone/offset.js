@@ -350,12 +350,12 @@ function checkTimezone(timezone) {
 			return true;
 		}
 		const id = timezone.toLowerCase();
+		// Test if timezone is valid by trying to format a date (and use the text: tools leave out a call whose result nobody needs)
+		const text = firstSpellings.has(id) ? timezone : new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
 		if (!firstSpellings.has(id)) {
-			// Test if timezone is valid by trying to format a date
-			new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
 			firstSpellings.set(id, timezone);
 		}
-		boundedSet(timezone_check_cache, timezone, true, TIMEZONE_CACHE_LIMIT);
+		boundedSet(timezone_check_cache, timezone, text !== '', TIMEZONE_CACHE_LIMIT);
 		return true;
 	} catch {
 		throw new Error(`Invalid timezone: ${timezone}`);

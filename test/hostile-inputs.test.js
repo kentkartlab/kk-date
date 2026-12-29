@@ -42,10 +42,10 @@ describe('texts that are longer than any date', () => {
 });
 
 // A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
-// where 20 milliseconds are usual. (The limit is far from both, so that a busy computer does not matter)
+// where 20 milliseconds are usual. (Time of the processor, and a limit far from both, so that a busy computer does not matter)
 describe('the time grows with the length of a text, not with its square', () => {
-	const LENGTH = 60000;
-	const LIMIT_MS = 1500;
+	const LENGTH = 30000;
+	const LIMIT_MS = 1000;
 	const PARTS = [
 		...[
 			'1',
@@ -115,9 +115,10 @@ describe('the time grows with the length of a text, not with its square', () => 
 				() => new kk_date(text, { strict: true }),
 				() => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
 			]) {
-				const start = performance.now();
+				const start = process.cpuUsage();
 				errorOf(read);
-				const time = performance.now() - start;
+				const { user, system } = process.cpuUsage(start);
+				const time = (user + system) / 1000;
 				if (time > LIMIT_MS) {
 					slow.push([part, Math.round(time)]);
 				}

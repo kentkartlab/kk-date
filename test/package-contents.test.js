@@ -26,12 +26,12 @@ function loadedFiles(root) {
 beforeAll(() => {
 	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-pack-')));
 	// (npm is a script on Windows, which only a shell starts, and a shell would divide a path with a space)
-	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts'], {
+	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--loglevel=error'], {
 		cwd: ROOT,
 		encoding: 'utf8',
 		env: { ...process.env, npm_config_pack_destination: directory },
 		shell: process.platform === 'win32',
-		stdio: ['ignore', 'pipe', 'ignore'],
+		stdio: ['ignore', 'pipe', 'inherit'], // (npm says there why it fails)
 	});
 	const report = Object.values(JSON.parse(output))[0];
 	packed = report.files.map((file) => file.path).sort();
