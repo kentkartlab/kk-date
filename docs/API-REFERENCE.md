@@ -660,8 +660,8 @@ const end = start.clone().add(2, 'hours');
 ```
 
 `clone()` makes an instance of the same class, and so does every method of `kk_date.immutable`. For a class of your own that extends one of
-them, its constructor has to work with an instance as its only argument, or the class needs a `clone()` of its own. The date is always
-that of the original.
+them, its constructor has to work with an instance as its only argument, or the class needs a `clone()` of its own. The constructor itself must
+not call `clone()`, nor such a method of `immutable`: each of them calls the constructor again. The date is always that of the original.
 
 #### `isValid()`
 
@@ -872,7 +872,9 @@ kk_date.caching({ status: 'on' });  // throws 'status must be a boolean'
 - `date`: the `Date` of the instance.
 - `detected_format`: how the input was read. A predefined format, `'ISO8601'` or `'RFC2822'` (texts with a timezone),
   `'Xx'` (numbers), `'now'` (no input, `Date`, `Temporal.Instant`, `Temporal.ZonedDateTime`, a date of another library),
-  `'kkDate'` (another instance), or `null` (other texts, and the other types of Temporal).
+  `'kkDate'` (another instance), or `null` (other texts, and the other types of Temporal). It is not always the
+  predefined format you would choose: `'10:30:00'` gives `HH:mm`, `'23 Aug 2024'` gives `DD MMMM YYYY`, `'23 Aug 2024 10:30'` and
+  `'2024-08-23T10:30:45'` give `null`. Whether a text has a format says [`kk_date.isValid(text, format)`](#isvalidtext-format-is_strict).
 - `temp_config`: the settings of the instance. Change them with `config()` and `tz()`; the object itself is frozen.
 
 There are no others, and only the methods that [change the instance](#instance-methods) write to them. Reading a date is
@@ -881,6 +883,8 @@ formatted, and the observers of Vue and Vuex report no change.
 
 ```javascript
 new kk_date('23.08.2024').detected_format;           // 'DD.MM.YYYY'
+new kk_date('23 Aug 2024').detected_format;          // 'DD MMMM YYYY'
+new kk_date('23 Aug 2024 10:30').detected_format;    // null
 new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 ```
 
