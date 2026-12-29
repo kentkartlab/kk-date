@@ -687,6 +687,9 @@ describe('text dates in other languages', () => {
 			'marx '.repeat(n / 5),
 			'jan-'.repeat(n / 4),
 			'('.repeat(n),
+			'9:'.repeat(n / 2),
+			'9:05 ('.repeat(n / 6),
+			`5 January 2024 10:30 (${'hora '.repeat(n / 5)})`,
 			'1.'.repeat(n / 2),
 			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
 			// "th" starts 48 names of several words ("tháng 1")

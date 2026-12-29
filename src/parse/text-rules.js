@@ -303,6 +303,10 @@ const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|'\d\d(?!\d)/;
 // "(PM)" behind a time
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*[ap]\.?\s?m\.?\s*(?:\)|$)/i;
+// "(Turkey Standard Time)", and what Intl prints with { timeStyle: 'full' } in Spanish and Catalan ("(hora estándar de Turquía)"),
+// Croatian, Mongolian, Uzbek and Chuvash. But not "(local time)", "(hora local)" and "(1 hora)"
+const ZONE_NAME_IN_COMMENT_REGEX =
+	/\(\s*(?:hora\s(?!local)[^()\d]*|(?!lok)[^()\d]*\s(?:vrijeme|vreme|цаг|vaqti|вӑхӑчӗ)|[^()]*\b(?:standard|daylight|summer|universal|mean|eastern|central|mountain|pacific)\stime)\s*\)/i;
 // "(UTC)", "(+03:00)"
 const ZONE_IN_COMMENT_REGEX = /\(\s*(?:(?:UTC?|GMT)?\s?[+-]\d{1,2}(?::?\d{2})?|UTC?|GMT|Z|[ECMP][SD]T)\s*(?:\)|$)/i;
 
@@ -359,7 +363,8 @@ function missingDatePart(text, read, source) {
 		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||
 		(missing !== 'year' && read.months + read.numbers.length < 3 && isPartOfDate(comments)) ||
 		(HAS_TIME_REGEX.test(plain)
-			? HALF_DAY_IN_COMMENT_REGEX.test(comments) || (read.offset === null && ZONE_IN_COMMENT_REGEX.test(comments))
+			? HALF_DAY_IN_COMMENT_REGEX.test(comments) ||
+				(read.offset === null && (ZONE_IN_COMMENT_REGEX.test(comments) || ZONE_NAME_IN_COMMENT_REGEX.test(comments)))
 			: TIME_IN_COMMENT_REGEX.test(comments));
 	return isInComment ? 'date' : missing;
 }

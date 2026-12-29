@@ -69,6 +69,11 @@ const ZONES = [
 	['PDT', -420],
 ];
 
+const LANGUAGES =
+	'ar az bg bn ca cs da de el en es et eu fa fi fr he hi hr hu hy id is it ja ka kk ko lt lv mk mn ms nb nl pl pt ro ru sk sl sq sr sv sw ta te th tr uk ur uz vi zh'.split(
+		' ',
+	);
+
 function read(text, options) {
 	try {
 		return new kk_date(text, options).getTime();
@@ -186,12 +191,40 @@ describe('signs that stand for nothing', () => {
 
 describe('what is said, but not where kk-date looks for it', () => {
 	// Date skips what is between parentheses, and reads 09:05 in the timezone of the system
-	test('a timezone between parentheses, when there is none outside of them', () => {
-		const zones = ['UTC', 'GMT', 'Z', 'EST', '+03:00', '+0300', '-7', 'GMT+3', 'UTC-07:00', ' UTC ', 'utc'];
-		const cases = zones.flatMap((zone) => ['09:05 ', '9:05 PM '].flatMap((time) => [`${time}(${zone})`, `${time}(${zone}`]));
-		expect(misread(cases.map((rest) => [rest, null]))).toEqual(NONE);
-		// without a time it is the same day, and a remark like every other one (which some spellings do not take at all)
+	test('a timezone between parentheses behind a time counts, when there is none outside of them', () => {
+		const zones = [
+			['UTC', 0],
+			['GMT', 0],
+			['Z', 0],
+			['EST', -300],
+			['+03:00', 180],
+			['+0300', 180],
+			['GMT+3', 180],
+			['UTC-07:00', -420],
+			[' UTC ', 0],
+			['utc', 0],
+		];
+		const cases = zones.flatMap(([zone, offset]) => [
+			[`09:05 (${zone})`, at(9, 5) - offset],
+			[`09:05:07(${zone})`, at(9, 5, 7) - offset],
+			[`9:05 PM (${zone})`, at(21, 5) - offset],
+		]);
+		expect(misread(cases)).toEqual(NONE);
+	});
+
+	test('it is invalid where it can be something else', () => {
+		// ("+1" is the next day in the timetable of an airline; the last ones do not end)
+		expect(
+			misread(['09:05 (+1)', '09:05 (-7)', '9:05 PM (+3)', '09:05 (UTC', '09:05 (+03:00', '09:05 (UTC) (x)'].map((rest) => [rest, null])),
+		).toEqual(NONE);
+		for (const text of ['09:05 5 January 2024 (UTC)', '09:05 1/5/2024 (EST)']) {
+			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
+		}
+	});
+
+	test('without a time it is a remark like every other one, which some spellings do not take at all', () => {
 		for (const date of DATES) {
+			const zones = ['UTC', 'EST', '+03:00', 'GMT+3', '-7'];
 			expect(zones.map((zone) => `${date} (${zone}): ${read(`${date} (${zone})`)}`)).toEqual(
 				zones.map((zone) => `${date} (${zone}): ${read(`${date} (x)`)}`),
 			);
@@ -199,8 +232,61 @@ describe('what is said, but not where kk-date looks for it', () => {
 		expect(DATES.filter((date) => read(`${date} (x)`) === DAY).length).toBeGreaterThan(10);
 	});
 
+	// With the name of the timezone, some have it between parentheses (Uzbek), some in front of the time (Chinese)
+	test('what Intl prints with a timezone is that instant, in every language in which it is read', () => {
+		const instant = Date.UTC(2024, 0, 5, 9, 5, 7);
+		const wrong = [];
+		const known = new Set();
+		for (const language of LANGUAGES) {
+			kk_date.config({ locale: language });
+			for (const timeZone of ['UTC', 'America/New_York', 'Asia/Kolkata', 'Europe/Istanbul']) {
+				for (const [dateStyle, timeStyle] of [
+					['full', 'long'],
+					['long', 'long'],
+					['medium', 'long'],
+					['full', 'full'],
+					['long', 'full'],
+					['medium', 'full'],
+				]) {
+					const text = new Intl.DateTimeFormat(language, { dateStyle, timeStyle, timeZone, calendar: 'gregory' }).format(instant);
+					const result = read(text);
+					if (typeof result === 'number') {
+						known.add(language);
+					}
+					if (typeof result === 'number' && result !== instant) {
+						wrong.push(`${language} ${text}: ${new Date(result).toISOString()}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(known.size).toBeGreaterThan(40);
+		expect([...known]).toEqual(expect.arrayContaining(['uz', 'zh', 'en', 'tr']));
+	});
+
+	// Spanish, Croatian and others print them so with { timeStyle: 'full' }
+	test('the name of a timezone between parentheses says that there is one, but not which', () => {
+		const names = [
+			'Turkey Standard Time',
+			'Eastern Time',
+			'Coordinated Universal Time',
+			'hora estándar de Turquía',
+			'Hora d’estiu britànica',
+			'istočno ljetno vrijeme',
+			'Британийн зуны цаг',
+			'Britaniya yozgi vaqti',
+		];
+		expect(misread(names.map((name) => [`09:05 (${name})`, null]))).toEqual(NONE);
+		const remarks = ['local time', 'hora local', 'lokalno vrijeme', '1 hora', '2 цаг', 'last time', 'Friday', 'time to be confirmed'];
+		expect(misread(remarks.map((remark) => [`09:05 (${remark})`, at(9, 5)]))).toEqual(NONE);
+		expect(misread([...names, ...remarks].map((remark) => [`09:05 +03:00 (${remark})`, at(6, 5)]))).toEqual(NONE);
+	});
+
 	test('one outside of them counts, and other remarks are skipped', () => {
-		const cases = ['(UTC)', '(+03:00)', '(GMT+03:00)', '(Turkey Standard Time)', '(EST'].map((remark) => [`09:05 +03:00 ${remark}`, at(6, 5)]);
+		const cases = ['(UTC)', '(+03:00)', '(GMT+03:00)', '(Turkey Standard Time)', '(EST', '(+1)'].map((remark) => [
+			`09:05 +03:00 ${remark}`,
+			at(6, 5),
+		]);
 		expect(misread([...cases, ['09:05 (local time)', at(9, 5)], ['09:05 (Istanbul)', at(9, 5)], ['09:05 (+3 days)', at(9, 5)]])).toEqual(NONE);
 	});
 
@@ -249,10 +335,6 @@ describe('what is said, but not where kk-date looks for it', () => {
 
 describe('a NUL character in what languages print', () => {
 	const DATE = new Date(Date.UTC(2024, 0, 5, 9, 5, 7));
-	const LANGUAGES =
-		'ar az bg bn ca cs da de el en es et eu fa fi fr he hi hr hu hy id is it ja ka kk ko lt lv mk mn ms nb nl pl pt ro ru sk sl sq sr sv sw ta te th tr uk ur uz vi zh'.split(
-			' ',
-		);
 	const texts = new Set();
 	for (const language of LANGUAGES) {
 		for (const dateStyle of ['long', 'full', 'medium']) {
