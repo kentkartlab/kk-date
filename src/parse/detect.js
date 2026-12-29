@@ -445,11 +445,13 @@ function parseTextDateTime(kk, date) {
 		return false;
 	}
 	const [hour, minute, second] = [+match[1], +match[2], match[3] === undefined ? 0 : +match[3]];
-	// "UTC, 5 July 2024 09:05": what is in front of the comma need not be a weekday
-	const fields = { ...read, month: read.month + 1, hour, minute, second, ms: 0, offset: null };
-	if (!isDigitCode(date.charCodeAt(0)) && hasOtherTimezone(FRONT_REGEX.exec(date)[0], fields, date)) {
-		kk.date = new Date(Number.NaN);
-		return true;
+	if (!isDigitCode(date.charCodeAt(0))) {
+		// "UTC, 5 July 2024 09:05": what is in front of the comma need not be a weekday
+		const fields = { ...read, month: read.month + 1, hour, minute, second, ms: 0, offset: null };
+		if (hasOtherTimezone(FRONT_REGEX.exec(date)[0], fields, date)) {
+			kk.date = new Date(Number.NaN);
+			return true;
+		}
 	}
 	kk.date = localFromFields(read.year, read.month, read.day, hour, minute, second, 0);
 	kk.detected_format = null;

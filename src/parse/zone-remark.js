@@ -100,9 +100,9 @@ const FRAME_REGEX =
 // The languages in which Intl writes the names between parentheses, by their words for "time". (None of these languages has names
 // without a capital letter or one of the other words)
 const NAMES = [
-	[['es', 'ca'], /^(?:hora(?:ri)?|horario|tiempo|temps) .*(?:[\p{Lu}]|central|oriental|occidental|británica|britànica|àrab|universal)/u],
+	[['es', 'ca'], /^(?:hora(?:ri)?|horario|tiempo|temps) .*(?:\p{Lu}|central|oriental|occidental|británica|britànica|àrab|universal)/u],
 	// (Catalan ones often begin with a capital letter)
-	[['ca', 'es'], /^(?:Hora(?:ri)?|Horario|Temps) .*(?:[\p{Lu}]|central|oriental|occidental|británica|britànica|àrab|universal)/u],
+	[['ca', 'es'], /^(?:Hora(?:ri)?|Horario|Temps) .*(?:\p{Lu}|central|oriental|occidental|británica|britànica|àrab|universal)/u],
 	[['hr'], /(?:^| )vrijeme(?: |$)/],
 	[['eu'], /(?:^| )ordu(?:a|tegia)?(?: |$)/],
 	[['uz'], / vaqti?(?: |$)/],
@@ -118,8 +118,20 @@ const MEETING_REGEX = /^(?:[Hh]ora de reuni[óo]n?|Hora de Reuni[óo]n)$/;
 const ENGLISH_REGEX = /^(?:US )?(\p{L}.*?)(?: local)? time(?: zone)?(?: \([^()]*\))?$/iu;
 const STANDARD_REGEX = /^(.+) standard$/i;
 const UNIVERSAL_REGEX = /^(?:(?:coordinated )?universal|greenwich mean)$/i;
-// "W. Europe Standard Time", "Russian Daylight Time": certainly a timezone, but Intl does not say which
-const UNKNOWN_SEASON_REGEX = /^(?!Local )(?:\p{Lu}[\p{L}.-]* )+(?:Standard|Daylight|Summer) Time$/u;
+// Certainly a timezone, but this engine does not know which: "W. Europe Standard Time", and names other versions of Intl have, like
+// "Hora estàndard del Centre d'Europa"
+const SEASON_REGEX = new RegExp(
+	[
+		'^(?!Local )(?:\\p{Lu}[\\p{L}.-]* )+(?:Standard|Daylight|Summer) Time$',
+		"^[Hh]ora (?:est[áà]ndard?|de verano|d'estiu) (?:de|d'|l').*\\p{Lu}",
+		'^\\p{Lu}.* (?:ordu estandarra|udako ordua)$',
+		'^\\p{Lu}.* (?:standart|yozgi|kunduzgi) vaqti$',
+		'^\\p{Lu}.* (?:стандарт|ёзги|кундузги) вақти$',
+		'^\\p{Lu}.* (?:стандарт|зуны) цаг$',
+		'^\\p{Lu}.* (?:стандартлӑ|ҫуллахи) вӑхӑчӗ$',
+	].join('|'),
+	'u',
+);
 // Cities or islands for the IANA database, but hardly meant as one. (And words that are no place: Intl need not be asked)
 const NO_PLACE_REGEX =
 	/^(?:local|start|end|arrival|departure|boarding|opening|closing|meeting|estimated|exact|server|system|center|christmas|easter|oral|reunion|wake)$/i;
@@ -234,7 +246,7 @@ function isEnglishNameHere(name, here, instant) {
 	if (id !== undefined && offsetAt(id, instant) === offsetAt(id, instant - HALF_YEAR_MS)) {
 		return areSame([id], here, instant);
 	}
-	return isNameHere('en', `${place} standard time`, here, instant) ?? (UNKNOWN_SEASON_REGEX.test(name) ? false : null);
+	return isNameHere('en', `${place} standard time`, here, instant) ?? (SEASON_REGEX.test(name) ? false : null);
 }
 
 function isHere(remark, isInFront, here, instant) {
@@ -253,11 +265,12 @@ function isHere(remark, isInFront, here, instant) {
 	const plain = name.replace(/^به | local(?= )/g, ''); // ("hora local de Colombia")
 	const city = timezoneOfCity(PLACE_REGEX.exec(plain)?.[1] ?? '');
 	if (city !== undefined) {
-		return areSame([city], here, instant);
+		// (some versions of Intl have the Catalan name of another island for Christmas Island)
+		return areSame([city], here, instant) || languages.some((language) => isNameOf(plain, language, here, instant));
 	}
 	const general = plain.replace(/ \([^()]*\)$/, ''); // ("hora de Europa oriental (Egipto)")
 	const isIn = (language) => isNameHere(language, plain, here, instant) ?? isNameHere(language, general, here, instant);
-	return languages.reduce((found, language) => found ?? isIn(language), null);
+	return languages.reduce((found, language) => found ?? isIn(language), null) ?? (SEASON_REGEX.test(plain) ? false : null);
 }
 
 /**

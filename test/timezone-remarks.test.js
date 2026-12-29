@@ -194,7 +194,15 @@ describe('the names Intl gives the timezones', () => {
 	});
 
 	test('certainly a timezone, but Intl does not say which', () => {
-		const names = ['W. Europe Standard Time', 'Russian Standard Time', 'Romance Daylight Time'];
+		const windows = ['W. Europe Standard Time', 'Russian Standard Time', 'Romance Daylight Time'];
+		// (one version of Intl writes the first, another one the second: a text can come from both)
+		const versions = [
+			'Hora estàndard del Centre d’Europa',
+			'Hora estàndard d’Europa central',
+			'hora estándar de África occidental',
+			'Gʻarbiy Afrika standart vaqti',
+		];
+		const names = [...windows, ...versions];
 		expect(inKathmandu(names)).toEqual(all(names, 'Invalid Date'));
 	});
 
@@ -572,6 +580,6 @@ describe('with the settings of kk-date', () => {
 				if (args[1]?.timeZoneName && args[1].timeZoneName !== 'longOffset') { throw new RangeError('Value ' + args[1].timeZoneName + ' out of range'); } return new target(...args); } });`,
 		);
 		const local = Date.UTC(2024, 0, 5, 8, 5);
-		expect(result).toEqual([local, local, local, 'Invalid Date', local, local]);
+		expect(result).toEqual([local, local, 'Invalid Date', 'Invalid Date', local, local]);
 	});
 });
