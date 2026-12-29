@@ -39,11 +39,14 @@ text, check this list.**
   `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
   year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning.
-- **A timezone between parentheses behind a time counts**, as `Intl` writes it in Uzbek: `'23 August 2024 10:30 (UTC)'` was 10:30 in the global
-  timezone. With the name of a timezone in words, `'(Turkey Standard Time)'`, the text throws, unless there is an offset as well.
+- **A timezone counts also where words are skipped**, between parentheses and in front of the date. All of these were read in the global
+  timezone. `'23 August 2024 10:30 (UTC)'` is UTC now. The others throw: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`,
+  `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish and similarly in eight other languages, and `'UTC 2024-08-23 10:30'`.
+  Nothing changes where the text is read in this timezone anyway, or has an offset as well.
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
-- `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`.
+- `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`, and one of 60 minutes and more also in front of
+  another one (`'+0060 +01:00'`).
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.
 - **`"Aug '24"` is August 2024** (was 24 August of this year). `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
   in Vietnamese, is 5 January (was 1 May).

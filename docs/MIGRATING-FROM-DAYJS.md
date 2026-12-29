@@ -295,8 +295,9 @@ If your application has stored instants that were calculated like this, they are
 the library. A test that compares both libraries shows such differences: check them with `Temporal`, Luxon or a calendar, not
 with Day.js.
 
-A time that occurs twice is the first one in kk-date (the second one in Day.js, in this example), and the option
-`disambiguation` changes that:
+A time that occurs twice is the first one in kk-date, and the option `disambiguation` changes that. In Day.js it depends on the
+day on which the program runs: the time below is the first one in summer and the second one in winter, because Day.js starts
+with the offset that New York has now.
 
 ```javascript
 const twice = '2024-11-03 01:30';
