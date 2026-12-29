@@ -1,5 +1,6 @@
 # Advanced Usage
 
+- [Dates without a Time: Ages, Passes, Loops](#dates-without-a-time-ages-passes-loops)
 - [Service Days of a Timetable](#service-days-of-a-timetable)
 - [Timezone of the User in a Server](#timezone-of-the-user-in-a-server)
 - [Checking Input](#checking-input)
@@ -8,6 +9,49 @@
 - [Coming from Other Libraries](#coming-from-other-libraries)
 
 > The results in the examples are those with the global timezone UTC (`kk_date.setTimezone('UTC')`).
+
+## Dates without a Time: Ages, Passes, Loops
+
+A date without a time is the first moment of that day. In Egypt, Lebanon, Chile and Cuba the clocks go forward at midnight, and one day a year
+begins at 01:00 there; so it was in Brazil, Iran and Jordan, and until 1964 in Turkey. What is calculated from such a day keeps 01:00, as in Luxon and
+Temporal, and compared with a day that begins at 00:00 it is an hour too late:
+
+```javascript
+kk_date.setTimezone('Africa/Cairo');
+const day = new kk_date('2026-04-20');
+const days = [];
+for (; day.isSameOrBefore('2026-04-30'); day.add(1, 'days')) {
+	days.push(day.format('DD'));
+}
+days.length;                                                   // 10 (on 24 April it became 01:00, and 30 April is missing)
+new kk_date('2026-04-20').diff_range('2026-04-30', 'days').length; // 11
+```
+
+- **The days between two dates**: `diff_range()`. **The first moment of the next day**: `endOf('days').add(1, 'milliseconds')`.
+- **Ages, and passes counted in days, months or years**: read both dates in UTC, where every day has a midnight.
+
+```javascript
+kk_date.setTimezone('America/Sao_Paulo');
+new kk_date('2008-10-19').diff('2026-10-19', 'years'); // 17 (born on a day that began at 01:00)
+
+function ageOn(birthday, date) {
+	return new kk_date(birthday, { timezone: 'UTC' }).diff(new kk_date(date, { timezone: 'UTC' }), 'years');
+}
+ageOn('2008-10-19', '2026-10-19'); // 18
+ageOn('2008-10-19', '2026-10-18'); // 17
+```
+
+- **A business day that ends at 04:00**: take the hour, not four hours less, which is another day after the clocks have changed.
+
+```javascript
+kk_date.setTimezone('Europe/London');
+function businessDay(instant) {
+	const date = new kk_date(instant);
+	return (date.get('hours') < 4 ? date.add(-1, 'days') : date).format('YYYY-MM-DD');
+}
+businessDay('2026-10-25T03:30:00Z'); // '2026-10-24' (03:30 in London)
+businessDay('2026-10-25T04:00:00Z'); // '2026-10-25'
+```
 
 ## Service Days of a Timetable
 

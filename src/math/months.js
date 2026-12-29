@@ -124,7 +124,12 @@ function monthDiff(aDate, bDate, timezone) {
 	}
 	const bMs = bDate.getTime();
 	const wholeMonthDiff = monthsBetween(a, b);
-	const anchor = monthAnchor(aDate, wholeMonthDiff, timezone);
+	let anchor = monthAnchor(aDate, wholeMonthDiff, timezone);
+	if (anchor !== bMs && Math.abs(anchor - bMs) < DAY_MS) {
+		// In the hour that occurs twice, both have to be on the same side of the change: 25 October 2026 has two midnights in the Azores, and
+		// is nine months after 25 January at the first of them, too
+		anchor = wallClockToInstant(timezone, toWallClock(timezone, anchor), offsetAt(timezone, bMs));
+	}
 	let adjust;
 	if (bMs - anchor < 0) {
 		const anchor2 = monthAnchor(aDate, wholeMonthDiff - 1, timezone);

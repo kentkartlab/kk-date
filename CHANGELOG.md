@@ -227,6 +227,8 @@ text, check this list.**
 - **Seconds with microseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was the
   next day. The digits behind the milliseconds are cut off now, as in a text.
 - A text with more than nine digits of a second that start with zeros was up to a second off (`'2024-08-23 10:30:15.012345678901 UTC'`).
+- `diff()` in months, quarters and years was one short when the later date was a day with two midnights (the Azores, Cuba) or in the hour that
+  occurs twice: from 25 January to 25 October 2026 it is 9 months.
 - The decimal results of `diff()` are the nearest numbers: 8.4 hours are 0.05 weeks, not 0.049999999999999996.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.

@@ -130,7 +130,8 @@ the ISO week, `weekOfYear`, is the token `W` whatever it says.
 
 **A day without a time** does not exist in kk-date: `new kk_date('2026-12-29')` is midnight in the global timezone, so in
 another timezone it can be the day before. For birthdays and holidays, keep the text or a `Temporal.PlainDate`, or read and
-print them in the same timezone.
+print them in the same timezone. For an age, read both dates in UTC (see
+[Advanced Usage](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops)).
 
 ## Using Both
 

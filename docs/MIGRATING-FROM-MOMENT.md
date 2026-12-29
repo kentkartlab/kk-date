@@ -268,6 +268,9 @@ moment.tz(noon, 'America/Santiago').startOf('day').format('YYYY-MM-DD HH:mm');  
 new kk_date(noon).tz('America/Santiago').startOf('days').format('YYYY-MM-DD HH:mm');        // '2024-09-08 01:00'
 ```
 
+  From such a day on, `add(1, 'days')` stays at 01:00, where `moment.tz()` goes back to 00:00. A loop over days with `isSameOrBefore()` can lose
+  its last one; how to avoid it is in [Advanced Usage](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
+
 - **`isDST()` after a country has kept its summer time** (Istanbul in December 2016) is `true` until the end of the year in
   Moment.js, and `false` in kk-date.
 

@@ -3,6 +3,7 @@ const { DateTime } = require('luxon');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const [[, Temporal]] = require('./helpers/temporal').implementations;
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -30,6 +31,54 @@ describe('diff()', () => {
 	test('weeks are supported (calendar days / 7)', () => {
 		expect(new kk_date('2024-03-03 00:00:00').diff(new kk_date('2024-03-17 00:00:00'), 'weeks')).toBe(2);
 		expect(new kk_date('2024-03-03 00:00:00').diff(new kk_date('2024-03-20 12:00:00'), 'weeks', true)).toBeCloseTo(2.5, 10);
+	});
+
+	// From 25 January to 25 October 2026 it was 8 months in the Azores: at midnight, the clocks go back to 23:00 there, so that the 25th has two
+	// midnights, the first of which is the date without a time
+	test('months and years count to a day with two midnights like to every other one', () => {
+		const wrong = [];
+		let count = 0;
+		for (const [zone, end] of [
+			['Atlantic/Azores', '2025-10-26'],
+			['Atlantic/Azores', '2026-10-25'],
+			['America/Havana', '2024-11-03'],
+			['Asia/Gaza', '2017-10-28'],
+			['Asia/Amman', '2020-10-30'],
+			['America/Scoresbysund', '2022-10-30'],
+		]) {
+			kk_date.config({ timezone: zone });
+			const [first, second] = ['earlier', 'later'].map((disambiguation) => new kk_date(end, { disambiguation }));
+			expect([zone, second.getTime() - first.getTime()]).toEqual([zone, 3600000]);
+			for (let months = 1; months <= 36; months++) {
+				const start = Temporal.PlainDate.from(end).subtract({ months });
+				if (start.day !== Temporal.PlainDate.from(end).day) {
+					continue; // (30 October minus eight months is 28 February)
+				}
+				const from = new kk_date(start.toString());
+				if (from.format('HH:mm') !== '00:00') {
+					continue; // (26 March 2023 has no midnight, and begins at 01:00)
+				}
+				count++;
+				const results = [
+					from.diff(first, 'months'),
+					first.diff(from, 'months'),
+					from.diff(second, 'months'),
+					from.diff(first, 'months', true),
+					from.diff(first, 'years'),
+				];
+				const expected = [months, -months, months, months, start.until(end, { largestUnit: 'years' }).years];
+				if (results.join() !== expected.join()) {
+					wrong.push([zone, start.toString(), results, expected]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(190);
+		// with a time of day that occurs twice
+		kk_date.config({ timezone: 'America/New_York' });
+		expect(new kk_date('2026-01-01 01:30').diff('2026-11-01 01:30', 'months')).toBe(10);
+		expect(new kk_date('2026-01-01 01:30').diff('2026-11-01T06:30:00Z', 'months', true)).toBe(10);
+		expect(new kk_date('2026-01-01 01:31').diff('2026-11-01 01:30', 'months')).toBe(9);
 	});
 
 	// 8.4 hours are 0.05 weeks, and were 0.049999999999999996: every division is rounded, and there were three
