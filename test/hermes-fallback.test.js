@@ -181,7 +181,7 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 			};
 			for (const [zone, offset] of [
 				['Europe/Istanbul', 6952],
-				['Asia/Manila', -57368], // (Manila had the date of Mexico until 1844)
+				['Pacific/Guam', -51660], // (Guam had the date of Mexico until 1844)
 				['America/Juneau', 54139], // (and Alaska that of Russia until 1867)
 			]) {
 				for (const instant of [
