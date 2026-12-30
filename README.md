@@ -127,10 +127,10 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **64ms** | 620ms | 404ms | 489ms | **6.3x faster** than Day.js |
-| **Time Operations** | **56ms** | 631ms | 254ms | 1369ms | **4.5x faster** than Day.js |
-| **Timezone Conversions** | **157ms** | 1272ms | 10421ms | 2913ms | **8.1x faster** than Moment.js |
-| **Complex Operations** | **90ms** | 1293ms | 648ms | 1560ms | **7.2x faster** than Day.js |
+| **Date Creation & Formatting** | **64ms** | 623ms | 419ms | 522ms | **6.5x faster** than Day.js |
+| **Time Operations** | **58ms** | 634ms | 257ms | 1399ms | **4.5x faster** than Day.js |
+| **Timezone Conversions** | **219ms** | 1394ms | 10727ms | 3158ms | **6.4x faster** than Moment.js |
+| **Complex Operations** | **110ms** | 1307ms | 674ms | 1656ms | **6.1x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
