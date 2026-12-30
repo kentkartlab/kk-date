@@ -107,6 +107,11 @@ describe('the name of a month that is two', () => {
 		['a weekday of Croatian', 'petak, 18. lis 2024.', '2024-10-18', '2024-10-18'],
 		['its shortest name, which is also one in Czech', 'po 18. lis 2024', '2024-10-18', INVALID], // (a Friday, and no Monday)
 		['no weekday', '18. lis 2024', '2024-10-18', '2024-10-18'],
+		// (and words or an order only the other language has)
+		['the Czech word in front of the time', '5. lis 2024 v 10:30', '2024-10-05', '2024-10-05'],
+		['that and a weekday of both', 'po 21. lis 2024 v 10:30', '2024-10-21', '2024-10-21'],
+		['that and a Croatian weekday', 'ponedjeljak 21. lis 2024 v 10:30', '2024-10-21', '2024-10-21'],
+		['that and a Czech weekday', 'pátek 15. lis 2024 v 10:30', '2024-11-15', '2024-11-15'],
 	])('with %s', (_, text, expected, strict) => {
 		expect([read(text, { locale: 'hr' }), read(text, { locale: 'hr', strict: true })]).toEqual([expected, strict]);
 	});
@@ -227,7 +232,8 @@ describe('an engine whose Intl lacks something', () => {
 
 		test('an error that passes is asked again, and one that stays is an error of the call', () => {
 			failWith('longGeneric', new RangeError('Internal error. Icu error.'), 1);
-			expect(load('../src/timezone/names').timezonesNamed('en', 'nepal time', 'UTC')).toEqual(['Asia/Katmandu']);
+			// (a name for summer and winter, which is only one of this style)
+			expect(load('../src/timezone/names').timezonesNamed('en', 'central european time', 'UTC')).toContain('Europe/Berlin');
 			failWith(undefined, new RangeError('Internal error. Icu error.'));
 			expect(() => load('../src/timezone/names').timezonesNamed('en', 'nepal time', 'UTC')).toThrow('Internal error');
 		});

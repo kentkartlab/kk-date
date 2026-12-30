@@ -38,10 +38,7 @@ function nearestStandardOffset(timezone, ms, offset, direction) {
 	const step = 30 * DAY_MS;
 	const start = (direction < 0 ? Math.floor(ms / step) : Math.ceil(ms / step)) * step;
 	for (let i = 0; i < 122; i++) {
-		const other = start + direction * i * step;
-		if (Math.abs(other) > MAX_DATE_MS) {
-			break;
-		}
+		const other = start + direction * i * step; // (behind the range of Date, the offset is that of its end)
 		const lower = zoneOffsetMs(timezone, other);
 		if (lower < offset && !isDaylightOffset(timezone, other, lower)) {
 			return lower;

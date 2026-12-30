@@ -209,7 +209,8 @@ function hasClockOfDate(timezone) {
 	}
 }
 
-const OFFSET_NAME_REGEX = /^([+-])(\d\d):?(\d\d)$/;
+// What Intl says for 'GMT'. All other names of offsets are made here (their sign can be wrong).
+const GMT_NAME = '+00:00';
 // The answer of Intl, which is not always system.timezone
 let intlName;
 
@@ -225,7 +226,7 @@ let intlName;
  */
 function readTimezone() {
 	intlName = Intl.DateTimeFormat().resolvedOptions().timeZone;
-	const name = isNameOfSystem(intlName) ? intlName : undefined;
+	const name = typeof intlName === 'string' && (intlName === GMT_NAME || !/^[+-]/.test(intlName)) && acceptsTimezone(intlName) ? intlName : undefined;
 	if (name !== undefined && hasClockOfDate(name)) {
 		return name;
 	}
@@ -233,26 +234,18 @@ function readTimezone() {
 	if (fixed !== undefined && hasClockOfDate(fixed)) {
 		return fixed;
 	}
-	return UTC_ZONE_NAMES.has(name) || OFFSET_NAME_REGEX.test(name) ? undefined : name;
-}
-
-function isNameOfSystem(name) {
-	const offset = OFFSET_NAME_REGEX.exec(name);
-	if (offset === null) {
-		return typeof name === 'string' && acceptsTimezone(name);
-	}
-	return (offset[1] === '-' ? -1 : 1) * (+offset[2] * 60 + +offset[3]) === -presentDate().getTimezoneOffset();
+	return UTC_ZONE_NAMES.has(name) || name === GMT_NAME ? undefined : name;
 }
 
 /**
  * The name of a timezone that always has the present offset of Date.
  *
- * @returns {string|undefined} undefined when the engine accepts none: the system then only is what Date says it is
+ * @returns {string|undefined} undefined when the engine accepts none
  */
 function fixedOffsetName() {
 	const minutes = -presentDate().getTimezoneOffset();
 	if (minutes === 0) {
-		return hasClockOfDate('UTC') ? 'UTC' : undefined;
+		return 'UTC';
 	}
 	const abs = Math.abs(minutes);
 	const hours = Math.floor(abs / 60);

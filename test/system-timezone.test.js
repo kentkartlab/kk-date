@@ -1088,6 +1088,8 @@ describe('a simulated engine', () => {
 		['-05:00', 'America/New_York', undefined], // (an offset is no name of a timezone with daylight saving time)
 		['-03:00', 'Etc/GMT+3', '-03:00'],
 		['+03:00', 'Etc/GMT+3', '-03:00'], // (as Intl says for "GMT+3")
+		['+00:00', 'UTC', '+00:00'], // (as Intl says for "GMT")
+		['+00:00', 'Europe/London', undefined],
 	])('Intl says %j, and Date has the clock of %s: getTimezone() is %j', (name, clock, expected) => {
 		for (const now of [IN_WINTER, AT]) {
 			device.now = now;
