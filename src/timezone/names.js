@@ -37,6 +37,7 @@ const OTHER_NAMES = [
 	['turkey time', ['Europe/Istanbul']],
 	['uk time', ['Europe/London']],
 ];
+const isOtherName = (name) => OTHER_NAMES.some(([other]) => other === name.toLowerCase());
 // Some timezones had other names: Almaty that of East Kazakhstan until 2024
 const YEARS = [2023, 2017, 2012, 2004, 1998, 1992];
 
@@ -208,4 +209,4 @@ function timezonesNamed(language, name, here) {
 	return table.known.get(name.toLowerCase());
 }
 
-module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed, hasNamesOf };
+module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName };

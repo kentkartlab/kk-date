@@ -1,4 +1,4 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
@@ -861,4 +861,44 @@ test('ids with a number in front of a date count like behind it', () => {
 	expect(read('EST5EDT 2024-08-23', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 7, 22, 22)); // (a day is one everywhere)
 	expect(read('Etc/GMT+99 2024-01-05 09:05')).toBe('Invalid Date');
 	expect(read('ABC5DEF 2024-01-05 09:05')).toBe('Invalid Date');
+});
+
+// "(UK time)" was only London's on the days of a winter: the name is none of Intl, and was compared with what Intl calls it today
+describe('the names of places do not depend on the day a text is read', () => {
+	const NAMES = [
+		['UK time', 'Europe/London'],
+		['United Kingdom time', 'Europe/London'],
+		['London time', 'Europe/London'],
+		['Turkey time', 'Europe/Istanbul'],
+		['Korea time', 'Asia/Seoul'],
+		['Egypt time', 'Africa/Cairo'],
+		['Chile time', 'America/Santiago'],
+		['New Zealand time', 'Pacific/Auckland'],
+		['Central European Time', 'Europe/Berlin'],
+		['Eastern Time', 'America/New_York'],
+		['hora de Madrid', 'Europe/Madrid'],
+	];
+	afterEach(() => jest.useRealTimers());
+
+	test.each(['2027-01-15', '2027-04-15', '2027-07-15', '2027-10-15', '2031-08-01'])('read on %s', (today) => {
+		jest.useFakeTimers({ now: Date.parse(`${today}T12:00:00Z`) });
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		const readOwn = (text, timezone) => {
+			try {
+				return new own(text, { timezone }).toISOString();
+			} catch (error) {
+				return error.message;
+			}
+		};
+		for (const day of ['2024-01-05', '2024-07-05']) {
+			const texts = NAMES.map(([name, timezone]) => [`${day} 09:05 (${name})`, timezone]);
+			const expected = texts.map(([text, timezone]) => [text, moment.tz(`${day} 09:05`, timezone).toISOString()]);
+			expect(texts.map(([text, timezone]) => [text, readOwn(text, timezone)])).toEqual(expected);
+			// (Nepal has a time of its own)
+			expect(texts.map(([text]) => [text, readOwn(text, 'Asia/Kathmandu')])).toEqual(texts.map(([text]) => [text, 'Invalid Date']));
+		}
+	});
 });

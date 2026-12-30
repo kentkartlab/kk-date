@@ -10,7 +10,7 @@ const { DAY_MS, MINUTE_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
 const { isValidDayName } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
-const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf } = require('../timezone/names');
+const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
 const { givenDisambiguation, timezoneOfParse, followInParse, noteTimezoneUsed } = require('./capture');
 
@@ -240,8 +240,8 @@ function isNameHere(language, name, here, instant) {
 	if ((ids.includes(here) && isAsToday(here, instant)) || isNameOf(name, language, here, instant)) {
 		return true;
 	}
-	// (Morocco has "Western European Standard Time" all year from 2027 on, and had another name before)
-	const named = ids.filter((id) => isNameOf(name, language, id, instant));
+	// (Morocco has "Western European Standard Time" all year from 2027 on, and had another name before. "UK time" is no name of Intl at any time)
+	const named = isOtherName(name) ? ids : ids.filter((id) => isNameOf(name, language, id, instant));
 	return named.length > 0 && areSame(named, here, instant);
 }
 
