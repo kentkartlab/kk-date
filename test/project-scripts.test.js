@@ -227,6 +227,112 @@ describe('scripts/coverage.js', () => {
 	});
 });
 
+describe('scripts/generate-daylight-exceptions.js', () => {
+	const TABLE = 'src/timezone/daylight-exceptions.js';
+	const ROW_REGEX = /'([a-z0-9_+/ -]+)',\s*'([-+][^']+)'/g;
+	const rowsOf = (text) => [...text.matchAll(ROW_REGEX)].map(([, names, periods]) => [names, periods]);
+	const { zones } = JSON.parse(readOf('test/fixtures/iana-periods.json'));
+
+	/** The periods of a timezone in the fixture, which has them up to 2027: [from in seconds, offset in seconds, whether it is daylight saving time]. */
+	function inDatabase(name) {
+		const { types, times } = zones.find(({ names }) => names.split(' ').includes(name));
+		let from = Date.UTC(1900, 0, 1) / 1000;
+		return times.split(' ').map((entry) => {
+			const [after, type] = entry.split(':');
+			from += Number.parseInt(after, 36);
+			return [from, types[type][0], types[type][2] === 1];
+		});
+	}
+
+	/** Those of New York up to 2037, as moment has them. */
+	function ofNewYork() {
+		const { untils, offsets, abbrs } = moment.tz.zone('America/New_York');
+		return offsets.map((minutes, i) => [i === 0 ? -3e9 : untils[i - 1] / 1000, -Math.round(minutes * 60), /^E[DWP]T$/.test(abbrs[i])]);
+	}
+
+	/** A compiled file (TZif, RFC 9636): an empty block with numbers of 32 bits, and one with 64. */
+	function writeCompiled(name, periods) {
+		const numbers = (size, list, put) => {
+			const bytes = Buffer.alloc(size * list.length);
+			for (const [i, value] of list.entries()) {
+				put(bytes, value, size * i);
+			}
+			return bytes;
+		};
+		const header = (times, types) =>
+			Buffer.concat([
+				Buffer.from('TZif2'.padEnd(20, '\0')),
+				numbers(4, [0, 0, 0, times, types, 0], (bytes, count, at) => bytes.writeUInt32BE(count, at)),
+			]);
+		const types = [...new Set(periods.map(([, ...type]) => JSON.stringify(type)))];
+		const content = [
+			header(0, 0),
+			header(periods.length, types.length),
+			numbers(8, periods, (bytes, [from], at) => bytes.writeBigInt64BE(BigInt(from), at)),
+			Buffer.from(periods.map(([, ...type]) => types.indexOf(JSON.stringify(type)))),
+			numbers(6, types.map(JSON.parse), (bytes, [offset, isDaylight], at) => {
+				bytes.writeInt32BE(offset, at);
+				bytes[at + 4] = isDaylight ? 1 : 0;
+			}),
+		];
+		fs.mkdirSync(path.join(project, 'zoneinfo', path.dirname(name)), { recursive: true });
+		write(`zoneinfo/${name}`, Buffer.concat(content));
+	}
+
+	beforeEach(() => {
+		for (const name of ['src', 'constants.js']) {
+			fs.cpSync(path.join(ROOT, name), path.join(project, name), { recursive: true });
+		}
+		writeCompiled('America/New_York', ofNewYork());
+		writeCompiled('Europe/Dublin', inDatabase('Europe/Dublin'));
+	});
+
+	test('writes the periods the offsets do not tell, and with --add keeps those of a timezone this engine does not know', () => {
+		const names = ['America/Argentina/Mendoza', 'Africa/Casablanca'];
+		for (const name of names) {
+			writeCompiled(name, inDatabase(name));
+		}
+		write(TABLE, "const ROWS = [\n\t['mars/olympus', '-1950-01-01T00:00/1951-01-01T00:00@1.5'],\n];\n");
+		const { status, stderr } = runScript('generate-daylight-exceptions.js', ['--add', path.join(project, 'zoneinfo')]);
+		expect([status, stderr]).toEqual([0, '']);
+
+		const expected = rowsOf(readOf(TABLE)).filter(([row]) => ['europe/dublin', ...names].some((name) => row.split(' ').includes(name.toLowerCase())));
+		const found = rowsOf(read(TABLE));
+		expect(found.map(([row]) => row)).toEqual(['africa/casablanca', 'america/argentina/mendoza', 'europe/dublin', 'mars/olympus']);
+		expect(found.pop()).toEqual(['mars/olympus', '-1950-01-01T00:00/1951-01-01T00:00@1.5']);
+		expect(found.map(([, periods]) => periods)).toEqual(expected.map(([, periods]) => periods));
+		// (Morocco: without an end)
+		expect(found[0][1]).toMatch(/ -2018-10-28T02:00\/@1$/);
+	}, 60000);
+
+	test.each([
+		[
+			'without the changes a rule tells ("slim")',
+			'fat',
+			() =>
+				writeCompiled(
+					'America/New_York',
+					ofNewYork().filter(([from]) => from < Date.UTC(2030, 11, 1) / 1000),
+				),
+		],
+		[
+			'with a negative daylight time in winter',
+			'rearguard',
+			() =>
+				writeCompiled(
+					'Europe/Dublin',
+					inDatabase('Europe/Dublin').map(([from, offset, isDaylight]) => [from, offset, from > 0 ? !isDaylight : isDaylight]),
+				),
+		],
+	])('stops at files %s, before it writes anything', (_, form, change) => {
+		const before = read(TABLE);
+		change();
+		const { status, stderr } = runScript('generate-daylight-exceptions.js', [path.join(project, 'zoneinfo')]);
+		expect([status, read(TABLE) === before]).toEqual([1, true]);
+		expect(stderr).toMatch(new RegExp(`Error: The files in .* are not .*"${form}"`));
+	});
+});
+
 describe('the scripts that are started by name', () => {
 	const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 	const started = (text) => [...text.matchAll(/\bnode ([\w./-]+\.js)/g)].map((match) => match[1]);

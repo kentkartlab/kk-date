@@ -5,7 +5,7 @@ const { shown } = require('../core/errors');
 const { presentDate, presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MAX_DATE_MS, MINUTE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
-const { getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling } = require('./offset');
+const { getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling, engineName } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
 const { daylightException } = require('./daylight-exceptions');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
@@ -48,24 +48,38 @@ function nearestStandardOffset(timezone, ms, offset, direction) {
 }
 
 // The standard time of the summers for which the offsets do not tell it: it began together with the daylight time, or the clocks were not one hour
-// ahead. (The column STDOFF of the IANA database: names in small letters, a day before and one behind, the offset)
+// ahead. (The column STDOFF of the IANA database: names in small letters, a time before and one behind, the offset. Another daylight time was
+// in force before two of them: these begin at the moment of the change)
 const STANDARD_OFFSETS = [
 	['america/argentina/buenos_aires america/buenos_aires america/argentina/rio_gallegos', [1999, 9, 1], [2000, 2, 10], -4 * HOUR_MS],
 	['america/indiana/marengo america/kentucky/louisville america/louisville', [1974, 0, 1], [1974, 10, 1], -6 * HOUR_MS],
 	['america/montevideo', [1923, 8, 1], [1924, 3, 10], -3.5 * HOUR_MS],
-	['america/montevideo', [1942, 11, 1], [1943, 2, 20], -3 * HOUR_MS],
+	['america/montevideo', [1942, 11, 14, 3], [1943, 2, 20], -3 * HOUR_MS],
 	['asia/qyzylorda', [1991, 2, 1], [1991, 9, 10], 4 * HOUR_MS],
 	['europe/moscow w-su', [1918, 4, 1], [1919, 6, 1], 2 * HOUR_MS + 31 * MINUTE_MS + 19000],
-	['europe/monaco europe/paris', [1944, 7, 1], [1945, 9, 1], 0],
+	['europe/monaco europe/paris', [1944, 7, 24, 22], [1945, 9, 1], 0],
 	['europe/samara', [1991, 2, 1], [1991, 9, 10], 2 * HOUR_MS],
 	['pacific/rarotonga', [1978, 10, 1], [1979, 2, 10], -10 * HOUR_MS],
 ].map(([names, from, until, offset]) => ({ names: names.split(' '), from: Date.UTC(...from), until: Date.UTC(...until), offset }));
 
+// timezone as it is spelt -> its rows of STANDARD_OFFSETS (bounded)
+const foundRows = new Map();
+
+function standardOffsetsOf(timezone) {
+	let rows = foundRows.get(timezone);
+	if (rows === undefined) {
+		const spellings = [timezone.toLowerCase(), engineName(timezone)];
+		rows = STANDARD_OFFSETS.filter(({ names }) => spellings.some((name) => names.includes(name)));
+		boundedSet(foundRows, timezone, rows, TIMEZONE_CACHE_LIMIT);
+	}
+	return rows;
+}
+
 function offsetsInDaylightTime(timezone, date, offset) {
 	const ms = date.getTime();
-	const known = STANDARD_OFFSETS.find(({ names, from, until }) => ms >= from && ms < until && names.includes(timezone.toLowerCase()));
-	if (known !== undefined) {
-		return { standardOffset: known.offset, daylightOffset: offset };
+	const listed = standardOffsetsOf(timezone).find(({ from, until }) => ms >= from && ms < until);
+	if (listed !== undefined) {
+		return { standardOffset: listed.offset, daylightOffset: offset };
 	}
 	// When there was another one before than there is behind it, the daylight time belongs to the higher one: Samoa was 11 hours behind UTC
 	// until it moved across the date line in the summer of 2011, and is 13 hours ahead since. (The clocks do not show one that began
@@ -77,18 +91,28 @@ function offsetsInDaylightTime(timezone, date, offset) {
 }
 
 function offsetsInStandardTime(timezone, date, offset) {
-	const year = wallYear(date, offset);
+	const year = wallClockAt(date.getTime(), offset).getUTCFullYear();
+	const isWarTime = isInWar(year);
+	// The daylight time of this standard time, and that of another one: Samoa had both in 2011, before and after it moved across the date line
 	let daylightOffset = offset;
+	let otherOffset = offset;
 	// On the first day of each month and in the last moment of the year. (A larger offset can also be a standard time: that before or
-	// after a change that stayed)
-	for (let month = 0; month <= 12; month++) {
-		const ms = month < 12 ? daysFromCivil(year, month, 1) * DAY_MS - offset : daysFromCivil(year + 1, 0, 1) * DAY_MS - offset - 1;
+	// after a change that stayed.) No year had its only daylight time inside a month but in the war: that of Vienna in 1945 lasted for
+	// ten days. So these years are looked at every six days
+	for (let step = 0; step <= (isWarTime ? 61 : 12); step++) {
+		const day = isWarTime ? daysFromCivil(year, 0, 1) + 6 * step : daysFromCivil(year, step, 1);
+		const ms = Math.min(day * DAY_MS, daysFromCivil(year + 1, 0, 1) * DAY_MS - 1) - offset;
 		const larger = zoneOffsetMs(timezone, ms);
 		if (larger > daylightOffset && isDaylightOffset(timezone, ms, larger)) {
-			daylightOffset = larger;
+			// (nearly every daylight time is one hour ahead of its standard time)
+			if (larger - offset === HOUR_MS || offsetsInDaylightTime(timezone, new Date(ms), larger).standardOffset === offset) {
+				daylightOffset = larger;
+			} else {
+				otherOffset = Math.max(otherOffset, larger);
+			}
 		}
 	}
-	return { standardOffset: offset, daylightOffset };
+	return { standardOffset: offset, daylightOffset: daylightOffset > offset ? daylightOffset : otherOffset };
 }
 
 /**
@@ -117,14 +141,21 @@ function offsetsInStandardTime(timezone, date, offset) {
  * @returns {boolean}
  */
 function isDaylightOffset(timezone, ms, offset) {
-	return daylightException(timezone, ms) ?? looksLikeDaylightOffset(timezone, ms, offset);
+	const known = daylightException(timezone, ms, offset);
+	// (Older data can have the offset of a daylight time as the standard time of all years: Node.js 22.0 for EET in 1941)
+	const isUsable = known === false || (known && offsetsInDaylightTime(timezone, new Date(ms), offset).standardOffset < offset);
+	return isUsable ? known : looksLikeDaylightOffset(timezone, ms, offset);
 }
 
+const isInWar = (year) => year >= 1939 && year <= 1946;
+// No place put its clocks forward before. (A larger offset is another standard time there, or its first one after the local mean time)
+const FIRST_DAYLIGHT_YEAR = 1900;
+
 function looksLikeDaylightOffset(timezone, ms, offset) {
-	const wall = new Date(ms + offset);
+	const wall = wallClockAt(ms, offset);
 	const year = wall.getUTCFullYear();
-	const isWarTime = year >= 1939 && year <= 1946;
-	if (!isWarTime && !isLargerOffset(timezone, wall, offset)) {
+	const isWarTime = isInWar(year);
+	if (year < FIRST_DAYLIGHT_YEAR || (!isWarTime && !isLargerOffset(timezone, wall, offset))) {
 		return false;
 	}
 	const january = 2 * year;
@@ -181,7 +212,8 @@ function offsetInMonth(timezone, wall, month0) {
 	return zoneOffsetMs(timezone, wallClockToInstant(timezone, sample.getTime()));
 }
 
-const wallYear = (date, offset) => new Date(date.getTime() + offset).getUTCFullYear();
+// The clock in the UTC fields of a Date. (In the last hours a Date can hold, the clocks in the east show a time behind them)
+const wallClockAt = (ms, offset) => new Date(Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, ms + offset)));
 
 // (at midnight UTC; day 31 of June is 1 July)
 const offsetOn = (timezone, year, month0, day) => zoneOffsetMs(timezone, daysFromCivil(year, month0, day) * DAY_MS);

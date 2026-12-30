@@ -460,9 +460,9 @@ describe('a time that lasted for years in the war is no daylight saving time, un
 	});
 });
 
-// It is one by the flag of the database alone. (In the data of today, a table has the standard time of all of them. Older data differ: "EET" had
-// no other offset in 1941 in Node.js 22.0)
-test('a daylight time without a lower offset near it has its own offset for the standard one', () => {
+// By the flag of the database it is one, but this engine knows no standard time for it: "EET" had the same offset in all years in Node.js 22.0.
+// (isDST was true then, with the same standardOffset and daylightOffset)
+test('a daylight time of the list is none for an engine that has no lower offset near it', () => {
 	jest.doMock('../src/timezone/daylight-exceptions', () => ({ daylightException: () => true }));
 	let own;
 	jest.isolateModules(() => {
@@ -470,7 +470,7 @@ test('a daylight time without a lower offset near it has its own offset for the 
 	});
 	jest.dontMock('../src/timezone/daylight-exceptions');
 	const info = own.getTimezoneInfo('Asia/Dubai', at('2024-07-15'));
-	expect(info).toMatchObject({ isDST: true, offset: 4 * HOUR, standardOffset: 4 * HOUR, daylightOffset: 4 * HOUR });
+	expect(info).toMatchObject({ isDST: false, offset: 4 * HOUR, standardOffset: 4 * HOUR, daylightOffset: 4 * HOUR });
 	expect(kk_date.getTimezoneInfo('Asia/Dubai', at('2024-07-15')).isDST).toBe(false);
 });
 

@@ -4,8 +4,9 @@
  *
  *   node scripts/generate-daylight-exceptions.js [--add] [<folder of compiled files>]     (/usr/share/zoneinfo, as macOS and Linux have it)
  *
- * The files have to be in the form "rearguard" (the one of macOS) or be read as such: summer is daylight time in Ireland and Namibia,
- * not a negative one in winter.
+ * The files have to be in the form "rearguard" (the one of macOS): summer is daylight time in Ireland and Namibia, not a negative one in winter.
+ * And they have to be "fat": with every change up to 2037, and not only a rule for the last ones. (Those of Linux are often neither: compile the
+ * source of the database with "zic -b fat")
  *
  * The rule sees the offsets of the engine, whose data can be older (process.versions.tz). With --add, the periods that are in the table stay
  * in it: run it with each version of Node.js that is in use, first without --add.
@@ -17,7 +18,8 @@ const isAdding = process.argv.includes('--add');
 const folder = process.argv.slice(2).find((argument) => argument !== '--add') ?? '/usr/share/zoneinfo';
 const HOUR = 3600;
 const FIRST = Date.UTC(1900, 0, 1) / 1000;
-// What is to come is left to the rule: the database only has the plans of today. So a period also ends here that has no end yet.
+// What is to come is left to the rule: the database only has the plans of today. So a period also ends here that has no end yet. But a
+// daylight time that has begun is looked at to its end: that of Cuba, from March 2026 to November 2027, is one in 2027 as well.
 const LAST = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1) / 1000;
 
 // The rule alone
@@ -29,14 +31,20 @@ const table = require.resolve(file);
 // name -> its exceptions
 const kept = new Map();
 if (isAdding) {
-	const toSeconds = (text) => (text === '' ? Number.NEGATIVE_INFINITY : Date.parse(`${text}Z`) / 1000);
+	const toSeconds = (text, otherwise) => (text === '' ? otherwise : Date.parse(`${text}Z`) / 1000);
 	for (const [, names, periods] of fs.readFileSync(file, 'utf8').matchAll(/'([a-z0-9_+/ -]+)',\s*'([-+][^']+)'/g)) {
 		for (const name of names.split(' ')) {
 			kept.set(
 				name,
 				periods.split(' ').map((period) => {
-					const [from, to] = period.slice(1).split('/').map(toSeconds);
-					return { from, to, isDaylight: period[0] === '+' };
+					const [times, hours] = period.slice(1).split('@');
+					const [from, to] = times.split('/');
+					return {
+						from: toSeconds(from, Number.NEGATIVE_INFINITY),
+						to: toSeconds(to, Number.POSITIVE_INFINITY),
+						isDaylight: period[0] === '+',
+						offset: Math.round(hours * HOUR),
+					};
 				}),
 			);
 		}
@@ -65,13 +73,26 @@ function readPeriods(file) {
 	return changes.map(([from, type], i) => ({ ...type, from, to: changes[i + 1]?.[0] ?? Number.POSITIVE_INFINITY }));
 }
 
+/** The flag the files have at an instant. */
+const isDaylightInFiles = (name, ms) => readPeriods(path.join(folder, name)).find(({ to }) => ms / 1000 < to).isDaylight;
+if (
+	![2024, 2036].every(
+		(year) => isDaylightInFiles('America/New_York', Date.UTC(year, 6, 1)) && !isDaylightInFiles('America/New_York', Date.UTC(year, 0, 1)),
+	)
+) {
+	throw new Error(`The files in ${folder} are not "fat"`);
+}
+if (isDaylightInFiles('Europe/Dublin', Date.UTC(2024, 0, 1))) {
+	throw new Error(`The files in ${folder} are not in the form "rearguard"`);
+}
+
 /**
  * The part of a period in which the engine has the offset of the database (it can know an older date of a change), when the rule has another
  * answer in one of its hours: it depends on the time of the day, too. Else null.
  */
 function exceptionIn(name, { from, to, isDaylight, offset }) {
 	const first = Math.max(from, FIRST);
-	const last = Math.min(to, LAST) - 1;
+	const last = to - 1;
 	const isKnown = (seconds) => zoneOffsetMs(name, seconds * 1000) === offset * 1000;
 	let isException = false;
 	let known_from = null;
@@ -106,26 +127,30 @@ function exceptionIn(name, { from, to, isDaylight, offset }) {
 	};
 	return {
 		isDaylight,
+		offset,
 		from: known_from === first ? from : edge(known_from, known_from - HOUR),
 		to: known_to === last ? to : edge(known_to, Math.min(known_to + HOUR, last)) + 1,
 	};
 }
 
-/** The exceptions among some periods, joined with those of the same flag between them. */
+/** The exceptions among some periods. Those of one offset are joined when the flag is the same between them. */
 function exceptionsOf(name, periods) {
 	const result = [];
-	let last = null; // the exception before, while no period with the other flag has followed
+	let isDaylight = null;
+	let last = new Map(); // offset -> the exception before, while no period with the other flag has followed
 	for (const period of periods) {
-		if (last !== null && last.isDaylight !== period.isDaylight) {
-			last = null;
+		if (isDaylight !== period.isDaylight) {
+			isDaylight = period.isDaylight;
+			last = new Map();
 		}
 		const exception = exceptionIn(name, period);
 		if (exception !== null) {
-			if (last === null) {
-				last = exception;
-				result.push(last);
+			const before = last.get(period.offset);
+			if (before === undefined) {
+				last.set(period.offset, exception);
+				result.push(exception);
 			} else {
-				last.to = exception.to;
+				before.to = exception.to;
 			}
 		}
 	}
@@ -135,9 +160,10 @@ function exceptionsOf(name, periods) {
 /** Two lists of exceptions of the same database as one. */
 function united(one, other) {
 	const result = [];
-	for (const exception of [...one, ...other].sort((a, b) => a.from - b.from || a.to - b.to)) {
-		const last = result[result.length - 1];
-		if (last !== undefined && exception.from <= last.to && exception.isDaylight === last.isDaylight) {
+	const inOrder = (a, b) => (a.from === b.from ? 0 : a.from - b.from) || (a.to === b.to ? 0 : a.to - b.to); // (infinite ones, too)
+	for (const exception of [...one, ...other].sort(inOrder)) {
+		const last = result.filter(({ offset, isDaylight }) => offset === exception.offset && isDaylight === exception.isDaylight).pop();
+		if (last !== undefined && exception.from <= last.to) {
 			last.to = Math.max(last.to, exception.to);
 		} else {
 			result.push({ ...exception });
@@ -147,7 +173,7 @@ function united(one, other) {
 }
 
 // Morocco has kept its summer time since then, and puts the clocks back for Ramadan. For the database that is either a daylight time
-// that ends for Ramadan, or a negative one in it: here it is neither
+// that ends for Ramadan, or a negative one in it: here it is neither. That is a definition, so it has no end: older data have plans up to 2087
 const MOROCCO = { names: ['Africa/Casablanca', 'Africa/El_Aaiun'], from: Date.UTC(2018, 9, 28, 2) / 1000 };
 const withoutDaylight = (periods) =>
 	periods.flatMap((period) => {
@@ -155,7 +181,8 @@ const withoutDaylight = (periods) =>
 		const before = from < MOROCCO.from ? [{ ...period, to: Math.min(to, MOROCCO.from) }] : [];
 		return to > MOROCCO.from ? [...before, { ...period, from: Math.max(from, MOROCCO.from), isDaylight: false }] : before;
 	});
-const same = (periods) => periods;
+const withoutEnd = (exceptions) =>
+	exceptions.map((exception) => (exception.from < MOROCCO.from ? exception : { ...exception, to: Number.POSITIVE_INFINITY }));
 
 // (local mean times end at a second)
 const toText = (seconds) => (Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString().slice(0, seconds % 60 === 0 ? 16 : 19) : '');
@@ -172,15 +199,28 @@ const names = fs
 		}
 	})
 	.sort();
-for (const name of names) {
-	const periods = (MOROCCO.names.includes(name) ? withoutDaylight : same)(readPeriods(path.join(folder, name)))
-		.filter(({ from }) => from < LAST)
-		.map((period) => ({ ...period, to: Math.min(period.to, LAST) }));
-	const exceptions = united(kept.get(name.toLowerCase()) ?? [], exceptionsOf(name, periods));
+const addRow = (name, exceptions) => {
 	if (exceptions.length > 0) {
-		const key = exceptions.map(({ from, to, isDaylight }) => `${isDaylight ? '+' : '-'}${toText(from)}/${toText(to)}`).join(' ');
-		rows.set(key, [...(rows.get(key) ?? []), name.toLowerCase()]);
+		// (four digits behind the point are less than a second)
+		const toEntry = ({ from, to, isDaylight, offset }) =>
+			`${isDaylight ? '+' : '-'}${toText(from)}/${toText(to)}@${Number((offset / HOUR).toFixed(4))}`;
+		const key = exceptions.map(toEntry).join(' ');
+		rows.set(key, [...(rows.get(key) ?? []), name.toLowerCase()].sort());
 	}
+};
+for (const name of names) {
+	const isMorocco = MOROCCO.names.includes(name);
+	const all = readPeriods(path.join(folder, name));
+	const periods = (isMorocco ? withoutDaylight(all) : all)
+		.filter(({ from }) => from < LAST)
+		.map((period) => (period.isDaylight && Number.isFinite(period.to) ? period : { ...period, to: Math.min(period.to, LAST) }));
+	const exceptions = exceptionsOf(name, periods);
+	addRow(name, united(kept.get(name.toLowerCase()) ?? [], isMorocco ? withoutEnd(exceptions) : exceptions));
+	kept.delete(name.toLowerCase());
+}
+// (those this engine does not know)
+for (const [name, exceptions] of kept) {
+	addRow(name, exceptions);
 }
 
 const version = [path.join(folder, '+VERSION'), path.join(folder, 'version')]
@@ -191,11 +231,16 @@ fs.writeFileSync(
 	`// The periods in which the flag "isdst" of the IANA time zone database cannot be concluded from the offsets (see isDaylightOffset() in info.js).
 // Generated by scripts/generate-daylight-exceptions.js from version ${version ?? 'unknown'} (public domain): do not edit.
 
-const { boundedSet } = require('../core/bounded-set');
+const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { engineName } = require('./offset');
 
-// The names of a place in lower case, and its periods in UTC: + daylight saving time, - none; from/to, without "from" from the beginning
+// The names of a place in lower case, and its periods in UTC: + daylight saving time, - none; from/to, without one of them from the beginning or
+// without an end; behind @ the hours ahead of UTC: an engine with other data can have another offset there, of which nothing is known
 const ROWS = [
-${[...rows].map(([key, list]) => `\t['${list.join(' ')}', '${key}'],`).join('\n')}
+${[...rows]
+	.sort(([, one], [, other]) => (one[0] < other[0] ? -1 : 1))
+	.map(([key, list]) => `\t['${list.join(' ')}', '${key}'],`)
+	.join('\n')}
 ];
 
 const toMs = (text) =>
@@ -203,37 +248,41 @@ const toMs = (text) =>
 
 // name -> its periods as they are above; made when it is asked for the first time
 let texts = null;
-// timezone as it is spelt -> [from, to, whether it is daylight saving time, from…] in ms, null when it has none (bounded)
+// timezone as it is spelt -> [from, to, whether it is daylight saving time, its offset, from…] in ms, null when it has none (bounded)
 const foundPeriods = new Map();
 
 function periodsOf(timezone) {
 	if (texts === null) {
 		texts = new Map(ROWS.flatMap(([names, periods]) => names.split(' ').map((name) => [name, periods])));
 	}
-	const periods = texts.get(timezone.toLowerCase()); // (Intl takes every spelling)
+	const periods = texts.get(timezone.toLowerCase()) ?? texts.get(engineName(timezone)); // (Intl takes every spelling, and other names)
 	if (periods === undefined) {
 		return null;
 	}
 	return periods.split(' ').flatMap((period) => {
-		const [from, to] = period.slice(1).split('/');
-		return [from === '' ? Number.NEGATIVE_INFINITY : toMs(from), toMs(to), period[0] === '+'];
+		const [times, hours] = period.slice(1).split('@');
+		const [from, to] = times.split('/');
+		const start = from === '' ? Number.NEGATIVE_INFINITY : toMs(from);
+		const end = to === '' ? Number.POSITIVE_INFINITY : toMs(to);
+		return [start, end, period[0] === '+', Math.round(hours * 3600) * 1000];
 	});
 }
 
 /**
  * @param {string} timezone - in any spelling
  * @param {number} ms
+ * @param {number} offset - the offset in force there
  * @returns {boolean|undefined} whether it is daylight saving time then; undefined where the rule finds it out
  */
-function daylightException(timezone, ms) {
+function daylightException(timezone, ms, offset) {
 	let periods = foundPeriods.get(timezone);
 	if (periods === undefined) {
 		periods = periodsOf(timezone);
-		boundedSet(foundPeriods, timezone, periods);
+		boundedSet(foundPeriods, timezone, periods, TIMEZONE_CACHE_LIMIT);
 	}
 	if (periods !== null) {
-		for (let i = 0; i < periods.length; i += 3) {
-			if (ms >= periods[i] && ms < periods[i + 1]) {
+		for (let i = 0; i < periods.length; i += 4) {
+			if (ms >= periods[i] && ms < periods[i + 1] && periods[i + 3] === offset) {
 				return periods[i + 2];
 			}
 		}

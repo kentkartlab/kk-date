@@ -194,6 +194,14 @@ function longOffsetFormatter(timezone) {
 }
 
 /**
+ * The name the engine has for a timezone, in small letters. Intl also takes short names the IANA database does not have: "NST" is "pacific/auckland".
+ *
+ * @param {string} timezone - valid, in any spelling
+ * @returns {string}
+ */
+const engineName = (timezone) => (longOffsetFormatter(timezone)?.resolvedOptions().timeZone ?? timezone).toLowerCase();
+
+/**
  * The offset in the parts of a date, for Hermes: "GMT" is a part of its own there, e.g. [timeZoneName: "GMT"], [literal: "+"],
  * [literal: "03"], [literal: ":"], [timeZoneName: "00"].
  *
@@ -446,6 +454,7 @@ module.exports = {
 	checkTimezone,
 	timezoneError,
 	firstSpelling,
+	engineName,
 	offsetAt,
 	isUtcZone,
 	systemOffsetAt,
