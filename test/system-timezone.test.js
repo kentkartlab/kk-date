@@ -998,10 +998,12 @@ describe('a simulated engine', () => {
 		expect(read()).toEqual([moment.tz(AT, 'Pacific/Kiritimati').format(FULL), 'Pacific/Kiritimati', 'Pacific/Kiritimati', 'America/New_York', null]);
 	});
 
-	// The local time of Date with one offset for all dates
+	const mock = (name, method) => jest.spyOn(Date.prototype, name).mockImplementation(method);
+
+	// The local time of Date with one offset for all dates, or one for each object
 	function simulateOffset(offset) {
-		const local = (date) => new Date(date.getTime() + offset);
-		const mock = (name, method) => jest.spyOn(Date.prototype, name).mockImplementation(method);
+		const offsetOf = typeof offset === 'function' ? offset : () => offset;
+		const local = (date) => new Date(date.getTime() + offsetOf(date));
 		for (const field of ['FullYear', 'Month', 'Date', 'Hours', 'Minutes']) {
 			mock(`get${field}`, function () {
 				return local(this)[`getUTC${field}`]();
@@ -1009,11 +1011,43 @@ describe('a simulated engine', () => {
 		}
 		for (const field of ['FullYear', 'Hours']) {
 			mock(`set${field}`, function (...values) {
-				return this.setTime(local(this)[`setUTC${field}`](...values) - offset);
+				return this.setTime(local(this)[`setUTC${field}`](...values) - offsetOf(this));
 			});
 		}
-		mock('getTimezoneOffset', () => -offset / 60000);
+		mock('getTimezoneOffset', function () {
+			return -offsetOf(this) / 60000;
+		});
 	}
+
+	// (with real timezones, in processes of their own: see "in Chrome, also the way back is noticed")
+	test('in Chrome, a Date that was read keeps its fields until it is set again', () => {
+		const { versions } = process;
+		Object.defineProperty(process, 'versions', { value: { ...versions, electron: '40.0.0' }, configurable: true });
+		try {
+			let offset = 3 * 3600000;
+			const { setTime } = Date.prototype;
+			const read = new WeakMap();
+			mock('setTime', function (ms) {
+				read.delete(this);
+				return setTime.call(this, ms);
+			});
+			simulateOffset((date) => {
+				read.set(date, read.get(date) ?? offset);
+				return read.get(date);
+			});
+			const { kk_date } = load('Etc/GMT-3');
+			const kept = new kk_date(AT);
+			const hourOfDate = () => kept.getDate().getHours();
+			expect(hourOfDate()).toBe(moment.utc(AT).utcOffset(180).hour());
+			expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(180).format(FULL), 'Etc/GMT-3']);
+			offset = -5 * 3600000;
+			device.zone = 'Etc/GMT+5';
+			expect(hourOfDate()).toBe(moment.utc(AT).utcOffset(180).hour()); // (the Date itself still has the old hour)
+			expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(-300).format(FULL), 'Etc/GMT+5']);
+		} finally {
+			Object.defineProperty(process, 'versions', { value: versions, configurable: true });
+		}
+	});
 
 	test('a day apart: from twelve hours ahead of UTC to twelve hours behind', () => {
 		// Every date has the same hour in both

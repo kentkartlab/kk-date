@@ -492,6 +492,7 @@ describe('prepare() on its own', () => {
 			['Cloudflare Workers, by a global of theirs', 'globalThis.WebSocketPair = class {};'],
 			['Deno', "globalThis.process = { env: {}, versions: { node: '24.15.0', uv: '1.43.0', deno: '2.8.3' } };"],
 			['Bun', "globalThis.process = { env: {}, versions: { node: '26.3.0', uv: '1.48.0', bun: '1.4.4' } };"],
+			['Node.js while it builds a startup snapshot', "process.execArgv.push('--build-snapshot');"],
 			['no timers', 'set(undefined);'],
 			['process.versions that cannot be read', "globalThis.process = { env: {}, get versions() { throw new Error('no access'); } };"],
 		])('not with %s', (_name, before) => {
