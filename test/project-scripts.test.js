@@ -218,7 +218,7 @@ describe('scripts/coverage.js', () => {
 			stdout: '',
 			stderr: 'Tests failed with the system timezone UTC.\n',
 		});
-		expect(read('runs')).toBe('America/New_York\nUTC\n');
+		expect(read('runs')).toBe('America/St_Johns\nUTC\n');
 		expect(fs.existsSync(path.join(project, 'coverage.json'))).toBe(false);
 		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
 	});

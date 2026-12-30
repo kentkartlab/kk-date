@@ -92,7 +92,14 @@ describe('the name of a month that is two', () => {
 			['rn', '2026-09-21'],
 		]) {
 			kk_date.config({ locale });
-			expect([locale, kk_date.isValid('2026 Nyakanga 21', 'YYYY MMMM DD', true)]).toEqual([locale, expected !== INVALID]);
+			// (the last two are formats of one's own)
+			const isValid = [
+				['2026 Nyakanga 21', 'YYYY MMMM DD'],
+				['Nyakanga 2026', 'MMMM YYYY'],
+				['21. Nyakanga 2026', 'DD. MMMM YYYY'],
+				['Nyakanga, 2026', 'MMMM, YYYY'],
+			].map(([text, format]) => kk_date.isValid(text, format, true));
+			expect([locale, ...isValid]).toEqual([locale, ...Array(4).fill(expected !== INVALID)]);
 			const found = (...args) => {
 				try {
 					return new kk_date(...args).format('YYYY-MM-DD');
