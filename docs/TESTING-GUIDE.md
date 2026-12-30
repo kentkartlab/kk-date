@@ -63,7 +63,7 @@ A test that passes whatever the code does hides errors.
 - The settings and caches of the library stay as the test before left them. A test that needs a library nobody has
   configured loads a copy of its own (`jest.isolateModules()`).
 - Names, offsets and the list of timezones are data of the engine and differ between versions of Node.js: ask `Intl` what to
-  expect.
+  expect (`test/helpers/offset-in-intl.js`). moment-timezone has data of its own, which are newer than those of Node.js 22.0.
 - `test/helpers/temporal.js` has the polyfill of Temporal, and the engine's own where there is one (Node.js 26).
 
 ## Contracts
@@ -73,9 +73,13 @@ Some files hold behavior in place that must not change by accident:
 - `test/format-parity.test.js` with `test/fixtures/format-parity.json`: the output of `format()`. New entries can be added;
   existing ones are only changed together with an intended change of the output. `scripts/generate-format-fixtures.js`
   overwrites the whole file.
+- `test/timezone-database.test.js` with `test/fixtures/iana-periods.json`: offset, `isDST`, `standardOffset` and `daylightOffset` of every
+  timezone at every change from 1900 to 2027. The fixture is made from the source of the IANA database, never with kk-date; its version
+  is in the file. An engine with other data is compared with its own offsets, and the test names or counts what is different.
 - `test/parse-behavior-lock.test.js`: how texts without a format are read.
 - `test/package-contents.test.js`: the files that are published are those the library loads.
 - `test/docs.test.js`: the documentation. Every ` ```javascript ` block in `README.md` and `docs/` is run, and a line that ends
   with a comment such as `// '2024-08-23'`, `// 2 (remark)` or `// throws 'Invalid Date'` has to give this value. Links, the
   completeness of the [API Reference](API-REFERENCE.md) and the tables of tokens and formats are checked, too. Code
-  that cannot run there goes in blocks named `js`.
+  that cannot run there goes in blocks named `js`. How many values each document has at least is in the test: a new document with examples needs a
+  number there.

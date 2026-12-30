@@ -85,7 +85,16 @@ test/                 see the Testing Guide
 - `src/locale/min-weekdays.js` (the names of `dd` that `Intl` does not have) is generated from CLDR by
   `scripts/generate-min-weekdays.js`. Run it again for a new version of CLDR.
 - `src/timezone/daylight-exceptions.js` is made from the IANA time zone database by `scripts/generate-daylight-exceptions.js`. Run it again when a
-  timezone has changed its rules, as its comment says.
+  timezone has changed its rules, as its comment says. The standard time of a few summers, which the offsets do not tell, is written by
+  hand from the column STDOFF of the database: `STANDARD_OFFSETS` in `src/timezone/info.js`. `test/timezone-database.test.js` compares
+  both with `test/fixtures/iana-periods.json`, which needs the periods of the new version as well. No script makes this file, as it must not depend on
+  kk-date:
+  1. Bring the source of the database into the form "rearguard" (`awk -v DATAFORM=rearguard -f ziguard.awk europe`, and so on: the files of the
+     continents, `etcetera` and `backward`).
+  2. Read its lines `Rule`, `Zone` and `Link` with a small program, by the rules in the manual of `zic`: for each name the periods from 1900 to 2027, with
+     their offset, the column STDOFF and whether they are daylight saving time. Write them as `format` in the fixture says.
+  3. Compile the same files with `zic -b fat`. The offsets and the flag of daylight saving time in them have to be those of your periods.
+  4. Format the file (`npx biome format --write test/fixtures/iana-periods.json`), and name in `OTHER_DATA` of the test what the engines do not know yet.
 - What `Intl` is asked for is kept, in a cache with a limit. `test/calculated-once.test.js` counts the calls.
 - A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`, and constants `LIKE_THIS`; names
