@@ -41,7 +41,7 @@ const {
 const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment } = require('./spellings');
+const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, withFullYear, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
 const { readWords, hourOfPeriod, withoutPeriod } = require('./word-order');
@@ -311,7 +311,7 @@ function parseLooseText(kk, text) {
  * @returns {boolean} whether there is another notation of the text (see spellings.js), which was read then
  */
 function parseOtherSpelling(kk, text) {
-	const other = otherSpelling(text) ?? withoutPeriod(text);
+	const other = otherSpelling(text) ?? withoutPeriod(text) ?? withFullYear(text);
 	if (other === null) {
 		return false;
 	}

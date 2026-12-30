@@ -308,7 +308,7 @@ declare class KkDate {
 
 	/**
 	 * Gets timezone information for this instant
-	 * @param timezone - IANA timezone identifier (optional; defaults to the instance/global timezone)
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' (optional; defaults to the instance/global timezone)
 	 * @throws Error('Failed to get timezone info for …') for a timezone the engine does not know
 	 */
 	getTimezoneInfo(timezone?: string | null): KkDate.TimezoneInfo;
@@ -841,7 +841,7 @@ declare namespace KkDate {
 
 	/**
 	 * Get timezone information
-	 * @param timezone - IANA timezone identifier
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
 	 * @param date - Date for which to get info (optional; defaults to now)
 	 * @throws Error('Failed to get timezone info for …') for a timezone the engine does not know
 	 */
@@ -888,7 +888,7 @@ declare namespace KkDate {
 
 	/**
 	 * Get timezone offset in milliseconds
-	 * @param timezone - IANA timezone identifier
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
 	 * @param date - Date for which to get offset (optional; defaults to now)
 	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
@@ -913,7 +913,7 @@ declare namespace KkDate {
 
 	/**
 	 * Set the user timezone: the default source zone of convertToTimezone() (nothing else uses it)
-	 * @param timezone - IANA timezone identifier
+	 * @param timezone - IANA timezone identifier, or an offset such as '+03:00' where the engine accepts it
 	 * @throws Error('Invalid timezone: …') for a timezone the engine does not know
 	 */
 	function setUserTimezone(timezone: string): void;

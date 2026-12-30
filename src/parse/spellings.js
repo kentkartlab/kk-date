@@ -5,6 +5,7 @@ const { isDigitCode } = require('../core/digits');
 const { isRealDate } = require('../calendar/fields');
 const { MERIDIEM_SRC } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
+const { fullYear } = require('./text-rules');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
 // (no timezone is further from UTC than 14 hours)
@@ -170,4 +171,18 @@ function withoutTimeWords(text) {
 	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
 }
 
-module.exports = { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment };
+// (readDateText() knows such a year behind a name that starts like the English one)
+const YEAR_WITH_APOSTROPHE_REGEX = /^([^\p{L}'’‘]*\p{L}[\p{L}\p{M}. ]*?) ?['’‘](\d\d)$/u;
+
+/**
+ * "Eki '24" and "15 Ağustos ’24" with the four digits of the year.
+ *
+ * @param {string} text
+ * @returns {string|null} null when there is no such year behind a word at the end
+ */
+function withFullYear(text) {
+	const match = text.length > MAX_LENGTH ? null : YEAR_WITH_APOSTROPHE_REGEX.exec(text);
+	return match === null ? null : `${match[1]} ${fullYear(+match[2])}`;
+}
+
+module.exports = { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, withFullYear, hasOffsetInComment };

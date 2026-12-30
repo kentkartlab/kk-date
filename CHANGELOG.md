@@ -67,7 +67,7 @@ text, check this list.**
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`, and one of 60 minutes and more also in front of
   another one (`'+0060 +01:00'`).
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.
-- **`"Aug '24"` is August 2024** (was 24 August of this year). `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
+- **`"Aug '24"` is August 2024** (was 24 August of this year), and `"Eki '24"` October 2024 in Turkish (was invalid). `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
   in Vietnamese, is 5 January (was 1 May).
 
 ### Changed: options that were silently ignored

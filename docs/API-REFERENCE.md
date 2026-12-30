@@ -186,7 +186,7 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A word is a month if it is the name of one in any language, or the first three or more letters of an English one
   (`'Sept 5, 2024'`).
 - A year has four digits, or two next to the day and the month in a text without other words (`'Version 1.2.10'` is none, nor is
-  `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `'Aug 24'` is 24 August. A weekday can be in
+  `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `"Eki '24"` October 2024, `'Aug 24'` is 24 August. A weekday can be in
   front (`'Fr 23.08.24'`), but one of a single letter, and one of two in front of slashes, only in the global language or in English:
   `'v. 1.2.10'` and `'PO 3/4/24'` are invalid.
 - Between three numbers there have to be the signs of a date: dashes, dots, slashes or spaces, and twice the same, unless a year of four digits

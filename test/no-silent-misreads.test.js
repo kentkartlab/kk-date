@@ -1149,6 +1149,48 @@ describe('texts that are no dates', () => {
 		}
 	});
 
+	// ("Mart '24" was read, because it starts like March, and "Nisan '24" was not)
+	test('such a year is that of four digits behind the names of all languages', () => {
+		const read = (text) => {
+			try {
+				return new kk_date(text).format('YYYY-MM-DD');
+			} catch (error) {
+				return error.message;
+			}
+		};
+		for (const [locale, text, expected] of [
+			['tr', "Eki '24", '2024-10-01'],
+			['tr', "Ekim'24", '2024-10-01'],
+			['tr', '15 Ekim ’24', '2024-10-15'],
+			['en', "Ağustos '99", '1999-08-01'],
+			['de', "15. März '24", '2024-03-15'],
+			['fr', "août '24", '2024-08-01'],
+			['en', "Summer '24", 'Invalid Date'],
+			['en', "Class of '24", 'Invalid Date'],
+			['en', "Est '24", 'Invalid Date'],
+			['tr', "Ekim '2024", 'Invalid Date'],
+			['tr', "Ekim '24 '25", 'Invalid Date'],
+		]) {
+			kk_date.config({ locale });
+			expect([text, read(text)]).toEqual([text, expected]);
+		}
+		let count = 0;
+		for (const locale of ['tr', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'pl', 'ru', 'el', 'sv', 'ko', 'ja', 'ar']) {
+			kk_date.config({ locale });
+			for (const month of ['long', 'short']) {
+				for (const day of ['', '15 ']) {
+					for (let m = 0; m < 12; m++) {
+						const name = new Intl.DateTimeFormat(locale, { month, timeZone: 'UTC' }).format(Date.UTC(2024, m, 15));
+						const expected = read(`${day}${name} 2024`);
+						count += expected === `2024-${pad(m + 1)}-${day === '' ? '01' : '15'}` ? 1 : 0;
+						expect([locale, `${day}${name} '24`, read(`${day}${name} '24`)]).toEqual([locale, `${day}${name} '24`, expected]);
+					}
+				}
+			}
+		}
+		expect(count).toBeGreaterThan(500);
+	});
+
 	test('the century of a year with two digits does not depend on the spelling of the month', () => {
 		for (const [text, expected] of [
 			['15 févr. 60', '1960-02-15'],
