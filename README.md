@@ -27,7 +27,7 @@ npm install kk-date
 
 Node.js 22 or later; TypeScript types are included. It is a CommonJS package: `import kk_date from 'kk-date'` works in
 Node.js and with a bundler, which browsers need. The JavaScript it is written in is that of Chrome and Edge 80, Firefox
-78 and Safari 14; it was last checked in Chromium 161, Firefox 162 and WebKit 27, the engine of Safari. A bundle has names in
+78 and Safari 14; it was last checked in Chromium 159, Firefox 162 and WebKit 27, the engine of Safari. A bundle has names in
 the letters of their languages: a page that is not in UTF-8 itself needs a server that says `charset=utf-8` for the script.
 
 ## Quick Start
