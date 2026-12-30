@@ -5,7 +5,8 @@
  * Usage: node scripts/coverage.js [--json <file>]
  *
  * kk-date takes other ways through its code in other timezones of the system: one with clock changes uses the local
- * time of Date, in UTC nothing has to be converted, and in Recife Date cannot be trusted. What a test of a way
+ * time of Date (in St. John's, they went across midnight until 2010), in UTC nothing has to be converted, and in Recife Date cannot be
+ * trusted. What a test of a way
  * covers in one of them, it may not in the others. The tests run in each of these timezones, and what they cover is added up.
  *
  * --json writes { tests, lines, branches, functions, statements } (percentages), for the badges in README.md.
@@ -17,7 +18,7 @@ const { spawnSync } = require('node:child_process');
 const { createCoverageMap } = require('istanbul-lib-coverage');
 
 const ROOT = path.resolve(__dirname, '..');
-const TIMEZONES = ['America/New_York', 'UTC', 'America/Recife'];
+const TIMEZONES = ['America/St_Johns', 'UTC', 'America/Recife'];
 const THRESHOLDS = { statements: 99, branches: 98.5, functions: 100, lines: 99 };
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-coverage-'));
