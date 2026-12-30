@@ -214,7 +214,7 @@ function hasOtherWords(front, hasSlashes = false) {
 }
 
 // (one sign, with spaces around it: "23.05.-2020" is before Christ)
-const DATE_SIGNS_REGEX = /^\s*[./-]?\s*'?$/;
+const DATE_SIGNS_REGEX = /^[./-]?\s*'?$/;
 const TIME_BETWEEN_REGEX = /\s\d{1,2}:.*/;
 
 /**
@@ -227,8 +227,10 @@ const TIME_BETWEEN_REGEX = /\s\d{1,2}:.*/;
  * @returns {boolean}
  */
 function areDateSigns(first, second, hasYearBehind) {
-	const areSigns = DATE_SIGNS_REGEX.test(first) && DATE_SIGNS_REGEX.test(second);
-	return areSigns && (hasYearBehind || first.trim() === second.trim().replace("'", ''));
+	// (trimmed first: a comment has become as many spaces, and the pattern would look at all of them from each)
+	const [one, other] = [first.trim(), second.trim()];
+	const areSigns = DATE_SIGNS_REGEX.test(one) && DATE_SIGNS_REGEX.test(other);
+	return areSigns && (hasYearBehind || one === other.replace("'", ''));
 }
 
 /**

@@ -65,6 +65,12 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['', ' 10:30 Uhr'],
 		['PM ', ' 2:30 23 August 2024'],
 		['5 jan 2024 (', ') mar'], // (a Tuesday or a month)
+		// (a comment becomes as many spaces)
+		['5 (', '); 5 2024'],
+		['1724407200 (', '); 05 06'],
+		['5 May (', ') 2024'],
+		['5 May 24 (', ') 10:30'],
+		['Fri (', ') 5 May 2024 10:30'],
 	];
 	const cpuTime = (run) => {
 		const start = process.cpuUsage();
@@ -85,7 +91,8 @@ describe('the time grows with the length of a text, not with its square', () => 
 				() => new kk_date(text, { strict: true }),
 				() => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
 			]) {
-				const time = cpuTime(read);
+				// (three are enough to know, as each of them can take minutes)
+				const time = slow.length < 3 ? cpuTime(read) : 0;
 				if (time > LIMIT_MS) {
 					slow.push([part, Math.round(time)]);
 				}
