@@ -1067,23 +1067,25 @@ describe('the words of a time behind a date of numbers', () => {
 
 	test('"at" as Intl writes it, in the languages of Europe, Indonesian and Vietnamese', () => {
 		const words = new Set();
-		const rows = LANGUAGES.map((language) => {
+		// (Intl of Node.js 22.0 writes a comma in some of them)
+		const rows = LANGUAGES.flatMap((language) => {
 			const options = { dateStyle: 'long', timeStyle: 'short', calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23', timeZone: 'UTC' };
 			const parts = new Intl.DateTimeFormat(language, options).formatToParts(DAY);
 			const between = parts[parts.findIndex(({ type }) => type === 'hour') - 1].value;
 			// ("г." and "р." belong to the year)
 			const word = between.replace(/^[\s.,]*(?:[гр]\.)?[\s,]*/u, '').trim();
-			expect(`${language} ${word}`).toMatch(/ \p{L}[\p{L} ]*\.?$/u);
 			words.add(word);
-			return [`${language}: 23.08.2024 ${word} 14:30`, word];
+			return word === '' ? [] : [[`${language}: 23.08.2024 ${word} 14:30`, word]];
 		});
+		expect(rows.length).toBeGreaterThan(20);
 		const EXPECTED = '2024-08-23 14:30:00';
 		expect(rows.map(([text, word]) => [text, ...readBoth(`23.08.2024 ${word} 14:30`)])).toEqual(rows.map(([text]) => [text, EXPECTED, EXPECTED]));
-		expect([...words]).toEqual(expect.arrayContaining(['um', 'à', 'às', 'a las', 'om', 'kl.', 'klo', 'στις', 'в', 'pukul', 'lúc']));
+		expect([...words]).toEqual(expect.arrayContaining(['um', 'à', 'às', 'om', 'kl.', 'klo', 'στις', 'в', 'pukul', 'lúc']));
 	});
 
 	test.each([
 		['Greek, at one', '23.08.2024 στη 1:30', '01:30:00'],
+		['Spanish', '23.08.2024 a las 14:30'],
 		['Spanish, at one', '23.08.2024 a la 1:30', '01:30:00'],
 		['Czech, in front of a two', '23.08.2024 ve 2:30', '02:30:00'],
 		['Slovak, in front of a four', '23.08.2024 vo 4:30', '04:30:00'],

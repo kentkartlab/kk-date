@@ -894,14 +894,17 @@ test('the formatters of the offsets of all timezones are kept until the next day
 		jest.isolateModules(() => {
 			own = require('../index');
 		});
-		const counts = [Date.UTC(2023, 1, 10, 10), Date.UTC(2023, 1, 20, 10), Date.UTC(2023, 7, 23, 10)].map((ms) => {
+		// (a day in winter and one in summer: Node.js 22.0 needs a second formatter for two timezones that have the time of UTC in summer)
+		const days = [Date.UTC(2023, 1, 10, 10), Date.UTC(2023, 7, 13, 10), Date.UTC(2023, 1, 20, 10), Date.UTC(2023, 7, 23, 10)];
+		const counts = days.map((ms) => {
 			created = 0;
 			const shown = names.map((timezone) => `${timezone} ${new own(ms).tz(timezone).format('HH:mm Z')}`);
 			expect(shown).toEqual(names.map((timezone) => `${timezone} ${moment.tz(ms, timezone).format('HH:mm Z')}`));
 			return created;
 		});
 		expect(counts[0]).toBeGreaterThanOrEqual(names.length); // (the counter works)
-		expect(counts.slice(1)).toEqual([0, 0]);
+		expect(counts[1]).toBeLessThan(10);
+		expect(counts.slice(2)).toEqual([0, 0]);
 	} finally {
 		Intl.DateTimeFormat = DateTimeFormat;
 	}
