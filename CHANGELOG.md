@@ -298,10 +298,10 @@ text, check this list.**
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
 - **Texts in other notations than the formats of kk-date take longer to read**, as more is checked: 5 to 15 % for `'Aug 23, 2024 2:30 PM'` and RFC 2822, a
   third for a date with slashes and AM or PM, for the name of a month with a 24-hour time (`'5 January 2024 10:30'`, 1.7 µs instead of 1.2) and
-  for `String(date)`. A remark between parentheses behind a time, which was skipped unread, takes 3 µs, and 15 when it is the name of a timezone. To
+  for `String(date)`. A remark between parentheses behind a time, which was skipped unread, takes 4 µs, and 17 when it is the name of a timezone. To
   refuse a text with the name of a month takes 20 to 200 µs instead of 4 to 17.
-- Loading kk-date takes 13 ms longer than before (45 ms instead of 32 on the same computer), as there is more to load: the
-  package has 191 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+- Loading kk-date takes 14 ms longer than before (45 ms instead of 31 on the same computer), as there is more to load: the
+  package has 199 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
