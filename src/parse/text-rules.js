@@ -28,7 +28,8 @@ const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(
 const SHORTEST_DATE_LENGTH = '1.1.24'.length;
 const DOT_AND_SPACE_REGEX = /^\.\s/;
 const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
-const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?$/u;
+// (with the time behind it: "15 august 2023 mar. 10:30")
+const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?( \d{1,2}:.*)?$/u;
 const YEAR_AT_END_REGEX = /\d{4}$/;
 const DAY_IN_FRONT_REGEX = /\d\D/;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
@@ -36,6 +37,8 @@ const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
 const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
 // "§ 1.2.10", "# 1.2.10", "№ 1.2.10"
 const NUMBER_SIGN_REGEX = /[#§№]/;
+// "㉓ August 2024", "½ August 2024", "Ⅷ August 2024": a number in signs that are no digits, which readDateText() skips
+const NUMBER_IN_FRONT_REGEX = /[\p{No}\p{Nl}]/u;
 // "10.10.10.10:53" is an address with its port
 const PORT_REGEX = /^\.\d{1,3}:/;
 // "10NOV05:03:49:19", "23/Aug/21:10:30:00": SAS writes the year in front of the first colon
@@ -52,8 +55,8 @@ const TWO_DAYS_REGEX = /[\p{L}\p{M}.],?\s+\d{1,2}\s*[-/.]\s*\d{2}(?!\d)/u;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
 const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
 const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
-// A second sign in front of a year is a minus: before Christ
-const MINUS_AND_YEAR_REGEX = /[./-]\s?-\d{4}(?!\d)/;
+// A second sign in front of a year is a minus: before Christ. (Not behind the period of an abbreviation: "Aug.-2024")
+const MINUS_AND_YEAR_REGEX = /(?:[/-]|(?:^|[^\p{L}])\.)\s?-\d{4}(?!\d)/u;
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
 const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
 const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
@@ -417,7 +420,7 @@ function withoutWeekday(text) {
 	// "3 mars mardi", "14-mar-2023, mar"
 	const last = LAST_WORD_REGEX.exec(text);
 	const isWeekday = last !== null && isDayNameInFront(last[2]) && (!isMonthName(last[2]) || isCompleteDate(last[1]));
-	return isWeekday ? last[1] : text;
+	return isWeekday ? `${last[1]}${last[3] ?? ''}` : text;
 }
 
 /**
@@ -650,7 +653,8 @@ function missingInText(text, read) {
 		return 'date'; // the year is between the month and the day ("Mart 1250.10") or the day and the month ("5-10 May")
 	}
 	if (isPart) {
-		return start > 0 && hasOtherWords(text.slice(0, start)) ? 'date' : missingInPart(text, read);
+		const front = text.slice(0, start);
+		return start > 0 && (NUMBER_IN_FRONT_REGEX.test(front) || hasOtherWords(front)) ? 'date' : missingInPart(text, read);
 	}
 	if (lengths[yearIndex] === 2) {
 		// Not a date: two days ("May 5-10"), a time ("August 10 : 30"), and an apostrophe in front of another number ("'24 Aug 23")

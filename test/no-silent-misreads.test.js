@@ -1281,6 +1281,13 @@ describe('texts that are no dates', () => {
 			'Jan Jan 2024',
 			'May 5 May 2024',
 			'15 May 2024 June',
+			'5 Jan Mar',
+			'5 Jan. Mar',
+			'5 Jan Mar.',
+			'1 Jul Mar',
+			'Jan 5 Mar',
+			'5 January March',
+			'5 Jan Mar 10:30',
 		]);
 		// "mar" is Tuesday in Spanish, French, Italian and Romanian. 5 March 2024 and 2 July 2024 were ones
 		expectRead([
@@ -1292,10 +1299,28 @@ describe('texts that are no dates', () => {
 			['Mar Jul 2 2024', '2024-07-02 00:00'],
 			['Sen Mar 4 2024', '2024-03-04 00:00'], // (Monday in Indonesian, and September in Azeri)
 			['Sen 4 Mar 2024', '2024-03-04 00:00'],
-			['mar, 2 jul', `${YEAR}-07-02 00:00`],
-			['Mar, Jul 2', `${YEAR}-07-02 00:00`],
+			['mar, 7 jul', `${YEAR}-07-07 00:00`],
+			['Mar, Jul 7', `${YEAR}-07-07 00:00`],
+			['15 august 2023 mar. 10:30', '2023-08-15 10:30'],
+			['15 august 2023, mar. 10:30', '2023-08-15 10:30'],
+			['15 august 2023 mar 10:30', '2023-08-15 10:30'],
 		]);
+		// (2 July of this year is a Thursday)
+		expect([read('mar, 2 jul'), read('mar, 2 jul', { strict: true })]).toEqual([`${YEAR}-07-02 00:00`, 'Invalid Date']);
 		expect(new kk_date('Mar, 2 Jul 2024 10:30:00 GMT').toISOString()).toBe('2024-07-02T10:30:00.000Z');
+	});
+
+	// "7 apr mar" has two months in English, and is a Tuesday in Italian
+	test.each([
+		['it', '7 apr mar', '04-07'],
+		['es', '7 jul mar', '07-07'],
+		['ro', '6 oct. mar.', '10-06'],
+	])('but in %s, "mar" behind a month without a year is a Tuesday: %s', (locale, text, expected) => {
+		kk_date.config({ locale: 'en' });
+		expect(rejected([text])).toEqual([text]);
+		kk_date.config({ locale });
+		expectRead([[text, `${YEAR}-${expected} 00:00`]]);
+		kk_date.config({ locale: 'en' });
 	});
 
 	test('an apostrophe marks a year', () => {

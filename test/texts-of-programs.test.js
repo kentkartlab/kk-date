@@ -42,9 +42,23 @@ describe('a comma behind the seconds', () => {
 			['23 Aug 10:30:00,1234', `${YEAR}-08-23T10:30:00.123Z`],
 			['23 Aug 10:30:00,20245', `${YEAR}-08-23T10:30:00.202Z`],
 			['2024-08-23 10:30:00,2024', '2024-08-23T10:30:00.202Z'],
+			// the name of a timezone or a part of the day behind it, as next to a T or a slash
+			['2024-08-23 10:30:00,123 UTC', '2024-08-23T10:30:00.123Z'],
+			['2024-08-23 10:30:00,123 GMT', '2024-08-23T10:30:00.123Z'],
+			['2024-08-23 10:30:00,123 (UTC)', '2024-08-23T10:30:00.123Z'],
+			['2024-08-23 10:30:00,123 EST', '2024-08-23T15:30:00.123Z'],
+			['2024-08-23 2:30:00,123 pm', '2024-08-23T14:30:00.123Z'],
+			['2024-08-23T10:30:00,123 UTC', '2024-08-23T10:30:00.123Z'],
+			['2024/08/23 10:30:00,123 UTC', '2024-08-23T10:30:00.123Z'],
 		];
 		expect(readAll(rows)).toEqual(rows);
 		expect(readStrict(rows)).toEqual(rows);
+	});
+
+	// (like in every notation of ISO 8601)
+	test('but does not make a day that does not exist another one', () => {
+		const texts = ['2024-02-30 10:30:00,123', '2024-02-30 10:30:00,123 UTC', '2024-02-30 2:30:00,123 pm', '2024-13-01 10:30:00,123 UTC'];
+		expect(texts.map((text) => read(text))).toEqual(texts.map(() => 'Invalid Date'));
 	});
 });
 

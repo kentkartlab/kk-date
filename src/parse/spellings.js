@@ -17,6 +17,9 @@ const TIME_SRC = '\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?';
 // "5 Jan 10:00:00,2021": four digits behind the comma are the year, if there is none in front of the time
 const isYearBehindTime = (digits, front) => /^(?:19|20)\d\d$/.test(digits) && !/\d{4}/.test(front);
 
+// "2024-02-30": with a comma behind the seconds, a day that does not exist is an error, like in every notation of ISO 8601
+const isNoDayOfIso = (text) => /^\d{4}-\d\d-\d\d/.test(text) && !isRealDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10));
+
 // Whether the name behind an offset, if there is one, is that of a timezone that has it: "+0200 CEST", "+0300 +03"
 function isSameOffset(zone, sign, hours, minutes) {
 	if (zone === undefined || zone === `${sign}${hours}${minutes}` || (minutes === '00' && zone === `${sign}${hours}`)) {
@@ -31,10 +34,13 @@ const UTC_TIME_REGEX = /^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2
 
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
 const SPELLINGS = [
-	// "23 Aug 2024 10:30:00,123" (log4j). (What starts like ISO 8601 has been read, unless there is no such day.)
+	// "2024:08:23 10:30:00": photos (Exif)
+	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
+	// "23 Aug 2024 10:30:00,123" (log4j), "2024-08-23 10:30:00,123 UTC"
 	[
-		/^((?!\d{4}-\d\d-\d\d)[^:]*\d:[0-5]\d:[0-5]\d),(\d+)(?![/.-]?\d)/,
-		(all, front, digits) => (isYearBehindTime(digits, front) || (isCompactDate(digits) && !/\d{4}/.test(front)) ? all : `${front}.${digits}`),
+		/^([^:]*\d:[0-5]\d:[0-5]\d),(\d+)(?![/.-]?\d)/,
+		(all, front, digits) =>
+			isYearBehindTime(digits, front) || (isCompactDate(digits) && !/\d{4}/.test(front)) || isNoDayOfIso(front) ? all : `${front}.${digits}`,
 	],
 	// "20240823 9:30", "2024-08-23 7:30:45.5 +00:00:00" (Rust): behind a date, one digit is enough
 	[/^(\d{8}|\d{4}-\d\d-\d\d) (?=\d:)/, '$1 0'],
@@ -57,8 +63,6 @@ const SPELLINGS = [
 	[/^(\d\d)([-/])([a-z]{3})\2(\d{4}|\d\d):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1$2$3$2$4 '],
 	// "10NOV05:03:49:19", "10NOV2005:03:49:19.123": SAS (DATETIME)
 	[/^(0?[1-9]|[12]\d|3[01])([a-z]{3})(\d{4}|\d\d):(?=\d\d:\d\d(?::\d\d(?:\.\d+)?)?$)/i, '$1 $2 $3 '],
-	// "2024:08:23 10:30:00": photos (Exif)
-	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
 	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). "20240823103000.123456": DICOM, HL7, and a time of MySQL as a number
 	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{6}[.,]\d+$)/, '$1T'],
 	// The same without seconds. ("202408231030-0012" is rather an order)
@@ -153,8 +157,8 @@ function withoutQuotes(text) {
 
 // "at" in front of a time, in the languages of Europe, in Turkish, Indonesian and Vietnamese, and what stands behind it
 const AT_SRC = `(?:${[
-	'at|@|um|om|à|às|alle ore|alle|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|o godz|godz|o|ob|v|ve|vo|u',
-	'у|в|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
+	'at|@|um|om|à|às|ás|alle ore|alle|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|o godz|godz|o|ob|v|ve|vo|u',
+	'у|в|во|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
 ].join('|')})\\.?`;
 const AT_REGEX = new RegExp(`^(.*?[\\d\\p{L}.]),? ${AT_SRC} (?=\\d{1,2}:[0-5]\\d)`, 'iu');
 const AT_AT_END_REGEX = new RegExp(`(?:^| )${AT_SRC}$`, 'iu');

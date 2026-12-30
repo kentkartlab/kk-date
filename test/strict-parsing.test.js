@@ -135,6 +135,26 @@ describe('strict: a weekday that is not that of the date is invalid', () => {
 		}
 	});
 
+	// "mar" is Tuesday in Spanish, Italian, French and Romanian, and March in many more languages
+	test('one that is the name of a month as well, next to the name or the number of the month', () => {
+		for (const [right, wrong] of [
+			['mar, 2 jul 2024', 'mar, 3 jul 2024'],
+			['2 jul 2024 mar', '3 jul 2024 mar'],
+			['mar. 2 juil. 2024', 'mar. 3 juil. 2024'],
+			['mar 13.08.2024', 'mar 14.08.2024'],
+			['Mar 2 Jan 2024', 'Mar 5 Jan 2024'],
+			['2 Jan Mar 2024', '5 Jan Mar 2024'],
+			['mar, 2 jul 2024 10:30', 'mar, 3 jul 2024 10:30'],
+			['mar 12 mar 2024', 'mar 14 mar 2024'],
+			['12 mars 2024 mar', '14 mars 2024 mar'],
+		]) {
+			expect(`${right} ${outcome(right, STRICT)}`).toBe(`${right} ${outcome(right)}`);
+			expect(outcome(right)).toMatch(/^2024-/);
+			expect(`${wrong} ${outcome(wrong, STRICT)}`).toBe(`${wrong} Invalid Date`);
+			expect(outcome(wrong)).toMatch(/^2024-/);
+		}
+	});
+
 	test('the weekday belongs to the date in the text, not to the displayed one', () => {
 		// 23:30 on Friday in New York is Saturday in Tokyo
 		kk_date.config({ timezone: 'Asia/Tokyo' });

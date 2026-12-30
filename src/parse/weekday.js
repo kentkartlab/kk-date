@@ -31,14 +31,21 @@ const FITS = 1;
 const DIFFERS = 2;
 
 /**
- * Whether a word is a weekday name that does not stand for a weekday. A word that can also be a month ("mar"), or the
- * right day in another language, does not count.
+ * @param {string} word - can end with a period
+ * @returns {number} 1-12, or 0 when it is no name of a month
+ */
+const monthNamed = (word) => getMonthNumber(word) || (word.endsWith('.') ? getMonthNumber(word.slice(0, -1)) : 0);
+
+/**
+ * Whether a word is a weekday name that does not stand for the weekday of a date. The name of its month ("mar"), and one that is the
+ * right day in another language, do not count.
  *
  * @param {string} word
  * @param {number} weekday - 0-6, Sunday = 0
+ * @param {number} month - 1-12, that of the date
  * @returns {number} UNKNOWN for a word that is no name at all
  */
-function compareWeekday(word, weekday) {
+function compareWeekday(word, weekday, month) {
 	if (DIGIT_REGEX.test(word) || TIME_WORDS.has(word.toLowerCase())) {
 		return FITS;
 	}
@@ -51,15 +58,16 @@ function compareWeekday(word, weekday) {
 		return FITS;
 	}
 	// (first the month: the short names are looked up in 250 languages, which takes a fifth of a second once)
-	if (getMonthNumber(word) !== 0 || (plain !== word && getMonthNumber(plain) !== 0)) {
-		return FITS;
+	const named = monthNamed(word);
+	if (named === month || (named !== 0 && !differs)) {
+		return FITS; // (but "mar" is a Tuesday next to another month)
 	}
 	if (isMinWeekday(plain, weekday)) {
 		return FITS; // "Pe" is Thursday for format('dd') in Turkish, and Friday in Finnish
 	}
 	if (!differs && plain.length <= MAX_NAME_LENGTH && INNER_PERIOD_REGEX.test(plain)) {
 		// "Mon.23.Aug." has no space between its words
-		return plain.split('.').some((part) => compareWeekday(part, weekday) === DIFFERS) ? DIFFERS : UNKNOWN;
+		return plain.split('.').some((part) => compareWeekday(part, weekday, month) === DIFFERS) ? DIFFERS : UNKNOWN;
 	}
 	return differs || isOwnMinWeekday(plain) ? DIFFERS : UNKNOWN;
 }
@@ -71,9 +79,10 @@ function compareWeekday(word, weekday) {
  *
  * @param {string} text
  * @param {number} weekday - 0-6
+ * @param {number} month - 1-12
  * @returns {string}
  */
-function withoutLabel(text, weekday) {
+function withoutLabel(text, weekday, month) {
 	const front = FRONT_REGEX.exec(text)?.[0];
 	if (front === undefined) {
 		return text;
@@ -87,7 +96,7 @@ function withoutLabel(text, weekday) {
 	}
 	const words = label.match(WORD_REGEX) ?? [];
 	const isLong = (word) => word.replace('.', '').length > 3;
-	const isOrdinary = (word) => compareWeekday(word, weekday) === UNKNOWN || (words.length > 1 && isLong(word) && weekdaysOfName(word) !== 0);
+	const isOrdinary = (word) => compareWeekday(word, weekday, month) === UNKNOWN || (words.length > 1 && isLong(word) && weekdaysOfName(word) !== 0);
 	if (!words.some(isOrdinary)) {
 		return `${label}${rest}`;
 	}
@@ -150,13 +159,15 @@ function namesWrongWeekday(source, year, month, day) {
 		return false;
 	}
 	const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
-	const isWrong = (word) => compareWeekday(word, weekday) === DIFFERS;
-	if (words.every((word) => compareWeekday(word, weekday) === FITS)) {
-		return false;
+	const isWrong = (word) => compareWeekday(word, weekday, month) === DIFFERS;
+	if (words.every((word) => compareWeekday(word, weekday, month) === FITS)) {
+		// ("mar 14 mar 2024" was a Thursday: only one of them is the month)
+		const months = words.filter((word) => monthNamed(word) === month);
+		return months.length > 1 && months.some((word) => compareWeekday(word, weekday, 0) === DIFFERS);
 	}
 	const names = irregularNamesIn(source, true);
 	if (names.length === 0) {
-		return (withoutLabel(source, weekday).match(WORD_REGEX) ?? []).some(isWrong);
+		return (withoutLabel(source, weekday, month).match(WORD_REGEX) ?? []).some(isWrong);
 	}
 	// The unknown word can be part of a name of several ("segunda-feira"), and so can the wrong one: "çərşənbə" is
 	// Wednesday in Azeri, "çərşənbə axşamı" Tuesday.

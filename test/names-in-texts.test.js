@@ -653,7 +653,8 @@ describe('weekdays as people and other libraries write them', () => {
 });
 
 // "listopada" is October in Croatian and November in Polish: what the text ends with does not decide
-test('a comma at the end does not make another month of a name', () => {
+// (some were refused with it, and in some a rare language had another month for the name: a list of dates has one behind each)
+test('a comma at the end does not change what a text is', () => {
 	const read = (text) => {
 		try {
 			return new kk_date(text).format('YYYY-MM');
@@ -667,14 +668,37 @@ test('a comma at the end does not make another month of a name', () => {
 		['hr', '2026-10'],
 	]) {
 		kk_date.config({ locale });
-		for (const text of ['8 listopad 2026', '8 listopada 2026']) {
-			expect(`${locale} ${text} ${read(text)}`).toBe(`${locale} ${text} ${expected}`);
-			expect([expected, 'Invalid Date']).toContain(read(`${text},`));
+		for (const text of ['8 listopad 2026', '8 listopada 2026', 'listopad 2026']) {
+			expect([locale, text, read(text), read(`${text},`)]).toEqual([locale, text, expected, expected]);
 		}
-		expect([expected, 'Invalid Date']).toContain(read('listopad 2026,'));
 	}
 	kk_date.config({ locale: 'en' });
-	expect([read('8 listopada 2026,'), read('8 listopad 2026,'), read('listopad 2026,')]).toEqual(Array(3).fill('Invalid Date'));
+	for (const [text, expected] of [
+		['8 listopad 2026', '2026-11'], // (two languages have it for November)
+		['8 listopada 2026', '2026-11'],
+		['23 août 2024', '2024-08'],
+		['ven. 23 août 2024', '2024-08'],
+		['ven 23 août 2024 10:30', '2024-08'],
+		['Cuma, 23 Ağu 2024', '2024-08'],
+		['Cum 23 Ağu 2024', '2024-08'],
+		['Fri 23 Aug 2024', '2024-08'],
+		['23.08.2024', '2024-08'],
+		['2024-08-23 10:30', '2024-08'],
+		['33 août 2024', 'Invalid Date'],
+		['Rendez-vous', 'Invalid Date'],
+	]) {
+		expect([text, read(text), read(`${text},`)]).toEqual([text, expected, expected]);
+	}
+	const thisYear = new Date().getFullYear();
+	expect([read('23 août,'), read('23 Ağustos,'), read('23 August,')]).toEqual(Array(3).fill(`${thisYear}-08`));
+});
+
+test('one comma: a text of many is refused, and at once', () => {
+	const start = process.cpuUsage();
+	for (const text of [','.repeat(90000), `23 août${','.repeat(90000)}`, `23 août${', '.repeat(45000)},`, '23 août 2024,,', '23 août 2024 ,']) {
+		expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
+	}
+	expect(process.cpuUsage(start).user / 1000).toBeLessThan(3000); // (0.2 s)
 });
 
 // parseStringInput() is called again for these: what the text in front of it was read with must not count

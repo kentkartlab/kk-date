@@ -206,15 +206,15 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'2024. 8. 23. 오후 2:30:05'` (what `toLocaleString('ko')` prints),
   `'PM 2:30 23 August 2024'` and `'오후 2:30'` are half past two in the afternoon.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
-- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below, and so are quotation marks and
-  brackets around a date with its year (`'"2024-08-23 10:30:15"'`, `'[23/Aug/2024:10:30:00 +0300]'`). A minus in front of a year
+- Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below, and so are a comma at the end
+  (`'ven. 23 août 2024,'`) and quotation marks and brackets around a date with its year (`'"2024-08-23 10:30:15"'`, `'[23/Aug/2024:10:30:00 +0300]'`). A minus in front of a year
   does stand for something: `'-2020-01-01'` is a date before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`,
   writes such years with a sign and six digits: `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
 - Other signs than those of ASCII are read like these when they mean the same: the full-width ones of Chinese and Japanese keyboards
   (`'２０２４/０８/２３'`), the quotation marks and hyphens of word processors (`'“2024-08-23”'`), and marks of direction, which nobody sees and
   Windows copies with a date. A numeric date with slashes and such marks between its numbers is invalid: `Intl` writes the day first in
   Arabic. The digits of other scripts are read next to the name of a month (`'٢٣ August 2024'`), but not in a date of numbers alone
-  (`'٢٠٢٤-٠٨-٢٣'`).
+  (`'٢٠٢٤-٠٨-٢٣'`). Numbers in signs that are no digits are none for a date: `'㉓ August 2024'` and `'½ August 2024'` are invalid.
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
   `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).
@@ -283,8 +283,9 @@ new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsuppo
 - `timezone` (string): the text is read in this timezone instead of the global one, and the instance is displayed
   in it. An instant stays the same.
 - `strict` (boolean, default `false`): the text has to name a date that exists, and a weekday in it has to be that
-  of the date. (A name that is another day or a month in a second language is no contradiction: `So` is Sunday in German
-  and Saturday in Czech. Nor is an abbreviation next to other words in front of the date: `'Son tarih: 2024-01-05'`, `'Due to 2024-01-05'`.)
+  of the date. (A name that is another day in a second language is no contradiction: `So` is Sunday in German and Saturday in Czech. Nor is
+  the name of the month, though `mar` is Tuesday in Spanish, and an abbreviation next to other words in front of the date:
+  `'Son tarih: 2024-01-05'`, `'Due to 2024-01-05'`.)
   An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
   `true` alone is short for `{ strict: true }`. The default can be changed with [`kk_date.config()`](#configoptions-1).
 - `disambiguation` (`'compatible'`, `'earlier'`, `'later'` or `'reject'`, default `'compatible'`): which instant a

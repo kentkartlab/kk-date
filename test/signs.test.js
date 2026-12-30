@@ -540,6 +540,31 @@ test('a sign that is no digit is no day behind the name of a month, and none of 
 	expect(read('August 23, 2024')).toBe('2024-08-23 00:00');
 });
 
+// "㉓ August 2024" was 1 August, and "㉓ Aug 24" the 24th of this year
+test('nor is it skipped in front of the name of a month', () => {
+	const texts = ['②', '㉓', '½', '²³', '❷', 'Ⅷ', '㈡', '②③', '㊿'].flatMap((sign) => [
+		`${sign} August 2024`,
+		`${sign} May 2024`,
+		`${sign}August 2024`,
+		`${sign} Aug 24`,
+		`${sign} Aug '24`,
+		`${sign} August 23`,
+		`${sign} August`,
+		`${sign} Ağustos 2024`,
+		`Friday, ${sign} August 2024`,
+		`10:30 ${sign} August 2024`,
+		`${sign} August 2024 10:30`,
+	]);
+	for (const strict of [false, true]) {
+		expect(texts.map((text) => [text, read(text, { strict })])).toEqual(texts.map((text) => [text, 'Invalid Date']));
+	}
+	// next to a whole date, it is its number in a list, and a bullet never is a day
+	for (const text of ['② 23 August 2024', '② 23.08.2024', '② 23.08.24', '② 2024-08-23', '• 23 August 2024']) {
+		expect([text, read(text)]).toEqual([text, '2024-08-23 00:00']);
+	}
+	expect([read('• August 2024'), read('→ August 2024')]).toEqual(['2024-08-01 00:00', '2024-08-01 00:00']);
+});
+
 // Intl of Node.js 22.22 (ICU 78.2) writes "PM 2:30" in Korean, and today's writes "2:30 PM" in Tamil: "오후 2:30 2024-08-23" was half past two in the
 // night there. What other programs have written does not change with the version of the engine
 test('the names of the parts of the day in Korean and Tamil are known without Intl', () => {

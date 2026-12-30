@@ -67,6 +67,9 @@ const CAN_HIDE_MONTH = new Set(['D MMMM YYYY', 'DD MMMM dddd']);
 const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
 // "15 January GMT" has no weekday
 const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
+// "ven. 23 août 2024,", from a list. (One: the text comes back for each of them)
+const COMMA_AT_END_REGEX = /[^\s,],$/;
+const withoutComma = (text) => (COMMA_AT_END_REGEX.test(text) ? text.slice(0, -1) : text);
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
@@ -109,7 +112,7 @@ function parseOtherText(kk, date, hasSpace) {
 			assignDate(kk, english, read);
 			return true;
 		}
-		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(date)));
+		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(withoutComma(date))));
 		return plain === date || parseStringInput(kk, plain);
 	}
 	return true;
