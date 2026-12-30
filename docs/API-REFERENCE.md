@@ -215,7 +215,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
   more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
   `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).
-- Another word can only be in front of a date with a day, a month and a year of four digits, not in it or behind it, and only when the
+- Another word can only be in front of a date with a day, a month and a year of four digits (three numbers need twice the same sign between
+  them: `'Ubuntu 10.04 2024'` is invalid), not in it or behind it, and only when the
   month is a number or has its English name, or one that starts like it: `'Tarih: 23.08.2024'` and `'Datum: 17 Juni 2024'` are read,
   `'Tarih: 23 Ağustos 2024'` is invalid. A
   weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the

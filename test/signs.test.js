@@ -123,6 +123,8 @@ describe('the part of the day in front of the time', () => {
 			['오후 2:30 PM 2024-08-23', '2024-08-23 14:30'],
 			['AM 12:15 PM 23.08.2024', INVALID],
 			['PM 2:30 AM 2024-08-23', INVALID],
+			['PM 2:30:15.5 AM 2024-08-23', INVALID],
+			['PM 2:30 2024-08-23 (10:30 AM)', '2024-08-23 14:30'], // (a comment says nothing)
 			['AM 2:30 PM 23 August 2024', INVALID],
 			['오전 2:30 PM 2024-08-23', INVALID],
 			['PM 12:15 am 8/23/2024', INVALID],

@@ -184,8 +184,8 @@ let otherPeriods = null;
 // The last words, as a list often has the same in every line
 const last = { words: '', language: '', hours: undefined };
 
-// "I am 12:15", but not "Fri am 12:15"
-const VERB_REGEX = /([\p{L}\p{M}]+)[.,:]?\s+am\s*$/u;
+// "I am 12:15", but not "Fri am 12:15". (Only looked for where a word starts, as the time would grow with the square of its length)
+const VERB_REGEX = /(?:^|[^\p{L}\p{M}])([\p{L}\p{M}]+)[.,:]?\s+am\s*$/u;
 
 // Whether a name is one of the words, not the end of an abbreviation ("م." in "غ.م."). One in ASCII has to be the last ("I am late 12:30")
 function isWordOf(text, name) {

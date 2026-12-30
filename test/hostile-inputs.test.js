@@ -47,7 +47,7 @@ describe('the time grows with the length of a text, not with its square', () => 
 	const LENGTH = 30000;
 	const LIMIT_MS = 1000;
 	const PARTS = [
-		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|1 : |1 - |5% |()|(a |1st ',
+		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|:10|1 : |1 - |5% |()|(a |1st ',
 		'10:30 |10:30 Uhr |5 at |at |pm |mar |mar 1 |GMT |foo, |2024 |2024-08-23 |2024-08-23T|Europe/|Europe/Berlin |GMT0 |EST5EDT |[Etc/GMT+5] ',
 	].flatMap((parts) => parts.split('|'));
 	const FRAMES = [
@@ -64,6 +64,8 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['20240823103000.', ''],
 		['', ' 10:30 Uhr'],
 		['PM ', ' 2:30 23 August 2024'],
+		['PM 2:30 23 August 2024 (', ')'],
+		['', ' am 2:30 23 August 2024'],
 		['5 jan 2024 (', ') mar'], // (a Tuesday or a month)
 		// (a comment becomes as many spaces)
 		['5 (', '); 5 2024'],

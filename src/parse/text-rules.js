@@ -16,6 +16,7 @@ const { month_numbers } = require('../../constants');
 // pattern runs in linear time.
 const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(]+)?)(\d{1,2})([\s.-]+)(\d{1,2})([\s.-]+)(\d{4}|\d{2})(?![\d:])/;
 const SHORTEST_DATE_LENGTH = '1.1.24'.length;
+const DOT_AND_SPACE_REGEX = /^\.\s/;
 const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
 const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?$/u;
 const YEAR_AT_END_REGEX = /\d{4}$/;
@@ -234,13 +235,42 @@ function areDateSigns(first, second, hasYearBehind) {
 }
 
 /**
+ * Whether there are two different signs between the numbers of a date, which no language writes: behind another word they can be anything,
+ * two days ("Ekim 5-11 2024"), a version ("Ubuntu 10.04 2024"). (But "5. 11 2024" only lacks a dot)
+ *
+ * @param {string} first
+ * @param {string} second
+ * @returns {boolean}
+ */
+const haveTwoSigns = (first, second) => first.trim() !== second.trim() && (second.trim() !== '' || !DOT_AND_SPACE_REGEX.test(first));
+
+/**
+ * @param {string} front - what is in front of a date
+ * @returns {boolean} whether there is more than a weekday, or it can be a month as well: "Mar" is Tuesday in Spanish, "Ara" Wednesday in Bambara
+ */
+const hasOtherWordsOrMonth = (front) => hasOtherWords(front, front.includes('/')) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
+
+/**
+ * The signs between the three numbers readDateText() has read.
+ *
+ * @param {string} text
+ * @param {DateText} read
+ * @returns {string[]}
+ */
+function signsBetween(text, { positions, lengths }) {
+	// (the time can be in front of the year: "1/5 09:05 2024")
+	return [0, 1].map((i) => text.slice(positions[i] + lengths[i], positions[i + 1]).replace(TIME_BETWEEN_REGEX, ' '));
+}
+
+/**
  * areDateSigns() for a text readDateText() has read.
  *
  * @param {string} text
  * @param {DateText} read - with three numbers and no month
  * @returns {boolean}
  */
-function haveDateSigns(text, { positions, lengths }) {
+function haveDateSigns(text, read) {
+	const { positions, lengths } = read;
 	const from = positions[0] + lengths[0];
 	const next = positions[1] + lengths[1];
 	const code = text.charCodeAt(from);
@@ -248,9 +278,7 @@ function haveDateSigns(text, { positions, lengths }) {
 	if (isUsual && positions[1] === from + 1 && positions[2] === next + 1) {
 		return true; // "8/23/2024"
 	}
-	// (the time can be in front of the year: "1/5 09:05 2024")
-	const between = (start, end) => text.slice(start, end).replace(TIME_BETWEEN_REGEX, ' ');
-	return areDateSigns(between(from, positions[1]), between(next, positions[2]), lengths[2] === 4);
+	return areDateSigns(...signsBetween(text, read), lengths[2] === 4);
 }
 
 const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padStart(4, '0')}`;
@@ -292,6 +320,9 @@ function dayFirstText(text) {
 		return null;
 	}
 	if (before !== '') {
+		if (haveTwoSigns(match[3], match[5]) && hasOtherWordsOrMonth(before)) {
+			return null;
+		}
 		const weekday = FIRST_WORD_REGEX.exec(source);
 		if (weekday !== null && isValidDayName(weekday[1])) {
 			// a weekday says nothing new, and in some languages it is a month in another one ("mar")
@@ -575,8 +606,12 @@ function missingInText(text, read) {
 		return null;
 	}
 	if (months === 0) {
+		const front = text.slice(0, start);
 		// (numbers between spaces need no other word to be something else: "Room 2024 5 6")
-		return THREE_NUMBERS_REGEX.test(text.slice(start)) && hasOtherWords(text.slice(0, start)) ? 'date' : null;
+		const isOther = THREE_NUMBERS_REGEX.test(text.slice(start))
+			? hasOtherWords(front)
+			: haveTwoSigns(...signsBetween(text, read)) && hasOtherWordsOrMonth(front);
+		return isOther ? 'date' : null;
 	}
 	// "mar" is also Tuesday in Spanish and other languages: "ene 2 mar 2024" is in January. (A front that is a weekday as
 	// well, like "Sen" in Indonesian, is tried as one after this.)

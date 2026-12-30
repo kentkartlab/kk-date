@@ -18,7 +18,7 @@ text, check this list.**
 - **The word behind a day and a month has to be a weekday**: `'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
-- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Eylül 10-15, 2026'` 15
+- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15
   October, `'mar 14.30'` (a Tuesday at half past two in Italian) 14 March 2030. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
@@ -48,8 +48,8 @@ text, check this list.**
   and other ones with dots are read (`'Fr 23.08.24'`), and those of the global language. Nor is a number with a comma in front of the month a day,
   when there is another word: `'Version 2, June 1991'` was 2 June.
 - **`'20 m2'` is an area**: it was 20 February, because that is `M2` in Rombo.
-- **Other words can only be in front of a complete date**, with a year of four digits: `'Tarih: 04.01.2024'` is read,
-  `'Version 1.2.10'` (was 1 February 2010), `'Due May 5'` and `'Since May 2024'` throw.
+- **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign: `'Tarih: 04.01.2024'` is read,
+  `'Version 1.2.10'` (was 1 February 2010), `'Ubuntu 10.04 2024'` (was 10 April), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
   year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning. The same in the digits
   and words of other languages: `'2:30 (오후)'`.

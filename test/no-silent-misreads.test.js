@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
+const { iso6391_languages } = require('../constants');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -999,6 +1000,95 @@ describe('texts that are no dates', () => {
 			'00, 4, 6',
 		]);
 		expect(new kk_date('mar 14 oct 27').format('YYYY-MM-DD')).toBe('2027-10-14'); // (Tuesday in Spanish)
+		// (they were 10 March 2012, 10 December 2024, 5 March 2010 and 5 November 2010)
+		expectRejected(['Mar 10-12', 'Mar 10-12 2024', '5-10 Mar', 'Mar 5-11 10', 'mar 5-11 2024 10:30']);
+	});
+
+	// "Mar" is also a Tuesday (French, Italian, Spanish), and "Ara", which is December in Turkish, a Sunday in Bambara: the two days were a day and
+	// the number of a month
+	test('two days next to the name of a month, in every common language', () => {
+		const names = new Set();
+		for (const language of Object.keys(iso6391_languages).filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
+			for (const month of ['long', 'short']) {
+				const formats = [{ month }, { month, day: 'numeric' }].map(
+					(options) => new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC', calendar: 'gregory' }),
+				);
+				for (let m = 0; m < 12; m++) {
+					for (const format of formats) {
+						const name = format.formatToParts(Date.UTC(2024, m, 15)).find(({ type }) => type === 'month').value;
+						names.add(name[0].toLocaleUpperCase(language) + name.slice(1));
+					}
+				}
+			}
+		}
+		for (const name of ['Mar', 'Ara', 'Aralık', 'March']) {
+			expect(names).toContain(name);
+		}
+		const words = [...names].filter((name) => /\p{L}/u.test(name));
+		expect(words.length).toBeGreaterThan(1000);
+		for (const locale of ['en', 'tr', 'es']) {
+			kk_date.config({ locale });
+			const forms = ['# 5-11 2024', '# 5 - 11 2024', '#. 5-11 2024', '5-11 # 2024', '# 5/11 2024', 'Fri # 5-11 2024 10:30'];
+			expectRejected(words.flatMap((name) => forms.map((form) => form.replace('#', name))));
+		}
+		// a whole date behind the weekday (5 November 2024 was a Tuesday)
+		expect(['mar 5-11-2024', 'mar 5.11.2024', 'mar. 5 11 2024'].map((text) => new kk_date(text).format('YYYY-MM-DD'))).toEqual(
+			Array(3).fill('2024-11-05'),
+		);
+	});
+
+	// (were 10 April 2024, 3 November 2024 and 11 May 2024: no language writes two different signs in one date)
+	test('two different signs behind another word', () => {
+		const words = ['Ubuntu', 'Version', 'Room', 'Tarih:', 'pages', 'Fatura Ekim', 'den'];
+		const dates = [
+			'10.04 2024',
+			'3-11 2024',
+			'3.11-2024',
+			'3-11.2024',
+			'3 11.2024',
+			'3 11-2024',
+			'5/11 2024',
+			'5/11-2024',
+			'5-11/2024',
+			'2024 5-6',
+			'2024-5 6',
+		];
+		expectRejected(words.flatMap((word) => dates.map((date) => `${word} ${date}`)));
+		// with nothing else than a weekday or a time in front of them, or with the same sign twice
+		for (const [text, expected] of [
+			['3-11 2024', '2024-11-03'],
+			['3.11 2024', '2024-11-03'],
+			['Sunday 3.11 2024', '2024-11-03'],
+			['Pazar, 3-11 2024', '2024-11-03'],
+			['10:30 3.11 2024', '2024-11-03'],
+			['Tarih: 3.11.2024', '2024-11-03'],
+			['Tarih: 3-11-2024', '2024-11-03'],
+			['Tarih: 3. 11. 2024', '2024-11-03'],
+			['Tarih: 3 - 11 - 2024', '2024-11-03'],
+			['dne 3. 11 2024', '2024-11-03'], // (only a dot is missing)
+			['Date: 11/3/2024', '2024-11-03'],
+			['Date: 11/3/2024 10:30', '2024-11-03'],
+		]) {
+			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	// (were 14 March 2030, 10 August 2030 and 5 January 2014)
+	test('a time behind the day of a month is no year', () => {
+		expectRejected(['mar 14.30', 'March 14.30', 'August 10 : 30', '5 January : 14', 'January 5 : 14', 'August 10 :30', 'August 10: 30']);
+	});
+
+	test('a year with an apostrophe, however the program that wrote it has turned it', () => {
+		for (const apostrophe of ["'", '’', '‘']) {
+			for (const [text, expected] of [
+				[`Aug ${apostrophe}24`, '2024-08-01'],
+				[`August ${apostrophe}24`, '2024-08-01'],
+				[`23 Aug ${apostrophe}24`, '2024-08-23'],
+				[`Aug 23, ${apostrophe}24`, '2024-08-23'],
+			]) {
+				expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
+			}
+		}
 	});
 
 	test('the century of a year with two digits does not depend on the spelling of the month', () => {
@@ -1285,6 +1375,12 @@ test('a number no timezone has as its offset is none, also without strict', () =
 	// the local time of Manila until 1844, and that of Metlakatla, were further from UTC than any other since
 	expect(read('1844-12-30 10:30:00 -15:56')).toBe('1844-12-31T02:26:00.000Z');
 	expect(read('1844-12-30 10:30:00 +15:13')).toBe('1844-12-29T19:17:00.000Z');
+	// (no local time since 1900 was as far)
+	expect(['1899-12-31 10:30 +15:00', '1900-01-01 10:30 +15:00', '1900-01-01 10:30 +14:00'].map(read)).toEqual([
+		'1899-12-30T19:30:00.000Z',
+		'Invalid Date',
+		'1899-12-31T20:30:00.000Z',
+	]);
 });
 
 describe('a time behind a date', () => {
