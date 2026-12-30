@@ -82,6 +82,17 @@ describe('the names of all timezones', () => {
 		expect(second).toBe(0);
 	});
 
+	test('what Intl does not take is no other spelling', () => {
+		expect(kk_date.checkTimezone('Asia/Kolkata')).toBe(true);
+		expect(kk_date.checkTimezone('ASIA/kolkata')).toBe(true);
+		// (the Kelvin sign, and the two letters i of Turkish)
+		for (const name of ['Asia/\u212aolkata', 'As\u0131a/Kolkata', 'AS\u0130A/KOLKATA', 'Asia/Kolkata ', 'Asia/Ko\u00adlkata']) {
+			expect(() => new Intl.DateTimeFormat('en', { timeZone: name })).toThrow(RangeError);
+			expect(() => kk_date.checkTimezone(name)).toThrow('Invalid timezone');
+			expect(() => new kk_date('2024-08-23').tz(name)).toThrow('Invalid timezone');
+		}
+	});
+
 	// A server that takes the timezone of its visitors: V8 does not see the memory of a formatter, and the process grew until it was ended
 	test('in another spelling they need nothing new', () => {
 		const [first, others, texts] = counted(

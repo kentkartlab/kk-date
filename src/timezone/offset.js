@@ -351,7 +351,9 @@ function checkTimezone(timezone) {
 		}
 		const id = timezone.toLowerCase();
 		// Test if timezone is valid by trying to format a date (and use the text: tools leave out a call whose result nobody needs)
-		const text = firstSpellings.has(id) ? timezone : new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
+		// (the Kelvin sign is a k in small letters, but not for Intl)
+		const isKnown = firstSpellings.has(id) && !timezone.includes('\u212a');
+		const text = isKnown ? timezone : new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
 		if (!firstSpellings.has(id)) {
 			firstSpellings.set(id, timezone);
 		}
