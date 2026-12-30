@@ -51,7 +51,7 @@ This finds the calls to look at:
 
 ```bash
 grep -rnE "DateTime\.|Interval\.|Duration\.|Settings\." src
-grep -rnE "\.(diff|diffNow|set|startOf|endOf|hasSame|equals|plus|minus|toFormat|toISO|toJSON|toSQL|toString|toLocaleString|toRelative|setZone|setLocale|toUTC|toLocal)\b" src
+grep -rnE "\.(diff|diffNow|set|startOf|endOf|hasSame|equals|plus|minus|toFormat|toISO|toISODate|toJSON|toSQL|toMillis|toSeconds|toJSDate|toString|toLocaleString|toRelative|setZone|setLocale|toUTC|toLocal)\b" src
 grep -rnE "\.(year|quarter|month|day|hour|minute|second|millisecond|weekday|weekNumber|ordinal|daysInMonth|offset|zoneName|isInDST|isValid)\b" src
 ```
 
@@ -169,6 +169,9 @@ new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format(
 | `DateTime.fromFormat('23.08.2024', 'dd.MM.yyyy')` | `new kk_date('23.08.2024', 'DD.MM.YYYY', { strict: true })` |
 | `DateTime.fromFormat('23.08.2024', 'dd.MM.yyyy').isValid` | `kk_date.isValid('23.08.2024', 'DD.MM.YYYY', true)` |
 | `DateTime.fromMillis(ms)` | `new kk_date(new Date(ms))` |
+| `DateTime.fromRFC2822('Fri, 23 Aug 2024 10:30:00 +0300')` | `new kk_date('Fri, 23 Aug 2024 10:30:00 +0300')` |
+| `DateTime.fromHTTP('Fri, 23 Aug 2024 10:30:00 GMT')` | `new kk_date('Fri, 23 Aug 2024 10:30:00 GMT')` |
+| `DateTime.fromSQL('2024-08-23 10:30:00')` | `new kk_date('2024-08-23 10:30:00')` |
 | `DateTime.fromSeconds(seconds)` | `new kk_date(new Date(seconds * 1000))` |
 | `DateTime.fromJSDate(new Date(ms))` | `new kk_date(new Date(ms))` |
 | `DateTime.local(year, month, day)` | `` new kk_date(`${year}-${month}-${day}`, { strict: true }) `` |
@@ -210,11 +213,17 @@ new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format(
 | `date.toSeconds()` | `date.getTime() / 1000` |
 | `date.toJSDate()` | `date.getDate()` |
 | `date.toLocaleString(DateTime.DATE_FULL)` | `date.toLocaleDateString({ dateStyle: 'long' })` |
+| `date.toLocaleString(DateTime.TIME_SIMPLE)` | `date.toLocaleString({ hour: 'numeric', minute: 'numeric' })` |
+| `date.toLocaleString({ month: 'long', day: 'numeric' })` | `date.toLocaleString({ month: 'long', day: 'numeric' })` |
+| `date.toSQL({ includeOffset: false })` | `date.format('YYYY-MM-DD HH:mm:ss.SSS')` |
+| `date.weekdayShort` | `date.format('ddd')` |
+| `date.daysInYear` | `Number(date.endOf('years').format('DDD'))` |
 | `Duration.fromObject({ minutes: 90 }).as('hours')` | `kk_date.duration(90, 'minutes').asHours()` |
 | `DateTime.isDateTime(date)` | `date instanceof kk_date` |
 
-- Several units at once are added and set from the largest to the smallest, whatever their order in the object: write the
-  chain that way, years and months together as months.
+- Several units at once are added from the largest to the smallest, whatever their order in the object: write the chain that way, years and months
+  together as months. `set()` with a time of day and a day: the time first, then the year, the month and the day. (In Greenland an hour before
+  midnight is skipped once a year: the day alone would be the next one then.)
 - `date.toISO()` is `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')`. Only in UTC, Luxon writes `Z` instead of `+00:00`;
   `toISOString()` does, too.
 - `date.diff(other, ['months', 'days'])` is a `diff()` for the months, and one from there for the days:
@@ -296,7 +305,8 @@ that is skipped moves forward. What differs:
 
 - **A time that occurs twice**, as `2024-11-03 01:30` in New York, is the first one in kk-date, or what the option
   `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the
-  program runs.
+  program runs. A loop that makes the next time out of the clock of the last one comes back to the first of the two for ever: when the result is
+  not behind the start, make it again with `disambiguation: 'later'`.
 - **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
   takes that of `date` for both.
 - **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until
@@ -328,8 +338,8 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 ## One File at a Time
 
-kk-date takes the objects of Luxon wherever it wants a date, with the same instant; the timezone is given with `tz()`. To
-Luxon, give a `Date`:
+kk-date takes the objects of Luxon wherever it wants a date, with the same instant; the timezone is given with `tz()`,
+the language with `config({ locale: old.locale })`. To Luxon, give a `Date`:
 
 ```javascript
 const { DateTime } = require('luxon');

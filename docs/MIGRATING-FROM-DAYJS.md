@@ -57,7 +57,7 @@ This finds the calls to look at. The first line is for those that can change the
 
 ```bash
 grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toString|days|weeks|week|tz)\(" src
-grep -rnE "\.(subtract|toDate|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|local)\(" src
+grep -rnE "\.(add|subtract|toDate|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|utcOffset|local)\(" src
 grep -rnE "dayjs(\.\w+)*\(|dayjs/plugin" src
 ```
 
@@ -88,7 +88,7 @@ None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250,
 In words:
 
 - **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus
-  in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same. (For equal dates the
+  in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
   minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, wants the earlier one first, and ignores a fourth argument.
@@ -144,6 +144,7 @@ These are easier, because the first run shows them.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
 - **Years outside of 1700 to 2199, with a format**: `9999-12-31` as "no end" is only read without one.
+- **A template without a token**: `format('[Closed]')` throws `'template is not right'`.
 
 ```javascript
 const dayjs = require('dayjs');
@@ -349,6 +350,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' }); // '14:30'
 - Plugins of your own (`dayjs.extend()`), `updateLocale`, `localeData` and changed `thresholds`.
 - `toObject()`, `toArray()`, `objectSupport`, `arraySupport`, `isoWeeksInYear()`, eras and `buddhistEra`.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
+- `dayjs.tz.setDefault()` without an argument: a global timezone cannot be taken back. Give the option `timezone`, or set another one.
+- Asking for the global language (`dayjs.locale()`) or the start of the week: keep them where you set them. There is `kk_date.getTimezone()`.
 
 ## One File at a Time
 
@@ -363,7 +366,7 @@ new kk_date('2026-12-24').isBefore(old);                    // true
 dayjs(new kk_date('2026-12-29T10:30:00Z')).toISOString();   // '2026-12-29T10:30:00.000Z'
 ```
 
-The timezone of the object is not taken over: give it again with `tz()`. While both are there, a test can compare them with
+The timezone and the language of the object are not taken over: give them again with `tz()` and `config({ locale: old.locale() })`. While both are there, a test can compare them with
 dates of your own:
 
 ```javascript

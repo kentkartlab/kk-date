@@ -1,6 +1,6 @@
 # Migrating from Moment.js to kk-date
 
-Most calls have the same name, and `format()` takes the same tokens. What needs care are the calls that run in both libraries
+Most calls have the same name, and `format()` takes the same tokens but for a [few](#formats-and-languages). What needs care are the calls that run in both libraries
 and give another result: they are [listed below](#same-call-other-result), and should be searched for first.
 
 - [Before You Start](#before-you-start)
@@ -51,7 +51,8 @@ This finds the calls to look at. The first line is for those that can change the
 
 ```bash
 grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toISOString|toDate|toString|days|weeks|tz)\(" src
-grep -rnE "\.(subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|week|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|local)\(" src
+grep -rnE "\.(add|subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|week|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|utcOffset|local)\(" src
+grep -rnE "['\"][^'\"]*(yyyy|\byy\b|\b[yY]\b)" src # the year in Moment.js, letters in kk-date
 grep -rnE "moment(\.\w+)*\(" src
 ```
 
@@ -85,7 +86,7 @@ earlier.
 In words:
 
 - **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a
-  minus in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same. (For equal dates
+  minus in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates
   the minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, and ignores a fourth argument.
@@ -141,6 +142,7 @@ These are easier, because the first run shows them.
 - **Amounts that are no number**: `add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
 - **Years outside of 1700 to 2199, with a format**: `9999-12-31` as "no end" is only read without one.
+- **A template without a token**: `format('[Closed]')` and `format('')` throw `'template is not right'`.
 
 ```javascript
 const moment = require('moment');
@@ -230,7 +232,8 @@ way. Months count from 0 in both.
 
 ## Timezones
 
-Without a plugin and without data to load: kk-date asks the engine. `zone` is `'America/New_York'`.
+Without a plugin and without data to load: kk-date asks the engine. `zone` is `'America/New_York'`. So a new rule of a country comes with an
+update of Node.js or the browser, not with one of `moment-timezone` (see [Timezone Data](TIMEZONE-GUIDE.md#timezone-data)).
 
 | Moment.js | kk-date |
 |-----------|---------|
@@ -245,6 +248,9 @@ Without a plugin and without data to load: kk-date asks the engine. `zone` is `'
 | `date.tz(zone, true)` | `new kk_date(date.format('YYYY-MM-DD HH:mm:ss.SSS'), { timezone: zone })` |
 | `date.utcOffset()` | `date.getTimezoneInfo().offset / 60000` |
 | `date.tz(zone).isDST()` | `date.tz(zone).isDST()` |
+
+Where many offsets are asked for, `kk_date.getTimezoneOffset(zone, date) / 60000` takes a tenth of the time: `getTimezoneInfo()` finds out the names as
+well.
 
 The timezone of the user, `moment.tz.guess()`, is `kk_date.getUserTimezone()`. A text without a timezone is read in the
 global one, a text with an offset is an instant, in both. `format()` without a template is the same, but for UTC: Moment.js
@@ -286,6 +292,8 @@ something else, for the `date` from above:
 | `de` | `w gggg` | 53 2026 | 1 2027 | `W GGGG` |
 | `de` | `Do MMMM` | 29. Dezember | 29th Dezember | `D. MMMM` |
 | `tr` | `h:mm A` | 10:30 ÖÖ | 10:30 AM | `HH:mm` |
+| `en` | `yyyy-MM-DD` | 2026-12-29 | yyyy-12-29 | `YYYY-MM-DD` |
+| `en` | `D MMMM Y` | 29 December 2026 | 29 December Y | `D MMMM YYYY` |
 | `en` | `YYYYYY` | +002026 | 202626 | `YYYY` |
 | `en` | `L` | 12/29/2026 | template is not right | `MM/DD/YYYY` |
 | `en` | `LL` | December 29, 2026 | template is not right | `MMMM D, YYYY` |
@@ -324,11 +332,15 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
   week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - The dates in the JSON of old versions of ASP.NET, `/Date(1198908717056)/`: take the number out.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
+- `moment.tz.setDefault()` without an argument: a global timezone cannot be taken back. Give the option `timezone`, or set another one.
+- Asking for the global language (`moment.locale()`) or the start of the week: keep them where you set them. There is `kk_date.getTimezone()`.
+- `moment.localeData()`, `moment.months()`, `weekdaysMin()` and the like: `format('MMMM')` or `Intl` has the names.
+- `moment.now = …` in tests: see [Testing](ADVANCED-USAGE.md#testing-code-that-uses-kk-date).
 
 ## One File at a Time
 
 Both libraries can live next to each other. kk-date takes the objects of Moment.js wherever it wants a date, with the same
-instant; the timezone of a `moment.tz()` object is given with `tz()`:
+instant. The timezone of a `moment.tz()` or `moment.utc()` object is given with `tz()`, its language with `config({ locale: old.locale() })`:
 
 ```javascript
 const moment = require('moment');

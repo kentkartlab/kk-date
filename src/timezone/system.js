@@ -123,21 +123,27 @@ const NOON_IN_1900 = Date.UTC(1900, 0, 1, 12);
 // tells the pairs apart and all from the fixed offsets, the three of them each of the rest from each other.
 // (test/system-timezone.test.js tries all timezones of the engine.)
 const SHARED_LOCAL_MEAN_TIMES = new Set([4920, 10660]);
-const later = [NOON_IN_2005, Date.UTC(1965, 0, 15, 12), Date.UTC(1955, 0, 15, 12)].map((ms) => new Date(ms));
+const LATER_NOONS = [NOON_IN_2005, Date.UTC(1965, 0, 15, 12), Date.UTC(1955, 0, 15, 12)];
+const later = LATER_NOONS.map((ms) => new Date(ms));
 const laterFields = [0, 0, 0];
 let laterCount = 0;
 // The kept Dates the present timezone needs besides the first one
 let others = [];
+// The instants of the first one and of these (areFieldsKeptWhenMoved() changes the Dates)
+let instants = [];
 
 const dayAndHour = (date) => date.getDate() * 24 + date.getHours();
 
-const setMillisecond = (date, millisecond) => date.setTime(Math.floor(date.getTime() / 1000) * 1000 + millisecond);
-
 function keepFields() {
+	chooseDates();
+	instants = [first, ...others].map((date) => date.getTime());
+}
+
+function chooseDates() {
 	// (with the setters of these objects: a test can have replaced the class by another one, and the engines calculate the
 	// fields again after a setter, see areFieldsKeptWhenMoved)
-	for (const date of later) {
-		setMillisecond(date, 0);
+	for (let i = 0; i < later.length; i++) {
+		later[i].setTime(LATER_NOONS[i]);
 	}
 	first.setFullYear(1811, 6, 23);
 	first.setHours(12, 0, 0, 0);
@@ -321,15 +327,17 @@ function areFieldsKeptInChrome() {
 }
 
 // Firefox calculates the fields of a kept Date again when the standard offset is another one (not from Berlin to Lagos) or the Date is set; Safari only
-// when it is set to another instant (up to 2026). So the Dates are set to another millisecond of the same second each time.
-let millisecond = 0;
+// when it is set to another instant (up to 2026), and it can still know the fields of an instant that was asked for a while ago. So the Dates are set
+// to another millisecond of the same minute each time.
+const MOVES = 59999;
+let move = Math.floor(Math.random() * MOVES);
 function areFieldsKeptWhenMoved() {
-	millisecond = (millisecond % 999) + 1;
-	setMillisecond(first, millisecond);
-	for (const date of others) {
-		setMillisecond(date, millisecond);
+	move = (move % MOVES) + 1;
+	first.setTime(instants[0] + move);
+	for (let i = 0; i < others.length; i++) {
+		others[i].setTime(instants[i + 1] + move);
 	}
-	return areFieldsKept() && first.getMinutes() === 0 && first.getSeconds() === 0;
+	return areFieldsKept() && first.getMinutes() === 0 && first.getSeconds() === Math.floor(move / 1000);
 }
 
 const isTimezoneKept =
