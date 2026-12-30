@@ -3,6 +3,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const moment = require('moment-timezone');
 const { isWindows } = require('./helpers/system');
 const { engines } = require('../package.json');
 
@@ -250,5 +251,56 @@ describe('the reminder in a pull request', () => {
 		expect(await comment('5.2.0', '5.3.0-beta.0')).toContain(
 			'On merge to `main` it will be published to npm as a prerelease (npm tag `next`, not `latest`), tagged `v5.3.0-beta.0`',
 		);
+	});
+});
+
+describe('the workflow for pull requests', () => {
+	const workflow = read('pr-checks.yml');
+	const jobOf = (text, name) => text.split(/^ {2}(?=[\w-]+:\n)/m).find((job) => job.startsWith(`${name}:\n`));
+
+	test('runs for a new pull request, for new commits, and when it is opened again', () => {
+		const [, types] = /^ {2}pull_request:\n(?: {4}.*\n)*? {4}types:\n((?: {6}- \w+\n)+)/m.exec(workflow);
+		expect(types.match(/\w+/g)).toEqual(expect.arrayContaining(['opened', 'synchronize', 'reopened']));
+	});
+
+	test('a newer commit ends the run of the one before it', () => {
+		const [concurrency] = /^concurrency:\n(?: {2}.*\n)+/m.exec(workflow);
+		expect(concurrency).toMatch(/^ {2}group: .*github\.event\.pull_request\.number/m);
+		expect(concurrency).toMatch(/^ {2}cancel-in-progress: true$/m);
+	});
+
+	// The first change of the clocks in 2024: midnight is skipped or comes twice, or the clocks move by half an hour
+	test.each([
+		['Europe/Berlin', '02:00', 60],
+		['America/Santiago', '00:00', -60],
+		['Asia/Beirut', '00:00', 60],
+		['Australia/Lord_Howe', '02:00', -30],
+	])('the tests also run in %s, where the clocks change at %s by %d minutes', (zone, clock, minutes) => {
+		const zones = /^ {8}timezone:\n((?: {10}(?:- |# ).*\n)+)/m.exec(jobOf(workflow, 'timezone-tests'))[1].match(/(?<=- )\S+/g);
+		expect(zones).toContain(zone);
+		const { untils, offsets } = moment.tz.zone(zone);
+		const change = untils.findIndex((until) => until > Date.UTC(2024, 0, 1));
+		expect([moment.utc(untils[change] - offsets[change] * 60000).format('HH:mm'), offsets[change] - offsets[change + 1]]).toEqual([clock, minutes]);
+	});
+
+	test('the tests with the newest Node.js also measure the coverage, which has to be high', () => {
+		const job = jobOf(workflow, 'unit-tests');
+		const newest = /node-version: \[.*?(\d+)\]/.exec(job)[1];
+		expect(job).toContain(`if: matrix.node-version == ${newest}\n        run: npm run test:coverage\n`);
+		expect(JSON.parse(fs.readFileSync(path.join(WORKFLOWS, '..', '..', 'package.json'), 'utf8')).scripts['test:coverage']).toBe(
+			'node scripts/coverage.js',
+		);
+		const thresholds = /^const THRESHOLDS = \{(.*)\};$/m
+			.exec(fs.readFileSync(path.join(WORKFLOWS, '..', '..', 'scripts', 'coverage.js'), 'utf8'))[1]
+			.match(/[\d.]+/g)
+			.map(Number);
+		expect(thresholds).toHaveLength(4);
+		expect(Math.min(...thresholds)).toBeGreaterThan(98);
+	});
+
+	// (trusted publishing needs npm 11.5.1. Node.js 22 comes with npm 10, and Node.js 24 came with 11.3 at first)
+	test('a release is made with a Node.js whose npm can publish without a token', () => {
+		const publish = jobOf(read('publish.yml'), 'publish');
+		expect(Number(/node-version: (\d+)/.exec(publish)[1])).toBeGreaterThan(24);
 	});
 });

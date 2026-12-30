@@ -789,3 +789,28 @@ test('a difference in months to the hours behind a skipped one is that of Tempor
 	expect(count).toBeGreaterThan(1500);
 	expect(others).toBeGreaterThan(0);
 });
+
+// From 1 February 2023, 05:00, to 29 February 2024, 05:00, in Tokyo it is 31 January and 28 February in UTC. The system can be in one of these
+// timezones, or in none
+test('diff() in months and years reads the days of the month in the timezone of the instance', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	let otherDays = 0;
+	for (const zone of ['Asia/Tokyo', 'America/Los_Angeles', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+		for (let start = Date.UTC(2023, 0, 30); start < Date.UTC(2023, 1, 2); start += 5 * HOUR) {
+			for (let end = Date.UTC(2024, 1, 28); end < Date.UTC(2024, 2, 2); end += 5 * HOUR) {
+				for (const unit of ['months', 'years']) {
+					const [from, to] = [moment.tz(start, zone), moment.tz(end, zone)];
+					const expected = -from.diff(to, unit, true); // (the sign of moment is the opposite one)
+					const result = new kk_date(start).tz(zone).diff(end, unit, true);
+					otherDays += from.date() === new Date(start).getUTCDate() ? 0 : 1;
+					if (Math.abs(result - expected) > 1e-10) {
+						wrong.push([zone, from.format(), to.format(), unit, result, expected]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(otherDays).toBeGreaterThan(500);
+});

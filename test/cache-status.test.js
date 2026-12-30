@@ -195,3 +195,24 @@ test('the size changes its unit at exactly 1024 bytes and 1024 KB', () => {
 	expect([sizeOf(1048574), sizeOf(1048576), sizeOf(1572864)]).toEqual(['1024.00 KB', '1.00 MB', '1.50 MB']);
 	nopeRedis.SERVICE_KILL_SYNC();
 });
+
+// caching_status() adds up the size of all entries, each object once. To look for every object in a list of those before it took
+// 43 ms for a full cache
+test('the size of the cache is calculated without a search for every entry', () => {
+	const ENTRIES = 2000;
+	kk_date.caching({ status: true });
+	for (let i = 0; i < ENTRIES; i++) {
+		new kk_date(`23.08.${1800 + Math.floor(i / 60)} 10:${String(i % 60).padStart(2, '0')}`);
+	}
+	const searches = ['indexOf', 'lastIndexOf', 'includes', 'find', 'findIndex', 'some', 'every', 'filter'].map((name) =>
+		jest.spyOn(Array.prototype, name),
+	);
+	const { cacheSize, size } = kk_date.caching_status();
+	const count = searches.reduce((sum, search) => sum + search.mock.calls.length, 0);
+	for (const search of searches) {
+		search.mockRestore();
+	}
+	expect(cacheSize).toBe(ENTRIES);
+	expect(size).toMatch(/^\d+\.\d\d KB$/);
+	expect(count).toBeLessThan(ENTRIES);
+});

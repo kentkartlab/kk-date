@@ -851,3 +851,51 @@ test('two dates in Dzongkha and Tibetan are valid for the template they were pri
 	expect(wrong).toEqual([]);
 	expect(longest).toBeLessThan(128);
 });
+
+// (behind a date and in front of one: see above)
+test('Tues, Weds, Thur and Thurs are weekdays with the format dddd, too', () => {
+	for (const [name, weekday] of [
+		['Tues', 'Tuesday'],
+		['Weds', 'Wednesday'],
+		['Thur', 'Thursday'],
+		['Thurs', 'Thursday'],
+	]) {
+		expect(`${name}: ${new kk_date(name, 'dddd').format('dddd')}`).toBe(`${name}: ${weekday}`);
+	}
+	expect(() => new kk_date('Tuesd', 'dddd')).toThrow('Invalid format ! dddd !');
+});
+
+// "jeu." is Thursday in French: "17 août 2023 jeu" was no date. ("mar", "ven" and others were known without a period from Italian)
+test('the period of a short weekday behind a date can be missing, in every common language that has one', () => {
+	const wrong = [];
+	const names = new Set();
+	for (const language of Object.keys(iso6391_languages)) {
+		const namesOf = (options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });
+		const parts = namesOf({ day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(Date.UTC(2023, 7, 17));
+		const august = parts.find(({ type }) => type === 'month').value;
+		for (let day = 14; day < 21; day++) {
+			const weekday = namesOf({ weekday: 'short' }).format(Date.UTC(2023, 7, day));
+			if (!/^\p{L}+\.$/u.test(weekday) || !/^\p{L}+$/u.test(august)) {
+				continue;
+			}
+			names.add(weekday);
+			for (const locale of ['en', language]) {
+				kk_date.config({ locale });
+				for (const text of [`${day} ${august} 2023 ${weekday}`, `${day} ${august} 2023 ${weekday.slice(0, -1)}`]) {
+					let read;
+					try {
+						read = new kk_date(text, { strict: true }).format('YYYY-MM-DD');
+					} catch (error) {
+						read = error.message;
+					}
+					if (read !== `2023-08-${day}`) {
+						wrong.push(`${locale} ${text}: ${read}`);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect([...names]).toEqual(expect.arrayContaining(['jeu.', 'sam.', 'dim.']));
+	expect(names.size).toBeGreaterThan(20);
+});

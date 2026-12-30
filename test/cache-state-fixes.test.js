@@ -703,3 +703,40 @@ describe('caches stay bounded', () => {
 		expect(constants.displayed_names.size).toBeLessThanOrEqual(700);
 	});
 });
+
+// A server hands over what its visitors send. (The test of this in cache-state-fixes.test.js has fewer names than fit into the caches)
+describe('the formatters of Intl for names from outside', () => {
+	let own;
+	let constants;
+	beforeEach(() => {
+		jest.isolateModules(() => {
+			own = require('../index');
+			constants = require('../constants');
+		});
+	});
+
+	test('1,439 timezones: not all are kept, and each is still right', () => {
+		const wrong = [];
+		for (let minutes = 1; minutes < 1440; minutes++) {
+			const time = new Date(minutes * 60000).toISOString().slice(11, 16);
+			const shown = new own(0).tz(`+${time}`).format('HH:mm|z').split('|');
+			if (shown[0] !== time || !shown[1].startsWith('GMT+')) {
+				wrong.push([time, shown]);
+			}
+		}
+		expect(wrong).toEqual([]);
+		const { timezone_check_cache, long_timezone_cache, timezone_abbreviation_cache } = constants;
+		const sizes = [timezone_check_cache, long_timezone_cache, timezone_abbreviation_cache].map(({ size }) => size);
+		expect(Math.max(...sizes)).toBeLessThanOrEqual(700);
+		expect(Math.min(...sizes)).toBeGreaterThan(0);
+	});
+
+	test('1,200 languages', () => {
+		const date = new own('2024-01-15');
+		for (let i = 0; i < 1200; i++) {
+			expect(date.config({ locale: `en-x-u${i}` }).format('dddd')).toBe('Monday');
+		}
+		expect(constants.displayed_names.size).toBeLessThanOrEqual(500);
+		expect(constants.displayed_names.size).toBeGreaterThan(0);
+	});
+});

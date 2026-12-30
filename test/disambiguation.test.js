@@ -180,3 +180,24 @@ test('a date without a time is its midnight for the option disambiguation, also 
 		);
 	}
 });
+
+// Samoa had no 30 December 2011. The day of the text went through a Date of the system, which made 31 December of it: a day without a choice.
+// (In other timezones, and for texts without the name of a month: disambiguation.test.js)
+test('disambiguation also counts for a month name with a time, on a day the timezone of the system skipped', () => {
+	const TEXTS = ['30 December 2011 10:00', '30 Aralık 2011 10:00', 'Friday, 30 December 2011 10:00', '30 décembre 2011 10:00'];
+	const expected = MODES.map((disambiguation) => {
+		try {
+			return Temporal.PlainDateTime.from('2011-12-30T10:00').toZonedDateTime('Pacific/Apia', { disambiguation }).epochMilliseconds;
+		} catch {
+			return 'Invalid Date: 2011-12-30 10:00:00 does not exist in Pacific/Apia';
+		}
+	});
+	expect(new Set(expected).size).toBe(3); // ('compatible' is the later one)
+	const read = runInZone(
+		'Pacific/Apia',
+		`return ${JSON.stringify(TEXTS)}.map((text) => ${JSON.stringify(MODES)}.map((disambiguation) => {
+			try { return new kk_date(text, { disambiguation }).getTime(); } catch (error) { return error.message; }
+		}));`,
+	);
+	expect(read.map((instants, i) => [TEXTS[i], ...instants])).toEqual(TEXTS.map((text) => [text, ...expected]));
+});

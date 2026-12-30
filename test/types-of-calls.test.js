@@ -473,3 +473,47 @@ describe('what an application writes, for TypeScript', () => {
 		]);
 	});
 });
+
+// A user calls them with a text as well: up to 5.1.1 the types only had `date?: Date`
+describe('the types of the static timezone functions', () => {
+	const DATES = ["'2024-08-23'", '1724407200000', 'new Date()', 'new kk_date()', '{ toDate: () => new Date() }'];
+	const NO_DATES = ['true', '[2024, 7, 23]', '{}'];
+	const CALLS = {
+		getTimezoneInfo: (date) => `kk_date.getTimezoneInfo('Asia/Tokyo', ${date});`,
+		isDST: (date) => `kk_date.isDST('Asia/Tokyo', ${date});`,
+		getTimezoneAbbreviation: (date) => `kk_date.getTimezoneAbbreviation('Asia/Tokyo', ${date});`,
+		getTimezoneOffset: (date) => `kk_date.getTimezoneOffset('Asia/Tokyo', ${date});`,
+		convertToTimezone: (date) => `kk_date.convertToTimezone(${date}, 'Asia/Tokyo');`,
+	};
+	const OPTIONS = {
+		strict: true,
+		noEmit: true,
+		target: ts.ScriptTarget.ES2022,
+		module: ts.ModuleKind.CommonJS,
+		moduleResolution: ts.ModuleResolutionKind.Node10,
+		types: [],
+	};
+
+	// The lines that do not compile, in a file that only exists here
+	function rejectedLines(lines) {
+		const name = path.join(__dirname, 'types', 'dates.ts').split(path.sep).join('/');
+		const host = ts.createCompilerHost(OPTIONS);
+		const { getSourceFile } = host;
+		const source = ["import kk_date = require('../../index');", ...lines].join('\n');
+		host.getSourceFile = (file, ...args) =>
+			file === name ? ts.createSourceFile(file, source, OPTIONS.target, true) : getSourceFile.call(host, file, ...args);
+		const program = ts.createProgram([name], OPTIONS, host);
+		const errors = ts.getPreEmitDiagnostics(program).map(({ file, start }) => file.getLineAndCharacterOfPosition(start).line - 1);
+		return lines.filter((_, i) => errors.includes(i));
+	}
+
+	const linesOf = (name, dates) => dates.map(CALLS[name]);
+	let rejected;
+	beforeAll(() => {
+		rejected = rejectedLines(Object.keys(CALLS).flatMap((name) => linesOf(name, [...DATES, ...NO_DATES])));
+	}, 60000);
+
+	test.each(Object.keys(CALLS))('%s() takes every kind of date, and nothing else', (name) => {
+		expect(rejected.filter((line) => line.includes(`.${name}(`))).toEqual(linesOf(name, NO_DATES));
+	});
+});

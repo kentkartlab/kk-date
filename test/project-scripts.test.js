@@ -8,6 +8,7 @@ const { runInZone } = require('./helpers/run-in-zone');
 
 // The scripts of the project in a copy of their own: they write into the documentation, and one starts all tests.
 const ROOT = path.join(__dirname, '..');
+const readOf = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 let project;
 beforeEach(() => {
@@ -280,7 +281,6 @@ test('benchmarks/operations.js formats days that come for the first time in time
 
 // The table said "every date on another day" of days that came again in every round
 test('the names of the benchmark and the guide say how many dates and days there are', () => {
-	const readOf = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 	const code = readOf('benchmarks/operations.js');
 	const lines = code.match(/^const (?:INPUTS|instants|formattedInstants) = .*;$/gm);
 	expect(lines.length).toBe(3);
@@ -342,4 +342,16 @@ describe('the tests of this project', () => {
 		const comment = 'x'.repeat(2 ** 21);
 		expect(runInZone('Asia/Tokyo', `/* ${comment} */ return new kk_date('2024-08-23 10:30').toISOString();`)).toBe('2024-08-23T01:30:00.000Z');
 	});
+});
+
+// `npx jest` had loaded the newest Jest from npm each time, whichever that was
+test('what the scripts of package.json start is one of the development packages', () => {
+	const { scripts, devDependencies } = JSON.parse(readOf('package.json'));
+	const programs = Object.keys(devDependencies).flatMap((name) => {
+		const { bin = {} } = JSON.parse(readOf(`node_modules/${name}/package.json`));
+		return typeof bin === 'string' ? [name.split('/').pop()] : Object.keys(bin);
+	});
+	const started = Object.values(scripts).map((script) => script.replace(/^npx /, '').split(' ')[0]);
+	expect(started).toEqual(expect.arrayContaining(['jest', 'biome', 'node']));
+	expect(started.filter((program) => program !== 'node' && !programs.includes(program))).toEqual([]);
 });

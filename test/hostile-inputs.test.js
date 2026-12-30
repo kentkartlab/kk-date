@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { compiled_templates } = require('../constants');
+const { compiled_templates, format_types } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
 
 // Texts and templates of somebody who wants to keep a server busy or to fill its memory. What they cost is counted (calls of
@@ -454,4 +454,18 @@ test('no regular expressions are made for a text full of names of a rare languag
 	expect(patternsOf(names.slice(1))).toBeGreaterThan(0); // (twelve names: the counter works)
 	expect(patternsOf(names)).toBe(0);
 	expect(kk_date.isValid(`5 ${names[12]} 2024`, 'D MMMM YYYY')).toBe(true);
+});
+
+// "([1-9]|[12][0-9]|3[01])+" was the day of 'DD MMMM dddd, YYYY' and 'dddd, DD MMMM YYYY': "1111" is 1 1 1 1, 11 1 1, 1 11 1, and so on,
+// and a pattern that does not match tries them all
+test('no predefined format tries every way to split a run of digits', () => {
+	const digits = '1'.repeat(44);
+	for (const format of Object.keys(format_types)) {
+		for (const text of [`${digits} x y`, `Monday, ${digits} x`, `x ${digits} y`, `${digits}.${digits}`, `${digits}:${digits}`]) {
+			const start = process.cpuUsage();
+			expect([format, text, kk_date.isValid(text, format)]).toEqual([format, text, false]);
+			// (the time of the processor: it takes a millisecond, and with such a pattern fifteen seconds)
+			expect([format, text, process.cpuUsage(start).user / 1e6 < 2]).toEqual([format, text, true]);
+		}
+	}
 });

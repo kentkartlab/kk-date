@@ -531,3 +531,37 @@ describe('an object that changes the settings while it is read', () => {
 		expect(kk_date.caching_status()).toMatchObject({ totalHits: 1, totalMisses: 1 });
 	});
 });
+
+// Everything that takes a date
+const USES = [
+	(value) => new kk_date(value),
+	(value) => new kk_date.immutable(value),
+	(value) => new kk_date(value, { timezone: 'Asia/Tokyo', strict: true }),
+	(value) => new kk_date(0).isBefore(value),
+	(value) => new kk_date(0).diff(value, 'days'),
+];
+
+// The source code of a function is its text: "() => '23 August 2024'" was 23 August 2024. (The function in object-inputs.test.js has only a
+// year in its source, which is no date next to other signs, whatever is done with functions)
+test('a function is no date, also when there is one in its source code', () => {
+	for (const value of [() => '23 August 2024', () => 'August 23, 2024', () => '8/23/2024']) {
+		// (Date reads the text)
+		expect(new Date(String(value)).getTime()).not.toBeNaN();
+		for (const use of USES) {
+			expect(() => use(value)).toThrow(/^Invalid Date$/);
+		}
+	}
+});
+
+// "2024,7,23" is no date as a text either: a list has to have one item to tell whether it is still taken for its text
+test.each([
+	['a typed list with a year', () => Uint16Array.of(2024)],
+	['a typed list with the digits of a date', () => Uint32Array.of(20240823)],
+	['a list of another realm with a date', () => vm.runInNewContext("['2024-08-23']")],
+	['a list with a text of its own', () => Object.assign([], { toString: () => '2024-08-23' })],
+])('%s is no date, though its text is one', (_, create) => {
+	expect(new kk_date(String(create())).get('years')).toBe(2024);
+	for (const use of USES) {
+		expect(() => use(create())).toThrow(/^Invalid Date$/);
+	}
+});

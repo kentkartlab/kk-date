@@ -144,3 +144,21 @@ test('toTemporalInstant() says what is missing without Temporal', () => {
 	globalThis.Temporal = undefined;
 	expect(() => new kk_date(0).toTemporalInstant()).toThrow('toTemporalInstant() requires Temporal');
 });
+
+describe.each(implementations)('a month of Temporal (%s)', (_, Temporal) => {
+	// ("2026-12-11[u-ca=hebrew]" is its text)
+	test('a month in another calendar is its first day', () => {
+		const day = Temporal.PlainDate.from('2026-12-22');
+		for (const [calendar, expected] of [
+			['gregory', '2026-12-01'],
+			['buddhist', '2026-12-01'],
+			['japanese', '2026-12-01'],
+			['hebrew', '2026-12-11'],
+			['islamic-civil', '2026-12-11'],
+		]) {
+			const month = day.withCalendar(calendar).toPlainYearMonth();
+			expect(month.toPlainDate({ day: 1 }).withCalendar('iso8601').toString()).toBe(expected);
+			expect(`${calendar} ${new kk_date(month).format('YYYY-MM-DD HH:mm')}`).toBe(`${calendar} ${expected} 00:00`);
+		}
+	});
+});

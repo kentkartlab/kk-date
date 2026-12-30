@@ -795,3 +795,79 @@ test('the weekday in an English text is checked without the names of rare langua
 		Intl.DateTimeFormat = Original;
 	}
 });
+
+test('the engine is asked for its timezones once', () => {
+	const asked = jest.spyOn(Intl, 'supportedValuesOf');
+	try {
+		const lists = [1, 2, 3].map(() => kk_date.getAvailableTimezones());
+		expect(asked).toHaveBeenCalledTimes(1);
+		const names = asked.mock.results[0].value;
+		expect(names.length).toBeGreaterThan(300);
+		for (const list of lists) {
+			expect(list).toEqual(expect.arrayContaining(names));
+		}
+	} finally {
+		asked.mockRestore();
+	}
+});
+
+// Asking Intl for the names of 90 languages takes most of a tenth of a second. It was a part of require('kk-date'), of which most programs
+// need the names of one language
+describe('Intl is asked for the names of a language when a text needs them', () => {
+	const Original = Intl.DateTimeFormat;
+	let asked;
+	let own;
+	const languagesOf = (run) => {
+		asked = new Set();
+		run();
+		return [...asked].sort();
+	};
+	beforeEach(() => {
+		const note = (locales) => {
+			for (const locale of [locales ?? 'en'].flat()) {
+				asked.add(new Intl.Locale(String(locale)).language);
+			}
+		};
+		Intl.DateTimeFormat = new Proxy(Original, {
+			construct(target, args) {
+				note(args[0]);
+				return new target(...args);
+			},
+			apply(target, _self, args) {
+				note(args[0]);
+				return target(...args);
+			},
+		});
+	});
+	afterEach(() => {
+		Intl.DateTimeFormat = Original;
+	});
+	const load = () =>
+		languagesOf(() =>
+			jest.isolateModules(() => {
+				own = require('../index');
+			}),
+		);
+	const read = (text, expected) => languagesOf(() => expect(new own(text).format('YYYY-MM-DD')).toBe(expected));
+
+	test('not while kk-date is loaded', () => {
+		// (the timezone of the system, which is asked for without a language, and whether Date has its clock)
+		expect(load()).toEqual(['en', 'eo']);
+	});
+
+	test('English names, and those of the global language, need no other one', () => {
+		load();
+		expect(read('15 January 2024', '2024-01-15')).toEqual(['en']);
+		expect(read('Friday, 15 March 2024', '2024-03-15')).toEqual([]);
+		own.config({ locale: 'tr' });
+		expect(read('15 Ocak 2024', '2024-01-15')).toEqual(['tr']);
+		expect(read('16 March 2024', '2024-03-16')).toEqual([]);
+	});
+
+	test('the first name of another language needs those of all, and the next ones nothing more', () => {
+		load();
+		expect(read('15 janvier 2024', '2024-01-15').length).toBeGreaterThan(50);
+		expect(read('16 février 2024', '2024-02-16')).toEqual([]);
+		expect(read('17 Ağustos 2024', '2024-08-17')).toEqual([]);
+	});
+});
