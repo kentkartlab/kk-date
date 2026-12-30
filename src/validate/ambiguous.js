@@ -3,6 +3,8 @@
 const { tokensOf } = require('../format/compile');
 
 const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
+// What the names of timezones have besides letters: "heure d’été d’Europe centrale", "Midden-Europese zomertijd", "GMT−03:00"
+const ZONE_NAME_SIGNS = '\\p{M}\\p{Nd}\\p{Cf}\\p{P} +~\\u2212\\u00b4\\u06fd';
 let keptVariableTokens = null;
 
 // The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two). Not made
@@ -12,7 +14,7 @@ function variableTokens() {
 		const anyOf = (characters) => new RegExp(`[\\p{L}\\p{M}${characters}]`, 'u');
 		keptVariableTokens = [
 			[NAME_TOKEN_REGEX, anyOf('.'), 8],
-			[/^zzz$/, anyOf(' '), 8],
+			[/^zzz$/, anyOf(ZONE_NAME_SIGNS), 8],
 			[/^zz?$/, anyOf('+\\-:\\d'), 8],
 			[/^[Xx]$/, /[+\-.\d]/, 4],
 			[/o$/, anyOf('\\d.ºª\\-'), 3],
@@ -109,4 +111,4 @@ function matchParts(parts, text) {
 	return match;
 }
 
-module.exports = { isAmbiguous, matchParts };
+module.exports = { isAmbiguous, matchParts, ZONE_NAME_SIGNS };

@@ -171,3 +171,35 @@ test('strict: every name of a template is looked at, like in moment', () => {
 	expect(actual).toEqual(results((text, template) => moment(text, template, true).isValid()));
 	expect(actual.map(([, , isValid]) => isValid)).toEqual([true, false, false, false, false, true, true, false, false, true, false, true, false]);
 });
+
+// "heure d’été d’Europe centrale", "Midden-Europese zomertijd", "Москва, стандартное время" and "GMT-03:00" were none: only letters and spaces were
+test('zzz takes every name format() prints', () => {
+	const zones = Intl.supportedValuesOf('timeZone');
+	const refused = [];
+	let count = 0;
+	let withSigns = 0;
+	for (const locale of ['en', 'fr', 'it', 'nl', 'ru', 'fa', 'lo', 'mr', 'ja', 'he', 'sd', 'tr', 'de', 'vi']) {
+		const names = new Set();
+		for (const timezone of zones) {
+			for (const month of [0, 6]) {
+				const date = new kk_date(Date.UTC(2024, month, 15, 12)).config({ locale }).tz(timezone);
+				names.add(date.format('zzz'));
+				const text = date.format('DD.MM.YYYY HH:mm zzz');
+				if (!kk_date.isValid(text, 'DD.MM.YYYY HH:mm zzz') || !kk_date.isValid(text, 'DD.MM.YYYY HH:mm zzz', true)) {
+					refused.push(text);
+				}
+			}
+		}
+		count += names.size;
+		withSigns += [...names].filter((name) => /[^\p{L}\p{M} ]/u.test(name)).length;
+	}
+	expect(refused).toEqual([]);
+	expect(count).toBeGreaterThan(1000);
+	expect(withSigns).toBeGreaterThan(300);
+	const valid = (text, template) => [kk_date.isValid(text, template), kk_date.isValid(text, template, true)];
+	expect(valid('', 'zzz')).toEqual([false, false]);
+	expect(valid('12:30', 'zzz')).toEqual([false, false]);
+	expect(valid('10:30 12:30', 'HH:mm zzz')).toEqual([false, false]);
+	expect(valid('2024 Midden-Europese zomertijd, 10:30', 'YYYY zzz, HH:mm')).toEqual([true, true]);
+	expect(valid('2024 Midden-Europese zomertijd, 10:70', 'YYYY zzz, HH:mm')).toEqual([false, false]);
+});

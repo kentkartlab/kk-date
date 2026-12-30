@@ -8,7 +8,7 @@ const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require(
 const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
 const { checkHour } = require('./numeric');
-const { isAmbiguous, matchParts } = require('./ambiguous');
+const { isAmbiguous, matchParts, ZONE_NAME_SIGNS } = require('./ambiguous');
 const { tokensOf } = require('../format/compile');
 const { global_config } = require('../../constants');
 
@@ -82,7 +82,7 @@ const validatorTokenMap = {
 	a: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
 	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: 'unixSeconds' },
 	x: { src: '([+-]?\\d{1,16})', kind: 'unixMs' },
-	zzz: { src: '([\\p{L}\\p{M} ]+)', kind: '' },
+	zzz: { src: `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*)`, kind: '' },
 	zz: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	z: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	// moment takes every notation for both tokens

@@ -246,6 +246,8 @@ text, check this list.**
   the constructor of the subclass decided about it.
 - A month in front of a day has the form of a date in Lithuanian, Greek and Mongolian, also when the template has a second date in numbers.
 - `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
+- `isValid(text, '… zzz')` takes every name of a timezone `format()` prints: those with an apostrophe, a dash, a comma or digits were refused
+  (`'heure d’été d’Europe centrale'`, `'GMT-03:00'`).
 - Strict `isValid()` looks at every name of a template, not only at the last month and weekday (`isValid('Foo Aug', 'MMMM MMM', true)` was `true`),
   and takes no timestamp beyond the range of `Date` (`isValid('9999999999999999', 'x', true)`).
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
