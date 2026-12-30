@@ -31,7 +31,7 @@ const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
 
 // "Mar" is Tuesday in a dozen languages. ("5 Jan Mar" has two months in English, though Albanian has both, too)
 const isMarchOrTuesday = (month, word) =>
-	/^mar\.?$/i.test(word) && !isOwnWeekday(word) && isEnglishMonth(month.replace('.', ''), getMonthNumber(month) || 1);
+	/^mar\.?$/i.test(word) && !isOwnWeekday('mar') && isEnglishMonth(month.replace('.', ''), getMonthNumber(month) || 1);
 
 /**
  * Whether the word behind a day and a month is a weekday name (any language): "15 Temmuz Meydanı" is a square, and

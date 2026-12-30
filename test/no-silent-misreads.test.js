@@ -1313,6 +1313,7 @@ describe('texts that are no dates', () => {
 	// "7 apr mar" has two months in English, and is a Tuesday in Italian
 	test.each([
 		['it', '7 apr mar', '04-07'],
+		['it', '7 apr mar.', '04-07'],
 		['es', '7 jul mar', '07-07'],
 		['ro', '6 oct. mar.', '10-06'],
 	])('but in %s, "mar" behind a month without a year is a Tuesday: %s', (locale, text, expected) => {
