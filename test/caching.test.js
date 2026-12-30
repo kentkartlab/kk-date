@@ -519,6 +519,25 @@ describe('where the timer of the cleaner cannot be used', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('in a page, where a timer is a number, it runs like in Node.js', () => {
+		const { setInterval: start, clearInterval: stop } = globalThis;
+		const timers = [];
+		globalThis.setInterval = (...args) => timers.push(start(...args));
+		globalThis.clearInterval = (id) => stop(timers[id - 1]);
+		try {
+			kk_date.caching({ status: true, defaultTtl: 10 });
+			new kk_date(TEXT);
+			jest.advanceTimersByTime(9999);
+			expect(kk_date.caching_status()).toMatchObject({ cacheSize: 1, lastKiller: START / 1000 + 5 });
+			jest.advanceTimersByTime(1);
+			expect(kk_date.caching_status()).toMatchObject({ cacheSize: 0, lastKiller: START / 1000 + 10 });
+			kk_date.caching({ status: false });
+			expect([timers.length, jest.getTimerCount()]).toEqual([1, 0]);
+		} finally {
+			Object.assign(globalThis, { setInterval: start, clearInterval: stop });
+		}
+	});
+
 	test('the limit holds without the cleaner, and what has expired goes first', () => {
 		const real = globalThis.setInterval;
 		globalThis.setInterval = forbidden;

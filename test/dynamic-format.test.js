@@ -70,6 +70,16 @@ describe('dynamic format templates', () => {
 		expect(() => new kk_date(test_datetime).format({})).toThrow('template is not right');
 	});
 
+	test('a wrong template throws every time, also behind a right one', () => {
+		const date = new kk_date(test_datetime);
+		for (const template of ['', '...', '[hello]']) {
+			expect(date.format('YYYY')).toBe('2024');
+			for (let i = 0; i < 2; i++) {
+				expect(() => date.format(template)).toThrow('template is not right');
+			}
+		}
+	});
+
 	test('unbracketed letters tokenize instead of throwing', () => {
 		// 'hello' used to throw when h/e were not tokens; with the full moment
 		// vocabulary h (12h hour) and e (locale weekday) are significant, so the

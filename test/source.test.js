@@ -125,3 +125,37 @@ test('no test takes the time of the clock while its file is loaded', () => {
 		.flatMap((file) => linesAtLoading(fs.readFileSync(path.join(__dirname, file), 'utf8')).map((line) => `${file} ${line.trim()}`));
 	expect(found).toEqual([]);
 });
+
+// With describe.only() or test.only(), Jest leaves out the other tests of a file and says that all have passed. The linter only warns
+// of it, and does not look for test.skip()
+test('no test is left out', () => {
+	const LEFT_OUT = /\b(?:describe|test|it)(?:\.concurrent)?\.(?:only|skip|todo|failing)\b|\b[xf](?:describe|test|it)(?:\.\w+)*[(`]/;
+	const linesLeftOut = (source) =>
+		source.split('\n').filter((line) => !/^\t*(?:\/\/|\*)/.test(line) && LEFT_OUT.test(line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''")));
+	const examples = [
+		"describe.only('a', () => {",
+		"\ttest.skip.each([1])('%s', () => {",
+		"\ttest.todo('b');",
+		"xit('c', () => {",
+		"fdescribe('d', () => {",
+		"(isWindows ? test.skip : test)('e', () => {",
+		"test.concurrent.only('f', async () => {",
+		"\tit.concurrent.skip.each([1])('%s', async () => {",
+		"\txtest.each([1])('%s', () => {",
+		"fit.each([1])('%s', () => {",
+		'fdescribe.each`',
+	];
+	const others = [
+		"\ttest('describe.only(', () => {",
+		'\t// test.skip(',
+		"\tconst exit = split('f');",
+		"\ttest.each([1])('%s', () => {",
+		"test.concurrent('g', async () => {",
+	];
+	expect(linesLeftOut([...examples, ...others].join('\n'))).toEqual(examples);
+	const files = fs.readdirSync(__dirname, { recursive: true }).filter((file) => file.endsWith('.js'));
+	expect(files.length).toBeGreaterThan(100);
+	expect(files.flatMap((file) => linesLeftOut(fs.readFileSync(path.join(__dirname, file), 'utf8')).map((line) => `${file} ${line.trim()}`))).toEqual(
+		[],
+	);
+});

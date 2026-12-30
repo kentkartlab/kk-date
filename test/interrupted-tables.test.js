@@ -152,7 +152,8 @@ test('the names found in one text are not taken for those of another when Intl f
 		names = require('../src/locale/names');
 	});
 	expect(names.irregularNamesIn('05 tháng 1 2024', false)).toContain('tháng 1');
-	kk_date.config({ locale: 'pt-BR' }); // nothing is known of it yet: Intl is asked
+	kk_date.config({ locale: 'pt-BR' });
+	expect(new kk_date('2024-01-15').format('MMMM')).toBe('janeiro'); // (this name is known, those a text is read with are not: Intl is asked)
 	const broken = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => {
 		throw new RangeError('Internal error. Icu error.');
 	});

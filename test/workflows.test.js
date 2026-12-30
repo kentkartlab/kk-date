@@ -80,6 +80,27 @@ describe('what runs on GitHub', () => {
 		]);
 	});
 
+	// (npm takes a release only from a job that can say who it is, and the tag of the release needs a right of its own)
+	test('each job that may write has the rights it needs, and no other', () => {
+		const rights = files.flatMap((file) =>
+			Object.entries(jobsOf(file))
+				.map(([name, job]) => [`${file}: ${name}`, /^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)?.[1].match(/[\w-]+: \w+/g) ?? []])
+				.filter(([, own]) => own.some((right) => right.endsWith(': write'))),
+		);
+		expect(Object.fromEntries(rights)).toEqual({
+			'publish.yml: publish': ['contents: write', 'id-token: write'],
+			'update-benchmarks.yml: commit': ['contents: write'],
+			'version-reminder.yml: reminder': ['contents: read', 'pull-requests: write', 'issues: write'],
+		});
+	});
+
+	test('the packages are those of package-lock.json: "npm install" can take newer ones', () => {
+		const jobs = files.flatMap((file) => Object.values(jobsOf(file)));
+		const installing = jobs.flatMap((job) => job.match(/\bnpm (?:ci|i|install|add|update)\b.*/g) ?? []);
+		expect(installing.length).toBeGreaterThan(6);
+		expect(installing.filter((command) => command !== 'npm ci')).toEqual([]);
+	});
+
 	test('no workflow gives rights to all of its jobs', () => {
 		const rights = files.map((file) => [file, /^permissions:.*(\n {2}.*)*/m.exec(read(file).split('\njobs:\n')[0])?.[0]]);
 		expect(rights.filter(([, text]) => text === undefined || text.includes('write'))).toEqual([]);
@@ -201,6 +222,75 @@ describe('publishing', () => {
 		expect(writes[1]).toMatch(/ --notes-file \/temp\/notes\.md$/);
 		expect(fs.readFileSync(path.join(directory, 'calls.notes'), 'utf8').trim()).toBe('- one\n- two');
 		expect(release(version, { body: 'Text without that section' }).writes[1]).toMatch(/ --generate-notes$/);
+	});
+});
+
+describe('the benchmarks after a push', () => {
+	const FILE = 'update-benchmarks.yml';
+
+	/** Runs a step with a stand-in for git, which answers with `code`, and returns how it called git and what it gives to other steps. */
+	function runStep(name, code) {
+		// (a function: the bash of Git for Windows looks for programs in its own folders first, where git is)
+		const git = `git() (\n\techo "git $*" >> "$CALLS"\n\t${code}\n)\n`;
+		const [calls, output] = ['calls', 'output'].map((file) => path.join(directory, file));
+		for (const file of [calls, output]) {
+			fs.writeFileSync(file, '');
+		}
+		const { status, error } = spawnSync(BASH, ['-e', '-c', git + blockOf(FILE, name, 'run')], {
+			cwd: directory,
+			encoding: 'utf8',
+			env: {
+				PATH: isWindows ? process.env.PATH : '/usr/bin:/bin',
+				CALLS: calls,
+				GITHUB_OUTPUT: output,
+				BEFORE: 'c0ffee',
+				AFTER: 'decade',
+				BRANCH: 'dev',
+			},
+		});
+		if (error) {
+			throw error;
+		}
+		const linesOf = (file) => fs.readFileSync(file, 'utf8').split('\n').slice(0, -1);
+		return { status, calls: linesOf(calls), output: linesOf(output) };
+	}
+
+	test('to dev, not to main, where a release is made', () => {
+		const branchesOf = (file) => /^ {2}push:\n {4}branches: \[(.*)\]$/m.exec(read(file))[1];
+		expect([FILE, 'publish.yml'].map(branchesOf)).toEqual(['dev', 'main']);
+	});
+
+	test.each([
+		['src/kk-date.js', 'true'],
+		['README.md\\nbenchmarks/operations.js\\ndocs/PERFORMANCE.md', 'true'],
+		['README.md\\ndocs/PERFORMANCE.md', 'false'],
+		['package.json\\nindex.d.ts\\ndocs/some.js.md', 'false'],
+	])('are run when it changes JavaScript (%s: %s)', (changed, expected) => {
+		expect(runStep('Detect JS changes', `printf '${changed}\\n'`)).toEqual({
+			status: 0,
+			calls: ['git diff --name-only c0ffee decade'],
+			output: [`js=${expected}`],
+		});
+	});
+
+	test('are run when nobody knows what it changes: after a forced push, the commit before it can be gone', () => {
+		expect(runStep('Detect JS changes', 'exit 128')).toMatchObject({ status: 0, output: ['js=true'] });
+	});
+
+	test('their numbers go to the branch they are of, without a word that would keep a release from being made', () => {
+		const { status, calls } = runStep('Commit refreshed docs', 'if [ "$1" = diff ]; then exit 1; fi');
+		expect(status).toBe(0);
+		expect(calls[0]).toBe('git add README.md docs/PERFORMANCE.md');
+		expect(calls.slice(-2)).toEqual([expect.stringMatching(/^git commit -m /), 'git push origin HEAD:dev']);
+		// (GitHub starts no workflow for a push with one of these in a message, and a merge can take the message to main)
+		expect(calls.at(-2)).not.toMatch(/\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]/);
+	});
+
+	test('without other numbers there is no commit', () => {
+		const { status, calls } = runStep('Commit refreshed docs', 'exit 0');
+		expect(status).toBe(0);
+		expect(calls.filter((call) => /^git (?:commit|push)/.test(call))).toEqual([]);
+		expect(calls).toHaveLength(2);
 	});
 });
 

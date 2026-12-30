@@ -135,9 +135,29 @@ describe('the code in the documentation runs and gives what it says', () => {
 		expect(results.flatMap((result) => result.failures)).toEqual([]);
 	});
 
-	test('there are enough values to check', () => {
-		const checks = FILES.flatMap((file) => codeBlocks(contents[file], 'javascript').map((block) => runBlock(file, block).checks));
-		expect(checks.reduce((sum, count) => sum + count, 0)).toBeGreaterThan(180);
+	// (a block of another name is not run: with one number for all documents together, nobody would notice a whole guide of them)
+	test('there are enough values to check in each document', () => {
+		const AT_LEAST = {
+			'README.md': 16,
+			'docs/ADVANCED-USAGE.md': 18,
+			'docs/API-REFERENCE.md': 180,
+			'docs/CONFIGURATION-GUIDE.md': 18,
+			'docs/FORMATTING-GUIDE.md': 28,
+			'docs/KK-DATE-VS-TEMPORAL.md': 24,
+			'docs/MIGRATING-FROM-DAYJS.md': 20,
+			'docs/MIGRATING-FROM-LUXON.md': 25,
+			'docs/MIGRATING-FROM-MOMENT.md': 20,
+			'docs/PERFORMANCE.md': 2,
+			'docs/TIMEZONE-GUIDE.md': 30,
+		};
+		const counts = FILES.map((file) => [
+			file,
+			codeBlocks(contents[file], 'javascript').reduce((sum, block) => sum + runBlock(file, block).checks, 0),
+		]);
+		expect(counts.filter(([file, count]) => count < (AT_LEAST[file] ?? 0))).toEqual([]);
+		// (a new document with examples needs a number, too)
+		const withValues = counts.filter(([, count]) => count > 0).map(([file]) => file);
+		expect(withValues.sort()).toEqual(Object.keys(AT_LEAST).sort());
 	});
 });
 

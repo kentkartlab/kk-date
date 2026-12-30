@@ -195,12 +195,17 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 	});
 
 	test.each(['date.isDST(first)', 'date.getTimezoneInfo(first).isDST'])('%s does not ask the Date of another timezone', (code) => {
-		// The offset of 20 August is compared with that of the same time in June: at 03:00 on the 20th, three hours after a change
-		const at = Date.UTC(2004, 7, 20, 6);
-		const zone = 'America/Argentina/Catamarca';
-		// (the name as the engine writes it: America/Catamarca in some versions)
-		const body = `const date = new kk_date(${at}); const first = kk_date.getTimezone(); process.env.TZ = 'Asia/Tokyo'; return ${code};`;
-		expect(runInZone(zone, body)).toBe(moment.tz(at, zone).isDST());
+		for (const [zone, at] of [
+			// The offset of 20 August is compared with that of the same time in June: at 03:00 on the 20th, three hours after a change
+			['America/Argentina/Catamarca', Date.UTC(2004, 7, 20, 6)],
+			// That of 1 June is compared with its own: at 01:30, when the clocks had gone forward at midnight, to a time that stayed. Read with the
+			// clock of Tokyo, this is a time in front of the change
+			['America/Argentina/San_Luis', Date.UTC(1991, 5, 1, 4, 30)],
+		]) {
+			// (the name as the engine writes it: America/Catamarca in some versions)
+			const body = `const date = new kk_date(${at}); const first = kk_date.getTimezone(); process.env.TZ = 'Asia/Tokyo'; return ${code};`;
+			expect([zone, runInZone(zone, body)]).toEqual([zone, moment.tz(at, zone).isDST()]);
+		}
 	});
 
 	test('config() with other settings does not fix the timezone', () => {
@@ -986,6 +991,10 @@ test('a text that names the timezone the system had before is read with the cloc
 	expect(read('Asia/Riyadh', '2024-08-23 10:30 (Europe/Istanbul)')).toBe('2024-08-23T07:30:00.000Z'); // (both are UTC+3)
 	expect(read('Asia/Riyadh', 'Europe/Istanbul 2024-08-23 10:30')).toBe('2024-08-23T07:30:00.000Z');
 	expect(read('Europe/London', '2024-08-23 10:30 (UTC)')).toBe('2024-08-23T10:30:00.000Z');
+	// (it was at +02:00 in the winter of 2014)
+	expect(read('Europe/London', '2014-01-15T10:30[Europe/Istanbul]')).toBe('2014-01-15T08:30:00.000Z');
+	expect(read('Europe/London', '2014-01-15T10:30+02:00[Europe/Istanbul]')).toBe('2014-01-15T08:30:00.000Z');
+	expect(read('Europe/London', '2014-01-15T10:30+03:00[Europe/Istanbul]')).toBe('Invalid Date');
 });
 
 describe('a simulated engine', () => {

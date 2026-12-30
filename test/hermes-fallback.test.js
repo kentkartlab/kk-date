@@ -253,6 +253,36 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 			expect(date.add(5, 'months').format(F)).toBe('2025-11-30 23:59:59.999 -05:00');
 			expect(date.set('months', 2).add(-24, 'hours').format(F)).toBe('2025-03-29 23:59:59.999 -04:00');
 		});
+
+		// Where the offsets do not tell it, lists do, by the name of the timezone. The engine is asked for its own name when a list does not have the
+		// given one, and without longOffset it has none
+		it('daylight saving time and standard time are those of the IANA database', () => {
+			let engineName;
+			jest.isolateModules(() => {
+				({ engineName } = require('../src/timezone/offset'));
+			});
+			expect(['Europe/ISTANBUL', 'America/New_York'].map(engineName)).toEqual(['europe/istanbul', 'america/new_york']);
+
+			const { zones } = require('./fixtures/iana-periods.json');
+			const [expected, actual] = [[], []];
+			for (const timezone of ['America/New_York', 'America/Buenos_Aires', 'Europe/Dublin', 'Europe/ISTANBUL', 'Europe/Moscow', 'Asia/Tokyo']) {
+				const { types, times } = zones.find(({ names }) => names.toLowerCase().split(' ').includes(timezone.toLowerCase()));
+				let from = Date.UTC(1900, 0, 1);
+				for (const entry of times.split(' ')) {
+					const [seconds, type] = entry.split(':');
+					from += Number.parseInt(seconds, 36) * 1000;
+					if (from >= Date.UTC(1970, 0, 1)) {
+						const start = new Date(from);
+						const [offset, standard, isDaylight] = types[type];
+						expected.push([timezone, start, isDaylight === 1, offset * 1000, standard * 1000, isDaylight === 1]);
+						const info = hermes.getTimezoneInfo(timezone, start);
+						actual.push([timezone, start, info.isDST, info.offset, info.standardOffset, hermes.isDST(timezone, start)]);
+					}
+				}
+			}
+			expect(actual).toEqual(expected);
+			expect(expected.length).toBeGreaterThan(300);
+		});
 	});
 
 	// (in a process of its own: a machine in UTC has no offset to ask for)

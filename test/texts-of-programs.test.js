@@ -14,7 +14,10 @@ const readAll = (rows, options) => rows.map(([text]) => [text, read(text, option
 const readStrict = (rows, options) => rows.map(([text]) => [text, read(text, { strict: true, ...options })]);
 const YEAR = 2026;
 beforeEach(() => jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) }));
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+	jest.useRealTimers();
+	kk_date.config({ locale: 'en' });
+});
 
 describe('a comma behind the seconds', () => {
 	// dateparser (Python) reads the first one as 2021. The year is that of today when a text has none.
@@ -292,6 +295,19 @@ describe('the year behind the time', () => {
 		];
 		expect(readAll(rows)).toEqual(rows);
 		expect(readStrict(rows)).toEqual(rows);
+	});
+
+	// (the date in front of the time is looked at first, and is in the present year: 12 March 2026 is no Tuesday)
+	test('strict, in the global language as well', () => {
+		for (const [locale, text, wrong] of [
+			['de', 'Di 12 Mär 07:30:45 2024', 'Mo 12 Mär 07:30:45 2024'],
+			['de', 'Di 12. Mär 07:30:45 UTC 2024', 'Do 12. Mär 07:30:45 UTC 2024'],
+			['tr', 'Sal 12 Mar 07:30:45 2024', 'Per 12 Mar 07:30:45 2024'],
+		]) {
+			kk_date.config({ locale });
+			expect([text, read(text, { strict: true })]).toEqual([text, '2024-03-12T07:30:45.000Z']);
+			expect([wrong, read(wrong, { strict: true })]).toEqual([wrong, 'Invalid Date']);
+		}
 	});
 
 	test('with a weekday that is not that of the date, only without strict', () => {

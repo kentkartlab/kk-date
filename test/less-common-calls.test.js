@@ -286,6 +286,19 @@ describe('kk-date/functions', () => {
 		expect(answers('YYYY DD', ['2023 31', '2023 32', '2023 00'])).toEqual([true, false, false]);
 	});
 
+	test('compileValidator() takes any name, and is not strict, when only a template is given', () => {
+		const groups = (text, ...args) => {
+			const { regex } = functions.compileValidator(...args);
+			return regex.exec(text)?.slice(1);
+		};
+		expect(groups('23 Ağustos 2024', 'D MMMM YYYY')).toEqual(['23', 'Ağustos', '2024']);
+		expect(groups('23 08 2024', 'D MMMM YYYY')).toBeUndefined();
+		// (docs/API-REFERENCE.md: hours go up to 29; with strict up to 24:00, and a token of one letter has no leading zero)
+		const texts = ['29:05', '30:05', '09:05', '9:5'];
+		expect(texts.map((text) => groups(text, 'H:m') !== undefined)).toEqual([true, false, true, true]);
+		expect(texts.map((text) => groups(text, 'H:m', undefined, true) !== undefined)).toEqual([false, false, false, true]);
+	});
+
 	test('names of weekdays', () => {
 		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});

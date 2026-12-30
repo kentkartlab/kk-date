@@ -142,7 +142,9 @@ describe('both sides of the tables give the same', () => {
 		const rows = rowsOf('MIGRATING-FROM-MOMENT.md', '| Moment.js | kk-date |');
 		expect(rows.length).toBeGreaterThan(60);
 		const make = (ms, zone) => (zone === null ? moment(ms) : moment.tz(ms, zone));
-		expect(differences(rows, { names: { moment }, make, setTimezone: (zone) => moment.tz.setDefault(zone) }, kk_date)).toEqual([]);
+		// (without a default, Moment.js asks Date: moment-timezone can have older data than the engine, for Morocco since 2026)
+		const setTimezone = (zone) => moment.tz.setDefault(zone === SYSTEM_TIMEZONE ? undefined : zone);
+		expect(differences(rows, { names: { moment }, make, setTimezone }, kk_date)).toEqual([]);
 	});
 
 	test('Day.js', () => {
@@ -418,10 +420,11 @@ describe('what the guides say', () => {
 	test('the parts of a duration, and a month in one', () => {
 		const ten = kk_date.duration(10, 'days');
 		expect([moment.duration(10, 'days').days(), dayjs.duration(10, 'days').days(), ten.days, ten.weeks * 7 + ten.days]).toEqual([10, 10, 3, 10]);
-		const add = (Class) => new Class('2026-02-10').add(kk_date.duration(1, 'months')).format('YYYY-MM-DD');
-		expect([moment('2026-02-10').add(moment.duration(1, 'months')).format('YYYY-MM-DD'), add(kk_date)]).toEqual(['2026-03-10', '2026-03-13']);
+		// (at noon: in Morocco the clocks go back in between, and from midnight these 31 days would end on the 12th, at 23:00)
+		const add = (Class) => new Class('2026-02-10 12:00').add(kk_date.duration(1, 'months')).format('YYYY-MM-DD');
+		expect([moment('2026-02-10 12:00').add(moment.duration(1, 'months')).format('YYYY-MM-DD'), add(kk_date)]).toEqual(['2026-03-10', '2026-03-13']);
 		expect(
-			DateTime.fromISO('2026-02-10')
+			DateTime.fromISO('2026-02-10T12:00')
 				.plus(Duration.fromObject({ months: 1 }))
 				.toISODate(),
 		).toBe('2026-03-10');

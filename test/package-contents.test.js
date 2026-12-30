@@ -97,6 +97,37 @@ describe('the npm package', () => {
 		expect(packed.length).toBeGreaterThan(30);
 	});
 
+	// For browsers, a bundler puts the files together. It has nothing to put in for a module of Node.js: it stops, or needs a setting
+	test('loads its own files and nothing else, no module of Node.js either', () => {
+		const LOADING = /\b(?:require|import|export\b[^'"`;]*\bfrom)\b[^'"`;]*(?:(['"`])(.*?)\1)?/g;
+		const namesIn = (source) => {
+			const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+			return [...code.matchAll(LOADING)].map((match) => match[2]);
+		};
+		for (const [code, ...names] of [
+			["const { a } = require('./a').b; const v8 = require('node:v8');", './a', 'node:v8'],
+			["import fs, { join } from 'fs'; import 'path'; export * from \"os\";", 'fs', 'path', 'os'],
+			["type A = import('url').URL; const b = await import('../b');\n\t// require('c')", 'url', '../b'],
+			['const load = require; require(name);', undefined, undefined],
+		]) {
+			expect(namesIn(code)).toEqual(names);
+		}
+
+		const others = [];
+		let count = 0;
+		for (const file of packed.filter((name) => /\.(?:js|d\.ts)$/.test(name))) {
+			for (const name of namesIn(fs.readFileSync(path.join(installed, file), 'utf8'))) {
+				count++;
+				const target = path.posix.join(path.posix.dirname(file), `${name}`);
+				if (!/^\.\.?\//.test(name) || ![target, `${target}.js`, `${target}/index.js`].some((own) => packed.includes(own))) {
+					others.push(`${file}: ${name}`);
+				}
+			}
+		}
+		expect(others).toEqual([]);
+		expect(count).toBeGreaterThan(100);
+	});
+
 	// Node.js reads the names of a CommonJS file without running it, and stops at the first value it does not understand
 	test('every name of an entry point can be imported on its own', () => {
 		const script = `

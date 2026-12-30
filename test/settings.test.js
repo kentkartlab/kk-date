@@ -89,6 +89,7 @@ describe.each(Object.entries(PLACES))('names of settings: %s', (place, { set, kn
 			options: { timeZone: 'x' },
 			'': 1,
 		};
+		expect(errorOf(() => set(larger))).toBe('no error');
 		expect(errorOf(() => set({ ...larger, timezone: 'Asia/Tokyo' }))).toBe('no error');
 		expect(errorOf(() => set({ [Symbol('timeZone')]: 'x' }))).toBe('no error');
 		for (const nothing of [undefined, null]) {
