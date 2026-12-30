@@ -348,9 +348,20 @@ function checkTimezone(timezone) {
 	if (typeof timezone !== 'string' || timezone === '') {
 		throw new Error(`Invalid timezone: ${shown(timezone)}`);
 	}
+	if (timezoneError(timezone) !== null) {
+		throw new Error(`Invalid timezone: ${timezone}`);
+	}
+	return true;
+}
+
+/**
+ * @param {string} timezone
+ * @returns {Error|null} what Intl says of a timezone it does not take, null when it does
+ */
+function timezoneError(timezone) {
 	try {
 		if (timezone_check_cache.has(timezone)) {
-			return true;
+			return null;
 		}
 		const id = timezone.toLowerCase();
 		// Test if timezone is valid by trying to format a date (and use the text: tools leave out a call whose result nobody needs)
@@ -360,9 +371,9 @@ function checkTimezone(timezone) {
 			firstSpellings.set(id, timezone);
 		}
 		boundedSet(timezone_check_cache, timezone, text !== '', TIMEZONE_CACHE_LIMIT);
-		return true;
-	} catch {
-		throw new Error(`Invalid timezone: ${timezone}`);
+		return null;
+	} catch (error) {
+		return error;
 	}
 }
 
@@ -428,4 +439,15 @@ function isSystemZone(timezone) {
 	return (timezone || system.timezone) === system.dateTimezone && !system.isUtc;
 }
 
-module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };
+module.exports = {
+	BLOCK_MS,
+	getTimezoneOffset,
+	zoneOffsetMs,
+	checkTimezone,
+	timezoneError,
+	firstSpelling,
+	offsetAt,
+	isUtcZone,
+	systemOffsetAt,
+	isSystemZone,
+};

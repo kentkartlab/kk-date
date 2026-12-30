@@ -4,7 +4,7 @@ const { boundedSet } = require('../core/bounded-set');
 const { presentMs, presentDate } = require('../core/now');
 const { DAY_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
-const { checkTimezone } = require('./offset');
+const { timezoneError } = require('./offset');
 const { getAvailableTimezones, printedName } = require('./info');
 
 const HALF_YEAR_MS = 182 * DAY_MS;
@@ -80,11 +80,12 @@ function timezoneOfId(text) {
 }
 
 function isTimezone(id) {
-	try {
-		return checkTimezone(id);
-	} catch {
-		return false;
+	const error = timezoneError(id);
+	// (V8 has "Internal error. Icu error." without memory, which does not say that there is no such timezone)
+	if (error !== null && (error.name !== 'RangeError' || /internal/i.test(error.message))) {
+		throw error;
 	}
+	return error === null;
 }
 
 /**

@@ -137,9 +137,8 @@ describe('two durations are compared like those of moment', () => {
 		[1, 'days'],
 		[3, 'weeks'],
 	];
-	const all = AMOUNTS.map(([amount, unit]) => [kk_date.duration(amount, unit), moment.duration(amount, unit)]);
-
 	test('with each other and with a number', () => {
+		const all = AMOUNTS.map(([amount, unit]) => [kk_date.duration(amount, unit), moment.duration(amount, unit)]);
 		const signs = (a, b) => [a > b, a >= b, a < b, a <= b, a - b, Math.max(a, b), +a];
 		for (const [own, other] of all) {
 			for (const [own2, other2] of all) {

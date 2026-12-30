@@ -229,6 +229,35 @@ describe('Intl fails once', () => {
 		expect(wrong).toEqual([]);
 	});
 
+	// (it was kept as "there is no such timezone", and the time of Berlin was one of Nepal until the process ended)
+	test('while the id of a timezone is looked up: the text is no date of another timezone, then and later', () => {
+		const wrong = [];
+		let reached = 0;
+		for (const text of ['2024-07-20 11:00 (Europe/Berlin)', 'Europe/Berlin 2024-07-20 11:00', '2024-07-20 11:00 (America/New York)']) {
+			for (const call of [1, 2, 3, 4]) {
+				const library = load();
+				library.setTimezone('Asia/Kathmandu');
+				const read = () => {
+					try {
+						return new library(text).toISOString();
+					} catch (error) {
+						return error.message;
+					}
+				};
+				new library('2024-06-15 10:00').format('HH:mm Z');
+				const calls = failAt(call);
+				const during = read();
+				reached += calls() >= call ? 1 : 0;
+				Intl.DateTimeFormat = DateTimeFormat;
+				if (!['Invalid Date', 'Internal error. Icu error.'].includes(during) || read() !== 'Invalid Date') {
+					wrong.push([text, call, during, read()]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(reached).toBeGreaterThan(3); // (it has failed)
+	});
+
 	test('while the timezone of the system changes: the next call notices it again', () => {
 		const results = [1, 2, 3, 4].map((call) =>
 			runInZone(
