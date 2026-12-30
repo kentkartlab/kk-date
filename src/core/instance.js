@@ -119,7 +119,8 @@ function moveTo(kk, date) {
 		throw new Error('Invalid Date');
 	}
 	kk.date = date;
-	if (kk.date !== date) {
+	// (not whether it is this object: behind a Proxy that puts one around everything, it is another one)
+	if (kk.date.getTime() !== date.getTime()) {
 		throw new TypeError("Cannot assign to read only property 'date' of a frozen date"); // (some tools leave out 'use strict')
 	}
 	return kk;

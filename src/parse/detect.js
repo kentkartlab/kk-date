@@ -466,7 +466,10 @@ function parseIrregularNames(kk, date) {
 	if (date.length > MAX_TEXT_DATE_TIME_LENGTH || !/\d/.test(date) || !TEXT_HAS_LETTER_REGEX.test(date)) {
 		return;
 	}
-	const template = IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date) && hasDayNameBehind(candidate, date));
+	const find = (isCommonOnly) =>
+		IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date, isCommonOnly) && hasDayNameBehind(candidate, date));
+	// (the names of the rare languages take a fifth of a second once: "15. Dez. 2024" does not need them)
+	const template = find(true) ?? find(false);
 	if (template !== undefined) {
 		parseForcedTemplate(kk, date, template, fullYear);
 	}

@@ -748,7 +748,8 @@ describe('a weekday between the month and the year, with a time behind it', () =
 
 describe('a short month that is another one in English', () => {
 	// "Jan" is June in Sesotho, "Mar" May in Teso, "may" November in Basaa and October in Duala. The texts are those of Intl, or have its names
-	const LANGUAGES = ['st', 'teo', 'bas', 'dua'];
+	// (Node.js 22.0 does not have all of them: Intl answers in the language of the system then)
+	const LANGUAGES = ['st', 'teo', 'bas', 'dua'].filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
 	const read = (text, options) => {
 		try {
 			return new kk_date(text, { timezone: 'UTC', ...options }).toISOString().slice(0, 16);

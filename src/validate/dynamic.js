@@ -132,14 +132,18 @@ const MAX_NAMES = 9;
  * when the first one did not match.
  *
  * @param {string} text
+ * @param {boolean} [isCommonOnly] - without the second one
  * @yields {string}
  */
-function* knownNameSources(text) {
+function* knownNameSources(text, isCommonOnly = false) {
 	const common = irregularNamesIn(text, false);
 	if (common.length > MAX_NAMES) {
 		return; // (no date)
 	}
 	yield nameSource(common);
+	if (isCommonOnly) {
+		return;
+	}
 	const all = irregularNamesIn(text, true);
 	if (all.length > common.length && all.length <= MAX_NAMES) {
 		yield nameSource(all);

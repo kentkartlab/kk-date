@@ -59,6 +59,27 @@ describe('an instance', () => {
 	});
 });
 
+// Containers of a state and "watch this object" helpers hand out everything they hold behind another Proxy. (The date was changed, and an error came)
+test('an instance behind a Proxy that puts one around everything is calculated with', () => {
+	const behind = (target) =>
+		new Proxy(target, {
+			get(object, name) {
+				const value = object[name];
+				if (typeof value === 'function') {
+					return object instanceof Date ? value.bind(object) : value;
+				}
+				return value !== null && typeof value === 'object' ? behind(value) : value;
+			},
+		});
+	const date = behind(new kk_date('2024-08-23T10:30:00Z'));
+	expect(date.add(1, 'days').format('YYYY-MM-DD HH:mm')).toBe('2024-08-24 10:30');
+	expect(date.set('hours', 9).startOf('months').add(-1, 'seconds').format('YYYY-MM-DD HH:mm:ss')).toBe('2024-07-31 23:59:59');
+	expect(date.endOf('years').toISOString()).toBe('2024-12-31T23:59:59.999Z');
+	expect(date.isAfter('2024-12-31')).toBe(true);
+	// (and one that is frozen still says so)
+	expect(() => Object.freeze(new kk_date('2024-08-23')).add(1, 'days')).toThrow(TypeError);
+});
+
 describe('an object that fails when it is converted', () => {
 	const fail = () => {
 		throw new Error('it does not want to');

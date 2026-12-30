@@ -177,6 +177,47 @@ describe('a test that has replaced the class Date', () => {
 		expect(present()).toEqual([NOW, '2020-01-02T14:30:00.000Z', '1 hour ago']);
 	});
 
+	// setupFiles of Jest run before the modules of a test are loaded: kk-date took the clock of the computer then
+	test.each([
+		[
+			'a class whose constructor has a fixed time',
+			() =>
+				class extends RealDate {
+					constructor(...args) {
+						super(...(args.length === 0 ? [NOW] : args));
+					}
+				},
+		],
+		[
+			'a Proxy',
+			() =>
+				new Proxy(RealDate, {
+					construct: (Target, args) => new Target(...(args.length === 0 ? [NOW] : args)),
+				}),
+		],
+		[
+			'a function without now()',
+			() => {
+				function FixedDate(...args) {
+					return new RealDate(...(args.length === 0 ? [NOW] : args));
+				}
+				FixedDate.UTC = RealDate.UTC;
+				FixedDate.prototype = RealDate.prototype;
+				return FixedDate;
+			},
+		],
+	])('before kk-date is loaded, by %s', (_name, make) => {
+		globalThis.Date = make();
+		let library;
+		jest.isolateModules(() => {
+			library = require('../index');
+		});
+		const options = { timezone: 'UTC' };
+		expect([new library().getTime(), new library('14:30', options).toISOString()]).toEqual([NOW, '2020-01-02T14:30:00.000Z']);
+		expect([library.isDST('Europe/Berlin'), library.getTimezoneOffset('America/New_York') / 3600000]).toEqual([false, -5]);
+		globalThis.Date = RealDate;
+	});
+
 	test("with jest.spyOn(globalThis, 'Date')", () => {
 		const fixed = new RealDate(NOW);
 		jest.spyOn(globalThis, 'Date').mockImplementation(() => fixed);

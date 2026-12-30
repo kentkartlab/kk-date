@@ -950,7 +950,8 @@ describe('a simulated engine', () => {
 		const create = (args) => {
 			const formatter = new DateTimeFormat(...args);
 			if (args[1]?.timeZone === undefined) {
-				formatter.resolvedOptions = () => ({ timeZone: device.zone });
+				const options = formatter.resolvedOptions();
+				formatter.resolvedOptions = () => ({ ...options, timeZone: device.zone });
 			}
 			return formatter;
 		};
@@ -1077,6 +1078,28 @@ describe('a simulated engine', () => {
 			look();
 			expect(system.changes).toBe(changes); // (once, however often it is asked)
 		});
+	});
+
+	// Node.js 22.0 without the files of the timezones, and a copy of Europe/Istanbul as /etc/localtime: Intl calls the timezone "EET", and has the clock
+	// of the computer for this name, but only in the language of the process
+	test('the name Intl has for the timezone is that of another one in all other languages', () => {
+		const { locale } = new DateTimeFormat().resolvedOptions();
+		const Simulated = Intl.DateTimeFormat;
+		const create = ([language, options]) => {
+			const isOfProcess = options?.timeZone === 'EET' && (language === undefined || language === locale);
+			return new Simulated(language, isOfProcess ? { ...options, timeZone: 'Etc/GMT-3' } : options);
+		};
+		Intl.DateTimeFormat = new Proxy(Simulated, { construct: (_, args) => create(args), apply: (_, _self, args) => create(args) });
+		Intl.DateTimeFormat.supportedLocalesOf = DateTimeFormat.supportedLocalesOf;
+		simulateOffset(3 * 3600000);
+		const { kk_date } = load('EET');
+		expect(kk_date.getTimezone()).toBe('+03:00');
+		const date = new kk_date(Date.UTC(2026, 0, 15, 10));
+		expect([date.format('HH:mm'), date.toLocaleTimeString('de'), date.toLocaleTimeString(locale, { hour: '2-digit', hourCycle: 'h23' })]).toEqual([
+			'13:00',
+			'13:00:00',
+			new DateTimeFormat(locale, { hour: '2-digit', hourCycle: 'h23', timeZone: 'Etc/GMT-3' }).format(Date.UTC(2026, 0, 15, 10)),
+		]);
 	});
 
 	// The clock of a timezone, by moment

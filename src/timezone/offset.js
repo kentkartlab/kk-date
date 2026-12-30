@@ -163,7 +163,10 @@ const firstSpellings = new Map();
  * @param {string} timezone
  * @returns {string} the spelling the formatters of this timezone are kept for
  */
-const firstSpelling = (timezone) => firstSpellings.get(timezone.toLowerCase()) ?? timezone;
+const firstSpelling = (timezone) => (hasKelvinSign(timezone) ? timezone : (firstSpellings.get(timezone.toLowerCase()) ?? timezone));
+
+// (it is a k in small letters, but not for Intl)
+const hasKelvinSign = (timezone) => timezone.includes('\u212a');
 
 /**
  * @param {string} timezone
@@ -351,8 +354,7 @@ function checkTimezone(timezone) {
 		}
 		const id = timezone.toLowerCase();
 		// Test if timezone is valid by trying to format a date (and use the text: tools leave out a call whose result nobody needs)
-		// (the Kelvin sign is a k in small letters, but not for Intl)
-		const isKnown = firstSpellings.has(id) && !timezone.includes('\u212a');
+		const isKnown = firstSpellings.has(id) && !hasKelvinSign(timezone);
 		const text = isKnown ? timezone : new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(0);
 		if (!firstSpellings.has(id)) {
 			firstSpellings.set(id, timezone);

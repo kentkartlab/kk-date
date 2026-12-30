@@ -190,6 +190,10 @@ const acceptsTimezone = (timezone) => {
 	}
 };
 
+// In another language than that of the process: in Node.js 22.0, that one has the clock of the computer for the name Intl gives its timezone, whatever
+// timezone has this name (a container without tzdata, see readTimezone)
+const languageToAsk = () => (/^en/.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'de' : 'en-US');
+
 /**
  * Whether Date has the clock of a timezone in January and in July of this year. In Node.js, 'JST' in TZ gives Date the clock of UTC, unless the
  * system has a timezone of this name, but Intl reads it as Asia/Tokyo; the same with 'PST', 'CST', 'CET' and others, and where /etc/localtime
@@ -205,7 +209,13 @@ function hasClockOfDate(timezone) {
 	}
 	try {
 		const year = presentDate().getUTCFullYear();
-		const formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+		const formatter = new Intl.DateTimeFormat(languageToAsk(), {
+			timeZone: timezone,
+			day: 'numeric',
+			hour: 'numeric',
+			minute: 'numeric',
+			hourCycle: 'h23',
+		});
 		return [Date.UTC(year, 0, 1, 12), Date.UTC(year, 6, 1, 12)].every((ms) => {
 			const date = new Date(ms);
 			const numbers = formatter.format(date).match(/\d+/g).map(Number);

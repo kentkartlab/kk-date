@@ -235,7 +235,6 @@ text, check this list.**
 - `toLocaleString()` with options that have an own `"__proto__"` (from `JSON.parse`) changed the texts of all later
   calls.
 - `15 January GMT` is an instant; the timezone was ignored.
-- A `Temporal.PlainMonthDay` of another calendar than that of ISO 8601 was a day in 1972. It names no date, and throws.
 - The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
 - **Seconds with more digits than milliseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was
   the next day, and next to a clock change it had the offset of the hour behind it. What is behind the milliseconds is cut off now, however many
@@ -243,7 +242,8 @@ text, check this list.**
 - A text with more than nine digits of a second that start with zeros was up to a second off (`'2024-08-23 10:30:15.012345678901 UTC'`).
 - `diff()` in months, quarters and years was one short when the later date was a day with two midnights (the Azores, Cuba) or in the hour that
   occurs twice: from 25 January to 25 October 2026 it is 9 months.
-- The decimal results of `diff()` are the nearest numbers: 8.4 hours are 0.05 weeks, not 0.049999999999999996.
+- The decimal results of `diff()` in weeks, days, hours and smaller units are the nearest numbers: 8.4 hours are 0.05 weeks, not
+  0.049999999999999996.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
 - **Servers whose timezone Node.js calls by a wrong name**: with `TZ=JST`, `PST`, `CST` and the like, `Date` is in UTC, but `Intl` says `Asia/Tokyo`, and
@@ -265,8 +265,8 @@ text, check this list.**
 - In a bundle made by Rollup or Vite (up to 7), `config({ locale })` did not reject what is no language; in one of uglify-js, the dates of Luxon were invalid.
 - `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
   `new kk_date(0).add(1.15, 'hours')` is 01:09. The same for sums of such fractions.
-- The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Samoa in December 2011 it is
-  +13 and was -11 in this version, in Bahía de Banderas in 2010 -6 and was -7.
+- The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Bahía de Banderas in 2010 it is -6 and
+  was -7, in Buenos Aires from October 1999 to March 2000 -4 and was -3. It is that of the IANA database in every summer since 1900.
 - `new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`: a test that has replaced only this function had two present times.
 - A `Duration` of Protocol Buffers with 1,000 to 9,999 seconds was a year; it throws, like every list.
 - With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:

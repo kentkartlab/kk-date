@@ -90,6 +90,7 @@ describe('the names of all timezones', () => {
 			expect(() => new Intl.DateTimeFormat('en', { timeZone: name })).toThrow(RangeError);
 			expect(() => kk_date.checkTimezone(name)).toThrow('Invalid timezone');
 			expect(() => new kk_date('2024-08-23').tz(name)).toThrow('Invalid timezone');
+			expect(() => new kk_date('2024-08-23').toLocaleString('en', { timeZone: name })).toThrow(RangeError);
 		}
 	});
 

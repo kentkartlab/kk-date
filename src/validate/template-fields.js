@@ -130,10 +130,11 @@ function matchingInput(template, input) {
  *
  * @param {string} template
  * @param {string} input
+ * @param {boolean} [isCommonOnly] - see knownNameSources()
  * @returns {boolean}
  */
-function matchesWithKnownNames(template, input) {
-	return fieldsWithKnownNames(template, input) !== null;
+function matchesWithKnownNames(template, input, isCommonOnly) {
+	return fieldsWithKnownNames(template, input, isCommonOnly) !== null;
 }
 
 /**
@@ -141,13 +142,14 @@ function matchesWithKnownNames(template, input) {
  *
  * @param {string} template
  * @param {string} input
+ * @param {boolean} [isCommonOnly] - see knownNameSources()
  * @returns {Object|null} see parseTemplateFields()
  */
-function fieldsWithKnownNames(template, input) {
+function fieldsWithKnownNames(template, input, isCommonOnly) {
 	if (!hasNames(template) || input.length > MAX_TEXT_DATE_LENGTH) {
 		return null;
 	}
-	for (const names of knownNameSources(input)) {
+	for (const names of knownNameSources(input, isCommonOnly)) {
 		const key = `${names}\u0001${template}`;
 		let parser = compiledNameParsers.get(key);
 		if (parser === undefined) {

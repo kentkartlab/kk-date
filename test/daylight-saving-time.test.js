@@ -144,8 +144,8 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 		['America/Havana', '2005-07-15', true, -5, -4],
 		['America/Santiago', '2015-07-15', true, -4, -3],
 		['Europe/London', '1941-07-15', true, 0, 2],
-		// the standard time that began together with it, UTC-4, was never on the clocks
-		['America/Argentina/Buenos_Aires', '1999-12-15', true, -3, -3],
+		// the standard time that began together with it, UTC-4, was never on the clocks (but is that of the database)
+		['America/Argentina/Buenos_Aires', '1999-12-15', true, -4, -3],
 		['America/Argentina/Buenos_Aires', '2000-04-15', false, -3, -3],
 		// it depended on the time of the day: the clocks changed at 4 o'clock on 1 January
 		['America/Managua', '1992-05-01', false, -5, -5],
@@ -231,6 +231,60 @@ test('isDST() is the flag of the database, in summer and winter from 1970 to 202
 	expect(wrong).toEqual([]);
 	expect(compared).toBeGreaterThan(170000);
 	expect(withOtherData).toBeLessThan(0.02 * compared); // (Node.js 22.0.0 has the data of early 2024)
+});
+
+// The column STDOFF of the zone lines in the IANA database (version 2026f, form "rearguard"): in these summers the standard time began together with the
+// daylight time, or the clocks were not one hour ahead, so that the offsets around them do not tell
+describe('the standard time of a summer', () => {
+	const DAY = 86400000;
+	test.each([
+		['America/Argentina/Buenos_Aires', '1999-10-04', '2000-03-02', -4],
+		['America/Buenos_Aires', '1999-10-04', '2000-03-02', -4],
+		['America/Argentina/Rio_Gallegos', '1999-10-04', '2000-03-02', -4],
+		['America/Indiana/Marengo', '1974-01-07', '1974-10-26', -6],
+		['America/Louisville', '1974-01-07', '1974-10-26', -6],
+		['America/Kentucky/Louisville', '1974-01-07', '1974-10-26', -6],
+		['America/Montevideo', '1923-10-02', '1924-03-31', -3.5],
+		['America/Montevideo', '1942-12-15', '1943-03-13', -3],
+		['Asia/Qyzylorda', '1991-04-01', '1991-09-28', 4],
+		['Europe/Moscow', '1918-06-02', '1918-09-15', (2 * 3600 + 31 * 60 + 19) / 3600],
+		['W-SU', '1919-06-02', '1919-06-30', (2 * 3600 + 31 * 60 + 19) / 3600],
+		['Europe/Paris', '1944-08-27', '1944-10-06', 0],
+		['Europe/Monaco', '1945-04-03', '1945-09-14', 0],
+		['Europe/Samara', '1991-04-01', '1991-09-28', 2],
+		['Pacific/Rarotonga', '1978-11-13', '1979-03-03', -10],
+		// (summers next to them, as they are)
+		['America/Argentina/Buenos_Aires', '2007-12-31', '2008-03-15', -3],
+		['Asia/Tehran', '1977-04-01', '1977-10-19', 3.5],
+		['Australia/Lord_Howe', '2024-10-07', '2025-04-05', 10.5],
+		['Pacific/Rarotonga', '1990-11-01', '1991-03-01', -10],
+	])('%s from %s to %s: %d hours', (timezone, from, to, hours) => {
+		const wrong = [];
+		for (let ms = Date.parse(from) + 12 * HOUR; ms <= Date.parse(to); ms += DAY) {
+			const { isDST, offset, standardOffset, daylightOffset } = kk_date.getTimezoneInfo(timezone, new Date(ms));
+			if (!isDST || Math.round(standardOffset) !== Math.round(hours * HOUR) || daylightOffset !== offset) {
+				wrong.push([new Date(ms).toISOString().slice(0, 10), isDST, standardOffset / HOUR, daylightOffset / HOUR]);
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('is behind the daylight time in every timezone, from 1900 on', () => {
+		const wrong = [];
+		let count = 0;
+		for (const timezone of Intl.supportedValuesOf('timeZone')) {
+			for (let ms = Date.UTC(1900, 0, 15); ms < Date.UTC(2027, 0, 1); ms += 173 * DAY) {
+				const { isDST, offset, standardOffset, daylightOffset } = kk_date.getTimezoneInfo(timezone, new Date(ms));
+				count += isDST ? 1 : 0;
+				const isRight = isDST ? daylightOffset === offset && standardOffset < offset : standardOffset === offset && daylightOffset >= offset;
+				if (!isRight) {
+					wrong.push([timezone, new Date(ms).toISOString().slice(0, 10), isDST, offset / HOUR, standardOffset / HOUR, daylightOffset / HOUR]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(10000);
+	});
 });
 
 describe('how isDST() finds out', () => {

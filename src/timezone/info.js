@@ -47,11 +47,30 @@ function nearestStandardOffset(timezone, ms, offset, direction) {
 	return Number.NEGATIVE_INFINITY;
 }
 
+// The standard time of the summers for which the offsets do not tell it: it began together with the daylight time, or the clocks were not one hour
+// ahead. (The column STDOFF of the IANA database: names in small letters, a day before and one behind, the offset)
+const STANDARD_OFFSETS = [
+	['america/argentina/buenos_aires america/buenos_aires america/argentina/rio_gallegos', [1999, 9, 1], [2000, 2, 10], -4 * HOUR_MS],
+	['america/indiana/marengo america/kentucky/louisville america/louisville', [1974, 0, 1], [1974, 10, 1], -6 * HOUR_MS],
+	['america/montevideo', [1923, 8, 1], [1924, 3, 10], -3.5 * HOUR_MS],
+	['america/montevideo', [1942, 11, 1], [1943, 2, 20], -3 * HOUR_MS],
+	['asia/qyzylorda', [1991, 2, 1], [1991, 9, 10], 4 * HOUR_MS],
+	['europe/moscow w-su', [1918, 4, 1], [1919, 6, 1], 2 * HOUR_MS + 31 * 60000 + 19000],
+	['europe/monaco europe/paris', [1944, 7, 1], [1945, 9, 1], 0],
+	['europe/samara', [1991, 2, 1], [1991, 9, 10], 2 * HOUR_MS],
+	['pacific/rarotonga', [1978, 10, 1], [1979, 2, 10], -10 * HOUR_MS],
+].map(([names, from, until, offset]) => ({ names: names.split(' '), from: Date.UTC(...from), until: Date.UTC(...until), offset }));
+
 function offsetsInDaylightTime(timezone, date, offset) {
+	const ms = date.getTime();
+	const known = STANDARD_OFFSETS.find(({ names, from, until }) => ms >= from && ms < until && names.includes(timezone.toLowerCase()));
+	if (known !== undefined) {
+		return { standardOffset: known.offset, daylightOffset: offset };
+	}
 	// When there was another one before than there is behind it, the daylight time belongs to the higher one: Samoa was 11 hours behind UTC
 	// until it moved across the date line in the summer of 2011, and is 13 hours ahead since. (The clocks do not show one that began
 	// together with the daylight time)
-	const offsets = [-1, 1].map((direction) => nearestStandardOffset(timezone, date.getTime(), offset, direction));
+	const offsets = [-1, 1].map((direction) => nearestStandardOffset(timezone, ms, offset, direction));
 	// (or to the one that is an hour behind it, as nearly every standard time is: Tehran in 1977)
 	const usual = offsets.filter((other) => offset - other === HOUR_MS);
 	const standardOffset = usual.length === 1 ? usual[0] : Math.max(...offsets);
