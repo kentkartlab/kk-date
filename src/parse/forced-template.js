@@ -3,7 +3,7 @@
 const { cc2, cc4 } = require('../core/digits');
 const { shown } = require('../core/errors');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
-const { getWeekdayIndex, getMonthNumber, isValidDayName, weekdaysOfName } = require('../locale/names');
+const { getWeekdayIndex, getMonthNumber, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
 const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { MERIDIEM_SRC } = require('./numeric');
@@ -67,7 +67,10 @@ function fullDate(fields) {
 function dayOfThisWeek(today, weekday) {
 	const weekStart = global_config.weekStartDay;
 	const days = daysFromCivil(today.year, today.month, today.day);
-	const date = civilFromDays(days + ((getWeekdayIndex(weekday) - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
+	const known = getWeekdayIndex(weekday);
+	// ("ut" is a word of a time elsewhere, but Tuesday in Slovak: here it can only be a weekday)
+	const index = known !== -1 ? known : 31 - Math.clz32(weekdaysOfName(weekday));
+	const date = civilFromDays(days + ((index - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
 	return { year: date >> 9, month: (date >> 5) & 15, day: date & 31 };
 }
 
@@ -111,7 +114,7 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	}
 	// Templates no parser ever accepted before must carry a real weekday name (junk words keep
 	// failing); the legacy text templates keep their unchecked weekday word.
-	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && !isValidDayName(fields.weekday)) {
+	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && weekdaysOfName(fields.weekday) === 0) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}
 	const { year, month, day } = fullDate(fields);

@@ -1,10 +1,10 @@
 // Strict checks on top of the predefined text templates (moment strict).
 
 const { ZERO } = require('../core/characters');
-const { isRealDate } = require('../calendar/fields');
+const { getDayOfWeek, isRealDate } = require('../calendar/fields');
 const { isNameOfForm, getMonthNumber } = require('../locale/names');
 const { checkHour } = require('./numeric');
-const { isWeekdayConsistent } = require('./dynamic');
+const { isNameOfWeekday } = require('./dynamic');
 const { parseTemplateFields } = require('./template-fields');
 
 const SINGLE_SPACES_REGEX = /^[^\s]+(?: [^\s]+)*$/;
@@ -40,20 +40,23 @@ function strictTemplateCheck(template, input) {
 		if (f.day < 1 || f.day > 31) {
 			return false;
 		}
-		// DD needs two digits; D and Do take none-padded values (moment 2.30 strict)
+		// DD needs two digits, D and Do take no zero in front (moment takes "01st")
 		if (f.dayToken === 'DD' ? f.dayRaw.length !== 2 : f.dayRaw.length === 2 && f.dayRaw.charCodeAt(0) === ZERO) {
 			return false;
 		}
 		if (month !== -1 && !isRealDate(f.year !== -1 ? f.year : 2000, month, f.day)) {
 			return false;
 		}
-		// (the patterns with Do take tabs and several spaces)
-		if (f.dayToken === 'Do' && (!f.ordinal || !SINGLE_SPACES_REGEX.test(input))) {
+		// (the patterns with Do take tabs and several spaces. The names are left out: they can have a no-break space, see foldName())
+		if (f.dayToken === 'Do' && (!f.ordinal || !SINGLE_SPACES_REGEX.test(f.plain))) {
 			return false;
 		}
 	}
-	if (f.weekday !== null && !isWeekdayConsistent(f.weekday, f.weekdayToken, f.year, month, f.day)) {
-		return false;
+	if (f.weekday !== null) {
+		const isDate = f.year !== -1 && month !== -1 && f.day !== -1;
+		if (!isNameOfForm(f.weekday, f.weekdayToken) || (isDate && !isNameOfWeekday(f.weekday, f.weekdayToken, getDayOfWeek(f.year, month, f.day)))) {
+			return false;
+		}
 	}
 	if (f.hour !== -1 && !checkHour(f.hour, f.minute, f.second, f.ms, true, 29)) {
 		return false;

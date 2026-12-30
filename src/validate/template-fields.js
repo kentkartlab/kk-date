@@ -1,6 +1,6 @@
 // Reads the fields of a predefined template from a text (forced templates, strict validation).
 
-const { ORDINAL_SUFFIX_CAPTURE, NAME_TOKEN_SRC, escapeForRegex, slotOfToken, groupsOfToken, knownNameSources } = require('./dynamic');
+const { ORDINAL_SUFFIX_ALTS, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
 const { composed, getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
@@ -17,12 +17,13 @@ const { format_types_regex_cache } = require('../../constants');
  * ---------------------------------------------------------------------------
  */
 
+// kind: the field of the group. (Do has a second one, with its suffix)
 const forcedParseTokens = {
 	YYYY: { src: '(\\d{4}|\\d{2})', kind: 'year' },
 	MMMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MM: { src: '(\\d{2})', kind: 'month' },
-	Do: { src: `(\\d{1,2})${ORDINAL_SUFFIX_CAPTURE}`, kind: 'day', ordinal: true },
+	Do: { src: `(\\d{1,2})(${ORDINAL_SUFFIX_ALTS})?`, kind: 'day' },
 	DD: { src: '(\\d{1,2})', kind: 'day' },
 	D: { src: '(\\d{1,2})', kind: 'day' },
 	dddd: { src: NAME_TOKEN_SRC, kind: 'weekday' },
@@ -56,16 +57,16 @@ function compileFieldParser(template, nameSrc) {
 		const token = match[0];
 		const spec = forcedParseTokens[token];
 		src += spec.src === NAME_TOKEN_SRC ? nameSrc : spec.src;
-		slots.push(slotOfToken(spec, token, groups + 1));
-		groups += groupsOfToken(spec);
+		slots.push({ g: groups + 1, kind: spec.kind, token });
+		groups += token === 'Do' ? 2 : 1;
 		lastIndex = match.index + token.length;
 	}
 	if (template === 'HH:mm') {
 		src += '(?::(\\d{2}))?';
-		slots.push(slotOfToken({ kind: 'second' }, 'ss', groups + 1));
+		slots.push({ g: groups + 1, kind: 'second', token: 'ss' });
 	} else if (template.startsWith('hh:')) {
 		src += '\\s+(AM|PM)';
-		slots.push(slotOfToken({ kind: 'meridiem' }, 'A', groups + 1));
+		slots.push({ g: groups + 1, kind: 'meridiem', token: 'A' });
 	}
 	return { regex: new RegExp(`^${src}$`, 'u'), slots };
 }
@@ -225,7 +226,7 @@ function readFields(parser, input) {
 				fields.day = +raw;
 				fields.dayRaw = raw;
 				fields.dayToken = slot.token;
-				fields.ordinal = slot.ordinal !== 0 && m[slot.ordinal] !== undefined;
+				fields.ordinal = slot.token === 'Do' && m[slot.g + 1] !== undefined;
 				break;
 			case 'weekday':
 				fields.weekday = raw;

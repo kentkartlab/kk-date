@@ -5,7 +5,8 @@ const { tokensOf } = require('../format/compile');
 const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
 // What the names of timezones have besides letters: "heure d’été d’Europe centrale", "Midden-Europese zomertijd", "GMT−03:00"
 const ZONE_NAME_SIGNS = '\\p{M}\\p{Nd}\\p{Cf}\\p{P} +~\\u2212\\u00b4\\u06fd';
-const ZONE_NAME_SRC = `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*)`;
+// (as short as it can be: what is behind it may be the name of a month or a weekday, with more than one word)
+const ZONE_NAME_SRC = `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*?)`;
 const LETTER_REGEX = /\p{L}/u;
 let keptVariableTokens = null;
 
