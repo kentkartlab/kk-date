@@ -65,7 +65,11 @@ function numberInText(value) {
 	return typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
 }
 
+// The class of a list of decimal numbers. (A Compartment of SES does not have it)
+const DecimalList = typeof Float64Array === 'function' ? Float64Array : Array;
+
 module.exports = {
+	DecimalList,
 	WHOLE_MINUTE_OFFSETS_FROM,
 	DAY_MS,
 	HOUR_MS,

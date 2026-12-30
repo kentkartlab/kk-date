@@ -1,6 +1,6 @@
 // format(): renders compiled templates, with the result cache.
 
-const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MINUTE_MS, DecimalList } = require('../core/numbers');
 const { MAX_SETTINGS, effectiveTimezone } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
@@ -23,7 +23,7 @@ const formatSigIntern = new Map();
 
 // The signature of the settings of an instance, by their number (see settingsOf); -1 is the number of none.
 // Settings whose numbers are 1,024 apart share a place, which only costs time.
-const signedNumbers = new Float64Array(MAX_SETTINGS).fill(-1);
+const signedNumbers = new DecimalList(MAX_SETTINGS).fill(-1);
 const signatures = new Int32Array(MAX_SETTINGS);
 // whether there is one since they were thrown away the last time
 let hasSignatures = false;

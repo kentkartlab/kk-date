@@ -195,6 +195,7 @@ text, check this list.**
   valid).
 - **kk-date can be loaded in Cloudflare Workers again.** 5.2.0 started a timer while it was loaded, which is not allowed
   there. `caching()` works there now, too.
+- It can also be loaded in a `Compartment` of SES (LavaMoat), which has no `Float64Array`.
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded
   (by `dotenv`, in a test), or a laptop in another country. `Date` followed, kk-date kept the first one and mixed the
   two: started in UTC, then with Istanbul as `TZ`, `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.

@@ -117,7 +117,7 @@ describe('subclasses with a constructor of their own', () => {
 });
 
 describe('a sandbox', () => {
-	// Date and Math of a Compartment of SES that got neither a clock nor random numbers. (Firefox and Safari are known by these properties)
+	// A Compartment of SES that got neither a clock nor random numbers. (Firefox and Safari are known by these properties)
 	test.each([
 		['Node.js', ''],
 		['Firefox', 'globalThis.InternalError = class InternalError extends Error {};'],
@@ -133,6 +133,7 @@ describe('a sandbox', () => {
 			const none = () => { throw new TypeError('secure mode Calling %SharedDate%.now() throws'); };
 			Date.now = none;
 			Math.random = () => { throw new TypeError('secure mode %SharedMath%.random() throws'); };
+			delete globalThis.Float64Array;
 			globalThis.Date = new Proxy(RealDate, { construct: (target, args, self) => (args.length === 0 ? none() : Reflect.construct(target, args, self)) });`;
 		const result = runInZone(
 			'Europe/Istanbul',
