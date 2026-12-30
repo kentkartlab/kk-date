@@ -547,7 +547,9 @@ test('Safari, where a kept Date never follows', () => {
 			};
 		}`;
 	const DAY = 86400000;
+	const LATE = Date.UTC(2024, 7, 22, 22); // (23 August in Berlin and Tokyo, 22 August in New York)
 	const read = (zone) => [
+		moment.tz(LATE, zone).format('ddd MMM DD YYYY'),
 		moment.tz(AT, zone).format(FULL),
 		iso(moment.tz(TEXT, zone)),
 		zone,
@@ -561,7 +563,8 @@ test('Safari, where a kept Date never follows', () => {
 		runInZone(
 			'Europe/Berlin',
 			`const instance = new kk_date(${AT - DAY});
-			const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
+			const late = new kk_date(${LATE});
+			const read = () => [late.toDateString(), new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
 				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString(),
 				new kk_date(${AT}).tz('Europe/Berlin').format('${FULL}'),
 				[instance.toString(), instance.toDateString(), instance.toTimeString()].map((text) => text.replace(/ \\(.*/, '')).join(' | ')];
