@@ -309,6 +309,7 @@ that is skipped moves forward. What differs:
   `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the
   program runs. A loop that makes the next time out of the clock of the last one comes back to the first of the two for ever: when the result is
   not behind the start, make it again with `disambiguation: 'later'`.
+- **A day with two midnights** (once a year in Cuba and on the Azores) starts at the second one in Luxon, and at the first one in kk-date.
 - **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
   takes that of `date` for both.
 - **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until

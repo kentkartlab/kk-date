@@ -286,6 +286,8 @@ new kk_date('08-2024', 'MM-YYYY');                            // throws 'Unsuppo
   of the date. (A name that is another day in a second language is no contradiction: `So` is Sunday in German and Saturday in Czech. Nor is
   the name of the month, though `mar` is Tuesday in Spanish, and an abbreviation next to other words in front of the date:
   `'Son tarih: 2024-01-05'`, `'Due to 2024-01-05'`.)
+  `'2026-13-01'` is 13 January and `'12.25.2024'` 25 December: read so, the text names a date that exists, and it can be no other one. If you know the
+  order, give the format: `'2026-05-03'` is 3 May without one, and 5 March with `'YYYY-DD-MM'`.
   An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
   `true` alone is short for `{ strict: true }`. The default can be changed with [`kk_date.config()`](#configoptions-1).
 - `disambiguation` (`'compatible'`, `'earlier'`, `'later'` or `'reject'`, default `'compatible'`): which instant a
@@ -300,6 +302,11 @@ kk-date's have no effect.
 new kk_date('2024-08-23 14:00', { timezone: 'America/New_York' }).toISOString(); // '2024-08-23T18:00:00.000Z'
 new kk_date('Monday, 23 August 2024', { strict: true }); // throws 'Invalid Date' (it was a Friday)
 new kk_date('Friday, 23 August 2024', { strict: true }).format('YYYY-MM-DD'); // '2024-08-23'
+new kk_date('2026-13-01', { strict: true }).format('YYYY-MM-DD'); // '2026-01-13'
+new kk_date('12.25.2024', { strict: true }).format('YYYY-MM-DD'); // '2024-12-25'
+new kk_date('2026-13-01', 'YYYY-MM-DD', { strict: true }); // throws 'Invalid format ! YYYY-MM-DD !'
+new kk_date('2026-05-03', { strict: true }).format('D MMMM'); // '3 May'
+new kk_date('2026-05-03', 'YYYY-DD-MM', { strict: true }).format('D MMMM'); // '5 March'
 new kk_date('2024-08-23 14:00', { timeZone: 'Asia/Tokyo' }); // throws 'Unknown option 'timeZone': did you mean 'timezone'?'
 ```
 

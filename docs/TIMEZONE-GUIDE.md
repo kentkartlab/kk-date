@@ -89,7 +89,12 @@ new kk_date('2024-03-09 12:00').diff('2024-03-10 12:00', 'hours');           // 
   it stays at 01:00: see [Dates without a Time](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
 - Every instant is in exactly one day: the next one starts right after `endOf('days')`. Where the clocks went back to the
   evening before (St. John's until 2010, from 00:01 to 23:01), a day goes on until its last hour is over for the second
-  time, and the minute before the change is a part of it.
+  time, and the minute before the change is a part of it. A text without a time is the first midnight, before the change: there, and in Goose Bay
+  (until 2010), Moncton (until 2006), Casey (2010), Guam and Saipan (1969), and Phoenix and Creston (1944), its `startOf('days')` is therefore the day
+  before, unless it is read with `disambiguation: 'later'`.
+- An hour ends where the clocks change, too. On Lord Howe Island, where they go back by half an hour, and on the Chatham Islands, where they
+  go back to a quarter to three, `startOf('hours')` can therefore be 01:30 or 02:45: the change. (For `moment.tz()`, Luxon and `round()` of
+  Temporal, this hour starts at 01:00 or 02:00, before the change.)
 
 ```javascript
 kk_date.setTimezone('America/New_York');
@@ -103,6 +108,12 @@ new kk_date('2024-09-08 12:00').startOf('days').format('YYYY-MM-DD HH:mm'); // '
 kk_date.setTimezone('America/St_Johns');
 new kk_date('2010-11-06 12:00').endOf('days').format('YYYY-MM-DD HH:mm:ss Z');   // '2010-11-06 23:59:59 -03:30' (the second one)
 new kk_date('2010-11-07 12:00').startOf('days').format('YYYY-MM-DD HH:mm:ss Z'); // '2010-11-07 00:00:00 -03:30'
+new kk_date('2010-11-07').startOf('days').format('YYYY-MM-DD');                  // '2010-11-06' (this midnight is before the change)
+new kk_date('2010-11-07', { disambiguation: 'later' }).startOf('days').format('YYYY-MM-DD'); // '2010-11-07'
+
+kk_date.setTimezone('Australia/Lord_Howe'); // back on 7 April 2024, 02:00 to 01:30
+new kk_date('2024-04-07 01:40').endOf('hours').format('HH:mm:ss Z');                              // '01:59:59 +11:00'
+new kk_date('2024-04-07 01:40', { disambiguation: 'later' }).startOf('hours').format('HH:mm Z');  // '01:30 +10:30'
 ```
 
 ## Times that Occur Twice or Never

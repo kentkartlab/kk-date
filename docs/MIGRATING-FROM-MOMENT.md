@@ -284,6 +284,17 @@ new kk_date(noon).tz('America/Santiago').startOf('days').format('YYYY-MM-DD HH:m
 
 - **`add()` and `set()` that lead to a time which occurs twice**: `moment()`, in the timezone of the computer, takes the first one, like `Date`.
   kk-date keeps the offset the date had before, like `moment.tz()`: a day before 01:30 on 4 November 2024 in New York is 01:30 in standard time.
+- **`startOf('day')` and `endOf('day')` where the clocks go back at midnight**: for `moment.tz()`, the day is over an hour too early (Egypt, Lebanon,
+  Chile), or begins an hour too late, at the second midnight (Cuba, the Azores). `moment()`, in the timezone of the computer, does it like kk-date.
+
+```javascript
+const moment = require('moment-timezone');
+
+const longDay = '2024-04-06T15:00:00Z'; // in Santiago, 24:00 was 23:00 again
+moment.tz(longDay, 'America/Santiago').endOf('day').format('HH:mm:ss Z');       // '23:59:59 -03:00'
+new kk_date(longDay).tz('America/Santiago').endOf('days').format('HH:mm:ss Z'); // '23:59:59 -04:00'
+```
+
 - **`isDST()` after a country has kept its summer time** (Istanbul in December 2016) is `true` until the end of the year in
   Moment.js, and `false` in kk-date.
 

@@ -211,8 +211,11 @@ text, check this list.**
 - **`convertToTimezone()` was wrong for some hours around a clock change**: 04:00 in New York on 10 March 2024 was 09:00
   UTC, and is 08:00.
 - **One failing answer of `Intl` no longer breaks the names of months until the process ends.**
-- **`endOf('days')` could lie before the date itself** where the clocks go back across midnight (St. John's until 2010),
-  and `startOf('days')` was not the first moment of the day where they skipped it (Toronto in 1919).
+- **`endOf('days')` could lie before the date itself** where the clocks go back across midnight (since 1900: St. John's and Goose Bay until 2010, Moncton
+  until 2006, Casey in 2010, Guam and Saipan in 1969, Phoenix and Creston in 1944). The day that begins there, and a week, month or year that begins
+  with it, starts at its second midnight now, as in moment and Luxon (it was the first one). A text without a time is still the first one, which is a
+  part of the day before now: in St. John's, `startOf('days')` of `'2010-11-07'` is 6 November, and was the 7th. And `startOf('days')` was not the
+  first moment of the day where they skipped it (Toronto in 1919).
 - **Reading a date no longer changes the instance.** After `format()`, two equal dates were unequal for
   `assert.deepStrictEqual`, `toEqual` of Jest and `isEqual` of lodash, strict stores threw, and a frozen date could not
   be formatted in a bundle.
@@ -312,12 +315,14 @@ text, check this list.**
 - **Other spellings of a timezone need no memory of their own** (`'europe/BERLIN'`). A server that took the timezone of its visitors as it was
   given grew by 30 KB for each new spelling, and was ended when its memory was used up.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
+- **Numeric dates with slashes or with parts of one digit take 0.1 to 0.3 µs longer to read** without a format (`'8/23/2024'`, `'2024/08/23'`, `'5.1.2024'`,
+  `'2024-1-5 9:30'`). For `'08/23/2024'` with the format `'MM/DD/YYYY'`, `'2024-08-23'` and `'23.08.2024'`, the difference is at most 0.03 µs.
 - **Texts in other notations than the formats of kk-date take longer to read**, as more is checked: 5 to 15 % for `'Aug 23, 2024 2:30 PM'` and RFC 2822, a
-  third for a date with slashes and AM or PM, for the name of a month with a 24-hour time (`'5 January 2024 10:30'`, 1.7 µs instead of 1.2) and
-  for `String(date)`. A remark between parentheses behind a time, which was skipped unread, takes 4 µs, and 17 when it is the name of a timezone. To
-  refuse a text with the name of a month takes 20 to 200 µs instead of 4 to 17.
+  third for the name of a month with a 24-hour time (`'5 January 2024 10:30'`, 1.7 µs instead of 1.2) and for `String(date)`. A remark between
+  parentheses behind a time, which was skipped unread, takes 4 µs, and 17 when it is the name of a timezone. To refuse a text with the name of a
+  month takes 20 to 200 µs instead of 4 to 17.
 - Loading kk-date takes 14 ms longer than before (45 ms instead of 31 on the same computer), as there is more to load: the
-  package has 199 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+  package has 201 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
