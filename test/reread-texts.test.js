@@ -96,6 +96,9 @@ test('a time with AM or PM in front of a date that has a remark behind it', () =
 		['5:37 PM, 23 August 2024 (CEST)', instants(15)],
 		['5:37pm; 23-08-2024 (CEST)', instants(15)],
 		['5:37 p.m., 23. Aug. 2024 (CEST)', instants(15)],
+		// (what else is behind "PM" must not make it a part of the date, either: it would be in the morning)
+		['5:37 PM.. 23 August 2024 (UTC)', INVALID],
+		['5:37 PM.. 23-08-2024 (UTC)', INVALID],
 	]);
 });
 
