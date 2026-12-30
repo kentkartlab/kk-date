@@ -446,7 +446,8 @@ describe('strict: every format reads the texts of all others like moment strict'
 	// (without A, kk-date's hh stands for "hh:mm A")
 	const forMoment = (format) => (format.startsWith('hh') ? `${format} A` : format);
 
-	test.each(['2023-08-05 07:08:09', '2024-12-28 23:59:59'])('%s', (time) => {
+	// (not in August: in Estonian, older versions of Intl have no shorter name for it, so that it is one of MMM)
+	test.each(['2023-10-05 07:08:09', '2024-12-28 23:59:59'])('%s', (time) => {
 		const date = moment(time);
 		// what a text leaves out is that of today
 		jest.useFakeTimers({ now: date.valueOf() });
@@ -466,4 +467,46 @@ describe('strict: every format reads the texts of all others like moment strict'
 		expect(wrong).toEqual([]);
 		expect(valid).toBeGreaterThan(FORMATS.length);
 	});
+});
+
+// Before 1900 there were local times further from UTC than 14 hours (Manila), so an offset like that is one. isValid() and strict do not take it
+test('strict: an offset of more than 14 hours is none in the 19th century either, in every notation', () => {
+	const NOTATIONS = [
+		(offset) => `1850-08-23 10:30 ${offset}`,
+		(offset) => `1850-08-23T10:30${offset}`,
+		(offset) => `23.08.1850 10:30 ${offset}`,
+		(offset) => `8/23/1850 10:30 ${offset}`,
+		(offset) => `23 August 1850 10:30 ${offset}`,
+		(offset) => `August 23, 1850 10:30 ${offset}`,
+		(offset) => `Fri, 23 Aug 1850 10:30:00 ${offset}`,
+		(offset) => `Cuma, 23 Ağustos 1850 10:30 ${offset}`,
+	];
+	const outcome = (text, options) => {
+		try {
+			return new kk_date(text, options).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const wrong = [];
+	for (const [offset, minutes] of [
+		['+14:00', 840],
+		['-14:00', -840],
+		['+14:01', 841],
+		['+15:00', 900],
+		['-15:56', -956],
+		['+23:59', 1439],
+	]) {
+		const isOne = Math.abs(minutes) <= 14 * 60;
+		const instant = new Date(Date.UTC(1850, 7, 23, 10, 30) - minutes * 60000).toISOString();
+		expect(kk_date.isValid(`1850-08-23 10:30 ${offset}`, 'YYYY-MM-DD HH:mm Z', true)).toBe(isOne);
+		for (const notation of NOTATIONS) {
+			const text = notation(offset);
+			const found = [outcome(text), outcome(text, { strict: true })];
+			if (found[0] !== instant || found[1] !== (isOne ? instant : 'Invalid Date')) {
+				wrong.push([text, ...found]);
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
 });

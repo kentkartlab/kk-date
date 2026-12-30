@@ -1789,19 +1789,60 @@ describe('more texts that are no dates', () => {
 		expect(read('2024-01-05 09:05 (+3h)', inKathmandu)).toBe('2024-01-05 09:05');
 	});
 
-	// Other words can only be in front of a complete date, but "de" belongs to the month. (These names are also those of Filipino, Catalan and
-	// French: without a year, the month has to be one of a common language)
-	test('but a month and a day are one as Intl prints them in Ligurian and Occitan: "de marso 23"', () => {
-		const rows = [
-			['lij', 2],
-			['oc', 2],
-			['oc', 10],
-		].map(([language, month]) => {
-			const date = new Date(Date.UTC(YEAR, month, 23));
-			const format = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', timeZone: 'UTC' });
-			return [format.format(date), `${date.toISOString().slice(0, 10)} 00:00`];
-		});
-		expect(rows.map(([text]) => text)).toEqual(['de marso 23', 'de març 23', 'de novembre 23']);
+	// "May contain 5%" is none, but every sign people write between a month and its number still is one, also in front of two digits of a year
+	test.each([
+		['a space', ' '],
+		['a period', '.'],
+		['a comma', ','],
+		['a comma and a space', ', '],
+		['a dash', '-'],
+		['a slash', '/'],
+	])('%s between the month, the day and the year', (_, sign) => {
+		const months = { January: '01', May: '05', Aug: '08', Sept: '09', DEC: '12' };
+		const rows = Object.entries(months).flatMap(([name, month]) =>
+			[
+				[[name, 23, 2024], `2024-${month}-23 00:00`],
+				[[23, name, 2024], `2024-${month}-23 00:00`],
+				[[name, 23, 24], `2024-${month}-23 00:00`],
+				[[23, name, 24], `2024-${month}-23 00:00`],
+				[[name, 2024], `2024-${month}-01 00:00`],
+				[[name, 23], `${YEAR}-${month}-23 00:00`],
+				[[23, name], `${YEAR}-${month}-23 00:00`],
+			].map(([parts, expected]) => [parts.join(sign), expected]),
+		);
 		expectAll(rows);
+		// (behind another word, only a whole date is one)
+		expectAll([
+			[`Due: ${['May', 23, 2024].join(sign)}`, '2024-05-23 00:00'],
+			...invalid([`Due: ${['May', 23].join(sign)}`, `Due: ${['May', 2024].join(sign)}`]),
+		]);
 	});
+
+	// Without a year, the month has to be one of a common language: "masa" is June in Tongan
+	test('a day, the month of a rare language and a weekday', () => {
+		expectAll([...invalid(['5 masa Friday', '5 masa']), ['5 June Friday', `${YEAR}-06-05 00:00`]]);
+	});
+
+	// Other words can only be in front of a complete date, but the "de" of Romance languages belongs to the month: Intl prints "de marso 23" in
+	// Ligurian, "de març 23" and "de novembre 23" in Occitan. (These months are also in Filipino, Catalan and French)
+	test('"de" in front of the month is no other word', () => {
+		expectAll([
+			['de marso 23', `${YEAR}-03-23 00:00`],
+			['de març 23', `${YEAR}-03-23 00:00`],
+			['de novembre 23', `${YEAR}-11-23 00:00`],
+			...invalid(['due marso 23', 'de version marso 23', 'version de marso 23']),
+		]);
+	});
+});
+
+// (Date would read March 1950)
+test('a year below 100 and the number of a month, in another form than YYYY-MM', () => {
+	for (const text of ['0050-3', '0050/3', '0050/03', '0099/12', '0001-1']) {
+		expect(new Date(text.replace('-', '/')).getFullYear()).toBeGreaterThan(1900);
+		for (const strict of [false, true]) {
+			expect(() => new kk_date(text, { strict })).toThrow(/^Invalid Date$/);
+		}
+	}
+	expect(new kk_date('0050-03', { timezone: 'UTC' }).toISOString()).toBe('0050-03-01T00:00:00.000Z');
+	expect(new kk_date('0100-3', { timezone: 'UTC' }).toISOString()).toBe('0100-03-01T00:00:00.000Z');
 });

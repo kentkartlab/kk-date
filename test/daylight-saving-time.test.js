@@ -473,3 +473,49 @@ test('a daylight time without a lower offset near it has its own offset for the 
 	expect(info).toMatchObject({ isDST: true, offset: 4 * HOUR, standardOffset: 4 * HOUR, daylightOffset: 4 * HOUR });
 	expect(kk_date.getTimezoneInfo('Asia/Dubai', at('2024-07-15')).isDST).toBe(false);
 });
+
+// The other test of all timezones begins in 1970 and ends in 2022. The days are those of all periods before and behind it in which the clocks
+// alone say something else (as 5.2.0 and moment did). The flag is isdst of the IANA database, version 2026f, compiled with zic.
+describe('isDST() before 1970 and after 2022 is the flag of the IANA database', () => {
+	test.each([
+		[
+			'daylight saving time',
+			true,
+			`America/Argentina/La_Rioja 1955-05-17, America/Argentina/La_Rioja 1963-12-24, America/Argentina/San_Juan 1955-05-17,
+			America/Argentina/San_Juan 1963-12-24, America/Argentina/San_Luis 1955-05-17, America/Argentina/San_Luis 1963-12-24,
+			America/Iqaluit 1944-03-01, America/Montevideo 1942-08-09, America/Punta_Arenas 1946-12-15, America/Santiago 1946-12-15,
+			America/Scoresbysund 2024-07-14, Antarctica/McMurdo 1943-09-01, Europe/Istanbul 1963-05-31, Asia/Kuala_Lumpur 1934-07-02,
+			Europe/Athens 1941-10-11, Europe/Chisinau 1941-11-19, Europe/Kiev 1941-12-21, Europe/Madrid 1939-02-05, Europe/Minsk 1941-11-09,
+			Europe/Monaco 1945-01-04, Europe/Moscow 1919-03-17, Europe/Riga 1941-11-11, Europe/Simferopol 1942-01-11, Europe/Tallinn 1941-12-19,
+			Pacific/Guam 1960-07-02, Pacific/Guam 1968-07-03, Pacific/Guam 1969-07-24`,
+		],
+		[
+			'none',
+			false,
+			`Africa/Addis_Ababa 1928-10-03, Africa/Algiers 1940-07-30, America/Argentina/La_Rioja 1969-11-19, America/Argentina/San_Juan 1969-11-19,
+			America/Argentina/San_Luis 1969-11-19, America/Asuncion 2024-11-24, America/Bahia_Banderas 1932-07-05, America/Chicago 1936-07-09,
+			America/Chihuahua 1932-07-05, America/Ciudad_Juarez 1932-07-05, America/Edmonton 2026-11-05, America/Indianapolis 1955-11-17,
+			America/Godthab 2023-07-17, America/Hermosillo 1932-07-05, America/Indiana/Knox 1962-08-31, America/Indiana/Marengo 1961-07-17,
+			America/Indiana/Petersburg 1965-08-29, America/Indiana/Tell_City 1964-07-30, America/Indiana/Tell_City 1969-10-30,
+			America/Indiana/Vincennes 1964-07-30, America/Indiana/Winamac 1961-07-17, America/Inuvik 2026-11-05, America/Louisville 1961-09-14,
+			America/Mexico_City 1932-07-05, America/Monterrey 1932-07-05, America/Ojinaga 1932-07-05, America/Punta_Arenas 1918-11-06,
+			America/Punta_Arenas 1942-04-03, America/Winnipeg 2026-11-05, America/Regina 1960-07-28, America/Santiago 1918-11-06,
+			America/Santiago 1942-04-03, America/St_Johns 1935-04-18, America/St_Johns 1935-11-01, America/Vancouver 2026-11-05,
+			America/Whitehorse 1966-07-04, Antarctica/Casey 2023-02-03, Antarctica/Palmer 1969-11-19, Asia/Brunei 1942-07-26, Asia/Dhaka 1942-03-24,
+			Asia/Saigon 1945-06-08, Asia/Hong_Kong 1941-12-29, Asia/Jakarta 1948-06-10, Asia/Kuala_Lumpur 1942-07-26, Asia/Macau 1941-12-27,
+			Asia/Makassar 1942-07-22, Asia/Pontianak 1948-05-29, Asia/Rangoon 1942-10-31, Asia/Seoul 1961-09-02, Atlantic/Azores 1966-10-06,
+			Atlantic/Madeira 1966-10-06, Europe/Athens 1944-07-07, Europe/Dublin 1968-10-31, Europe/Bratislava 1947-03-22,
+			Europe/Bratislava 1947-11-06, Europe/Gibraltar 1957-07-15, Europe/Kaliningrad 1945-04-19, Europe/Kaliningrad 1946-07-23,
+			Europe/Lisbon 1966-10-06, Europe/Madrid 1940-06-30, Europe/Riga 1940-10-19, Europe/Sofia 1945-07-06, Europe/Tallinn 1940-09-08,
+			Europe/Vilnius 1940-09-21, Europe/Warsaw 1918-09-20`,
+		],
+	])('%s', (_, isDaylight, rows) => {
+		const days = rows.split(/,\s+/).map((row) => row.split(' '));
+		expect(days.length).toBeGreaterThan(25);
+		const flags = days.map(([timezone, day]) => {
+			const date = new Date(`${day}T12:00:00Z`);
+			return `${timezone} ${day}: ${kk_date.isDST(timezone, date)} ${kk_date.getTimezoneInfo(timezone, date).isDST}`;
+		});
+		expect(flags).toEqual(days.map((row) => `${row.join(' ')}: ${isDaylight} ${isDaylight}`));
+	});
+});
