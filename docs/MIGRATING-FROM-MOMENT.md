@@ -50,11 +50,14 @@ then. If your application relies on that being read, leave it out and give `{ st
 This finds the calls to look at. The first line is for those that can change their result without an error:
 
 ```bash
-grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toISOString|toDate|toString|days|weeks|tz)\(" src
-grep -rnE "\.(add|subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|week|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|utcOffset|local)\(" src
+grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toISOString|toDate|toString|days|weeks|tz|as(Months|Quarters|Years))\(" src
+grep -rnE "\.(add|subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|week|weekday|isoWeeks?|isoWeekday|quarters?|dayOfYear|locale|localeData|utc|utcOffset|local)\(" src
+grep -rnE "\.(daysInMonth|weekYear|isoWeekYear|weeksInYear|isoWeeksInYear|isLeapYear|isLocal|isUTC|isUtc|parseZone|zoneAbbr|zoneName|calendar|toNow|toArray|toObject|humanize)\(" src
 grep -rnE "['\"][^'\"]*(yyyy|\byy\b|\b[yY]\b)" src # the year in Moment.js, letters in kk-date
 grep -rnE "moment(\.\w+)*\(" src
 ```
+
+(`from()` and `to()` are not in them, because of `Array.from()`. Calling them throws.)
 
 With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
 and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
@@ -134,7 +137,9 @@ These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Moment.js gives an object whose `isValid()` is `false`. That includes `null`,
   `undefined` (now, in Moment.js), and arrays and objects of fields. A text that does not match its format throws
-  `'Invalid format ! … !'`.
+  `'Invalid format ! … !'`. (Without `strict`, `YYYY` also takes two digits, as in Moment.js, and `HH:mm` takes seconds, which are kept.)
+- **Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format, or with a time behind them
+  (`'2026-363T00:00'`).
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
   Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
@@ -319,6 +324,9 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
   Moment.js, above all short ones. `date.config({ locale: 'tr' })` sets one for an instance, as `date.locale('tr')` does.
 - A language is no argument when a text is read: names are read in every language. `moment(text, format, 'tr', true)` is
   `new kk_date(text, format, { strict: true })`.
+- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Moment.js is `sr-Latn` (in Latin letters), `uz` is `uz-Cyrl`,
+  `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error. An underscore
+  (`pt_BR`) and a list of codes throw.
 
 ## What Has No Counterpart
 

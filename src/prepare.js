@@ -1,5 +1,6 @@
 // Asks Intl for everything kk-date needs only once: kk_date.prepare(), and most of it on its own in Node.js.
 
+const { presentMs } = require('./core/now');
 const { DAY_MS } = require('./core/numbers');
 const { settingNames, checkSpelling } = require('./core/settings');
 const { prepareNames } = require('./locale/names');
@@ -51,7 +52,7 @@ function* prepareSteps(options, everyLanguage = true) {
 		}
 		yield;
 	}
-	const now = Date.now();
+	const now = presentMs();
 	for (const timezone of allTimezones) {
 		if (!isUtcZone(timezone)) {
 			for (let ms = now - YEAR_MS; ms <= now + YEAR_MS; ms += BLOCK_MS) {

@@ -51,8 +51,10 @@ This finds the calls to look at:
 
 ```bash
 grep -rnE "DateTime\.|Interval\.|Duration\.|Settings\." src
-grep -rnE "\.(diff|diffNow|set|startOf|endOf|hasSame|equals|plus|minus|toFormat|toISO|toISODate|toJSON|toSQL|toMillis|toSeconds|toJSDate|toString|toLocaleString|toRelative|setZone|setLocale|toUTC|toLocal)\b" src
-grep -rnE "\.(year|quarter|month|day|hour|minute|second|millisecond|weekday|weekNumber|ordinal|daysInMonth|offset|zoneName|isInDST|isValid)\b" src
+grep -rnE "\.(diff|diffNow|get|set|startOf|endOf|hasSame|equals|until|plus|minus|toRelative|toRelativeCalendar|setZone|setLocale|reconfigure|toUTC|toLocal)\b" src
+grep -rnE "\.to(Format|ISO|ISODate|ISOTime|ISOWeekDate|JSON|SQL|SQLDate|SQLTime|HTTP|RFC2822|Millis|Seconds|UnixInteger|JSDate|BSON|Object|String|LocaleString|LocaleParts)\b" src
+grep -rnE "\.(year|quarter|month|day|hour|minute|second|millisecond|weekday|weekNumber|weekYear|ordinal|local(Weekday|WeekNumber|WeekYear)|daysIn(Month|Year))\b" src
+grep -rnE "\.((month|weekday|offsetName)(Short|Long)|weeksIn(Local)?WeekYear|offset|zone|zoneName|locale|isInDST|isInLeapYear|isWeekend|isValid|invalidReason)\b" src
 ```
 
 With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count

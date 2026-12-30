@@ -56,10 +56,13 @@ out.
 This finds the calls to look at. The first line is for those that can change their result without an error:
 
 ```bash
-grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toString|days|weeks|week|tz)\(" src
+grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toString|days|weeks|week|tz|as(Months|Years))\(" src
 grep -rnE "\.(add|subtract|toDate|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|weekday|isoWeek|isoWeekday|quarter|dayOfYear|locale|utc|utcOffset|local)\(" src
+grep -rnE "\.(daysInMonth|weekYear|isoWeekYear|isoWeeksInYear|isLeapYear|is(Today|Tomorrow|Yesterday)|isUTC|offsetName|calendar|toNow|toArray|toObject|localeData|humanize)\(" src
 grep -rnE "dayjs(\.\w+)*\(|dayjs/plugin" src
 ```
+
+(`from()` and `to()` are not in them, because of `Array.from()`. Calling them throws.)
 
 With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
 and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
@@ -136,7 +139,8 @@ These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Day.js gives an object that prints `Invalid Date`. That includes `null`, and
   `undefined` (now, in Day.js), also in the comparisons.
-- **A text that does not match its format**, or has something behind it: `'Invalid format ! … !'`.
+- **A text that does not match its format**, or has something behind it: `'Invalid format ! … !'`. (Without `strict`, `YYYY` also takes two digits:
+  `'24-08-23'`, and `HH:mm` takes seconds, which are kept.)
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
   Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
@@ -332,6 +336,8 @@ these plugins:
   none.
 - `date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does. When a text is read, names are
   known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`.
+- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Day.js is `sr-Latn` (in Latin letters), `uz` is `uz-Cyrl`,
+  `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error.
 
 ```javascript
 const date = new kk_date('2026-01-04 14:30');

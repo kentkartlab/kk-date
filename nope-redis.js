@@ -3,6 +3,8 @@
  * nope-redis v1.3.5 editted
  * https://www.npmjs.com/package/nope-redis
  */
+const { presentMs } = require('./src/core/now');
+
 let defaultTtl = 1300;
 let criticalError = 0;
 const intervalSecond = 5;
@@ -39,7 +41,7 @@ let latest = 0;
  * @returns {number}
  */
 function currentTime() {
-	const now = Date.now();
+	const now = presentMs();
 	if (now < latest) {
 		for (const item of memory.store.values()) {
 			item.expires_at -= latest - now;

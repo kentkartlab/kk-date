@@ -291,6 +291,99 @@ describe('the same call with another result', () => {
 });
 
 // What the guides say in words, because it depends on the day, the language or the machine
+describe('the search commands of the guides', () => {
+	const textOf = (file) => fs.readFileSync(path.join(__dirname, '..', 'docs', file), 'utf8');
+	// (the patterns of grep -E are ones of JavaScript, too)
+	const patternsOf = (file) => [...textOf(file).matchAll(/^grep -rnE "(.*)" src/gm)].map(([, source]) => new RegExp(source.replaceAll('\\"', '"')));
+	/** The methods and getters of these classes that no command finds. */
+	function missed(file, prototypes) {
+		const patterns = patternsOf(file);
+		const names = new Set();
+		for (const prototype of prototypes) {
+			for (const [name, { get }] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) {
+				if (
+					/^[a-z]/i.test(name) &&
+					name !== 'constructor' &&
+					!patterns.some((pattern) => pattern.test(`date.${name}${get === undefined ? '(' : ''}`))
+				) {
+					names.add(name);
+				}
+			}
+		}
+		return [...names].sort();
+	}
+	// What is not in them, because it is the same in kk-date
+	const SAME = ['clone', 'toJSON', 'valueOf'];
+	// or found everywhere (Array.from(), Math.max()), and an error at the first run
+	const TOO_MANY = ['from', 'to'];
+
+	test('Moment.js: every method that has another result or no counterpart', () => {
+		const old = ['abs', 'dates', 'lang', 'max', 'min', 'zone']; // (deprecated, or of durations)
+		const ofErrors = ['creationData', 'eraAbbr', 'eraName', 'eraNarrow', 'eraYear', 'inspect', 'invalidAt', 'parsingFlags'];
+		const others = ['as', 'hasAlignedHourOffset', 'isDST', 'isDSTShifted', 'isUtcOffset', 'isoWeeksInISOWeekYear', 'toIsoString', 'weeksInWeekYear'];
+		const sameLengths = ['asDays', 'asHours', 'asMilliseconds', 'asMinutes', 'asSeconds', 'asWeeks'];
+		const known = [...SAME, ...TOO_MANY, ...old, ...ofErrors, ...others, ...sameLengths].sort();
+		expect(missed('MIGRATING-FROM-MOMENT.md', [moment.fn, Object.getPrototypeOf(moment.duration(1))])).toEqual(known);
+	});
+
+	test('Day.js: every method that has another result or no counterpart', () => {
+		const internal = ['calMilliseconds', 'init', 'parse', 'parseFromMilliseconds'];
+		const sameLengths = ['as', 'asDays', 'asHours', 'asMilliseconds', 'asMinutes', 'asSeconds', 'asWeeks'];
+		const known = [...SAME, 'toISOString', ...internal, ...sameLengths].sort();
+		const prototypes = [Object.getPrototypeOf(dayjs()), Object.getPrototypeOf(dayjs.duration(1))];
+		expect(missed('MIGRATING-FROM-DAYJS.md', prototypes).filter((name) => !TOO_MANY.includes(name))).toEqual(known);
+	});
+
+	test('Luxon: every method and getter that has another result or no counterpart', () => {
+		const rare = ['getPossibleOffsets', 'invalidExplanation', 'isOffsetFixed', 'numberingSystem', 'outputCalendar', 'resolvedLocaleOptions'];
+		expect(missed('MIGRATING-FROM-LUXON.md', [DateTime.prototype])).toEqual(['valueOf', ...rare].sort());
+	});
+
+	test.each([
+		['MIGRATING-FROM-MOMENT.md', '| Moment.js | kk-date |'],
+		['MIGRATING-FROM-DAYJS.md', '| Day.js | kk-date |'],
+		['MIGRATING-FROM-LUXON.md', '| Luxon | kk-date |'],
+	])('%s: every call of its table that has to be written in another way', (file, header) => {
+		const patterns = patternsOf(file);
+		const calls = rowsOf(file, header).filter(([before, after]) => before !== after);
+		expect(calls.length).toBeGreaterThan(30);
+		expect(calls.map(([before]) => before).filter((before) => !patterns.some((pattern) => pattern.test(before)))).toEqual([]);
+	});
+});
+
+describe('the codes of languages', () => {
+	test.each([
+		['sr', 'sr-Latn', 'Latin'],
+		['uz', 'uz-Cyrl', 'Cyrillic'],
+		['me', 'sr-Latn-ME', 'Latin'],
+		['ku', 'ckb', 'Arabic'],
+	])('%s of Moment.js and Day.js is %s', (theirs, ours, script) => {
+		require(`moment/locale/${theirs}`);
+		require(`dayjs/locale/${theirs}`);
+		moment.locale('en');
+		dayjs.locale('en');
+		const inScript = new RegExp(`^[\\p{Script=${script}}\\p{Mark}\u200c -]+$`, 'u');
+		for (const date of ['2026-08-24', '2026-01-31']) {
+			expect(moment(date).locale(theirs).format('dddd MMMM')).toMatch(inScript);
+			expect(dayjs(date).locale(theirs).format('dddd MMMM')).toMatch(inScript);
+			expect(new kk_date(date).config({ locale: ours }).format('dddd MMMM')).toMatch(inScript);
+			// (their code has another meaning here: one of another script, or none)
+			expect(new kk_date(date).config({ locale: theirs }).format('dddd MMMM')).not.toBe(
+				new kk_date(date).config({ locale: ours }).format('dddd MMMM'),
+			);
+		}
+	});
+
+	test('one with an underscore, and a list of them', () => {
+		require('moment/locale/pt-br');
+		moment.locale('en');
+		for (const locale of ['pt_BR', ['xx', 'pt-br']]) {
+			expect(moment('2026-08-24').locale(locale).format('dddd')).toBe('segunda-feira');
+			expect(() => new kk_date('2026-08-24').config({ locale })).toThrow('locale not valid');
+		}
+	});
+});
+
 describe('what the guides say', () => {
 	test('the language decides about the start of the week in Moment.js and Day.js, Luxon begins on Monday', () => {
 		const start = (library, language) => library('2026-12-31').locale(language).startOf('week').format('YYYY-MM-DD');

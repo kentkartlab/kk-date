@@ -85,7 +85,7 @@ new kk_date('2024-03-09 12:00').diff('2024-03-10 12:00', 'hours');           // 
 - A result in the hour that is skipped moves forward by the gap: 02:30 becomes 03:30.
 - A result in the hour that occurs twice stays on the side of the change it came from. (`startOf()` in days to years takes
   the first midnight when there are two, as in Cuba.)
-- Where the clocks change at midnight (Chile, Lebanon, Cuba), a day can start at 01:00, and `startOf('days')` says so. What is calculated from
+- Where the clocks change at midnight (Egypt, Lebanon, Chile, Cuba, the Azores), a day can start at 01:00, and `startOf('days')` says so. What is calculated from
   it stays at 01:00: see [Dates without a Time](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
 - Every instant is in exactly one day: the next one starts right after `endOf('days')`. Where the clocks went back to the
   evening before (St. John's until 2010, from 00:01 to 23:01), a day goes on until its last hour is over for the second

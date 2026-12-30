@@ -12,8 +12,8 @@
 
 ## Dates without a Time: Ages, Passes, Loops
 
-A date without a time is the first moment of that day. In Egypt, Lebanon, Chile and Cuba the clocks go forward at midnight, and one day a year
-begins at 01:00 there; so it was in Brazil, Iran and Jordan, and until 1964 in Turkey. What is calculated from such a day keeps 01:00, as in Luxon and
+A date without a time is the first moment of that day. In Egypt, Lebanon, Chile, Cuba and on the Azores the clocks go forward at midnight, and one
+day a year begins at 01:00 there; so it was in Brazil, Iran, Jordan and other countries, and until 1964 in Turkey. What is calculated from such a day keeps 01:00, as in Luxon and
 Temporal, and compared with a day that begins at 00:00 it is an hour too late:
 
 ```javascript

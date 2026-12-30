@@ -218,6 +218,32 @@ describe('a test that has replaced the class Date', () => {
 		globalThis.Date = RealDate;
 	});
 
+	// (these asked Date.now(), which was a TypeError for a text with a remark, and an error on the console for every text in the cache)
+	test('by a function without now(): the names of timezones, prepare() and the cache', () => {
+		const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+		function FixedDate(...args) {
+			return new RealDate(...(args.length === 0 ? [NOW] : args));
+		}
+		FixedDate.UTC = RealDate.UTC;
+		FixedDate.prototype = RealDate.prototype;
+		let library;
+		jest.isolateModules(() => {
+			library = require('../index');
+		});
+		globalThis.Date = FixedDate;
+		library.setTimezone('Europe/London');
+		expect(new library('2024-08-23 10:30 (lunch time)').toISOString()).toBe('2024-08-23T09:30:00.000Z');
+		expect(() => new library('2024-08-23 10:30 (India Standard Time)')).toThrow('Invalid Date');
+		library.caching({ status: true, defaultTtl: 60 });
+		for (let i = 0; i < 2; i++) {
+			expect(new library('23 August 2024 10:30').toISOString()).toBe('2024-08-23T09:30:00.000Z');
+		}
+		expect(library.caching_status()).toMatchObject({ status: true, total: 1, totalHits: 1 });
+		library.caching({ status: false });
+		expect(library.prepare({ timezones: ['Asia/Tokyo'] })).toBe(true);
+		expect(log.mock.calls).toEqual([]);
+	});
+
 	test("with jest.spyOn(globalThis, 'Date')", () => {
 		const fixed = new RealDate(NOW);
 		jest.spyOn(globalThis, 'Date').mockImplementation(() => fixed);

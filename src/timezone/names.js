@@ -1,6 +1,7 @@
 // The timezones by their names, for texts like "09:05 (London time)" and "09:05 (hora de Europa central)".
 
 const { boundedSet } = require('../core/bounded-set');
+const { presentMs, presentDate } = require('../core/now');
 const { DAY_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { checkTimezone } = require('./offset');
@@ -158,7 +159,7 @@ function namesAt(language, dates, timezones) {
 }
 
 function addNames({ known, since, read }, language, timezones) {
-	const now = Date.now();
+	const now = presentMs();
 	// today's names first: an older one only counts when no timezone has it any more
 	const dates = [now, now + HALF_YEAR_MS, ...YEARS.flatMap((year) => [Date.UTC(year, 0, 1), Date.UTC(year, 6, 1)])];
 	const found = namesAt(language, dates, timezones).sort(([a], [b]) => a - b);
@@ -192,7 +193,7 @@ const hasNamesOf = (language) => tables.has(language);
  * @returns {string[]|undefined} the ids of those that have it all year; undefined for another name
  */
 function timezonesNamed(language, name, here) {
-	const year = new Date().getUTCFullYear();
+	const year = presentDate().getUTCFullYear();
 	let table = tables.get(language);
 	// (the clock of a device can be in 1970 until it is in a network)
 	if (table === undefined || table.year !== year) {
