@@ -378,6 +378,19 @@ describe('strict: a label in front of a date is no weekday', () => {
 		}
 	});
 
+	// ("St" is Wednesday in Czech, "to" Thursday in Danish, "Do" in German, and "So" Sunday)
+	test('next to the whole name of the right day, the short words are none', () => {
+		const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+		const texts = days.flatMap((day) => {
+			const name = names[day - 1];
+			return [`${name} St 2024-01-0${day}`, `${name} to 2024-01-0${day}`, `Do ${name} 2024-01-0${day}`, `So ${name} 2024-01-0${day}`];
+		});
+		expect(texts.map((text) => [text, reads(text)])).toEqual(texts.map((text) => [text, text.slice(-10)]));
+		// the whole name of another one stays wrong
+		const wrong = days.map((day) => `${names[day % 7]} St 2024-01-0${day}`);
+		expect(wrong.map((text) => [text, reads(text)])).toEqual(wrong.map((text) => [text, 'Invalid Date']));
+	});
+
 	test('the name of another weekday is still wrong', () => {
 		// 5 January 2024 was a Friday
 		for (const front of [
