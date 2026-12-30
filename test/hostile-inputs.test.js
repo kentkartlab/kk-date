@@ -47,48 +47,9 @@ describe('the time grows with the length of a text, not with its square', () => 
 	const LENGTH = 30000;
 	const LIMIT_MS = 1000;
 	const PARTS = [
-		...[
-			'1',
-			'a',
-			'ğ',
-			' ',
-			'(',
-			'"',
-			"'",
-			'-',
-			'+1',
-			'?',
-			'Z',
-			'\0',
-			'\u00a0',
-			'\u200e',
-			'\u200e1',
-			'１',
-			'１：',
-			'٣',
-			'年月',
-			'２０２４年',
-			'1 年 ',
-			'오후 ',
-		],
-		...['1 ', '1:', '1.', '1/', '1-', '1,', '1a', 'a1', 'x:', ':1', '1 : ', '1 - ', '5% ', '()', '(a ', '1st '],
-		...[
-			'10:30 ',
-			'10:30 Uhr ',
-			'5 at ',
-			'at ',
-			'pm ',
-			'mar ',
-			'mar 1 ',
-			'GMT ',
-			'foo, ',
-			'2024 ',
-			'2024-08-23 ',
-			'2024-08-23T',
-			'Europe/',
-			'Europe/Berlin ',
-		],
-	];
+		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|1 : |1 - |5% |()|(a |1st ',
+		'10:30 |10:30 Uhr |5 at |at |pm |mar |mar 1 |GMT |foo, |2024 |2024-08-23 |2024-08-23T|Europe/|Europe/Berlin |GMT0 |EST5EDT |[Etc/GMT+5] ',
+	].flatMap((parts) => parts.split('|'));
 	const FRAMES = [
 		['', ''],
 		['', 'x'],
@@ -107,8 +68,10 @@ describe('the time grows with the length of a text, not with its square', () => 
 	];
 	const cpuTime = (run) => {
 		const start = process.cpuUsage();
-		errorOf(run);
+		const result = errorOf(run);
 		const { user, system } = process.cpuUsage(start);
+		// ("RangeError: Maximum call stack size exceeded" can come quickly)
+		expect(typeof result === 'string' ? result : 'a result').toMatch(/^(?:a result|Error: Invalid Date)$/);
 		return (user + system) / 1000;
 	};
 
@@ -138,6 +101,19 @@ describe('the time grows with the length of a text, not with its square', () => 
 			expect([token, cpuTime(() => kk_date.isValid('2024 5', template)) < LIMIT_MS]).toEqual([token, true]);
 			expect([token, cpuTime(() => kk_date.isValid('2024 5', template, true)) < LIMIT_MS]).toEqual([token, true]);
 		}
+	});
+
+	test('many tokens side by side ask a pattern once for every part of the text', () => {
+		const names = 'MMMM'.repeat(40);
+		const text = `${'a'.repeat(127)}1${'a'.repeat(127)}`;
+		const patterns = jest.spyOn(RegExp.prototype, 'test');
+		const isValid = kk_date.isValid(text, `${names}D${names}D${names}`); // (two numbers, and the text has one)
+		const count = patterns.mock.calls.length;
+		patterns.mockRestore();
+		expect(isValid).toBe(false);
+		expect(count).toBeGreaterThan(1000); // (the counter works)
+		expect(count).toBeLessThan(2 * 2 * 256 ** 2);
+		expect(kk_date.isValid('AugustFridayAugust', 'MMMMddddMMMM')).toBe(true);
 	});
 });
 

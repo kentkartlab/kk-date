@@ -86,6 +86,9 @@ function withIdBehind(text) {
 		return text;
 	}
 	const date = text.slice(id[0].length);
+	if (ID_IN_FRONT_REGEX.test(date)) {
+		return text; // (one: the text comes back here for each of them)
+	}
 	return /\d:/.test(date) ? `${date} (${id[1]})` : date;
 }
 

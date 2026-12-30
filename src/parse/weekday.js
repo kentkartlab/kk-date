@@ -21,7 +21,7 @@ const INNER_PERIOD_REGEX = /\.(?!$)/;
 const TWO_DIGITS_REGEX = /^\d\d$/;
 // What is in front of the first number: "Due: ", "Monday, "
 const FRONT_REGEX = /^\D+/;
-// No label with the name of a city or a timezone is longer
+// No label with the name of a city or a timezone is longer, and no date without a space between its words
 const MAX_NAME_LENGTH = 100;
 const ENGLISH_ABBREVIATION_REGEX = /^(?:mon|tue|wed|thu|fri|sat|sun)$/i;
 
@@ -56,7 +56,7 @@ function compareWeekday(word, weekday) {
 	if (getMonthNumber(word) !== 0 || (plain !== word && getMonthNumber(plain) !== 0)) {
 		return FITS;
 	}
-	if (!differs && INNER_PERIOD_REGEX.test(plain)) {
+	if (!differs && plain.length <= MAX_NAME_LENGTH && INNER_PERIOD_REGEX.test(plain)) {
 		// "Mon.23.Aug." has no space between its words
 		return plain.split('.').some((part) => compareWeekday(part, weekday) === DIFFERS) ? DIFFERS : UNKNOWN;
 	}

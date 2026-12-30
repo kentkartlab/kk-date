@@ -85,16 +85,33 @@ function matchParts(parts, text) {
 	}
 	places.push(text.length);
 
-	const patterns = new Map();
-	// starts[i]: the places from which the parts from i on match the rest of the text
+	const count = places.length;
+	// For each pattern, whether it matches from one place to another one: 1 for yes, 2 for no, 0 when it was not asked. (The same one comes back
+	// for every token of its kind)
+	const answers = new Map();
+	// starts[i]: the numbers of the places from which the parts from i on match the rest of the text
 	const starts = [];
-	starts[parts.length] = [text.length];
+	starts[parts.length] = [count - 1];
 	for (let i = parts.length - 1; i >= 0; i--) {
-		if (!patterns.has(parts[i])) {
-			patterns.set(parts[i], new RegExp(`^(?:${parts[i]})$`, 'u'));
+		if (!answers.has(parts[i])) {
+			answers.set(parts[i], { pattern: new RegExp(`^(?:${parts[i]})$`, 'u'), known: new Uint8Array(count * count) });
 		}
-		const pattern = patterns.get(parts[i]);
-		starts[i] = places.filter((from) => starts[i + 1].some((to) => to >= from && pattern.test(text.slice(from, to))));
+		const { pattern, known } = answers.get(parts[i]);
+		const matches = (from, to) => {
+			const at = from * count + to;
+			known[at] = known[at] || (pattern.test(text.slice(places[from], places[to])) ? 1 : 2);
+			return known[at] === 1;
+		};
+		const ends = starts[i + 1];
+		starts[i] = [];
+		for (let from = 0; from < count; from++) {
+			if (ends.some((to) => to >= from && matches(from, to))) {
+				starts[i].push(from);
+			}
+		}
+		if (starts[i].length === 0) {
+			return null;
+		}
 	}
 	if (starts[0][0] !== 0) {
 		return null;
@@ -103,7 +120,7 @@ function matchParts(parts, text) {
 	let from = 0;
 	for (let i = 0; i < parts.length; i++) {
 		// Of all these ends, the pattern itself says which one it prefers
-		const rests = starts[i + 1].filter((to) => to >= from).map((to) => `[^]{${places.length - 1 - places.indexOf(to)}}`);
+		const rests = starts[i + 1].filter((to) => places[to] >= from).map((to) => `[^]{${count - 1 - to}}`);
 		const [whole, ...groups] = new RegExp(`^${parts[i]}(?=(?:${rests.join('|')})$)`, 'u').exec(text.slice(from));
 		match.push(...groups);
 		from += whole.length;

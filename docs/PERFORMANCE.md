@@ -120,6 +120,10 @@ all dates; `–`: there is none.
 Everything that is kept has a limit, in number and in size, so the memory does not grow in processes that run for long: templates and texts
 of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters is no date.
 
+One thing is up to you: `Intl` takes any text of the right form for a language (`de-x-1`, `de-x-2`), and V8 does not count the memory of its
+formatters. A server that hands a language from its requests to `config({ locale })` or `toLocaleString()` should look it up in a list of its own
+first. Timezones need no list: there are only as many as exist, however they are spelt.
+
 ## The First Call
 
 Some answers of `Intl` are needed only once, by the first call that depends on them. In Node.js:
