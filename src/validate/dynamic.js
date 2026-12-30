@@ -8,7 +8,7 @@ const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require(
 const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
 const { checkHour } = require('./numeric');
-const { isAmbiguous, matchParts, ZONE_NAME_SIGNS } = require('./ambiguous');
+const { isAmbiguous, matchParts, ZONE_NAME_SRC } = require('./ambiguous');
 const { tokensOf } = require('../format/compile');
 const { global_config } = require('../../constants');
 
@@ -82,7 +82,7 @@ const validatorTokenMap = {
 	a: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
 	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: 'unixSeconds' },
 	x: { src: '([+-]?\\d{1,16})', kind: 'unixMs' },
-	zzz: { src: `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*)`, kind: '' },
+	zzz: { src: ZONE_NAME_SRC, kind: '' },
 	zz: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	z: { src: '([\\p{L}\\p{M}+\\-:\\d]+)', kind: '' },
 	// moment takes every notation for both tokens
@@ -121,9 +121,9 @@ function anyCase(name) {
 	return src;
 }
 
-// Each text with other names needs patterns of its own, for each template. A date with a long and a short month and weekday has nine at
-// most ("tháng 1" is in "tháng 10").
-const MAX_NAMES = 9;
+// Each text with other names needs patterns of its own, for each template. Two dates, or one with a long and a short month and weekday, have ten
+// at most ("tháng 1" is in "tháng 10"; Tibetan and Dzongkha have three in one another).
+const MAX_NAMES = 12;
 
 /**
  * Patterns for the names of a text NAME_TOKEN_SRC does not match, in the order to try them: they also take

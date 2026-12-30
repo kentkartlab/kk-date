@@ -976,3 +976,29 @@ test('what Intl prints with the offset of a timezone is read in more languages t
 	}
 	expect(wrong).toEqual([]);
 });
+
+// "Enero 3, 2024 sa 2:25 PM": "sa" is "at" in Cebuano, and a short Saturday elsewhere: strict refused the text on six days of the week
+test('the word in front of a time with AM or PM is no weekday, either', () => {
+	const wrong = [];
+	for (const language of ['ceb', 'en', 'es-US', 'fil', 'ro']) {
+		kk_date.config({ locale: language });
+		for (const dateStyle of ['full', 'long']) {
+			const { format } = new Intl.DateTimeFormat(language, { dateStyle, timeStyle: 'short', timeZone: 'UTC', hour12: true });
+			for (let day = 1; day <= 7; day++) {
+				const instant = Date.UTC(2024, 0, day, 14, 25);
+				for (const strict of [false, true]) {
+					let read;
+					try {
+						read = new kk_date(format(instant), { strict }).getTime();
+					} catch (error) {
+						read = error.message;
+					}
+					if (read !== instant) {
+						wrong.push(`${language}, strict ${strict}: ${format(instant)}: ${read}`);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+});

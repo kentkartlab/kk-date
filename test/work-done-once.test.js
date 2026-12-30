@@ -17,6 +17,7 @@ afterEach(() => {
 	jest.dontMock('../src/parse/date-text');
 	jest.dontMock('../src/parse/iso');
 	jest.dontMock('../src/timezone/wall-clock');
+	jest.dontMock('../src/parse/word-order');
 });
 
 /**
@@ -486,4 +487,18 @@ describe('calculations in another timezone than that of the system make no Date 
 		expect(count).toBe(dates);
 		expect(created(() => new Date(0)).count).toBe(1); // (the counter works)
 	});
+});
+
+// "5. Okt. 2024" was looked for in all languages that have "okt.", and then read by a template: 11 times as long as in 5.2.0
+test('a period behind the day is no reason to try the orders of all languages', () => {
+	const { kk_date: own, called } = loadCounting('../src/parse/word-order');
+	own.config({ timezone: 'UTC', locale: 'en' });
+	const read = (texts) =>
+		called(['readWords'], () => {
+			for (const text of texts) {
+				expect(new own(text).format('D MM YYYY')).toBe('5 10 2024');
+			}
+		});
+	expect(read(['5. Okt. 2024', '5. okt. 2024', '5. Oktober 2024', '5. oktober 2024', '5 Okt. 2024'])).toBe(0);
+	expect(read(['5 de octubre de 2024'])).toBeGreaterThan(0); // (the counter works)
 });

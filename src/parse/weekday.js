@@ -50,11 +50,12 @@ function compareWeekday(word, weekday) {
 	if (!differs && (days !== 0 || plainDays !== 0)) {
 		return FITS;
 	}
-	if (isMinWeekday(plain, weekday)) {
-		return FITS; // "Pe" is Thursday for format('dd') in Turkish, and Friday in Finnish
-	}
+	// (first the month: the short names are looked up in 250 languages, which takes a fifth of a second once)
 	if (getMonthNumber(word) !== 0 || (plain !== word && getMonthNumber(plain) !== 0)) {
 		return FITS;
+	}
+	if (isMinWeekday(plain, weekday)) {
+		return FITS; // "Pe" is Thursday for format('dd') in Turkish, and Friday in Finnish
 	}
 	if (!differs && plain.length <= MAX_NAME_LENGTH && INNER_PERIOD_REGEX.test(plain)) {
 		// "Mon.23.Aug." has no space between its words

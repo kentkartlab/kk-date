@@ -174,8 +174,12 @@ function withoutTimeWords(text) {
 	const isBehindDate = behind !== null && /\d/.test(text.slice(0, behind.index));
 	const time = isBehindDate ? text.slice(0, behind.index) + behind[1] : text;
 	const at = AT_REGEX.exec(time);
-	// (once: "at at at 10:30" would come back here for every one of them)
-	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
+	if (at === null || AT_AT_END_REGEX.test(at[1])) {
+		return time;
+	}
+	const rest = time.slice(at[0].length);
+	// (once: the text comes back here, and "at at 10:30" or "at 10:30 at 11:30", which is no date, would do so for every one of them)
+	return AT_REGEX.test(`0 ${rest}`) ? text : `${at[1]} ${rest}`;
 }
 
 // (readDateText() knows such a year behind a name that starts like the English one)

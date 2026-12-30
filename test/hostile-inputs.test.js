@@ -124,6 +124,44 @@ describe('the time grows with the length of a text, not with its square', () => 
 		expect(count).toBeLessThan(2 * 2 * 256 ** 2);
 		expect(kk_date.isValid('AugustFridayAugust', 'MMMMddddMMMM')).toBe(true);
 	});
+
+	// (262 characters took 0.17 s: each of 32,640 parts of the text was looked through for a letter)
+	test('no part of a text without a letter is taken for the name of a timezone', () => {
+		const patterns = jest.spyOn(RegExp.prototype, 'test');
+		const answers = [`${'+1'.repeat(127)}年`, `年${'+1'.repeat(127)}`, '+1'.repeat(128)].map((text) => [
+			kk_date.isValid(text, 'zzzzzzz'),
+			text.length,
+		]);
+		const count = patterns.mock.calls.length;
+		patterns.mockRestore();
+		expect(answers.map(([isValid]) => isValid)).toEqual([false, false, false]);
+		expect(count).toBeGreaterThan(500); // (the counter works)
+		expect(count).toBeLessThan(5000);
+		expect(kk_date.isValid('+1年+1年+1', 'zzzzzzz')).toBe(true);
+	});
+
+	// (each token needs a pattern of its own, which takes 0.2 ms)
+	test('no template with more tokens than any date has is matched part by part', () => {
+		const Original = globalThis.RegExp;
+		const madeFor = (tokens) => {
+			const template = 'dddd'.repeat(tokens);
+			kk_date.isValid('a', template);
+			let made = 0;
+			globalThis.RegExp = new Proxy(Original, {
+				construct(target, args) {
+					made += String(args[0]).includes('[^]') ? 1 : 0;
+					return new target(...args);
+				},
+			});
+			try {
+				return [kk_date.isValid('a'.repeat(tokens + 10), template), made];
+			} finally {
+				globalThis.RegExp = Original;
+			}
+		};
+		expect(madeFor(128)).toEqual([true, 129]); // (and one for the end)
+		expect(madeFor(129)).toEqual([false, 0]);
+	});
 });
 
 describe('what is kept has a size', () => {
@@ -324,6 +362,31 @@ describe('a text with the name of a month that is no date is refused with little
 		const withTime = patternsOf('23 agosto 2024 agosto 10:30');
 		expect(without).toBeGreaterThan(200); // (the counter works)
 		expect(withTime).toBeLessThan(3 * without);
+	});
+
+	// (up to a million for 119 characters: 0.3 s)
+	test('the words in front of a time are not taken away one after the other', () => {
+		for (const [front, word] of [
+			['mar 5 mar PM', 'o 1:00 PM'],
+			['5 mar', 'v 1:00'],
+			['mar 5', '@ 1:00'],
+			['5. mars', 'kl. 1:00'],
+		]) {
+			read(`${front} ${word} ${word}`); // (the names and patterns, once)
+			const [few, many] = [3, 11].map((times) => patternsOf(`${front}${` ${word}`.repeat(times)}`.replace(/ PM$/, '')));
+			expect([word, few > 100, many < 6 * few]).toEqual([word, true, true]);
+			expect([word, many < 60000]).toEqual([word, true]);
+		}
+		// (with one of them, it is a date)
+		expect(errorOf(() => new kk_date('5 mar 2024 v 1:00').toISOString())).toBe('2024-03-05T01:00:00.000Z');
+	});
+
+	// (a column of "10:30 - 12:30" behind its dates took 0.6 ms for each)
+	test('a range of times behind a date is no date in any language', () => {
+		read('Mar 7, 2024 10:30 - 12:30'); // (the names and patterns, once)
+		for (const text of ['Mar 5, 2024 10:30 - 12:30', '5. März 2024 10:30 - 12:30', '5 Mart 2024 10:30 – 12:30', '5 mars 2024 10:30 -']) {
+			expect([text, patternsOf(text) < 1500]).toEqual([text, true]);
+		}
 	});
 
 	test('one that comes back is not looked at again', () => {

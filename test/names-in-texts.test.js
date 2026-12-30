@@ -828,3 +828,26 @@ describe('a short month that is another one in English', () => {
 		}
 	});
 });
+
+// "ཟླ་༡" is in "ཟླ་༡༠" is in "སྤྱི་ཟླ་༡༠པ་": with more than nine such names in a text it was invalid, though format() had printed it
+test('two dates in Dzongkha and Tibetan are valid for the template they were printed with', () => {
+	const wrong = [];
+	let longest = 0;
+	for (const [language, template] of [
+		['dz', 'dddd ddd dd MMMM MMM'],
+		['bo', 'dddd, D MMMM YYYY - dddd, D MMMM YYYY'],
+		['de', 'dddd ddd dd MMMM MMM'],
+	]) {
+		for (let month = 1; month <= 12; month++) {
+			for (let day = 1; day <= 7; day++) {
+				const text = new kk_date(Date.UTC(2024, month - 1, day)).config({ locale: language }).format(template);
+				longest = Math.max(longest, text.length);
+				if (!kk_date.isValid(text, template)) {
+					wrong.push(`${language}: ${text}`);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(longest).toBeLessThan(128);
+});

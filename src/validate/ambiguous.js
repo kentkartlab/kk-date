@@ -5,6 +5,8 @@ const { tokensOf } = require('../format/compile');
 const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
 // What the names of timezones have besides letters: "heure d’été d’Europe centrale", "Midden-Europese zomertijd", "GMT−03:00"
 const ZONE_NAME_SIGNS = '\\p{M}\\p{Nd}\\p{Cf}\\p{P} +~\\u2212\\u00b4\\u06fd';
+const ZONE_NAME_SRC = `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*)`;
+const LETTER_REGEX = /\p{L}/u;
 let keptVariableTokens = null;
 
 // The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two). Not made
@@ -29,6 +31,8 @@ function variableTokens() {
 // A regular expression tries every way when a text does not match: up to about a hundred thousand
 const MAX_WAYS = 15;
 const MAX_NAMES = 12;
+// Two dates with everything there is have 40 tokens. Each of them costs a pattern of its own (0.2 ms)
+const MAX_TOKENS = 128;
 
 /**
  * Whether a regular expression could need very long for a text that does not match the template. Two tokens share a
@@ -69,21 +73,42 @@ function isAmbiguous(template) {
 }
 
 /**
+ * @param {number[]} lengths - from the longest to the shortest
+ * @returns {string} a pattern for a text of one of these lengths: "[^]{3,5}|[^]{8,8}" for 8, 5, 4 and 3
+ */
+function anyOfLengths(lengths) {
+	const ranges = [];
+	for (const length of lengths) {
+		const last = ranges[ranges.length - 1];
+		if (last !== undefined && last.from === length + 1) {
+			last.from = length;
+		} else {
+			ranges.push({ from: length, to: length });
+		}
+	}
+	return ranges.map(({ from, to }) => `[^]{${from},${to}}`).join('|');
+}
+
+/**
  * The same as new RegExp(`^${parts.join('')}$`, 'u').exec(text), as an array. That one tries the ends of the first part one
  * after the other, for each of them those of the second part, and so on. Here it is first found out, from the last part to the
  * first, from where the rest of the text can match at all: no part is tried twice at the same place.
  *
- * @param {string[]} parts - patterns
+ * @param {string[]} parts - patterns: of each token with the text in front of it, and of the text at the end
  * @param {string} text
- * @returns {Array<string|undefined>|null}
+ * @returns {Array<string|undefined>|null} null also for more tokens than any date has
  */
 function matchParts(parts, text) {
-	// where the characters start (one can be two units long)
-	const places = [];
-	for (let at = 0; at < text.length; at += text.codePointAt(at) > 0xffff ? 2 : 1) {
-		places.push(at);
+	if (parts.length > MAX_TOKENS + 1) {
+		return null;
 	}
-	places.push(text.length);
+	// where the characters start (one can be two units long), and how many letters are in front of each
+	const places = [0];
+	const letters = [0];
+	for (const character of text) {
+		places.push(places[places.length - 1] + character.length);
+		letters.push(letters[letters.length - 1] + (LETTER_REGEX.test(character) ? 1 : 0));
+	}
 
 	const count = places.length;
 	// For each pattern, whether it matches from one place to another one: 1 for yes, 2 for no, 0 when it was not asked. (The same one comes back
@@ -97,9 +122,11 @@ function matchParts(parts, text) {
 			answers.set(parts[i], { pattern: new RegExp(`^(?:${parts[i]})$`, 'u'), known: new Uint8Array(count * count) });
 		}
 		const { pattern, known } = answers.get(parts[i]);
+		// (the pattern would go through each piece of a text without a letter to find none)
+		const canMatch = parts[i] === ZONE_NAME_SRC ? (from, to) => letters[to] > letters[from] : () => true;
 		const matches = (from, to) => {
 			const at = from * count + to;
-			known[at] = known[at] || (pattern.test(text.slice(places[from], places[to])) ? 1 : 2);
+			known[at] = known[at] || (canMatch(from, to) && pattern.test(text.slice(places[from], places[to])) ? 1 : 2);
 			return known[at] === 1;
 		};
 		const ends = starts[i + 1];
@@ -120,12 +147,12 @@ function matchParts(parts, text) {
 	let from = 0;
 	for (let i = 0; i < parts.length; i++) {
 		// Of all these ends, the pattern itself says which one it prefers
-		const rests = starts[i + 1].filter((to) => places[to] >= from).map((to) => `[^]{${count - 1 - to}}`);
-		const [whole, ...groups] = new RegExp(`^${parts[i]}(?=(?:${rests.join('|')})$)`, 'u').exec(text.slice(from));
+		const rests = anyOfLengths(starts[i + 1].filter((to) => places[to] >= from).map((to) => count - 1 - to));
+		const [whole, ...groups] = new RegExp(`^${parts[i]}(?=(?:${rests})$)`, 'u').exec(text.slice(from));
 		match.push(...groups);
 		from += whole.length;
 	}
 	return match;
 }
 
-module.exports = { isAmbiguous, matchParts, ZONE_NAME_SIGNS };
+module.exports = { isAmbiguous, matchParts, ZONE_NAME_SRC };

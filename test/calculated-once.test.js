@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@je
 const kk_date = require('../index');
 const { spawnSync } = require('node:child_process');
 const moment = require('moment-timezone');
+const { other_languages } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
 const { runInZone } = require('./helpers/run-in-zone');
 
@@ -759,4 +760,38 @@ test('for a weekday behind a month, only languages that have the month are asked
 	const languages = asked('15 marzo ven 2024');
 	expect(languages).toContain('it');
 	expect(languages.filter((language) => !hasMarzo(language))).toEqual([]);
+});
+
+// "August" was looked up among the short weekdays of all 250 languages before it was a month: 0.3 s, once in every process
+test('the weekday in an English text is checked without the names of rare languages', () => {
+	let copy;
+	jest.isolateModules(() => {
+		copy = require('../index');
+	});
+	copy.config({ timezone: 'UTC', locale: 'en' });
+	const Original = Intl.DateTimeFormat;
+	const asked = new Set();
+	Intl.DateTimeFormat = new Proxy(Original, {
+		construct(target, args) {
+			asked.add(String(args[0]));
+			return new target(...args);
+		},
+	});
+	try {
+		const strict = { strict: true };
+		for (const [text, expected] of [
+			['23 August 2024', '2024-08-23T00:00:00.000Z'],
+			['Fri, 23 Aug 2024 10:30:00 +0300', '2024-08-23T07:30:00.000Z'],
+			['Friday, 23 August 2024 10:30', '2024-08-23T10:30:00.000Z'],
+			['Fri Aug 23 2024 10:30:00 GMT+0300 (GMT+03:00)', '2024-08-23T07:30:00.000Z'],
+		]) {
+			expect(new copy(text, strict).toISOString()).toBe(expected);
+		}
+		expect([...asked].filter((language) => other_languages.includes(language))).toEqual([]);
+		// (a wrong weekday could be the right one in another language: all of them are asked before the text is refused)
+		expect(() => new copy('Thu, 23 Aug 2024 10:30:00 +0300', strict)).toThrow('Invalid Date');
+		expect([...asked].filter((language) => other_languages.includes(language)).length).toBeGreaterThan(100); // (the counter works)
+	} finally {
+		Intl.DateTimeFormat = Original;
+	}
 });

@@ -497,6 +497,7 @@ function timeOf(found) {
 }
 
 // A time in front of the date or behind it, without the numbers it has
+const HYPHEN_AT_END_REGEX = /[-\u2013]$/;
 const TIME_IN_FRONT_REGEX = /^\D*\d{1,2}([:.])\d{1,2}(?:\1\d{1,2})?(?!\d)/;
 const TIME_BEHIND_REGEX = /(\D)\d{1,2}([:.])\d{1,2}(?:\2\d{1,2})?\D*$/;
 // A day, a year, a time with seconds, and names of a month and a weekday with a number ("T6, 23 tháng 8, 2024 10:30:15")
@@ -520,8 +521,8 @@ function areDayAndYear(text) {
  * @returns {boolean} true also when a name has a number itself, "8月" or "tháng 8"
  */
 function canBeDate(source, text, everyLanguage) {
-	if (text.match(/\d+/g).length > MAX_NUMBERS) {
-		return false;
+	if (text.match(/\d+/g).length > MAX_NUMBERS || HYPHEN_AT_END_REGEX.test(text)) {
+		return false; // ("Mar 5, 2024 10:30 -", of a range of times)
 	}
 	const front = text.replace(TIME_BEHIND_REGEX, '$1');
 	return (

@@ -133,8 +133,9 @@ const TEMPLATE_ORDERS = new Set(
 const COMMA_AND_YEAR_REGEX = /, \d{4}/;
 const PERIOD_BEHIND_DAY_REGEX = /\d\./;
 const YEAR_AT_END_REGEX = /\d{4}$/;
-// "15 févr. 2024", "ven., 15 févr. 2024", "23 tháng 8 2024", "févr. 2024": for these there is no need to try anything else
-const ONE_NAME_REGEX = /^(?:(?:\D+ )?\d{1,2} (?:[^\s\d,]+|\D+ \d{1,2})(?: \d{4})?|[^\s\d,]+ \d{4}|\d{4} [^\s\d,]+ \d{1,2})$/;
+// "15 févr. 2024", "15. Okt. 2024", "ven., 15 févr. 2024", "23 tháng 8 2024", "févr. 2024": for these there is no need to try anything else
+const ONE_NAME_REGEX =
+	/^(?:(?:\D+ )?\d{1,2} (?:[^\s\d,]+|\D+ \d{1,2})(?: \d{4})?|\d{1,2}\. [^\s\d,]+ \d{4}|[^\s\d,]+ \d{4}|\d{4} [^\s\d,]+ \d{1,2})$/;
 // "August 23rd, 2024", "23rd of August", "August 23, 2024 at 10:30 PM"
 const ENGLISH_REGEX = /\d(?:st|nd|rd|th)(?![a-z])| (?:of|at) /i;
 
@@ -541,8 +542,8 @@ function parseTextDateTime(kk, date) {
 function withEnglishDate(text) {
 	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH || !TEXT_HAS_LETTER_REGEX.test(text) ? null : TIME_AND_ZONE_REGEX.exec(text);
 	if (match !== null && WORD_BEHIND_YEAR_REGEX.test(match[1])) {
-		// "1 ianuarie 2025 la 21:05 UTC": "la" is Saturday in Finnish, but Romanian has it in front of the time
-		const english = withEnglishWords(text, 'common');
+		// "1 ianuarie 2025 la 21:05 UTC", "Enero 3, 2024 sa 2:25 PM": "la" is Saturday in Finnish, but Romanian has it in front of the time
+		const english = withEnglishWords(text, 'common', true);
 		if (english !== null) {
 			return english;
 		}
@@ -580,10 +581,11 @@ const plainZone = (text) =>
  *
  * @param {string} text
  * @param {'common'|'all'} languages - see readWords()
+ * @param {boolean} [isAlsoWithoutZone]
  * @returns {string|null}
  */
-function withEnglishWords(text, languages) {
-	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH ? null : ZONE_BEHIND_TIME_REGEX.exec(text);
+function withEnglishWords(text, languages, isAlsoWithoutZone = false) {
+	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH ? null : (ZONE_BEHIND_TIME_REGEX.exec(text) ?? (isAlsoWithoutZone ? [text, text, ''] : null));
 	const read = match === null ? null : (readWords(match[1], 'en') ?? readWords(match[1], languages));
 	if (read === null || read.time === null || read.day === 0 || read.year === 0) {
 		return null;

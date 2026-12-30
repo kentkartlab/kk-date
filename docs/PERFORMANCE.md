@@ -118,7 +118,9 @@ all dates; `–`: there is none.
 - **Names**, the texts of `fromNow()` and formatters are asked for once and kept.
 
 Everything that is kept has a limit, in number and in size, so the memory does not grow in processes that run for long: templates and texts
-of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters is no date.
+of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters is no date, nor is one of more
+than 128 with the name of a month in another language than English (`23 Ağustos 2024 10:30` with a remark of a hundred characters behind it).
+`isValid()` takes texts of up to 256 characters.
 
 One thing is up to you: `Intl` takes any text of the right form for a language (`de-x-1`, `de-x-2`), and V8 does not count the memory of its
 formatters. A server that hands a language from its requests to `config({ locale })` or `toLocaleString()` should look it up in a list of its own
