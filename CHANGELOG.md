@@ -26,7 +26,7 @@ text, check this list.**
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
-- **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, and `'2024-08-23 09:00-17:30'` 24 August
+- **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, `'23.08.2024 9:00-12'` 23 August 21:00 UTC, and `'2024-08-23 09:00-17:30'` 24 August
   02:30. Behind a date of ISO 8601, an offset some timezone has still is one (`'2024-08-23 09:00-04:00'`).
 - **A number no timezone has as its offset is none**: `'2024-08-23 10:30 +25'` was 22 August, `'2024-08-23 10:30 -4500'` 25 August. They can have up to
   14 hours; with a `T` in front of the time, up to 23:59, as in RFC 3339.
@@ -54,7 +54,7 @@ text, check this list.**
 - **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Ubuntu 10.04 2024'` (was 10 April), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` in the morning. The same in the digits
+  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` and `'23.08.2024 2:30 (ÖS)'` in the morning. The same in the digits
   and words of other languages: `'2:30 (오후)'`.
 - **A timezone counts also between parentheses**, when the text has a time. It was skipped, and the text read in the global timezone.
   `'23 August 2024 10:30 (UTC)'` is UTC now. With another one the text throws, unless it is read in this timezone anyway:

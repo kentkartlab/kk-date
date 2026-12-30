@@ -2,8 +2,9 @@
 
 const { SLASH } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { latinDigits, withPlainSigns } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
-const { MERIDIEM_SRC } = require('./numeric');
+const { MERIDIEM_SRC, isCompactDate } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
 const { fullYear } = require('./text-rules');
 
@@ -31,7 +32,10 @@ const UTC_TIME_REGEX = /^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
 const SPELLINGS = [
 	// "23 Aug 2024 10:30:00,123" (log4j). (What starts like ISO 8601 has been read, unless there is no such day.)
-	[/^((?!\d{4}-\d\d-\d\d)[^:]*\d:[0-5]\d:[0-5]\d),(\d+)/, (all, front, digits) => (isYearBehindTime(digits, front) ? all : `${front}.${digits}`)],
+	[
+		/^((?!\d{4}-\d\d-\d\d)[^:]*\d:[0-5]\d:[0-5]\d),(\d+)(?![/.-]?\d)/,
+		(all, front, digits) => (isYearBehindTime(digits, front) || (isCompactDate(digits) && !/\d{4}/.test(front)) ? all : `${front}.${digits}`),
+	],
 	// "20240823 9:30", "2024-08-23 7:30:45.5 +00:00:00" (Rust): behind a date, one digit is enough
 	[/^(\d{8}|\d{4}-\d\d-\d\d) (?=\d:)/, '$1 0'],
 	// "2024-08-23 09:30:45 +0200 CEST m=+0.005" (Go): the second notation of the offset, and the clock of the program
@@ -45,19 +49,19 @@ const SPELLINGS = [
 	[new RegExp(`(\\d:[0-5]\\d(?::[0-5]\\d(?:[.:]\\d+)?)?)${MERIDIEM_SRC}`, 'i'), '$1 $2m'],
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek
 	[new RegExp(`(${TIME_SRC}) ?\\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2'],
-	// "10:30, 23 August 2024 (UTC)": the signatures of Wikipedia
-	[new RegExp(`^(\\d?${TIME_SRC}),? ([^:]*\\d{4}) \\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2 $3'],
+	// "10:30, 23 August 2024 (UTC)", "10:30, 23. Aug. 2024 (CEST)": the signatures of Wikipedia
+	[new RegExp(`^(\\d?${TIME_SRC}),? ([^:()]*\\d{4}) (\\([^()]*\\))$`), '$2 $1 $3'],
 	[new RegExp(`^(\\d?${TIME_SRC}), (?=[^:]*\\d{4}$)`), '$1 '],
 	// "23/Aug/2024:10:30:00 +0300": the log format of web servers (Apache, nginx)
 	[/^(\d\d)([-/])([a-z]{3})\2(\d{4}|\d\d):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1$2$3$2$4 '],
 	// "10NOV05:03:49:19", "10NOV2005:03:49:19.123": SAS (DATETIME)
-	[/^(\d\d?)([a-z]{3})(\d{4}|\d\d):(?=\d\d:\d\d(?::\d\d(?:\.\d+)?)?$)/i, '$1 $2 $3 '],
+	[/^(0?[1-9]|[12]\d|3[01])([a-z]{3})(\d{4}|\d\d):(?=\d\d:\d\d(?::\d\d(?:\.\d+)?)?$)/i, '$1 $2 $3 '],
 	// "2024:08:23 10:30:00": photos (Exif)
 	[/^(\d{4}):(\d\d):(\d\d) (?=\d\d:\d\d:\d\d)/, '$1-$2-$3 '],
 	// "20240823103000Z": certificates and LDAP (GeneralizedTime of ASN.1). "20240823103000.123456": DICOM, HL7, and a time of MySQL as a number
 	[/^(\d{8})(?=\d{6}(?:[.,]\d+)?(?:Z|[+-]\d{4})$|\d{6}[.,]\d+$)/, '$1T'],
 	// The same without seconds. ("202408231030-0012" is rather an order)
-	[/^(\d{8})(\d{4})Z$/, (all, date, time) => (UTC_TIME_REGEX.test(all) ? all : `${date}T${time}Z`)],
+	[/^((?:1[7-9]|2[01])\d{6})(\d{4})Z$/, (all, date, time) => (UTC_TIME_REGEX.test(all) ? all : `${date}T${time}Z`)],
 ];
 
 const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) ?\\)$`);
@@ -70,6 +74,8 @@ const OFFSET_IN_COMMENT_REGEX = new RegExp(`${TIME_SRC} ?\\( ?(?:${OFFSET_SRC}) 
  */
 const hasOffsetInComment = (text) => OFFSET_IN_COMMENT_REGEX.test(text);
 
+// "10:30", and "kl. 10.30" in Danish
+const HAS_TIME_REGEX = /\d:|(?:^|[^\d.])\d{1,2}[.\u066b]\d\d(?![\d.])/;
 // The ids of timezones with a number
 const ID_IN_FRONT_REGEX = /^\[?(Etc\/GMT(?:0|\+(?:\d|1[0-2])|-(?:\d|1[0-4]))|GMT0|EST5EDT|CST6CDT|MST7MDT|PST8PDT)\]?:? (?=\S)/i;
 
@@ -90,7 +96,7 @@ function withIdBehind(text) {
 	if (ID_IN_FRONT_REGEX.test(date)) {
 		return text; // (one: the text comes back here for each of them)
 	}
-	return /\d:/.test(date) ? `${date} (${id[1]})` : date;
+	return HAS_TIME_REGEX.test(latinDigits(withPlainSigns(date))) ? `${date} (${id[1]})` : date;
 }
 
 /**
@@ -151,7 +157,8 @@ const AT_SRC = `(?:${[
 ].join('|')})\\.?`;
 const AT_REGEX = new RegExp(`^(.*?[\\d\\p{L}.]),? ${AT_SRC} (?=\\d{1,2}:[0-5]\\d)`, 'iu');
 const AT_AT_END_REGEX = new RegExp(`(?:^| )${AT_SRC}$`, 'iu');
-const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?) ?(?:Uhr|uur|hrs?|hs|h)\.?$/i;
+// (" H" is a timezone of RFC 822)
+const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?)(?: ?(?:[Uu]hr|UHR|[Uu]ur|UUR|[Hh]rs?|HRS?|[Hh]s|HS|h)|H)\.?$/;
 
 /**
  * "23.08.2024 um 10:30 Uhr" and "15 Ocak saat 14:30" without the words that belong to a time.

@@ -197,7 +197,7 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   (`'23 Aug 2024 10:30:15:123'`), and any number of them behind a point. A fraction is one of seconds: `'2024-08-23 10:30.5'` is invalid.
 - What is said twice has to be the same. Go prints `'2024-08-23 10:30:00 -0500 EST'` and `'2024-08-23 09:30:45 +0200 CEST'`, one timezone in
   two notations; `'2024-08-23 10:30 +03:00 -07:00'`, `'2024-08-23 10:30 AM PM'` and a text with two times are invalid.
-- A range of times is no time: `'23.08.2024 19:00-21:00'` and `'2024-08-23 09:00-17:30'` are invalid. Behind a date of ISO 8601, what can be the
+- A range of times is no time: `'23.08.2024 19:00-21:00'`, `'23.08.2024 9:00-12'` and `'2024-08-23 09:00-17:30'` are invalid. Behind a date of ISO 8601, what can be the
   offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC. No timezone is further from
   UTC than 14 hours: `'2024-08-23 10:30 +25'` is invalid. (With a `T` in front of the time, up to 23:59, as in RFC 3339.)
 - The time can be in front of the date: `'10:30, 23 August 2024 (UTC)'` (Wikipedia).

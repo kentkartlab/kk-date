@@ -9,6 +9,7 @@ const { TIME_WORDS, isValidDayName, isOwnMinWeekday, isOwnWeekday, weekdaysOfNam
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
 const { namesWrongWeekday } = require('./weekday');
 const { namesOtherTimezone } = require('./zone-remark');
+const { periodNamed } = require('./word-order');
 const { month_numbers } = require('../../constants');
 
 // A numeric date with dots, dashes or spaces: after words and at most one time, "4.1.2024",
@@ -56,7 +57,8 @@ const MIN_OFFSET = -12 * 3600;
 const TIME_AND_HYPHEN_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d(?: ?[ap]\.?m\.?)?-\d/i;
 const FIRST_YEAR_OF_TIMEZONES = 1900;
 const TIME_BEHIND_T_REGEX = /\dT\d/i;
-const TWO_TIMES_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d-\d{1,2}:\d\d(?![\d:])/i;
+// "9:00-12:30", "9:00-12"
+const TWO_TIMES_REGEX = /(?:^|[^T\d:])\d{1,2}:\d\d-\d{1,2}(?::\d\d)?(?![\d:])/i;
 const ISO_DATE_REGEX = /^\d{4}-\d\d-\d\d/;
 
 /**
@@ -180,9 +182,9 @@ const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`) || i
 
 // Whether a word in front of a date with a part missing is a weekday. Of the shortest ones, only those of the global language and of English:
 // "v. 1.2.10" is a version, though V is Sunday in Hungarian, and "PO 3/4/24" an order, though Po is Monday in Czech (in languages that write
-// their dates with slashes, the names are longer)
+// their dates with slashes, the names are longer). In Japanese and Korean, one character is a word
 const isWeekdayOfPart = (word, hasSlashes) =>
-	word.length > (hasSlashes ? 2 : 1) ? isDayNameInFront(word) : isOwnWeekday(word) || isOwnMinWeekday(word);
+	word.length > (hasSlashes ? 2 : 1) || word.charCodeAt(0) >= 0x2e80 ? isDayNameInFront(word) : isOwnWeekday(word) || isOwnMinWeekday(word);
 
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
 
@@ -423,6 +425,8 @@ const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|['\u2018\u2019]\d\d(?!\d)/;
 // "Friday, ": one word that is no abbreviation (.NET writes "Utc")
 const ORDINARY_WORD_REGEX = /^(?![Uu]tc|[Gg]mt)[A-Z]?[a-z]+\W*$/;
 // "(PM)" behind a time, and the same in Chinese, Japanese and Korean
+// (no name of a part of the day is longer)
+const SHORT_COMMENT_REGEX = /\(([^()]{1,24})(?:\)|$)/g;
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\u5348[\u524d\u5f8c]|\uc624[\uc804\ud6c4])\s*(?:\)|$)/i;
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
@@ -476,7 +480,7 @@ function missingDatePart(text, read, source) {
 	const isInComment =
 		(missing === 'year' && YEAR_IN_COMMENT_REGEX.test(comments)) ||
 		(missing !== 'year' && read.months + read.numbers.length < 3 && isPartOfDate(comments)) ||
-		(HAS_TIME_REGEX.test(plain) ? HALF_DAY_IN_COMMENT_REGEX.test(comments) : TIME_IN_COMMENT_REGEX.test(comments));
+		(HAS_TIME_REGEX.test(plain) ? hasHalfDay(comments, read) : TIME_IN_COMMENT_REGEX.test(comments));
 	return isInComment ? 'date' : missing;
 }
 
@@ -499,6 +503,8 @@ function hasOtherTimezone(front, read, source) {
 	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
 }
 
+// (with nothing else in front of it than quotation marks, brackets and marks of direction)
+const MINUS_IN_FRONT_REGEX = /^[\s"'\u201c\u201d\u201e\u2018\u2019\u00ab([\u200e\u200f\ufeff]*-$/;
 const NAME_SIGNS_REGEX = /^(?:[\s,/'-]|\.(?!\.))*$/;
 
 /**
@@ -537,6 +543,20 @@ function isNoOffset(text, offset, year) {
 	}
 	const isTooFar = Math.abs(offset) > MAX_OFFSET || (offset < MIN_OFFSET && TIME_AND_HYPHEN_REGEX.test(text));
 	return isTooFar && year >= FIRST_YEAR_OF_TIMEZONES && !TIME_BEHIND_T_REGEX.test(text);
+}
+
+/**
+ * Whether one of the comments is a part of the day: "(PM)", "(오후)", "(μ.μ.)". Next to an offset, a time is one of a program, with hours of 24.
+ *
+ * @param {string} comments - see splitComments()
+ * @param {DateText} read
+ * @returns {boolean}
+ */
+function hasHalfDay(comments, read) {
+	if (HALF_DAY_IN_COMMENT_REGEX.test(comments)) {
+		return true;
+	}
+	return read.offset === null && [...comments.matchAll(SHORT_COMMENT_REGEX)].some(([, comment]) => periodNamed(comment.trim(), true) !== undefined);
 }
 
 /**
@@ -587,7 +607,7 @@ function missingInText(text, read) {
 	const isDay = first >= 1 && first <= 31;
 	const isPart = count === 1;
 	const yearIndex = isPart ? (lengths[0] > 2 ? 0 : -1) : isDay ? count - 1 : 0;
-	if (yearIndex === 0 && start === 1 && text.charCodeAt(0) === DASH) {
+	if (yearIndex === 0 && start > 0 && MINUS_IN_FRONT_REGEX.test(text.slice(0, start))) {
 		return 'date'; // "-2020-01-01" is before Christ: java.time, SQLite and format() write it like that
 	}
 	for (let i = 0; i < count; i++) {

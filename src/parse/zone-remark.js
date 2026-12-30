@@ -237,8 +237,12 @@ function isNameHere(language, name, here, instant) {
 		return null;
 	}
 	// (one that no timezone has all year, "Central European Summer Time", has to be printed for this one)
-	const isKnownHere = ids.includes(here) && isAsToday(here, instant);
-	return isKnownHere || isNameOf(name, language, here, instant) || (ids.length > 0 && areSame(ids, here, instant));
+	if ((ids.includes(here) && isAsToday(here, instant)) || isNameOf(name, language, here, instant)) {
+		return true;
+	}
+	// (Morocco has "Western European Standard Time" all year from 2027 on, and had another name before)
+	const named = ids.filter((id) => isNameOf(name, language, id, instant));
+	return named.length > 0 && areSame(named, here, instant);
 }
 
 function isEnglishNameHere(name, here, instant) {

@@ -204,9 +204,10 @@ function isWordOf(text, name) {
  * @param {string} text - in its plain form
  * @param {string} language - the global one
  * @param {function(string, string): boolean} isIn - whether the name of a part of the day is in the text
+ * @param {boolean} [isCommonOnly] - none of the rare languages, whose names take a tenth of a second once
  * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day
  */
-function findPeriod(text, language, isIn) {
+function findPeriod(text, language, isIn, isCommonOnly = false) {
 	const isPeriod = (period) => isIn(text, period.text);
 	const isAscii = ASCII_REGEX.test(text);
 	let period = [language, 'en'].flatMap(periodsOf).find(isPeriod);
@@ -218,7 +219,7 @@ function findPeriod(text, language, isIn) {
 				.filter((other) => !ASCII_REGEX.test(other.text) || other.text.includes('.'));
 		period = commonPeriods.find(isPeriod);
 	}
-	if (period === undefined && !isAscii) {
+	if (period === undefined && !isAscii && !isCommonOnly) {
 		otherPeriods = otherPeriods ?? other_languages.flatMap(periodsOf).filter((other) => !ASCII_REGEX.test(other.text));
 		period = otherPeriods.find(isPeriod);
 	}
@@ -238,6 +239,13 @@ function hoursOfPeriod(words, language) {
 	}
 	return findPeriod(text, language, isWordOf)?.value;
 }
+
+/**
+ * @param {string} words
+ * @param {boolean} [isCommonOnly] - see findPeriod()
+ * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day that is written there, and nothing else
+ */
+const periodNamed = (words, isCommonOnly) => findPeriod(plainText(words), languageOfParse(), (text, name) => text === name, isCommonOnly);
 
 // "2024. 8. 23. 오후 2:30:05", as toLocaleString() writes it, and "오후 2:30"
 const PERIOD_AND_TIME_REGEX = /^((?:\d[\d./ -]*\d\.?,? ?)?)([^\d\s:,][^\d:]*?) ?(\d{1,2})(:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
@@ -259,8 +267,7 @@ function withoutPeriod(text) {
 	if (!isClear) {
 		return null;
 	}
-	const period = findPeriod(plainText(words), languageOfParse(), (text, name) => text === name);
-	const found = period?.value.get(+hour);
+	const found = periodNamed(words)?.value.get(+hour);
 	return found === undefined ? null : `${date}${String(found).padStart(2, '0')}${rest}`;
 }
 
@@ -637,4 +644,4 @@ function readPlainWords(source, plain, languages, language) {
 	);
 }
 
-module.exports = { readWords, hourOfPeriod, withoutPeriod };
+module.exports = { readWords, hourOfPeriod, periodNamed, withoutPeriod };

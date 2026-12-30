@@ -115,6 +115,13 @@ function isTimeText(text) {
 }
 
 /**
+ * @param {string} digits - what is behind the seconds of a time and a comma: "10:30:15,20240823"
+ * @returns {boolean} whether it is a date in the next column, and no fraction
+ */
+const isCompactDate = (digits) =>
+	digits.length === 8 && cc4(digits, 0) >= 1900 && cc4(digits, 0) <= 2099 && isRealDate(cc4(digits, 0), cc2(digits, 4), cc2(digits, 6));
+
+/**
  * parseTimeOnly() for the other spellings of a time. "9:5" and "2 PM" are none: a score, and a word of other languages.
  *
  * @param {KkDate} kk
@@ -134,7 +141,11 @@ function parseTimeText(kk, text) {
 	if (isTwelveHour) {
 		hours = (hours % 12) + (match[5] === 'p' || match[5] === 'P' ? 12 : 0);
 	}
-	const milliseconds = match[4] === undefined ? 0 : +match[4].slice(0, 3).padEnd(3, '0');
+	const fraction = match[4];
+	if (fraction !== undefined && text.includes(',') && isCompactDate(fraction)) {
+		return false;
+	}
+	const milliseconds = fraction === undefined ? 0 : +fraction.slice(0, 3).padEnd(3, '0');
 	claimTime(kk, hours, +match[2], match[3] === undefined ? 0 : +match[3], milliseconds, isTwelveHour);
 	return true;
 }
@@ -376,4 +387,14 @@ function parseTimestampNumber(kk, date) {
 	kk.detected_format = 'Xx';
 }
 
-module.exports = { MERIDIEM_SRC, parseTimeOnly, isTimeText, parseTimeText, parseIsoExact, parseNumericDate, timestampToMs, parseTimestampNumber };
+module.exports = {
+	MERIDIEM_SRC,
+	isCompactDate,
+	parseTimeOnly,
+	isTimeText,
+	parseTimeText,
+	parseIsoExact,
+	parseNumericDate,
+	timestampToMs,
+	parseTimestampNumber,
+};

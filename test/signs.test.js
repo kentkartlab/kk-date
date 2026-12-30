@@ -243,6 +243,38 @@ describe('the part of the day in front of the time', () => {
 		expect([read('du. 2:30 23.08.2024'), read('de. 12:30 23.08.2024')]).toEqual(['2024-08-23 14:30', '2024-08-23 00:30']);
 	});
 
+	// "(PM)" and "(오후)" were not skipped, "(ÖS)" and "(μ.μ.)" were: 02:30 in the morning
+	test('one between parentheses is not skipped in any language', () => {
+		const read_ = [];
+		let count = 0;
+		for (const language of COMMON) {
+			for (const isGlobal of [false, true]) {
+				kk_date.config({ locale: isGlobal ? language : 'en' });
+				for (const period of new Set([2, 14].map((hour) => partsOf(language, hour)[0]))) {
+					// (a short word of ASCII can be anything in another language)
+					if (period === undefined || (!isGlobal && /^[ -~]*$/.test(period) && !period.includes('.'))) {
+						continue;
+					}
+					count++;
+					for (const text of [`2024-08-23 2:30 (${period})`, `23.08.2024 2:30:15 ( ${period} )`, `2:30 (${period}) 23 August 2024`]) {
+						if (read(text) !== INVALID) {
+							read_.push(`${language} ${text}: ${read(text)}`);
+						}
+					}
+				}
+			}
+		}
+		expect(read_).toEqual([]);
+		expect(count).toBeGreaterThan(150);
+		kk_date.config({ locale: 'en' });
+		// (every other remark still is, and with an offset the hour is one of 24)
+		expect([read('2024-08-23 2:30 (öğle)'), read('2024-08-23 2:30 (not)'), read('2024-08-23 14:30 +03:00 (ÖS)')]).toEqual([
+			'2024-08-23 02:30',
+			'2024-08-23 02:30',
+			'2024-08-23 11:30',
+		]);
+	});
+
 	const wrongHours = (languages, isWanted, isGlobal) => {
 		const wrong = [];
 		let count = 0;
@@ -384,6 +416,12 @@ describe('two times and three numbers', () => {
 			'Fri, 23 Aug 2024 09:00-04:00',
 			'8/23/2024 09:00-10:00',
 			'09:00-10:00 2024-08-23',
+			// (opening hours: the end was an offset)
+			'23.08.2024 9:00-12',
+			'23.08.2024 14:00-08',
+			'8/23/2024 9:00-5',
+			'Fri, 23 Aug 2024 09:00-04',
+			'23 Ağustos 2024 9:00-12',
 			// behind a date of ISO 8601, when no timezone has this offset
 			'2024-08-23 09:00-17:30',
 			'2024-08-23 9:00-17',
@@ -401,6 +439,8 @@ describe('two times and three numbers', () => {
 		// the offsets there are, and texts of programs
 		const rows = [
 			['2024-08-23 09:00-10:00', '2024-08-23 19:00'], // (as ISO 8601 says)
+			['2024-08-23 09:00-10', '2024-08-23 19:00'],
+			['23.08.2024 09:00:00-10', '2024-08-23 19:00'], // (as PostgreSQL writes it in the style "German")
 			['2024-08-23 09:00-12:00', '2024-08-23 21:00'], // "anywhere on earth"
 			['23.08.2024 09:00 -10:00', '2024-08-23 19:00'],
 			['23.08.2024 09:00:00-10:00', '2024-08-23 19:00'],

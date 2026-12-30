@@ -851,6 +851,14 @@ test('ids with a number in front of a date count like behind it', () => {
 		}
 	}
 	expect(read('Etc/GMT+3 2024-01-05 09:05', { timezone: 'Etc/GMT-3' })).toBe('Invalid Date');
+	// (without a colon of ASCII, the id was dropped as if there was no time)
+	for (const id of ['EST5EDT', 'Etc/GMT+3', '[Etc/GMT+3]', 'GMT0', 'Asia/Tokyo']) {
+		for (const text of ['2024-08-23 １０：３０', '２０２４-０８-２３ １０:３０', '23. august 2024 kl. 10.30', '23.08.2024 10٫30']) {
+			expect([id, text, read(`${id} ${text}`, { timezone: 'Europe/Berlin' })]).toEqual([id, text, 'Invalid Date']);
+		}
+	}
+	expect(read('EST5EDT 2024-08-23 １０：３０', { timezone: 'EST5EDT' })).toBe(Date.UTC(2024, 7, 23, 14, 30));
+	expect(read('EST5EDT 2024-08-23', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 7, 22, 22)); // (a day is one everywhere)
 	expect(read('Etc/GMT+99 2024-01-05 09:05')).toBe('Invalid Date');
 	expect(read('ABC5DEF 2024-01-05 09:05')).toBe('Invalid Date');
 });
