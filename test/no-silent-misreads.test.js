@@ -529,6 +529,8 @@ describe('a comment in parentheses is skipped, but not when it has what the date
 		['2024-08 (draft 2)', '2024-08-01 00:00'],
 		['15 August 2024 10:30 PM (evening)', '2024-08-15 22:30'],
 		['2024/08/23(金) 10:30', '2024-08-23 10:30'],
+		// (as many numbers outside of the parentheses would be none of a date)
+		['5 January 2024 10:30 (from 10.1.2.3 [10.1.2.4] port 1234 with id 5 6 7 8 9 10)', '2024-01-05 10:30'],
 		['2024-08-23 10:30 (Raum \uff15)', '2024-08-23 10:30'],
 		['23 August 2024 (\u0663 days)', '2024-08-23 00:00'],
 	])('"%s" is %s', (text, expected) => {

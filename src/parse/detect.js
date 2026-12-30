@@ -7,7 +7,7 @@
 // At last, a text can be a date in the order and with the words of another language (word-order.js).
 
 const { cc2, cc4, isDigitCode } = require('../core/digits');
-const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
+const { OPENING, CLOSING, DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { withPlainSigns } = require('../core/signs');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
@@ -70,15 +70,22 @@ const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
-// A date with a time, an offset and a timezone between parentheses has at most ten numbers. With more than 15, a text is refused before all
-// languages are asked, which took up to 50 ms for some
+// A date with a time and an offset has at most ten numbers. With more than 15 outside of parentheses, a text is refused before all languages
+// are asked, which took up to 50 ms for some
 const MAX_NUMBERS = 15;
 
 function hasManyNumbers(text) {
 	let count = 0;
 	let isInNumber = false;
+	let depth = 0;
 	for (let i = 0; i < text.length && count <= MAX_NUMBERS; i++) {
-		const isDigit = isDigitCode(text.charCodeAt(i));
+		const code = text.charCodeAt(i);
+		if (code === OPENING) {
+			depth++;
+		} else if (code === CLOSING && depth > 0) {
+			depth--;
+		}
+		const isDigit = depth === 0 && isDigitCode(code);
 		if (isDigit && !isInNumber) {
 			count++;
 		}
