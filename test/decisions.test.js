@@ -1,0 +1,332 @@
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
+const kk_date = require('../index');
+const { system } = require('../src/timezone/system');
+const { offsetAt, isSystemZone } = require('../src/timezone/offset');
+const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock');
+
+// Decisions of the code that only programs in processes of their own had met, or nothing. (The coverage counts what runs in this one.)
+// Expected values come from the calendar, moment, Intl, or from how the engine is changed here.
+
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const INVALID = 'Invalid Date';
+
+beforeEach(() => kk_date.config({ timezone: 'UTC', locale: 'en' }));
+afterEach(() => jest.restoreAllMocks());
+afterAll(() => kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' }));
+
+const read = (text, { locale = 'en', ...options } = {}) => {
+	kk_date.config({ locale });
+	try {
+		return new kk_date(text, options).format('YYYY-MM-DD');
+	} catch (error) {
+		return error.message;
+	} finally {
+		kk_date.config({ locale: 'en' });
+	}
+};
+
+/** Loads a copy of a module, for an engine that is changed before. */
+function load(path) {
+	let library;
+	jest.isolateModules(() => {
+		library = require(path);
+	});
+	return library;
+}
+
+const { formatToParts } = Intl.DateTimeFormat.prototype;
+
+/** Changes the parts Intl gives until the test ends. */
+function changeParts(change) {
+	jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (date) {
+		return change(formatToParts.call(this, date), date);
+	});
+}
+
+describe('an instance', () => {
+	test('that ignores its new date without an error still says so, and stays as it was', () => {
+		const date = new kk_date('2024-08-23T10:30:45.123Z');
+		const own = date.date;
+		Object.defineProperty(date, 'date', { get: () => own, set: () => {} });
+		for (const change of [() => date.add(1, 'hours'), () => date.set('days', 1), () => date.startOf('months'), () => date.endOf('years')]) {
+			expect(change).toThrow(TypeError);
+			expect(date.getTime()).toBe(Date.UTC(2024, 7, 23, 10, 30, 45, 123));
+		}
+	});
+});
+
+describe('an object that fails when it is converted', () => {
+	const fail = () => {
+		throw new Error('it does not want to');
+	};
+	const TEXT = '2024-08-23T10:30:45Z';
+
+	test.each([
+		['toDate()', { toDate: fail }],
+		['valueOf()', { valueOf: fail }],
+		['both', { toDate: fail, valueOf: fail }],
+	])('%s: it is what its text says', (_, methods) => {
+		const instant = (text) => new kk_date({ ...methods, toString: () => text });
+		expect(instant(TEXT).toISOString()).toBe('2024-08-23T10:30:45.000Z');
+		expect(() => instant('no date')).toThrow(INVALID);
+		expect(() => instant('')).toThrow(INVALID);
+	});
+
+	test('without a text it is none', () => {
+		expect(() => new kk_date({ toDate: fail, valueOf: fail, toString: fail })).toThrow(INVALID);
+	});
+});
+
+describe('the name of a month that is two', () => {
+	// "Nyakanga" is July in Kinyarwanda and September in Rundi (Intl)
+	test('counts in its own language only, for a template as well as for a text', () => {
+		const inIntl = (locale, month) => new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2026, month, 5));
+		expect([inIntl('rw', 6), inIntl('rn', 8)]).toEqual(['Nyakanga', 'Nyakanga']);
+		for (const [locale, expected] of [
+			['en', INVALID],
+			['rw', '2026-07-21'],
+			['rn', '2026-09-21'],
+		]) {
+			kk_date.config({ locale });
+			expect([locale, kk_date.isValid('2026 Nyakanga 21', 'YYYY MMMM DD', true)]).toEqual([locale, expected !== INVALID]);
+			const found = (...args) => {
+				try {
+					return new kk_date(...args).format('YYYY-MM-DD');
+				} catch (error) {
+					return error.message;
+				}
+			};
+			expect([locale, found('2026 Nyakanga 21', 'YYYY MMMM DD'), found('2026 Nyakanga 21')]).toEqual([locale, expected, expected]);
+		}
+	});
+
+	// "lis" is October in Croatian and November in Czech
+	test.each([
+		['a weekday that is none in Croatian: the text is Czech', 'pátek 15. lis 2024', '2024-11-15', '2024-11-15'],
+		['a weekday of Croatian', 'petak, 18. lis 2024.', '2024-10-18', '2024-10-18'],
+		['its shortest name, which is also one in Czech', 'po 18. lis 2024', '2024-10-18', INVALID], // (a Friday, and no Monday)
+		['no weekday', '18. lis 2024', '2024-10-18', '2024-10-18'],
+	])('with %s', (_, text, expected, strict) => {
+		expect([read(text, { locale: 'hr' }), read(text, { locale: 'hr', strict: true })]).toEqual([expected, strict]);
+	});
+
+	test('an English date with the short name of another month in the global language', () => {
+		// "Jan" is June in Sesotho, but "January" is no word of it
+		expect(new Intl.DateTimeFormat('st', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 5, 5))).toBe('Jan');
+		expect(['Jan 3rd, 2024', 'January 3rd, 2024'].map((text) => read(text, { locale: 'st' }))).toEqual(['2024-06-03', '2024-01-03']);
+	});
+
+	test('and a day none of its months has', () => {
+		// (only Polish has "czwartek", and November no 31st: like "31 April", unless the parse is strict)
+		expect([read('czwartek 31 listopada, 2024'), read('31 April 2024')]).toEqual(['2024-12-01', '2024-05-01']);
+		expect([read('czwartek 31 listopada, 2024', { strict: true }), read('31 April 2024', { strict: true })]).toEqual([INVALID, INVALID]);
+	});
+});
+
+describe('three numbers', () => {
+	test.each([
+		['99.12.31', '1999-12-31'], // (can only start with the year)
+		['61.02.28', '1961-02-28'],
+		['61.02.31', INVALID], // was 3 March
+		['99-02-30', INVALID],
+		['44 02 30', INVALID],
+		['99.12.2024', INVALID],
+		['11Z10.2023', INVALID], // (the day or the month first?)
+		['reports/sales: 08.07.2023', '2023-07-08'],
+		['reports/May_sales: 08.07.2023', INVALID], // (was 7 August)
+	])('%s: %s', (text, expected) => {
+		expect(read(text)).toBe(expected);
+	});
+});
+
+describe('words that name nothing', () => {
+	const { languagesOfMonths, canBeWeekday } = require('../src/locale/names');
+
+	test('no language and no weekday', () => {
+		expect(languagesOfMonths('23.08.2024', true)).toEqual([]);
+		expect(languagesOfMonths('23 August 2024', true)).toContain('en');
+		for (let weekday = 0; weekday < 7; weekday++) {
+			expect([weekday, canBeWeekday('Foo', weekday)]).toEqual([weekday, false]);
+			expect([weekday, canBeWeekday('Friday', weekday)]).toEqual([weekday, weekday === 5]);
+		}
+	});
+});
+
+describe('an engine whose Intl lacks something', () => {
+	test('the parts of a date: the orders of a language are not known, English texts are read', () => {
+		delete Intl.DateTimeFormat.prototype.formatToParts;
+		try {
+			const { datesOf, timePatterns, dayPeriods } = load('../src/locale/date-patterns');
+			expect(datesOf('es').patterns).toEqual([]);
+			expect(dayPeriods('es').names.size).toBe(0);
+			// (only the comma nearly all languages have, with 12 hours and with 24)
+			expect(timePatterns('es').patterns.map(({ items }) => items[0])).toEqual([', ', ', ']);
+		} finally {
+			Object.defineProperty(Intl.DateTimeFormat.prototype, 'formatToParts', { value: formatToParts, configurable: true, writable: true });
+		}
+		expect(load('../src/locale/date-patterns').datesOf('es').patterns.length).toBeGreaterThan(3);
+	});
+
+	test('the month of a date: such a pattern is not used', () => {
+		changeParts((parts) => parts.filter(({ type }) => type !== 'month'));
+		expect(load('../src/locale/date-patterns').datesOf('es').patterns).toEqual([]);
+	});
+
+	test('the hour or the part of the day: no name stands for hours', () => {
+		for (const missing of ['hour', 'dayPeriod']) {
+			changeParts((parts) => parts.filter(({ type }) => type !== missing));
+			expect([missing, load('../src/locale/date-patterns').dayPeriods('en').names.size]).toEqual([missing, 0]);
+		}
+	});
+
+	test('two hours with the same name and number: neither is taken', () => {
+		// (3 a.m. and 3 p.m. are both "3 x")
+		changeParts((parts) => parts.map((part) => (part.type === 'dayPeriod' ? { ...part, value: 'x' } : part)));
+		const { names } = load('../src/locale/date-patterns').dayPeriods('en');
+		expect([...names.keys()]).toEqual(['x']);
+		expect([...names.get('x').values()]).toEqual(Array(12).fill(-1));
+	});
+
+	test('names of months that are numbers, and no others are known for the language: they are printed', () => {
+		const { monthNames } = load('../src/locale/printed-names');
+		expect(monthNames('lt', 'MMM')[0]).not.toMatch(/^\d/); // (Intl has only numbers there: these are those of CLDR)
+		const numberOf = (date) => String(new Date(date).getUTCMonth() + 1).padStart(2, '0');
+		changeParts((_, date) => [{ type: 'month', value: numberOf(date) }]);
+		jest.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get').mockReturnValue(numberOf);
+		expect(monthNames('de', 'MMM')).toEqual(Array.from({ length: 12 }, (_, month) => String(month + 1).padStart(2, '0')));
+	});
+
+	test('the name of a timezone: an empty one is that of none', () => {
+		changeParts((parts) => parts.filter(({ type }) => type !== 'timeZoneName'));
+		const { timezonesNamed } = load('../src/timezone/names');
+		expect(timezonesNamed('en', 'nepal time', 'UTC')).toBeUndefined();
+	});
+
+	describe('a style of the names of timezones', () => {
+		const { DateTimeFormat } = Intl;
+		afterEach(() => {
+			Intl.DateTimeFormat = DateTimeFormat;
+		});
+		const failWith = (style, error, times = Number.POSITIVE_INFINITY) => {
+			let left = times;
+			Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+				construct(target, args) {
+					if ((style === undefined || args[1]?.timeZoneName === style) && left-- > 0) {
+						throw error;
+					}
+					return new target(...args);
+				},
+			});
+		};
+
+		test('that it does not know (an older Hermes): the names of the others are found', () => {
+			failWith('longGeneric', new RangeError('Value longGeneric out of range for Intl.DateTimeFormat options property timeZoneName'));
+			expect(load('../src/timezone/names').timezonesNamed('en', 'central european summer time', 'UTC')).toBeDefined();
+		});
+
+		test('an error that passes is asked again, and one that stays is an error of the call', () => {
+			failWith('longGeneric', new RangeError('Internal error. Icu error.'), 1);
+			expect(load('../src/timezone/names').timezonesNamed('en', 'nepal time', 'UTC')).toEqual(['Asia/Katmandu']);
+			failWith(undefined, new RangeError('Internal error. Icu error.'));
+			expect(() => load('../src/timezone/names').timezonesNamed('en', 'nepal time', 'UTC')).toThrow('Internal error');
+		});
+	});
+});
+
+describe('no timezone given', () => {
+	const INSTANTS = [Date.UTC(1950, 0, 15), Date.UTC(1999, 6, 1), Date.UTC(2024, 0, 15, 12), Date.UTC(2024, 6, 15, 12), Date.UTC(2009, 10, 1, 12)];
+
+	test('is that of the system, everywhere', () => {
+		for (const ms of INSTANTS) {
+			const offset = moment.tz(ms, SYSTEM_TIMEZONE).utcOffset() * 60000;
+			expect([ms, offsetAt(undefined, ms), offsetAt(system.timezone, ms)]).toEqual([ms, offset, offset]);
+			const wall = ms + offset;
+			expect([ms, wallClockToInstant(undefined, wall), wallClockToInstant(system.timezone, wall)]).toEqual([ms, ms, ms]);
+			expect([ms, toWallClock(undefined, ms)]).toEqual([ms, wall]);
+		}
+		expect(isSystemZone(undefined)).toBe(isSystemZone(system.timezone));
+	});
+});
+
+describe('the standard offset of a summer at the end of the range of Date', () => {
+	// The last instant is in September 275760: behind it there is no winter to look at
+	test.each([
+		['America/New_York', -5, -4],
+		['Europe/Berlin', 1, 2],
+	])('%s', (timezone, standard, daylight) => {
+		const info = kk_date.getTimezoneInfo(timezone, new Date(8.64e15 - 5 * 86400000));
+		expect([info.isDST, info.standardOffset / 3600000, info.daylightOffset / 3600000]).toEqual([true, standard, daylight]);
+	});
+});
+
+describe('the days of a timezone whose clocks change across a midnight', () => {
+	// St. John's until 2010: from one minute after midnight back to the evening before, so that midnight comes twice
+	const NEW_DAY = '2009-11-01T03:30:00.000Z';
+
+	test('the day begins at the second one, and every time it is asked', () => {
+		for (let i = 0; i < 2; i++) {
+			const start = new kk_date('2009-11-01 12:00', { timezone: 'America/St_Johns' }).tz('America/St_Johns').startOf('days');
+			expect([i, start.toISOString()]).toEqual([i, NEW_DAY]);
+			const before = new kk_date(start.getTime() - 1).tz('America/St_Johns');
+			expect(before.format('YYYY-MM-DD HH:mm:ss.SSS')).toBe('2009-10-31 23:59:59.999');
+		}
+		expect(moment.tz('2009-11-01 12:00', 'America/St_Johns').startOf('day').toISOString()).toBe(NEW_DAY);
+	});
+
+	// (scripts/coverage.js runs the tests in this timezone, too)
+	test('all days of some years in the timezone of the system, twice', () => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+		for (const year of [1988, 2009, 2024]) {
+			for (let round = 0; round < 2; round++) {
+				for (let day = 0; day < 366; day++) {
+					const noon = moment.tz([year, 0, 1, 12], SYSTEM_TIMEZONE).add(day, 'days');
+					const found = new kk_date(noon.valueOf()).startOf('days').toISOString();
+					expect([year, day, found]).toEqual([year, day, noon.clone().startOf('day').toISOString()]);
+				}
+			}
+		}
+	});
+});
+
+describe('the preparation in the background', () => {
+	const { process: own, setTimeout: timer } = globalThis;
+	const FORM = Symbol.for('nodejs.util.promisify.custom');
+
+	/** The delays of the timers that are started when kk-date is loaded in a process like this. */
+	function delaysWith(process) {
+		const delays = [];
+		globalThis.setTimeout = Object.assign(
+			(_, delay) => {
+				delays.push(delay);
+				return { unref: () => {} };
+			},
+			{ [FORM]: timer[FORM] ?? (() => {}) },
+		);
+		globalThis.process = process;
+		try {
+			load('../index');
+		} finally {
+			globalThis.process = own;
+			globalThis.setTimeout = timer;
+		}
+		return delays;
+	}
+	const like = (changes) =>
+		Object.create(own, Object.getOwnPropertyDescriptors({ versions: own.versions, execArgv: [], getBuiltinModule: undefined, ...changes }));
+	const building = (answer) => () => ({ startupSnapshot: { isBuildingSnapshot: () => answer } });
+
+	test.each([
+		['a usual start', like({}), [1000]],
+		['other options', like({ execArgv: ['--no-warnings', '--max-old-space-size=100'] }), [1000]],
+		['no options at all', like({ execArgv: undefined }), [1000]],
+		['a snapshot is built (an option)', like({ execArgv: ['--no-warnings', '--build-snapshot'] }), []],
+		['a snapshot is built (an option with its settings)', like({ execArgv: ['--build-snapshot-config=config.json'] }), []],
+		['a snapshot is built (as Node.js says)', like({ getBuiltinModule: building(1) }), []],
+		['no snapshot is built', like({ getBuiltinModule: building(0) }), [1000]],
+		['no process, as in a browser', undefined, []],
+		['a process without versions', { env: {} }, []],
+	])('%s: the delays of the timers', (_, process, expected) => {
+		expect(delaysWith(process)).toEqual(expected);
+	});
+});

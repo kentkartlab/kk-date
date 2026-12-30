@@ -219,7 +219,7 @@ let intlName;
  * behind UTC), or that of another timezone ('Asia/Tokyo' for 'JST'); Date then has one fixed offset, whose name is used.
  *
  * When Date has the clock of a timezone Intl does not name, a test has replaced it, or a polyfill Intl: its name stays, but UTC
- * cannot be that of London.
+ * cannot be that of London, nor "-05:00" that of New York.
  *
  * @returns {string|undefined} undefined: the system only is what Date says it is
  */
@@ -233,7 +233,7 @@ function readTimezone() {
 	if (fixed !== undefined && hasClockOfDate(fixed)) {
 		return fixed;
 	}
-	return UTC_ZONE_NAMES.has(name) ? undefined : name;
+	return UTC_ZONE_NAMES.has(name) || OFFSET_NAME_REGEX.test(name) ? undefined : name;
 }
 
 function isNameOfSystem(name) {

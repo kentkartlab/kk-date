@@ -329,8 +329,8 @@ function parseOtherSpelling(kk, text) {
  */
 function namesWeekdayOf(text, { year, month, day }) {
 	const bit = 1 << weekdayOf(daysFromCivil(year, month - 1, day));
-	const words = text.match(/[\p{L}\p{M}]+/gu) ?? [];
-	return words.some((word) => ((weekdaysOfName(word) | weekdaysOfName(`${word}.`)) & bit) !== 0);
+	const words = [...text.matchAll(/[\p{L}\p{M}]+/gu)];
+	return words.some(([word]) => ((weekdaysOfName(word) | weekdaysOfName(`${word}.`)) & bit) !== 0);
 }
 
 /**

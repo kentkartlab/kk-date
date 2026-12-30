@@ -966,7 +966,7 @@ describe('a simulated engine', () => {
 		device.zone = zone;
 		let library;
 		jest.isolateModules(() => {
-			library = { kk_date: require('../index'), constants: require('../constants') };
+			library = { kk_date: require('../index'), constants: require('../constants'), system: require('../src/timezone/system').system };
 		});
 		return library;
 	}
@@ -1004,7 +1004,7 @@ describe('a simulated engine', () => {
 	function simulateOffset(offset) {
 		const offsetOf = typeof offset === 'function' ? offset : () => offset;
 		const local = (date) => new Date(date.getTime() + offsetOf(date));
-		for (const field of ['FullYear', 'Month', 'Date', 'Hours', 'Minutes']) {
+		for (const field of ['FullYear', 'Month', 'Date', 'Hours', 'Minutes', 'Seconds']) {
 			mock(`get${field}`, function () {
 				return local(this)[`getUTC${field}`]();
 			});
@@ -1020,11 +1020,13 @@ describe('a simulated engine', () => {
 	}
 
 	// (with real timezones, in processes of their own: see "in Chrome, also the way back is noticed")
-	test('in Chrome, a Date that was read keeps its fields until it is set again', () => {
+	describe('in Chrome, a Date that was read keeps its fields until it is set again', () => {
 		const { versions } = process;
-		Object.defineProperty(process, 'versions', { value: { ...versions, electron: '40.0.0' }, configurable: true });
-		try {
-			let offset = 3 * 3600000;
+		const HOUR = 3600000;
+		let offsetOf; // of the computer now
+
+		beforeEach(() => {
+			Object.defineProperty(process, 'versions', { value: { ...versions, electron: '40.0.0' }, configurable: true });
 			const { setTime } = Date.prototype;
 			const read = new WeakMap();
 			mock('setTime', function (ms) {
@@ -1032,20 +1034,105 @@ describe('a simulated engine', () => {
 				return setTime.call(this, ms);
 			});
 			simulateOffset((date) => {
-				read.set(date, read.get(date) ?? offset);
+				read.set(date, read.get(date) ?? offsetOf(date));
 				return read.get(date);
 			});
+			offsetOf = () => 3 * HOUR;
+		});
+		afterEach(() => Object.defineProperty(process, 'versions', { value: versions, configurable: true }));
+
+		test('the other timezone is noticed', () => {
 			const { kk_date } = load('Etc/GMT-3');
 			const kept = new kk_date(AT);
 			const hourOfDate = () => kept.getDate().getHours();
 			expect(hourOfDate()).toBe(moment.utc(AT).utcOffset(180).hour());
 			expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(180).format(FULL), 'Etc/GMT-3']);
-			offset = -5 * 3600000;
+			offsetOf = () => -5 * HOUR;
 			device.zone = 'Etc/GMT+5';
 			expect(hourOfDate()).toBe(moment.utc(AT).utcOffset(180).hour()); // (the Date itself still has the old hour)
 			expect([kept.format(FULL), kk_date.getTimezone()]).toEqual([moment.utc(AT).utcOffset(-300).format(FULL), 'Etc/GMT+5']);
+		});
+
+		// What tells two timezones apart: their clocks on 23 July 1811, or those of the kept Dates that are looked at besides
+		const before1900 = (offset) => (date) => (date.getTime() < Date.UTC(1900, 0, 1) ? offset : 3 * HOUR);
+		test.each([
+			['nothing', () => 3 * HOUR, 0],
+			['an hour', () => 4 * HOUR, 1],
+			['a minute', () => 3 * HOUR + 60000, 1],
+			['an hour in 1811 only', before1900(2 * HOUR), 1],
+			['a minute in 1811 only', before1900(3 * HOUR + 60000), 1],
+			['a second in 1811 only', before1900(3 * HOUR + 1000), 1],
+			['a second less in 1811 only', before1900(3 * HOUR - 1000), 1],
+			['a day', () => -21 * HOUR, 1],
+		])('a difference of %s', (_, next, changes) => {
+			const { kk_date, system } = load('Etc/GMT-3');
+			const look = () => [1, 2, 3].map(() => new kk_date(AT).format(FULL));
+			look();
+			expect(system.changes).toBe(0);
+			offsetOf = next;
+			look();
+			expect(system.changes).toBe(changes); // (once, however often it is asked)
+		});
+	});
+
+	// The clock of a timezone, by moment
+	const clockOf = (zone) => (date) => moment.tz.zone(zone).utcOffset(date.getTime()) * -60000;
+	const IN_WINTER = Date.UTC(2026, 0, 15, 12);
+
+	test.each([
+		// a name Intl accepts, but not the clock Date has: that name stays, unless it is UTC
+		['Europe/Istanbul', 'Europe/London', 'Europe/Istanbul'],
+		['UTC', 'Europe/London', undefined],
+		[undefined, 'Europe/London', undefined],
+		['America/New_York', 'America/New_York', 'America/New_York'],
+		['-05:00', 'America/New_York', undefined], // (an offset is no name of a timezone with daylight saving time)
+		['-03:00', 'Etc/GMT+3', '-03:00'],
+		['+03:00', 'Etc/GMT+3', '-03:00'], // (as Intl says for "GMT+3")
+	])('Intl says %j, and Date has the clock of %s: getTimezone() is %j', (name, clock, expected) => {
+		for (const now of [IN_WINTER, AT]) {
+			device.now = now;
+			simulateOffset(clockOf(clock));
+			const { kk_date } = load(name);
+			expect([now, kk_date.getTimezone()]).toEqual([now, expected]);
+			for (const ms of [IN_WINTER, AT]) {
+				expect(new kk_date(ms).format(FULL)).toBe(moment.tz(ms, clock).format(FULL));
+			}
+		}
+	});
+
+	// Nobody lived at Troll in 1811, and its data begins with the clock of UTC: only the later Dates tell them apart
+	test('from a timezone that was on UTC in 1811 to UTC, and back', () => {
+		const { system } = load('Antarctica/Troll');
+		expect(moment.tz.zone('Antarctica/Troll').utcOffset(Date.UTC(1811, 6, 23)) === 0).toBe(true);
+		const { kk_date, system: own } = (() => {
+			simulateOffset(clockOf('Antarctica/Troll'));
+			return load('Antarctica/Troll');
+		})();
+		expect(system).not.toBe(own);
+		const show = () => [new kk_date(AT).format(FULL), kk_date.getTimezone(), own.changes];
+		expect(show()).toEqual([moment.tz(AT, 'Antarctica/Troll').format(FULL), 'Antarctica/Troll', 0]);
+		simulateOffset(0);
+		device.zone = 'UTC';
+		expect(show()).toEqual([moment.utc(AT).format(FULL), 'UTC', 1]);
+		simulateOffset(clockOf('Antarctica/Troll'));
+		device.zone = 'Antarctica/Troll';
+		expect(show()).toEqual([moment.tz(AT, 'Antarctica/Troll').format(FULL), 'Antarctica/Troll', 2]);
+	});
+
+	test('a page whose process cannot be read is one without', () => {
+		const own = globalThis.process;
+		globalThis.process = {
+			env: {},
+			get versions() {
+				throw new Error('no access');
+			},
+		};
+		try {
+			simulateOffset(clockOf('America/New_York'));
+			const { kk_date } = load('America/New_York');
+			expect([new kk_date(AT).format(FULL), kk_date.getTimezone()]).toEqual([moment.tz(AT, 'America/New_York').format(FULL), 'America/New_York']);
 		} finally {
-			Object.defineProperty(process, 'versions', { value: versions, configurable: true });
+			globalThis.process = own;
 		}
 	});
 

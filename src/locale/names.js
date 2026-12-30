@@ -602,7 +602,7 @@ function haveCommonLanguage(monthName, dayName) {
 function languagesOfMonths(text, areCommon) {
 	const common = commonTable.get();
 	const { languages } = areCommon ? common : otherTable.get();
-	const words = text.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu) ?? []; // ("ม.ค.")
+	const words = [...text.matchAll(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu)].map(([word]) => word); // ("ม.ค.")
 	const names = [...words, ...irregularNamesIn(text, !areCommon)].map(foldName);
 	const found = new Set();
 	for (const name of names) {

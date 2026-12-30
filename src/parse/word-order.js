@@ -554,7 +554,8 @@ function readWords(source, languages) {
 	if (!/\d/.test(text)) {
 		return null;
 	}
-	const plain = { text, words: (text.match(/[\p{L}\p{M}']+/gu) ?? []).filter((word) => !ORDINALS.has(word)) };
+	const words = [...text.matchAll(/[\p{L}\p{M}']+/gu)].map(([word]) => word);
+	const plain = { text, words: words.filter((word) => !ORDINALS.has(word)) };
 	if (plain.words.length > MAX_WORDS || !canBeDate(source, text, languages === 'all')) {
 		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
 	}
