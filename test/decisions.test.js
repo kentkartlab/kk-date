@@ -5,6 +5,7 @@ const { iso6391_languages, other_languages } = require('../constants');
 const { system } = require('../src/timezone/system');
 const { offsetAt, isSystemZone } = require('../src/timezone/offset');
 const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock');
+const { runInZone } = require('./helpers/run-in-zone');
 
 // Decisions of the code that only programs in processes of their own had met, or nothing. (The coverage counts what runs in this one.)
 // Expected values come from the calendar, moment, Intl, or from how the engine is changed here.
@@ -305,6 +306,47 @@ describe('no timezone given', () => {
 		}
 		expect(isSystemZone(undefined)).toBe(isSystemZone(system.timezone));
 	});
+});
+
+// A day of the first century has the local mean time of its timezone. In St. John's that was still the standard time in 1935, and in Riga in 1919:
+// when the clocks went back to it, an hour came twice, and the second one is meant, whether this is the timezone of the system or not
+describe('from the first century to an hour that occurs twice', () => {
+	test.each(['America/St_Johns', 'Europe/Riga'])('%s', (name) => {
+		const { untils, offsets } = moment.tz.zone(name);
+		const rows = untils.flatMap((until, i) => {
+			const isBack = offsets[i + 1] > offsets[i] && offsets[i + 1] === offsets[0];
+			const at = moment.tz(isBack ? until + 600000 : 0, name);
+			return isBack ? [[`2001-${at.format('MM-DD HH:mm:ss')}`, at.year() - 50, at.valueOf()]] : [];
+		});
+		expect(rows.length).toBeGreaterThan(1);
+		const expected = rows.map(([, , at]) => at);
+		const add = "([text, years]) => new kk_date(text).set('years', 50).add(years, 'years').getTime()";
+		expect(runInZone(name, `return ${JSON.stringify(rows)}.map(${add});`)).toEqual(expected);
+		kk_date.config({ timezone: name });
+		expect(rows.map(([text, years]) => new kk_date(text).set('years', 50).add(years, 'years').getTime())).toEqual(expected);
+	});
+});
+
+// (a Compartment of SES in Safari)
+test('without random numbers, the engine of Safari follows the timezone of the system, too', () => {
+	const Plain = Error;
+	const random = jest.spyOn(Math, 'random').mockImplementation(() => {
+		throw new TypeError('secure mode %SharedMath%.random() throws');
+	});
+	globalThis.Error = class SafariError extends Plain {
+		constructor(...args) {
+			super(...args);
+			this.line = 1;
+		}
+	};
+	try {
+		const own = load('../index');
+		expect(random).toHaveBeenCalledTimes(1);
+		expect(own.getTimezone()).toBe(SYSTEM_TIMEZONE);
+		expect(new own('2024-08-23 10:30').add(1, 'days').format('DD.MM.YYYY HH:mm')).toBe('24.08.2024 10:30');
+	} finally {
+		globalThis.Error = Plain;
+	}
 });
 
 describe('the standard offset of a summer at the end of the range of Date', () => {
