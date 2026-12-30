@@ -298,3 +298,18 @@ describe('which dates can have the hours 24 to 29 behind them', () => {
 		expect(usual.map((text) => [text, read(text)])).toEqual(usual.map((text) => [text, '2024-08-23 22:30']));
 	});
 });
+
+// (the API reference names the formats with a year of four digits and that of photos. A date as in "20240823 22:30" is none of them)
+test('the hours 24 to 29 are the next day behind a year of two digits as well, but not behind eight digits', () => {
+	const read = (text) => {
+		try {
+			return new kk_date(text).format('YYYY-MM-DD HH:mm:ss');
+		} catch ({ message }) {
+			return message;
+		}
+	};
+	const short = ['23.08.24 26:30', '23-08-24 26:30', '23.08.24 26:30:15', '23-08-24 26:30:15'];
+	expect(short.map(read)).toEqual(['2024-08-24 02:30:00', '2024-08-24 02:30:00', '2024-08-24 02:30:15', '2024-08-24 02:30:15']);
+	const digits = ['20240823 22:30', '20240823 26:30', '20240823 22:30:15', '20240823 26:30:15'];
+	expect(digits.map(read)).toEqual(['2024-08-23 22:30:00', 'Invalid Date', '2024-08-23 22:30:15', 'Invalid Date']);
+});

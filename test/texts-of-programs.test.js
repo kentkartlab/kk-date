@@ -1,4 +1,4 @@
-const { describe, test, expect } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 
 // Texts that other programs write or read, with the meaning they have there: the tests of other libraries, the grammar of
@@ -12,7 +12,9 @@ const read = (text, options) => {
 };
 const readAll = (rows, options) => rows.map(([text]) => [text, read(text, options)]);
 const readStrict = (rows, options) => rows.map(([text]) => [text, read(text, { strict: true, ...options })]);
-const YEAR = new Date().getUTCFullYear();
+const YEAR = 2026;
+beforeEach(() => jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) }));
+afterEach(() => jest.useRealTimers());
 
 describe('a comma behind the seconds', () => {
 	// dateparser (Python) reads the first one as 2021. The year is that of today when a text has none.

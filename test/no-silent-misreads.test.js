@@ -1644,3 +1644,48 @@ test('another word in front of a date needs a month in numbers or one that start
 		}
 	}
 });
+
+// Thailand counts its years from 543 BC, Iran from AD 622: 2024 is 2567 and 1402 or 1403. Nothing in a date of numbers says so, and no
+// other calendar is guessed: the year is the one in the text, as the guide says
+describe('the year of a date of numbers is one of the Gregorian calendar', () => {
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	test.each([
+		['5/2/2567', 2567, 5, 2],
+		['05.02.2567', 2567, 2, 5],
+		['5.2.2567', 2567, 2, 5],
+		['05-02-2567', 2567, 2, 5],
+		['2567-02-05', 2567, 2, 5],
+		['1402/11/16', 1402, 11, 16],
+		['16.11.1402', 1402, 11, 16],
+		['1402-11-16', 1402, 11, 16],
+	])('%s', (text, year, month, day) => {
+		kk_date.config({ timezone: 'UTC' });
+		const expected = Date.UTC(year, month - 1, day);
+		for (const locale of ['en', 'th', 'fa']) {
+			kk_date.config({ locale });
+			expect([locale, read(text)]).toEqual([locale, new Date(expected).toISOString()]);
+			expect([locale, read(`${text} 14:30`)]).toEqual([locale, new Date(expected + 14.5 * 3600000).toISOString()]);
+		}
+	});
+
+	test('also when Intl has printed it', () => {
+		kk_date.config({ timezone: 'UTC' });
+		const day = Date.UTC(2024, 1, 5);
+		for (const [language, calendar] of [
+			['th', 'buddhist'],
+			['fa-u-nu-latn', 'persian'],
+		]) {
+			const format = new Intl.DateTimeFormat(language, { calendar, timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
+			const year = +format.formatToParts(day).find(({ type }) => type === 'year').value;
+			expect(year).not.toBe(2024);
+			expect([language, new kk_date(format.format(day)).get('years')]).toEqual([language, year]);
+		}
+	});
+});

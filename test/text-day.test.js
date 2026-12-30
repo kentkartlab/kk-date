@@ -250,3 +250,31 @@ describe('a test that has replaced the class Date', () => {
 		expect(new kk_date().getTime()).toBe(NOW);
 	});
 });
+
+// Samoa had no 30 December 2011, Kwajalein no 21 August 1993. With such a timezone of the system, the day of a text must not be read back
+// from a Date of it: other timezones did have these days. (text-day.test.js has the texts that end with their year)
+describe('a day the timezone of the system has skipped, in a text whose date ends with a word', () => {
+	test.each([
+		['Pacific/Apia', '2011-12-30'],
+		['Pacific/Kwajalein', '1993-08-21'],
+	])('%s, %s', (zone, day) => {
+		const inLanguage = (language, format) => moment.utc(day).locale(language).format(format);
+		const texts = [
+			inLanguage('en', 'D MMMM YYYY dddd [14:30]'),
+			inLanguage('en', 'D MMMM dddd [14:30]'), // (without a year it is the present one)
+			inLanguage('en', 'D MMMM [14:30]'),
+			inLanguage('tr', 'D MMMM YYYY dddd [14:30]'),
+			inLanguage('tr', 'D MMMM [14:30]'),
+		];
+		const read = (options) => `${JSON.stringify(texts)}.map((text) => new kk_date(text, ${options}).format('YYYY-MM-DD HH:mm'))`;
+		const results = runInZone(
+			zone,
+			`const own = [${read("{ timezone: 'UTC' }")}, ${read("{ timezone: 'UTC', strict: true }")}];
+			kk_date.setTimezone('UTC');
+			return [...own, ${read('{}')}, ${read('{ strict: true }')}];`,
+			Date.parse(`${day}T12:00:00Z`) - 100 * 86400000,
+		);
+		const expected = texts.map(() => `${day} 14:30`);
+		expect(results).toEqual([expected, expected, expected, expected]);
+	});
+});

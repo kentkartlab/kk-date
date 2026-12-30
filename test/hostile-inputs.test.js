@@ -420,3 +420,38 @@ describe('a text with the name of a month that is no date is refused with little
 		}
 	});
 });
+
+// The names of the rarer languages are only looked for when those of the common ones did not match, and have a limit of their own
+test('no regular expressions are made for a text full of names of a rare language', () => {
+	// "P1" to "P6" are weekdays in Hawaiian, "1-Kysã" to "7-Kysã" months in Kaingang
+	const month = new Intl.DateTimeFormat('kgp', { month: 'long', timeZone: 'UTC' });
+	const weekday = new Intl.DateTimeFormat('haw', { weekday: 'short', timeZone: 'UTC' });
+	const names = [
+		...Array.from({ length: 6 }, (_, i) => weekday.format(Date.UTC(2024, 0, 1 + i))),
+		...Array.from({ length: 7 }, (_, i) => month.format(Date.UTC(2024, i, 15))),
+	];
+	expect([names[0], names[5], names[6], names[12]]).toEqual(['P1', 'P6', '1-Kysã', '7-Kysã']);
+	const Original = RegExp;
+	const patternsOf = (some) => {
+		const text = `5 ${some.join(' ')} 2024`;
+		expect(text.length).toBeLessThan(128); // (a longer one is not looked at)
+		let made = 0;
+		globalThis.RegExp = new Proxy(Original, {
+			construct(target, args) {
+				made++;
+				return new target(...args);
+			},
+		});
+		try {
+			expect(kk_date.isValid(text, 'D MMMM YYYY')).toBe(false);
+			expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
+			return made;
+		} finally {
+			globalThis.RegExp = Original;
+		}
+	};
+	patternsOf(names.slice(5, 7)); // (the templates and tables first)
+	expect(patternsOf(names.slice(1))).toBeGreaterThan(0); // (twelve names: the counter works)
+	expect(patternsOf(names)).toBe(0);
+	expect(kk_date.isValid(`5 ${names[12]} 2024`, 'D MMMM YYYY')).toBe(true);
+});

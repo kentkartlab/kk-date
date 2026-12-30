@@ -316,7 +316,6 @@ describe('what is said, but not where kk-date looks for it', () => {
 	});
 
 	test('a colon behind a word is no time', () => {
-		expect(misread([['(x)', 0]]).examples.filter((line) => line.startsWith('Due:'))).toEqual([]);
 		for (const text of ['Due: 05.01.2024 (09:05)', 'Due: 5 January 2024 (09:05)', 'Date: 2024-01-05 (9:05 PM)']) {
 			expect(`${text}: ${read(text)}`).toBe(`${text}: Invalid Date`);
 		}
@@ -419,4 +418,33 @@ describe('a NUL character in what languages print', () => {
 			expect(read(nothing)).toBe('Invalid Date');
 		}
 	});
+});
+
+// "Due: 05.01.2024 (CET)" has no time that could be one of another timezone: such a remark, like every other one, changes nothing. (An
+// assertion of contradictions.test.js about this cannot fail, as it looks for the texts among the first eight examples only)
+test('the colon of a label is not that of a time: a remark behind the date is skipped', () => {
+	const dates = ['Due: 05.01.2024', 'Due: 5 January 2024', 'Date: 2024-01-05', 'Son tarih: 05.01.2024', 'Deadline: January 5, 2024'];
+	const remarks = ['x', 'CET', 'UTC', 'GMT+3', 'Europe/Berlin', 'London time', 'hora de Madrid', 'PM'];
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, { timezone: 'Asia/Kathmandu', ...options }).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const wrong = [];
+	for (const date of dates) {
+		for (const remark of remarks) {
+			for (const strict of [false, true]) {
+				// (midnight in Nepal, which is 5:45 hours ahead of UTC)
+				const result = read(`${date} (${remark})`, { strict });
+				if (result !== '2024-01-04T18:15:00.000Z') {
+					wrong.push(`${date} (${remark}), strict ${strict}: ${result}`);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	// with a time, the same remarks are about this time
+	expect(['CET', 'London time', 'PM'].map((remark) => read(`Due: 05.01.2024 9:05 (${remark})`))).toEqual(Array(3).fill('Invalid Date'));
 });

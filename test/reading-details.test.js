@@ -258,3 +258,39 @@ describe('the cache of texts', () => {
 		expect([second.toISOString(), second.detected_format]).toEqual(expected);
 	});
 });
+
+// (the others the reference names are above)
+describe('a day the month does not have rolls over in the formats with a parser of their own, too', () => {
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+	test.each([
+		['YYYYMMDD', 0, (y, m, d) => `${y}${pad(m)}${pad(d)}`],
+		['YYYYMMDDHHmmss', 37845000, (y, m, d) => `${y}${pad(m)}${pad(d)}103045`],
+		['photos', 37845000, (y, m, d) => `${y}:${pad(m)}:${pad(d)} 10:30:45`],
+		['web servers', 37845000, (y, m, d) => `${pad(d)}/${MONTHS[m - 1]}/${y}:10:30:45 +0000`],
+	])('%s', (_name, time, spell) => {
+		kk_date.config({ timezone: 'UTC' });
+		let rolled = 0;
+		for (const year of [2023, 2024]) {
+			for (let month = 1; month <= 12; month++) {
+				for (let day = 28; day <= 31; day++) {
+					const text = spell(year, month, day);
+					const expected = new Date(Date.UTC(year, month - 1, day) + time);
+					const isReal = expected.getUTCDate() === day;
+					rolled += isReal ? 0 : 1;
+					expect([text, read(text)]).toEqual([text, expected.toISOString()]);
+					expect([text, read(text, { strict: true })]).toEqual([text, isReal ? expected.toISOString() : 'Invalid Date']);
+				}
+			}
+		}
+		expect(rolled).toBe(4 * 2 + 3 + 2); // four months of 30 days, and February, in each year
+	});
+});

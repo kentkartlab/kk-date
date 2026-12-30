@@ -355,3 +355,15 @@ describe('milliseconds', () => {
 		}
 	});
 });
+
+// A date has no single number of the week (see units.test.js). The setters of Date do the work in the timezone of the system, others elsewhere
+test('set() and get() have no weeks, in the timezone of the system and in another one', () => {
+	const UNITS = 'milliseconds, seconds, minutes, hours, days, months, quarters, years';
+	for (const timezone of [SYSTEM_TIMEZONE, 'UTC', 'Asia/Tokyo']) {
+		kk_date.config({ timezone });
+		const date = new kk_date('2024-08-31 10:30');
+		expect(() => date.set('weeks', 3)).toThrow(new Error(`Invalid unit for set: weeks. Must be one of: ${UNITS}`));
+		expect(() => date.get('weeks')).toThrow(new Error(`Invalid unit for get: weeks. Must be one of: ${UNITS}`));
+		expect(date.format('YYYY-MM-DD HH:mm')).toBe('2024-08-31 10:30');
+	}
+});

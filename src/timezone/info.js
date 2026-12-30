@@ -3,7 +3,7 @@
 const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { shown } = require('../core/errors');
 const { presentDate, presentMs } = require('../core/now');
-const { DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
+const { DAY_MS, HOUR_MS, MAX_DATE_MS, MINUTE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
@@ -55,7 +55,7 @@ const STANDARD_OFFSETS = [
 	['america/montevideo', [1923, 8, 1], [1924, 3, 10], -3.5 * HOUR_MS],
 	['america/montevideo', [1942, 11, 1], [1943, 2, 20], -3 * HOUR_MS],
 	['asia/qyzylorda', [1991, 2, 1], [1991, 9, 10], 4 * HOUR_MS],
-	['europe/moscow w-su', [1918, 4, 1], [1919, 6, 1], 2 * HOUR_MS + 31 * 60000 + 19000],
+	['europe/moscow w-su', [1918, 4, 1], [1919, 6, 1], 2 * HOUR_MS + 31 * MINUTE_MS + 19000],
 	['europe/monaco europe/paris', [1944, 7, 1], [1945, 9, 1], 0],
 	['europe/samara', [1991, 2, 1], [1991, 9, 10], 2 * HOUR_MS],
 	['pacific/rarotonga', [1978, 10, 1], [1979, 2, 10], -10 * HOUR_MS],

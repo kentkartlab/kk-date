@@ -433,3 +433,29 @@ test('the standard time of Samoa on the last day of 2011 is the one it has had s
 	}
 	expect(actual).toEqual(expected);
 });
+
+// The clocks stood one or two hours ahead for years, by order of an occupying power or by a law of their own. Expected is the flag of the
+// IANA database (isdst of its compiled files), which is 0 on all of these days: it was another standard time.
+// [day, offset in hours, all names of the places]
+describe('a time that lasted for years in the war is no daylight saving time, under every name of the place', () => {
+	test.each(
+		[
+			['1944-05-08', 9, 'Asia/Singapore Singapore Asia/Kuala_Lumpur Asia/Brunei Asia/Kuching Asia/Jakarta Asia/Pontianak'],
+			['1944-05-08', 9, 'Asia/Makassar Asia/Ujung_Pandang Asia/Manila Asia/Rangoon Asia/Yangon Indian/Cocos'],
+			['1943-12-10', 9, 'Asia/Hong_Kong Hongkong Asia/Macao Asia/Macau'],
+			['1945-07-15', 9, 'Asia/Taipei ROC'],
+			['1944-02-07', 8, 'Asia/Ho_Chi_Minh Asia/Saigon'],
+			['1943-02-22', 6.5, 'Asia/Dhaka Asia/Dacca'],
+			['1941-04-01', 3, 'Europe/Riga Europe/Tallinn Europe/Vilnius'],
+			['1942-07-13', 2, 'Europe/Sofia'],
+			['1946-04-25', 1, 'Europe/Prague Europe/Bratislava'],
+			['1943-05-26', 1, 'Africa/Algiers'],
+			['1941-12-31', -4, 'America/Santiago Chile/Continental America/Punta_Arenas'],
+		].flatMap(([day, offset, names]) => names.split(' ').map((name) => [name, day, offset])),
+	)('%s %s', (timezone, day, offset) => {
+		const noon = `${day}T12:00:00Z`;
+		expect([moment.tz(noon, timezone).utcOffset() / 60, moment.tz(noon, timezone).isDST()]).toEqual([offset, false]);
+		expect(kk_date.getTimezoneInfo(timezone, noon)).toMatchObject({ offset: offset * 3600000, isDST: false, standardOffset: offset * 3600000 });
+		expect(kk_date.isDST(timezone, noon)).toBe(false);
+	});
+});

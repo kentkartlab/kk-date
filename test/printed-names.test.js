@@ -353,3 +353,39 @@ describe('dd', () => {
 		expect(kk_date.isValid('T9-2024', 'dd-YYYY')).toBe(false);
 	});
 });
+
+// "MMM D" in the languages whose own dates have this order (for MMMM, see printed-names.test.js). A short name that is the full one has the
+// form of a date there, an abbreviation has only one form. In Japanese, Intl has the number of the month without its "月"
+test('the short name of a month in front of a day has the form of a date, too', () => {
+	const letters = [...'abcdefghijklmnopqrstuvwxyz'];
+	const codes = letters.flatMap((a) => letters.flatMap((b) => [a + b, ...letters.map((c) => a + b + c)]));
+	const partsOf = (locale, options, date) =>
+		new Intl.DateTimeFormat(locale, { calendar: 'gregory', timeZone: 'UTC', ...options })
+			.formatToParts(date)
+			.filter(({ type }) => type === 'month' || type === 'day');
+	const wrong = [];
+	const inflected = new Set();
+	kk_date.config({ timezone: 'UTC' });
+	for (const locale of new Set(Intl.DateTimeFormat.supportedLocalesOf(codes))) {
+		if (partsOf(locale, { day: 'numeric', month: 'long', year: 'numeric' }, 0)[0].type !== 'month') {
+			continue;
+		}
+		for (let month = 0; month < 12; month++) {
+			const date = new Date(Date.UTC(2024, month, 15));
+			const [[{ value: short }], [{ value: long }]] = ['short', 'long'].map((style) => partsOf(locale, { month: style }, date));
+			const inDate = partsOf(locale, { day: 'numeric', month: 'short' }, date).find(({ type }) => type === 'month').value;
+			if (short !== long || short.startsWith(inDate) || !/\p{L}/u.test(inDate)) {
+				continue;
+			}
+			const shown = new kk_date(date).config({ locale }).format('MMM D');
+			if (shown !== `${inDate} 15`) {
+				wrong.push([locale, shown, inDate]);
+			}
+			if (inDate !== short) {
+				inflected.add(locale);
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(inflected.size).toBeGreaterThan(0); // (in the data of today, Kashmiri in July and Pashto in September)
+});

@@ -751,3 +751,41 @@ test('a month that ends at a time the clocks skip is over when they show the tim
 		expect([start, months(behind) - months(before)]).toEqual([start, 1]);
 	}
 });
+
+// 02:20 on 10 March 2024 does not exist in New York, and is 03:20 there: at 03:00, the month since 10 February is not over. moment says it is
+test('a difference in months to the hours behind a skipped one is that of Temporal, and not of moment', () => {
+	const wrong = [];
+	let count = 0;
+	let others = 0;
+	for (const [zone, day] of [
+		['America/New_York', '2024-03-10'],
+		['Europe/Berlin', '2024-03-31'],
+		['Africa/Cairo', '2024-04-26'],
+		['Australia/Lord_Howe', '2024-10-06'],
+	]) {
+		const midnight = Temporal.PlainDate.from(day).toZonedDateTime(zone);
+		for (const months of [1, 2, 7, 12]) {
+			const date = Temporal.PlainDate.from(day).subtract({ months });
+			if (date.day !== Temporal.PlainDate.from(day).day) {
+				continue; // (31 March minus a month is 29 February)
+			}
+			for (const time of ['00:20', '01:20', '02:20', '02:40', '03:20']) {
+				const from = date.toZonedDateTime({ timeZone: zone, plainTime: time });
+				for (let minutes = 0; minutes <= 300; minutes += 10) {
+					const to = midnight.add({ minutes });
+					const [a, b] = [from, to].map(({ epochMilliseconds }) => epochMilliseconds);
+					const results = [new kk_date(a).tz(zone).diff(new kk_date(b), 'months'), new kk_date(b).tz(zone).diff(new kk_date(a), 'months')];
+					const expected = [from.until(to, { largestUnit: 'months' }).months, to.until(from, { largestUnit: 'months' }).months];
+					count++;
+					others += -moment.tz(a, zone).diff(moment.tz(b, zone), 'months') === expected[0] ? 0 : 1;
+					if (results.join() !== expected.join()) {
+						wrong.push([from.toString(), to.toString(), results, expected]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(count).toBeGreaterThan(1500);
+	expect(others).toBeGreaterThan(0);
+});

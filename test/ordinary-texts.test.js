@@ -1,4 +1,4 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { iso6391_languages, other_languages } = require('../constants');
@@ -7,11 +7,14 @@ const { iso6391_languages, other_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const INVALID = 'Invalid Date';
-const YEAR = new Date().getUTCFullYear();
+const YEAR = 2026; // (of the clock of these tests: on New Year's Eve, that of the computer can be in another one than the file was loaded in)
 
 beforeEach(() => {
+	jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12), doNotFake: ['performance', 'hrtime'] });
 	kk_date.config({ timezone: 'UTC', locale: 'en' });
 });
+
+afterEach(() => jest.useRealTimers());
 
 afterAll(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });

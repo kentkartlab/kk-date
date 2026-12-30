@@ -955,7 +955,8 @@ test('what Intl prints with the offset of a timezone is read in more languages t
 			return error.message;
 		}
 	};
-	const LANGUAGES = 'af be bs ca cy el fil fo he hu hy is ka lt lv mk ms sk sl sr sw ur zh zu'.split(' ');
+	// (not Macedonian: Node.js 22.0 has "1.1.2025, во 02:05:09 UTC" there, without the name of a month)
+	const LANGUAGES = 'af be bs ca cy el fil fo he hu hy is ka lt lv ms sk sl sr sw ur zh zu'.split(' ');
 	const wrong = [];
 	for (const language of LANGUAGES) {
 		for (const timeZone of ['UTC', 'America/Bogota', 'Europe/Istanbul', 'Asia/Kolkata']) {
@@ -1001,4 +1002,34 @@ test('the word in front of a time with AM or PM is no weekday, either', () => {
 		}
 	}
 	expect(wrong).toEqual([]);
+});
+
+// The comma is taken in every language, so that it does not decide which month "listopada" is. To take it in none would do that as well, but
+// make these texts invalid
+test('a comma at the end does not make a date in the words of a language invalid', () => {
+	for (const locale of ['en', 'tr', 'pl', 'hr']) {
+		kk_date.config({ timezone: 'UTC', locale });
+		for (const text of [
+			'23 août 2024',
+			'23 Ağustos 2024',
+			'Ağustos 23, 2024',
+			'23 de agosto de 2024',
+			'23. kolovoza 2024.',
+			'23 sierpnia 2024',
+			'23 серпня 2024',
+			'2024年8月23日',
+			'23 August 2024',
+		]) {
+			for (const end of ['', ',']) {
+				expect([locale, text + end, read(text + end)]).toEqual([locale, text + end, '2024-08-23 00:00:00']);
+			}
+		}
+	}
+	for (const [locale, expected] of [
+		['pl', '2026-11-08 00:00:00'],
+		['hr', '2026-10-08 00:00:00'],
+	]) {
+		kk_date.config({ timezone: 'UTC', locale });
+		expect([locale, read('8 listopada 2026,')]).toEqual([locale, expected]);
+	}
 });
