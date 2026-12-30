@@ -810,6 +810,9 @@ describe('what Intl is asked for', () => {
 			['ar', 'الثلاثاء، 6 فبراير 2024'],
 			['fa', 'سه‌شنبه 6 فوریه 2024'],
 			['tr', '5 Ocak 2024 Cuma'],
+			// (a remark behind a time can be a part of the day: that of a common language, else it is skipped)
+			['ru', '23.08.2024 10:30 (обед)'],
+			['ja', '2024-08-23 10:30 (昼食)'],
 		];
 		for (const locale of [undefined, 'own']) {
 			for (const [language, text] of texts) {

@@ -580,6 +580,36 @@ test('Safari, where a kept Date never follows', () => {
 	).toEqual([read('Europe/Berlin'), read('America/New_York'), read('Asia/Tokyo'), read('Europe/Berlin')]);
 });
 
+// (WebKit keeps the fields of the instants it was asked for. A web page asks for thousands of dates before the computer is in another country)
+test('Safari, which still knows the fields of all instants it was asked for before', () => {
+	const before = `
+		const Plain = Error;
+		globalThis.Error = class Error extends Plain { constructor(...args) { super(...args); this.line = 1; } };
+		Date.now = () => ${AT};
+		const getters = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getTimezoneOffset'].map((name) => [name, Date.prototype[name]]);
+		const known = new Map();
+		for (const [name] of getters) {
+			Date.prototype[name] = function () {
+				const time = this.getTime();
+				if (!known.has(time)) {
+					known.set(time, Object.fromEntries(getters.map(([field, get]) => [field, get.call(this)])));
+				}
+				return known.get(time)[name];
+			};
+		}`;
+	expect(
+		runInZone(
+			'Europe/Berlin',
+			`const seen = new Set();
+			for (let i = 0; i < 3000; i++) seen.add(kk_date.getTimezone());
+			const zones = ['America/New_York', 'Asia/Tokyo', 'Europe/Berlin'];
+			return [...seen, ...zones.map((zone) => { process.env.TZ = zone; return kk_date.getTimezone(); })];`,
+			undefined,
+			before,
+		),
+	).toEqual(['Europe/Berlin', 'America/New_York', 'Asia/Tokyo', 'Europe/Berlin']);
+});
+
 describe('the engine has no name for the timezone of the system', () => {
 	const SHORT_NAMES = ['JST', 'PST', 'CST', 'IST', 'BST'];
 	// TZ, the fixed offset Date then has (in hours), and the timezone with this offset
