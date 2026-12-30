@@ -2,7 +2,7 @@
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
 [![CI](https://img.shields.io/github/actions/workflow/status/kentkartlab/kk-date/publish.yml?branch=main&label=CI)](https://github.com/kentkartlab/kk-date/actions/workflows/publish.yml)
-[![Tests](https://img.shields.io/badge/tests-4349%20passed-brightgreen)](docs/TESTING-GUIDE.md)
+[![Tests](https://img.shields.io/badge/tests-4496%20passed-brightgreen)](docs/TESTING-GUIDE.md)
 [![Coverage](https://img.shields.io/badge/coverage-99%25-brightgreen)](docs/TESTING-GUIDE.md)
 [![Downloads](https://img.shields.io/npm/dm/kk-date)](https://www.npmjs.com/package/kk-date)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
@@ -127,16 +127,16 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **93ms** | 780ms | 494ms | 629ms | **5.3x faster** than Day.js |
-| **Time Operations** | **67ms** | 786ms | 350ms | 1742ms | **5.2x faster** than Day.js |
-| **Timezone Conversions** | **246ms** | 1818ms | 13479ms | 3411ms | **7.4x faster** than Moment.js |
-| **Complex Operations** | **132ms** | 1610ms | 778ms | 1911ms | **5.9x faster** than Day.js |
+| **Date Creation & Formatting** | **55ms** | 576ms | 379ms | 436ms | **6.9x faster** than Day.js |
+| **Time Operations** | **44ms** | 573ms | 236ms | 1179ms | **5.4x faster** than Day.js |
+| **Timezone Conversions** | **122ms** | 1299ms | 8205ms | 2546ms | **10.6x faster** than Moment.js |
+| **Complex Operations** | **82ms** | 1144ms | 559ms | 1313ms | **6.8x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
 | Library | Heap per instance | Size (gzipped, as loaded) |
 |---------|-------------------|---------------------------|
-| kk-date | ~144 bytes | 179 KB |
+| kk-date | ~144 bytes | 191 KB |
 | Moment.js | ~456 bytes | 78 KB |
 | Day.js | ~304 bytes | 7 KB |
 | Luxon | ~680 bytes | 58 KB |
