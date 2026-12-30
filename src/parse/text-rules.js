@@ -246,9 +246,10 @@ const haveTwoSigns = (first, second) => first.trim() !== second.trim() && (secon
 
 /**
  * @param {string} front - what is in front of a date
+ * @param {boolean} hasSlashes - whether the date has some (see hasOtherWords())
  * @returns {boolean} whether there is more than a weekday, or it can be a month as well: "Mar" is Tuesday in Spanish, "Ara" Wednesday in Bambara
  */
-const hasOtherWordsOrMonth = (front) => hasOtherWords(front, front.includes('/')) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
+const hasOtherWordsOrMonth = (front, hasSlashes) => hasOtherWords(front, hasSlashes) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
 
 /**
  * The signs between the three numbers readDateText() has read.
@@ -320,7 +321,7 @@ function dayFirstText(text) {
 		return null;
 	}
 	if (before !== '') {
-		if (haveTwoSigns(match[3], match[5]) && hasOtherWordsOrMonth(before)) {
+		if (haveTwoSigns(match[3], match[5]) && hasOtherWordsOrMonth(before, false)) {
 			return null;
 		}
 		const weekday = FIRST_WORD_REGEX.exec(source);
@@ -611,7 +612,7 @@ function missingInText(text, read) {
 		// (numbers between spaces need no other word to be something else: "Room 2024 5 6")
 		const isOther = THREE_NUMBERS_REGEX.test(text.slice(start))
 			? hasOtherWords(front)
-			: haveTwoSigns(...signsBetween(text, read)) && hasOtherWordsOrMonth(front);
+			: haveTwoSigns(...signsBetween(text, read)) && hasOtherWordsOrMonth(front, text.includes('/'));
 		return isOther ? 'date' : null;
 	}
 	// "mar" is also Tuesday in Spanish and other languages: "ene 2 mar 2024" is in January. (A front that is a weekday as

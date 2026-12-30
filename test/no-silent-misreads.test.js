@@ -1058,6 +1058,8 @@ describe('texts that are no dates', () => {
 			'2024-5 6',
 		];
 		expectRejected(words.flatMap((word) => dates.map((date) => `${word} ${date}`)));
+		// (an order, and not a Monday in Czech: like 'PO 3/4/24')
+		expectRejected(['PO 3/4 2024', 'PO 3/4-2024', 'v. 3/4 2024']);
 		// with nothing else than a weekday or a time in front of them, or with the same sign twice
 		for (const [text, expected] of [
 			['3-11 2024', '2024-11-03'],
@@ -1072,6 +1074,7 @@ describe('texts that are no dates', () => {
 			['dne 3. 11 2024', '2024-11-03'], // (only a dot is missing)
 			['Date: 11/3/2024', '2024-11-03'],
 			['Date: 11/3/2024 10:30', '2024-11-03'],
+			['Sun 11/3 2024', '2024-11-03'],
 		]) {
 			expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${expected}`);
 		}
