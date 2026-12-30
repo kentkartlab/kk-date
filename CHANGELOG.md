@@ -39,7 +39,7 @@ text, check this list.**
   `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
   milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds: `'10:30.01'` was 10:30:10.
 - **A text that says something twice and differently is no date**: `'2024-08-23 10:30 +03:00 -07:00'` had the last offset, which also hid one
-  that does not exist (`'+25:00 +03:00'`), and `'10:30 AM PM'` was in the evening. The same timezone in two notations is fine, as in the
+  that does not exist (`'+25:00 +03:00'`), and `'2024-08-23 10:30 AM PM'` was in the evening. The same timezone in two notations is fine, as in the
   `'-0500 EST'` of Go.
 - **What is behind a NUL character is not dropped any more**: `'23 August\0 2024'` was in the current year, `'2024-08-23\0 10:30'` at
   midnight. Such a text throws. NUL characters at the end are skipped, now in every spelling (`'10:30\0'`).
