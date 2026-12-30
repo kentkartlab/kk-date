@@ -50,7 +50,8 @@ const SPELLINGS = [
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek
 	[new RegExp(`(${TIME_SRC}) ?\\( ?(${OFFSET_SRC}|${US_ZONE_SRC}) ?\\)$`), '$1 $2'],
 	// "10:30, 23 August 2024 (UTC)", "10:30, 23. Aug. 2024 (CEST)": the signatures of Wikipedia
-	[new RegExp(`^(\\d?${TIME_SRC}),? ([^:()]*\\d{4}) (\\([^()]*\\))$`), '$2 $1 $3'],
+	// (without the lookahead, the PM of "5:37 pm; 23 August 2024 (UTC)" would go to the date)
+	[new RegExp(`^(\\d?${TIME_SRC})[,;]? (?![AaPp]\\.? ?[Mm])([^:()]*\\d{4}) (\\([^()]*\\))$`), '$2 $1 $3'],
 	[new RegExp(`^(\\d?${TIME_SRC}), (?=[^:]*\\d{4}$)`), '$1 '],
 	// "23/Aug/2024:10:30:00 +0300": the log format of web servers (Apache, nginx)
 	[/^(\d\d)([-/])([a-z]{3})\2(\d{4}|\d\d):(?=\d\d:\d\d:\d\d(?: |$))/i, '$1$2$3$2$4 '],

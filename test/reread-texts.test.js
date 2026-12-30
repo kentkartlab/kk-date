@@ -68,6 +68,33 @@ test('a period behind the month or the day hides neither the year nor the offset
 	]);
 });
 
+// (for a day of this version, the part of the day was lost when a remark was behind the date)
+test('a time with AM or PM in front of a date that has a remark behind it', () => {
+	const instants = (hour) => `2024-08-23T${hour}:37:00.000Z`;
+	const rows = [];
+	for (const date of ['23-08-2024', '23.08.2024', '08/23/2024', '2024-08-23', '23 August 2024', '23. august 2024', 'August 23, 2024']) {
+		for (const sign of ['', ',', ';']) {
+			for (const time of ['5:37pm', '5:37 PM', '5:37 p.m.', '17:37']) {
+				rows.push(
+					[`${time}${sign} ${date} (approx.)`, instants(15)],
+					[`${time}${sign} ${date} (CEST)`, instants(15)],
+					[`${time}${sign} ${date} (UTC)`, instants(17)],
+				);
+			}
+			rows.push([`5:37 am${sign} ${date} (CEST)`, instants('03')]);
+		}
+	}
+	const results = rows.map(([text, expected]) => [text, expected, read(text)]);
+	// (some are no notation of a program, and refused)
+	expect(results.filter(([, expected, actual]) => actual !== expected && actual !== INVALID)).toEqual([]);
+	expect(results.filter(([, , actual]) => actual === INVALID).length).toBeLessThan(rows.length / 3);
+	expectAll([
+		['5:37 PM, 23 August 2024 (CEST)', instants(15)],
+		['5:37pm; 23-08-2024 (CEST)', instants(15)],
+		['5:37 p.m., 23. Aug. 2024 (CEST)', instants(15)],
+	]);
+});
+
 test('"a.m." in front of a date is a part of the time, like "AM"', () => {
 	const dates = ['23.08.24', '23-08-24', '8/23/24', '23.8 2024', '23.08.2024', '2024-08-23'];
 	for (const [spelling, hour] of [
