@@ -342,9 +342,11 @@ function namesWeekdayOf(text, { year, month, day }) {
 function readLooseText(text, source, first) {
 	let named = source;
 	let read = first;
+	let asWritten = source; // (before the name of another language becomes the English one)
 	if (read === null) {
 		// "15th May 2024 08:00", then "18 Temmuz 1971 02:38 GMT"
 		named = withoutOrdinalSuffix(text) ?? text;
+		asWritten = named;
 		read = named === text ? null : readDateText(named, monthOfWord);
 	}
 	if (read === null) {
@@ -377,7 +379,7 @@ function readLooseText(text, source, first) {
 		read.day = 1;
 		read.year = fullYear(read.numbers[0]);
 	}
-	if (read.monthLength === 3 && read.months === 1 && read.offset === null && named === source) {
+	if (read.monthLength === 3 && read.months === 1 && read.offset === null && named === asWritten) {
 		// (with a timezone, the text is one of a program, and in English)
 		read.month = monthUnlikeEnglish(named, named.slice(read.monthStart, read.monthStart + 3)) || read.month;
 	}

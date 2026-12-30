@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
+const { iso6391_languages, other_languages } = require('../constants');
 const { system } = require('../src/timezone/system');
 const { offsetAt, isSystemZone } = require('../src/timezone/offset');
 const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock');
@@ -10,6 +11,8 @@ const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock'
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const INVALID = 'Invalid Date';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const isSupported = (language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
 
 beforeEach(() => kk_date.config({ timezone: 'UTC', locale: 'en' }));
 afterEach(() => jest.restoreAllMocks());
@@ -117,9 +120,29 @@ describe('the name of a month that is two', () => {
 	});
 
 	test('an English date with the short name of another month in the global language', () => {
-		// "Jan" is June in Sesotho, but "January" is no word of it
-		expect(new Intl.DateTimeFormat('st', { month: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 5, 5))).toBe('Jan');
-		expect(['Jan 3rd, 2024', 'January 3rd, 2024'].map((text) => read(text, { locale: 'st' }))).toEqual(['2024-06-03', '2024-01-03']);
+		// "Jan" is June in Sesotho and "may" November in Basaa, but "January" and "Màyɛsèp" are other words. (Which ones there are depends on the
+		// version of CLDR)
+		const monthIn = (locale, month, style) => new Intl.DateTimeFormat(locale, { month: style, timeZone: 'UTC' }).format(Date.UTC(2024, month, 5));
+		const pad = (number) => String(number).padStart(2, '0');
+		const clashes = [];
+		for (const locale of [...Object.keys(iso6391_languages), ...other_languages].filter(isSupported)) {
+			for (let month = 0; month < 12; month++) {
+				const own = monthIn(locale, month, 'short');
+				const english = MONTHS.findIndex((name) => name.slice(0, 3).toLowerCase() === own.toLowerCase());
+				if (english !== -1 && english !== month) {
+					clashes.push([locale, own, month, english]);
+				}
+			}
+		}
+		expect(clashes.length).toBeGreaterThan(0);
+		for (const [locale, own, month, english] of clashes) {
+			const found = [`${own} 3rd, 2024`, `${own} 3, 2024`, `3rd ${own} 2024`].map((text) => read(text, { locale }));
+			expect([locale, own, ...found]).toEqual([locale, own, ...Array(3).fill(`2024-${pad(month + 1)}-03`)]);
+			// ("May" is no other word than its first letters)
+			if (MONTHS[english].length > 3) {
+				expect([locale, read(`${MONTHS[english]} 3rd, 2024`, { locale })]).toEqual([locale, `2024-${pad(english + 1)}-03`]);
+			}
+		}
 	});
 
 	test('and a day none of its months has', () => {
@@ -246,7 +269,8 @@ describe('no timezone given', () => {
 	test('is that of the system, everywhere', () => {
 		for (const ms of INSTANTS) {
 			const offset = moment.tz(ms, SYSTEM_TIMEZONE).utcOffset() * 60000;
-			expect([ms, offsetAt(undefined, ms), offsetAt(system.timezone, ms)]).toEqual([ms, offset, offset]);
+			// (0 or -0)
+			expect([ms, offsetAt(undefined, ms) === offset, offsetAt(system.timezone, ms) === offset]).toEqual([ms, true, true]);
 			const wall = ms + offset;
 			expect([ms, wallClockToInstant(undefined, wall), wallClockToInstant(system.timezone, wall)]).toEqual([ms, ms, ms]);
 			expect([ms, toWallClock(undefined, ms)]).toEqual([ms, wall]);
