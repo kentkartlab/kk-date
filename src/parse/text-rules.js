@@ -487,11 +487,12 @@ function hasOtherTimezone(front, read, source) {
 	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
 }
 
-const NAME_SIGNS_REGEX = /^[\s.,/'-]*$/;
+const NAME_SIGNS_REGEX = /^(?:[\s,/'-]|\.(?!\.))*$/;
 
 /**
  * Whether the day, the name of the month and the two digits of the year have nothing else between them than spaces, dots, commas, dashes,
- * slashes, an apostrophe, and the time ("5 January 09:05 24"). (A year of four digits cannot be anything else)
+ * slashes, an apostrophe, and the time ("5 January 09:05 24"). Two dots in a row are those of a range ("October 23...24"). (A year of four
+ * digits cannot be anything else)
  *
  * @param {string} text
  * @param {DateText} read - with a month and two numbers

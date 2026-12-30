@@ -1002,6 +1002,10 @@ describe('texts that are no dates', () => {
 		expect(new kk_date('mar 14 oct 27').format('YYYY-MM-DD')).toBe('2027-10-14'); // (Tuesday in Spanish)
 		// (they were 10 March 2012, 10 December 2024, 5 March 2010 and 5 November 2010)
 		expectRejected(['Mar 10-12', 'Mar 10-12 2024', '5-10 Mar', 'Mar 5-11 10', 'mar 5-11 2024 10:30']);
+		// (was the 23rd of 2024)
+		for (const dots of ['...', '…', '..', ' ... ', ' … ']) {
+			expectRejected([`October 23${dots}24`, `Oct 23${dots}24`, `23${dots}24 October`, `23${dots}24 Oct`, `32${dots}24 October`]);
+		}
 	});
 
 	// "Mar" is also a Tuesday (French, Italian, Spanish), and "Ara", which is December in Turkish, a Sunday in Bambara: the two days were a day and
