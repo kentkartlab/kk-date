@@ -1,3 +1,4 @@
+const moment = require('moment-timezone');
 const { getTimezoneOffset } = require('../functions');
 const { runInZone } = require('./helpers/run-in-zone');
 
@@ -308,4 +309,43 @@ describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 			});
 		}
 	});
+});
+
+// Older versions of Hermes. With room for 500 formatters, a list of the time in all 600 names of timezones needed all of them again each day
+test('without longOffset, the formatters of all timezones are kept at the same time, too', () => {
+	const { DateTimeFormat } = Intl;
+	const names = moment.tz.names().filter((name) => {
+		try {
+			return new DateTimeFormat('en', { timeZone: name }) !== null;
+		} catch {
+			return false;
+		}
+	});
+	expect(names.length).toBeGreaterThan(560);
+	let created = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct: (target, [locale, options]) => {
+			if (options?.timeZoneName === 'longOffset') {
+				throw new RangeError('Value longOffset out of range for Intl.DateTimeFormat options property timeZoneName');
+			}
+			created++;
+			return new target(locale, options);
+		},
+	});
+	try {
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		const counts = [Date.UTC(2023, 1, 10, 10), Date.UTC(2023, 7, 23, 10)].map((ms) => {
+			created = 0;
+			const shown = names.map((timezone) => `${timezone} ${new own(ms).tz(timezone).format('HH:mm')}`);
+			expect(shown).toEqual(names.map((timezone) => `${timezone} ${moment.tz(ms, timezone).format('HH:mm')}`));
+			return created;
+		});
+		expect(counts[0]).toBeGreaterThanOrEqual(names.length); // (the counter works)
+		expect(counts[1]).toBe(0);
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+	}
 });

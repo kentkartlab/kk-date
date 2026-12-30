@@ -163,3 +163,47 @@ test('an application started from a snapshot of Node.js keeps its timers', () =>
 		fs.rmSync(directory, { recursive: true, force: true });
 	}
 });
+
+// Node.js forgets the later timers of an application that was started from a snapshot with one in it. (Whether it does depends on how long it
+// took to build the snapshot: it only forgets those that end after the kept one. So the timers are counted.)
+test('kk-date starts no timer while a snapshot of Node.js is built', () => {
+	const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-timers-')));
+	try {
+		// (a snapshot is made from one file)
+		const files = [
+			'index.js',
+			'constants.js',
+			'nope-redis.js',
+			...fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map((name) => `src/${name}`),
+		]
+			.map((name) => name.split(path.sep).join('/'))
+			.filter((name) => name.endsWith('.js'));
+		const modules = files.map((name) => `'/${name}': function (exports, require, module) {${fs.readFileSync(path.join(ROOT, name), 'utf8')}\n}`);
+		const program = `
+			const original = setTimeout;
+			let timers = 0;
+			// (kk-date takes one with this property for that of Node.js)
+			globalThis.setTimeout = Object.assign((...args) => { timers++; return original(...args); }, {
+				[Symbol.for('nodejs.util.promisify.custom')]: original[Symbol.for('nodejs.util.promisify.custom')],
+			});
+			const files = {${modules.join(',\n')}};
+			const loaded = {};
+			const { join, dirname } = require('node:path').posix;
+			const load = (file) => {
+				if (!loaded[file]) {
+					const module = (loaded[file] = { exports: {} });
+					const find = (id) => ['', '.js', '/index.js'].map((end) => join(dirname(file), id) + end).find((name) => files[name]);
+					files[file](module.exports, (id) => (id[0] === '.' ? load(find(id)) : require(id)), module);
+				}
+				return loaded[file].exports;
+			};
+			const kk_date = load('/index.js');
+			console.log(new kk_date('2024-08-23 10:30', { timezone: 'UTC' }).toISOString(), timers);`;
+		fs.writeFileSync(path.join(directory, 'program.js'), program);
+		const node = (...args) => spawnSync(process.execPath, [...args, 'program.js'], { cwd: directory, encoding: 'utf8' }).stdout;
+		expect(node('--snapshot-blob', 'blob', '--build-snapshot')).toBe('2024-08-23T10:30:00.000Z 0\n');
+		expect(node()).toBe('2024-08-23T10:30:00.000Z 1\n'); // (the counter works: usually it starts one)
+	} finally {
+		fs.rmSync(directory, { recursive: true, force: true });
+	}
+});

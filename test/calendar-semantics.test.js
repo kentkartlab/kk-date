@@ -734,3 +734,20 @@ describe("the unit 'milliseconds' (moment)", () => {
 		expect(date.getTime()).toBe(8.64e15);
 	});
 });
+
+// 10 March 2024 has no 02:30 in New York: a month after 10 February 02:30 is 03:30, as for Luxon
+test('a month that ends at a time the clocks skip is over when they show the time behind the gap', () => {
+	for (const [timezone, start, before, behind] of [
+		['America/New_York', '2024-02-10 02:30', '2024-03-10 03:29:59.999', '2024-03-10 03:30'],
+		['America/New_York', '2023-03-10 02:00', '2024-03-10 01:59:59.999', '2024-03-10 03:00'],
+		['Europe/Berlin', '2023-12-31 02:15', '2024-03-31 03:14', '2024-03-31 03:15'],
+	]) {
+		const months = (end) => new kk_date(start, { timezone }).tz(timezone).diff(new kk_date(end, { timezone }), 'months');
+		const luxon = (end) => {
+			const [from, to] = [start, end].map((text) => DateTime.fromSQL(text, { zone: timezone }));
+			return Math.floor(to.diff(from, 'months').months);
+		};
+		expect([start, months(before), months(behind)]).toEqual([start, luxon(before), luxon(behind)]);
+		expect([start, months(behind) - months(before)]).toEqual([start, 1]);
+	}
+});

@@ -1,9 +1,10 @@
-const { describe, test, expect, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const fs = require('node:fs');
 const path = require('node:path');
 const kk_date = require('../index');
 const { format_types, timeInMilliseconds } = require('../constants');
 const { formatTokenRegex } = require('../src/format/compile');
+const { engineWithLanguages } = require('./helpers/engine-with-languages');
 const { implementations } = require('./helpers/temporal');
 
 // The documentation against the code. A ```javascript block is run, in the order of its lines and with the
@@ -264,5 +265,157 @@ describe('the badges', () => {
 		expect(Number(tests)).toBeGreaterThan(2200);
 		expect(Number(coverage)).toBeGreaterThanOrEqual(99);
 		expect(Number(coverage)).toBeLessThanOrEqual(100);
+	});
+});
+
+// The examples of the guides are run, their sentences are not. These replaced one that was wrong, while all examples
+// around it were right: the sentence has to be there, and what it says has to be so. (Written otherwise, it is changed here as well)
+describe('sentences of the guides that were wrong once', () => {
+	beforeEach(() => reset('UTC'));
+
+	const JANUARY = Date.UTC(2024, 0, 15);
+	const show = (locale, template) => new kk_date(JANUARY).config({ locale }).format(template);
+	const inIntl = (locale, options) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(JANUARY);
+	const dateOf = (text) => {
+		try {
+			return new kk_date(text).format('YYYY-MM-DD');
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	let restore = () => {};
+	afterEach(() => {
+		restore();
+		restore = () => {};
+	});
+
+	/** What an engine that only has English prints of Finnish, and reads, in a system with another language. */
+	function onlyEnglish(system) {
+		restore = engineWithLanguages((tag) => (tag.split('-')[0] === 'en' ? tag : undefined), system);
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		const friday = new own('2024-08-23').config({ locale: 'fi' }).format('dddd, D MMMM');
+		own.config({ locale: 'fi' });
+		// ("marraskuu" is November, and starts like March)
+		const texts = ['marraskuu 2024', '15 marraskuu 2024', '15 Ocak 2024', '15 March 2024'].map((text) => own.isValid(text, 'D MMMM YYYY', true));
+		const found = [friday, new own('2024-08-23').format('dddd, D MMMM'), ...texts];
+		for (const text of ['marraskuu 2024', '15 marraskuu 2024', '15 Ocak 2024']) {
+			expect(() => new own(text)).toThrow('Invalid Date');
+		}
+		restore();
+		return found;
+	}
+	const ENGLISH = ['Friday, 23 August', 'Friday, 23 August', false, false, false, true];
+
+	const SENTENCES = {
+		// "directly behind a day they have the form they have in a date", and otherwise the other one: not in Greek
+		'the name of a month alone': {
+			file: 'docs/FORMATTING-GUIDE.md',
+			says: ['`MMMM` has it directly behind a day', 'Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.'],
+			check: () => {
+				expect(show('el', 'MMMM YYYY')).toBe('Ιανουάριος 2024');
+				expect(inIntl('el', { month: 'long', year: 'numeric' })).toBe('Ιανουάριος 2024');
+				expect(show('el', 'D MMMM')).toBe(inIntl('el', { month: 'long', day: 'numeric' }));
+				expect(show('el', 'D MMMM')).toBe('15 Ιανουαρίου');
+			},
+		},
+		// ... and not for abbreviations
+		'an abbreviation in a date': {
+			file: 'docs/FORMATTING-GUIDE.md',
+			says: ['**An abbreviation is the same everywhere**: `15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`.'],
+			check: () => {
+				expect(show('de', 'D MMM YYYY')).toBe('15 Jan 2024');
+				expect(inIntl('de', { day: 'numeric', month: 'short', year: 'numeric' })).toBe('15. Jan. 2024');
+			},
+		},
+		// ... and not with a preposition
+		'a preposition in a date': {
+			file: 'docs/FORMATTING-GUIDE.md',
+			says: ['**A preposition is part of the template**: `D [de] MMMM` for `15 de gener` in Catalan.'],
+			check: () => {
+				expect(inIntl('ca', { day: 'numeric', month: 'long' })).toBe('15 de gener');
+				expect(show('ca', 'D [de] MMMM')).toBe('15 de gener');
+				expect(show('ca', 'D MMMM')).toBe('15 gener');
+			},
+		},
+		// "Without a template, the result is ISO 8601": it had neither a sign nor six digits
+		'format() without a template': {
+			file: 'docs/API-REFERENCE.md',
+			says: [
+				'Without a template, the result is ISO 8601 with the offset; as in `toISOString()`, a year before 0 or after 9999 then has a sign and six digits.',
+			],
+			check: () => {
+				for (const year of [-271820, -10000, -1, 0, 1, 999, 2024, 9999, 10000, 275760]) {
+					const date = new Date(Date.UTC(2000, 0, 15, 10, 30, 45));
+					date.setUTCFullYear(year);
+					expect(new kk_date(date).format()).toBe(date.toISOString().replace('.000Z', '+00:00'));
+				}
+			},
+		},
+		// (it was the language of the system)
+		'the same result on every machine': {
+			file: 'docs/CONTRIBUTING.md',
+			says: [
+				'The same input with the same settings gives the same result on every machine, whatever the language of its system is.',
+				'where it has no names of a language, a text in it is invalid, never another date, and what is displayed is in the global language or in English',
+			],
+			check: () => {
+				for (const system of ['de', 'tr', 'en']) {
+					expect([system, ...onlyEnglish(system)]).toEqual([system, ...ENGLISH]);
+				}
+			},
+		},
+		'the Node.js of Alpine Linux': {
+			file: 'docs/CONFIGURATION-GUIDE.md',
+			says: [
+				'The package `nodejs` of Alpine Linux only has English until `icu-data-full` is installed: without it, names in other languages are neither printed nor read there.',
+			],
+			check: () => {
+				expect(onlyEnglish('de')).toEqual(ENGLISH);
+			},
+		},
+		// "when one is invalid, the call throws": it did not for '', nor for a name that is spelt otherwise
+		'a setting that is invalid': {
+			file: 'docs/CONFIGURATION-GUIDE.md',
+			says: [
+				'All of them are checked first: when one is invalid, the call throws and changes nothing.',
+				"every other value has to be a valid one (`''`, `0` and `false` are no timezone).",
+				'A setting that would be ignored throws, too: one that is spelt otherwise (`timeZone` without `timezone`)',
+			],
+			check: () => {
+				for (const timezone of ['', 0, false]) {
+					for (const config of [kk_date.config, (settings) => new kk_date(0).config(settings)]) {
+						expect(() => config({ locale: 'de', timezone })).toThrow(`Invalid timezone: ${timezone}`);
+						expect(() => config({ locale: 'de', timeZone: 'Asia/Tokyo' })).toThrow("Unknown option 'timeZone'");
+						expect([config({ timezone: null }), config({ timezone: undefined })]).not.toContain(false);
+					}
+				}
+				expect(new kk_date(JANUARY).format('D MMMM HH:mm')).toBe('15 January 00:00');
+			},
+		},
+		// "with dots and dashes also the other way round, when the date only exists that way"
+		'numbers in another order': {
+			file: 'docs/API-REFERENCE.md',
+			says: [
+				'// ... with dots, dashes and spaces also month first, when the date only exists that way',
+				"new kk_date('12.25.24'); // throws 'Invalid Date' (with two digits of the year, dots are always day first)",
+				'// The year first: then the month, and the day only with dashes, when the date only exists that way',
+			],
+			check: () => {
+				expect(['12.25.2024', '12-25-2024', '12 25 2024'].map(dateOf)).toEqual(Array(3).fill('2024-12-25'));
+				expect(['12.25.24', '12-25-24', '25.12.24'].map(dateOf)).toEqual(['Invalid Date', '2024-12-25', '2024-12-25']);
+				expect(['2024.23.08', '2024-23-08'].map(dateOf)).toEqual(['Invalid Date', '2024-08-23']);
+				expect(['2024.08.23', '2024-08-23'].map(dateOf)).toEqual(Array(2).fill('2024-08-23'));
+			},
+		},
+	};
+
+	test.each(Object.entries(SENTENCES))('%s', (_, { file, says, check }) => {
+		const text = contents[file].replace(/\s+/g, ' ');
+		expect(says.filter((sentence) => !text.includes(sentence))).toEqual([]);
+		check();
 	});
 });

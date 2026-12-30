@@ -261,3 +261,40 @@ test('strict, a time that is written shorter than its format has the error of th
 		expect(() => new kk_date(text, format, true)).toThrow(new Error(`Invalid format ! ${format} !`));
 	}
 });
+
+// "The hours 24-29 … roll over into the next day" in the API reference: a bus at 26:30 on 23 August leaves on the 24th at 02:30
+describe('which dates can have the hours 24 to 29 behind them', () => {
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).format('YYYY-MM-DD HH:mm');
+		} catch ({ message }) {
+			return message;
+		}
+	};
+
+	test.each(['2024-08-23 26:30', '2024.08.23 26:30', '23.08.2024 26:30', '23-08-2024 26:30', '2024:08:23 26:30:00'])('%s', (text) => {
+		expect(read(text)).toBe('2024-08-24 02:30');
+		expect(read(text.replace('26:30', '29:59'))).toBe('2024-08-24 05:59');
+		expect(read(text.replace('26:30', '30:00'))).toBe('Invalid Date');
+		expect(read(text, { strict: true })).toBe('Invalid Date');
+		// (the end of a day)
+		expect(read(text.replace('26:30', '24:00'), { strict: true })).toBe('2024-08-24 00:00');
+	});
+
+	test('all others are none with them', () => {
+		const dates = [
+			'2024/08/23 26:30',
+			'08/23/2024 26:30',
+			'23 August 2024 26:30',
+			'August 23, 2024 26:30',
+			'2024-08-23T26:30',
+			'20240823T263000',
+			'20240823263000',
+			'23/Aug/2024:26:30:00',
+			'23.08.2024, 26:30',
+		];
+		expect(dates.map((text) => [text, read(text)])).toEqual(dates.map((text) => [text, 'Invalid Date']));
+		const usual = dates.map((text) => text.replace('26', '22'));
+		expect(usual.map((text) => [text, read(text)])).toEqual(usual.map((text) => [text, '2024-08-23 22:30']));
+	});
+});

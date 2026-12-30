@@ -1629,3 +1629,18 @@ describe('a NUL character', () => {
 		}
 	});
 });
+
+test('another word in front of a date needs a month in numbers or one that starts like in English', () => {
+	const date = Date.UTC(2024, 7, 23);
+	for (const locale of ['en', 'tr', 'es']) {
+		kk_date.config({ timezone: 'UTC', locale });
+		for (const text of ['Tarih: 23.08.2024', 'Tarih: 2024-08-23', 'Date: 23 August 2024', 'Datum: 23 augusti 2024']) {
+			expect([text, new kk_date(text).getTime()]).toEqual([text, date]);
+		}
+		// (without the word they are dates)
+		for (const text of ['23 Ağustos 2024', '23 août 2024', '23 de agosto de 2024']) {
+			expect([text, new kk_date(text).getTime()]).toEqual([text, date]);
+			expect(() => new kk_date(`Tarih: ${text}`)).toThrow('Invalid Date');
+		}
+	}
+});

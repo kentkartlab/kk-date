@@ -1,8 +1,10 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const moment = require('moment-timezone');
+const { runInZone } = require('./helpers/run-in-zone');
 
 // The scripts of the project in a copy of their own: they write into the documentation, and one starts all tests.
 const ROOT = path.join(__dirname, '..');
@@ -253,5 +255,91 @@ describe('the scripts that are started by name', () => {
 		);
 		expect(commands).toEqual(expect.arrayContaining(['benchmark', 'benchmark:days', 'lint', 'test:coverage']));
 		expect(commands.filter((name) => scripts[name] === undefined)).toEqual([]);
+	});
+});
+
+// The benchmark called days new that every round formatted again, when the offsets had long been known. Now each run has
+// a timezone of its own, and nothing else in the benchmark uses it
+test('benchmarks/operations.js formats days that come for the first time in timezones nobody has used before', () => {
+	const code = fs.readFileSync(path.join(ROOT, 'benchmarks', 'operations.js'), 'utf8');
+	const [, zones] = /\nconst NEW_ZONES = (\{[\s\S]*?\n\});/.exec(code);
+	const days = Number(/\nconst NEW_DAYS = (\d+);/.exec(code)[1]);
+	const runs = Object.entries(new Function(`return ${zones}`)());
+	expect(runs.map(([step]) => step)).toEqual(['1', '4', '9']); // days apart
+	const names = runs.flatMap(([, list]) => list);
+	expect(names.length).toBeGreaterThanOrEqual(3 * 6);
+	expect(names.filter((name) => code.split(`'${name}'`).length !== 2)).toEqual([]); // (once in the file)
+
+	// the same work in each of them: the clocks change at the same instants
+	const from = Date.UTC(1996, 0, 1);
+	const to = from + 9 * days * 86400000;
+	const changes = (name) => moment.tz.zone(name).untils.filter((until) => until > from && until < to);
+	expect(changes(names[0]).length).toBeGreaterThan(60);
+	expect(names.filter((name) => String(changes(name)) !== String(changes(names[0])))).toEqual([]);
+});
+
+// The table said "every date on another day" of days that came again in every round
+test('the names of the benchmark and the guide say how many dates and days there are', () => {
+	const readOf = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+	const code = readOf('benchmarks/operations.js');
+	const lines = code.match(/^const (?:INPUTS|instants|formattedInstants) = .*;$/gm);
+	expect(lines.length).toBe(3);
+	const { instants, formattedInstants } = new Function(`${lines.join('\n')} return { instants, formattedInstants };`)();
+	const daysOf = (list) => new Set(list.map((ms) => Math.floor(ms / 86400000))).size;
+	const [first, last] = [Math.min, Math.max].map((find) => new Date(formattedInstants.reduce((a, b) => find(a, b))).getUTCFullYear());
+	const number = new Intl.NumberFormat('en');
+
+	expect(daysOf(instants)).toBe(instants.length);
+	expect(formattedInstants.length).toBeGreaterThan(2 * daysOf(formattedInstants)); // (so not every date is on another day)
+	const name = `format in a timezone, ${number.format(formattedInstants.length)} dates in ${last - first + 1} years`;
+	expect(code).toContain(`{ name: '${name}', inputs: formattedInstants,`);
+	const guide = readOf('docs/PERFORMANCE.md').replace(/\s+/g, ' ');
+	expect(guide).toContain(`| ${name} |`);
+	expect(guide).toContain(`Microseconds per operation, over ${number.format(daysOf(instants))} days;`);
+	expect(guide).toContain('except for the 1000 consecutive days and the [new days](#new-days), the tests go over the same days several times.');
+});
+
+describe('the tests of this project', () => {
+	// One that had run all files held 2.2 GB, and took so long to end on a busy machine that Jest reported "failed to exit"
+	test('the workers of Jest are started again when they hold too much memory', () => {
+		const jest = path.join(ROOT, 'node_modules', 'jest', 'bin', 'jest.js');
+		const shown = JSON.parse(execFileSync(process.execPath, [jest, '--showConfig'], { cwd: ROOT, encoding: 'utf8' }));
+		const { workerIdleMemoryLimit } = shown.globalConfig; // (in bytes)
+		expect(workerIdleMemoryLimit).toBeGreaterThan(100e6);
+		expect(workerIdleMemoryLimit).toBeLessThanOrEqual(1e9);
+	});
+
+	// Git on Windows writes CRLF without it, and 45 tests that read the documentation and the workflows failed there
+	test('every file has the same line endings on every system', () => {
+		const attributes = fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8').split(/\r?\n/);
+		const rules = attributes.filter((line) => line.trim() !== '' && !line.startsWith('#')).map((line) => line.trim().split(/\s+/));
+		expect(rules).toEqual([['*', 'text=auto', 'eol=lf']]);
+		const filesOf = (directory) => fs.readdirSync(path.join(ROOT, directory), { recursive: true }).map((file) => path.join(directory, file));
+		const files = ['README.md', 'CHANGELOG.md', 'package.json', ...['docs', 'src', '.github', 'scripts'].flatMap(filesOf)];
+		const texts = files.filter((file) => /\.(?:md|js|json|yml)$/.test(file));
+		expect(texts.length).toBeGreaterThan(60);
+		expect(texts.filter((file) => fs.readFileSync(path.join(ROOT, file), 'utf8').includes('\r'))).toEqual([]);
+	});
+
+	// Windows has names of its own for the timezones, and takes the language from the user: 26 tests expected what only Unix does
+	test('all of them also run on Windows, in two languages and timezones', () => {
+		const [, jobs] = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'pr-checks.yml'), 'utf8').split('\njobs:\n');
+		const windows = jobs.split(/^ {2}(?=[\w-]+:\n)/m).filter((job) => /^ {4}runs-on: windows-/m.test(job));
+		expect(windows.length).toBe(1);
+		const [job] = windows;
+		const valuesOf = (name) => Array.from(job.matchAll(new RegExp(`^ +(?:- )?${name}: (.+)$`, 'gm')), ([, value]) => value);
+		expect(valuesOf('timezone')).toEqual(['Eastern Standard Time', 'Turkey Standard Time']);
+		expect(valuesOf('language')).toEqual(['en-US', 'tr-TR']);
+		// (what the matrix has is set, and all tests run behind it)
+		expect(job).toMatch(
+			/^ {8}run: npm ci$[\s\S]*^ +tzutil \/s "\$\{\{ matrix\.timezone \}\}"\n +Set-Culture \$\{\{ matrix\.language \}\}$[\s\S]*^ {8}run: npm test$/m,
+		);
+		expect(job).not.toMatch(/continue-on-error/);
+	});
+
+	// Windows allows 32,767 characters for all arguments of a program, Linux 131,072 for one, macOS about a million
+	test('the code for a process of its own can be longer than an argument', () => {
+		const comment = 'x'.repeat(2 ** 21);
+		expect(runInZone('Asia/Tokyo', `/* ${comment} */ return new kk_date('2024-08-23 10:30').toISOString();`)).toBe('2024-08-23T01:30:00.000Z');
 	});
 });

@@ -190,3 +190,26 @@ test('strict: the date has to exist and the weekday to be right', () => {
 	expect(read('perjantai, 15 marraskuuta 2024 14:30 GMT', { strict: true })).toBe('2024-11-15T14:30:00.000Z');
 	expect(read('torstai, 15 marraskuuta 2024 14:30 GMT', { strict: true })).toBe('Invalid Date');
 });
+
+// "CST" is also the time of China and of Cuba, and the program "date" prints it there. But without parentheses it is that of the United States
+// for Date, in every timezone, and a text must not have another meaning in the next one
+test('the abbreviations of the United States stay those where they mean something else', () => {
+	const TIMEZONES = ['Asia/Shanghai', 'Asia/Taipei', 'America/Havana', 'Asia/Manila', 'America/Chicago', 'UTC'];
+	for (const [text, expected] of [
+		['Fri Aug 23 15:30:45 CST 2024', '2024-08-23T21:30:45.000Z'],
+		['Fri, 23 Aug 2024 15:30:45 CST', '2024-08-23T21:30:45.000Z'],
+		['2024-08-23 15:30:45 CDT', '2024-08-23T20:30:45.000Z'],
+		['Fri Aug 23 15:30:45 PST 2024', '2024-08-23T23:30:45.000Z'],
+	]) {
+		expect([text, new Date(text).toISOString()]).toEqual([text, expected]);
+		for (const timezone of TIMEZONES) {
+			for (const strict of [false, true]) {
+				expect([text, timezone, read(text, { timezone, strict })]).toEqual([text, timezone, expected]);
+			}
+		}
+		for (const timezone of TIMEZONES) {
+			kk_date.config({ timezone });
+			expect([text, timezone, read(text)]).toEqual([text, timezone, expected]);
+		}
+	}
+});

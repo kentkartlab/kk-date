@@ -78,13 +78,15 @@ const IS_HERMES = typeof globalThis.HermesInternal !== 'undefined';
 const IS_FIREFOX = typeof globalThis.InternalError !== 'undefined';
 // The engine of Safari and of all browsers on iOS: only its errors have a property with this name
 const IS_SAFARI = Object.getOwnPropertyDescriptor(new Error(), 'line') !== undefined;
-// Chrome, Edge and Electron, whose V8 has "compressed pointers". Node.js and Deno have the same engine without them, unless they were built so.
-const IS_CHROME = !(IS_HERMES || IS_FIREFOX || IS_SAFARI || isNodeOrDeno());
+// Chrome, Edge, Electron and NW.js, whose V8 has "compressed pointers" of 32 bits. Node.js and Deno have the same engine with pointers of 64 bits,
+// unless they were built otherwise or for another processor.
+const IS_CHROME = !(IS_HERMES || IS_FIREFOX || IS_SAFARI || hasLongPointers());
 
-function isNodeOrDeno() {
+function hasLongPointers() {
 	try {
-		const { versions, config } = process;
-		return versions.node !== undefined && versions.electron === undefined && !config?.variables?.v8_enable_pointer_compression;
+		const { versions, config, arch } = process;
+		const isNodeOrDeno = versions.node !== undefined && versions.electron === undefined && versions.nw === undefined;
+		return isNodeOrDeno && /64|s390x/.test(arch) && !config?.variables?.v8_enable_pointer_compression;
 	} catch {
 		return false; // (no process, or something else of this name)
 	}

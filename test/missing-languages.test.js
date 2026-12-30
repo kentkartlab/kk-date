@@ -248,3 +248,35 @@ describe('in an engine without the data of most languages', () => {
 		expect(display(new kk_date(FRIDAY).config({ locale: 'zh-TW' }))).toEqual(traditional);
 	});
 });
+
+// Safari and Bun have names in them, Node.js does not. In an engine that has English and one of them, whose names are those of Maori here
+// (which it does not have), a date with such a name is read
+describe('languages other engines have names in', () => {
+	const originals = Object.getOwnPropertyDescriptors(Intl);
+	const AUGUST = new Intl.DateTimeFormat('mi', { month: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 23)); // "Ākuhata"
+	afterEach(() => Object.defineProperties(Intl, originals));
+	const load = (language) => {
+		engineWithLanguages((tag) => (tag === language ? 'mi' : tag === 'en' ? tag : undefined), 'en');
+		let copy;
+		jest.isolateModules(() => {
+			copy = require('../index');
+		});
+		return copy;
+	};
+	const readIn = (language) => {
+		const copy = load(language);
+		try {
+			return new copy(`23 ${AUGUST} 2024`, { timezone: 'UTC' }).format('YYYY-MM-DD');
+		} catch (error) {
+			return error.message;
+		}
+	};
+
+	test.each('byn cic gez gn iu kaj kcg mus myv nr osa ss tig trv ts ve wal'.split(' '))('%s', (language) => {
+		expect(readIn(language)).toBe('2024-08-23');
+	});
+
+	test('(an engine without any of them does not know the name)', () => {
+		expect(readIn('tlh')).toBe('Invalid Date');
+	});
+});

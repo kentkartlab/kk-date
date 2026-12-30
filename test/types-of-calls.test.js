@@ -381,3 +381,95 @@ describe('the comments', () => {
 		expect(examples.length).toBeGreaterThan(9);
 	});
 });
+
+// (that of setTimezone() said that it throws "for anything but a valid IANA zone name")
+describe('the comments about a timezone', () => {
+	const source = ts.createSourceFile(DECLARATIONS, fs.readFileSync(DECLARATIONS, 'utf8'), ts.ScriptTarget.ES2022, true);
+
+	/** What the comment of a function says about its parameter `timezone`, and about its errors. */
+	function commentsOf(name) {
+		const found = [];
+		const visit = (node) => {
+			if ((ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) && node.name.getText() === name) {
+				const tags = ts.getJSDocTags(node);
+				const text = (tag) => ts.getTextOfJSDocComment(tag.comment).replace(/\s+/g, ' ');
+				found.push({
+					timezone: tags.filter((tag) => ts.isJSDocParameterTag(tag) && tag.name.getText() === 'timezone').map(text),
+					errors: tags.filter((tag) => tag.tagName.getText() === 'throws').map(text),
+				});
+			}
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	}
+
+	test.each([
+		['checkTimezone', (timezone) => kk_date.checkTimezone(timezone)],
+		['setTimezone', (timezone) => kk_date.setTimezone(timezone)],
+		['tz', (timezone) => new kk_date('2024-08-23').tz(timezone)],
+	])('%s() takes an offset, and says so', (name, call) => {
+		expect(() => call('+03:00')).not.toThrow();
+		expect(() => call('Mars/Olympus')).toThrow('Invalid timezone: Mars/Olympus');
+		expect(commentsOf(name)).toEqual([
+			{
+				timezone: [expect.stringMatching(/IANA timezone identifier, or an offset such as '\+03:00'/)],
+				errors: [expect.stringMatching(/Invalid timezone: ….*for a timezone the engine does not know$/)],
+			},
+		]);
+	});
+});
+
+// What an application written with the types of 5.2.0 has to change, as the changelog says
+describe('what an application writes, for TypeScript', () => {
+	const EXAMPLE = path.join(__dirname, 'types', 'example-of-a-test.ts');
+	const OPTIONS = {
+		strict: true,
+		exactOptionalPropertyTypes: true,
+		noEmit: true,
+		target: ts.ScriptTarget.ES2022,
+		module: ts.ModuleKind.CommonJS,
+		moduleResolution: ts.ModuleResolutionKind.Node10,
+		types: [],
+	};
+
+	/** The errors of a text that is compiled as if it were a file next to usage.ts. */
+	function errorsOf(code) {
+		const host = ts.createCompilerHost(OPTIONS);
+		const isExample = (name) => path.resolve(name) === EXAMPLE;
+		const { getSourceFile, fileExists } = host;
+		host.getSourceFile = (name, ...rest) =>
+			isExample(name)
+				? ts.createSourceFile(name, `import kk_date = require('../../index');\n${code}`, OPTIONS.target)
+				: getSourceFile.call(host, name, ...rest);
+		host.fileExists = (name) => isExample(name) || fileExists.call(host, name);
+		const program = ts.createProgram([EXAMPLE], OPTIONS, host);
+		return ts.getPreEmitDiagnostics(program).map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, ' '));
+	}
+
+	test('a subclass whose constructor needs a date is no "typeof kk_date", as new kk_date() is one of its signatures', () => {
+		const list = (body) => `class Trip extends kk_date { ${body} }\nexport const classes: (typeof kk_date)[] = [kk_date, kk_date.immutable, Trip];`;
+		expect(errorsOf(list(''))).toEqual([]);
+		expect(errorsOf(list('constructor(departure: kk_date.DateInput) { super(departure); }'))).toEqual([
+			expect.stringMatching(/^Type 'typeof Trip' is not assignable to type 'typeof KkDate'\./),
+		]);
+	});
+
+	// (usage.ts has it for every other setting)
+	test('prepare() takes a list of timezones that may be missing, also with exactOptionalPropertyTypes', () => {
+		const prepare = (type) => `declare const timezones: ${type};\nkk_date.prepare({ timezones, locales: ['de'] });`;
+		expect(errorsOf(prepare('string[] | undefined'))).toEqual([]);
+		expect(errorsOf(prepare('string | undefined'))).toEqual([
+			expect.stringContaining("Type 'string' is not assignable to type 'readonly string[]'."),
+		]);
+	});
+
+	test.each(['toLocaleDateString', 'toLocaleString', 'toLocaleTimeString'])('a subclass with a %s() of its own needs both parameters', (method) => {
+		const own = (parameters) => `export class Own extends kk_date { ${method}(${parameters}): string { return ''; } }`;
+		const both = 'locales?: kk_date.Locales | Intl.DateTimeFormatOptions | null, options?: Intl.DateTimeFormatOptions | null';
+		expect(errorsOf(own(both))).toEqual([]);
+		expect(errorsOf(own('options?: Intl.DateTimeFormatOptions'))).toEqual([
+			expect.stringMatching(new RegExp(`^Property '${method}' in type 'Own' is not assignable to the same property in base type 'KkDate'\\.`)),
+		]);
+	});
+});

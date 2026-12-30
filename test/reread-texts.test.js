@@ -46,6 +46,59 @@ describe('digits behind a comma', () => {
 	});
 });
 
+// 5.2.0 read both
+test('a period behind the month or the day hides neither the year nor the offset', () => {
+	expectAll([
+		['dec. de 2024', '2024-11-30T23:00:00.000Z'], // (Galician)
+		['feb. de 2024', '2024-01-31T23:00:00.000Z'],
+		['jan. de 2024', '2023-12-31T23:00:00.000Z'],
+		['met. de 2024', INVALID],
+		['dec. des 2024', INVALID],
+		['10:30 23.08.2024. -0500', '2024-08-23T15:30:00.000Z'],
+		['10:30 23.08.2024 -0500', '2024-08-23T15:30:00.000Z'],
+		['10:30 2024. augusztus 23. -0500', '2024-08-23T15:30:00.000Z'],
+		['10:30 23.08.2024. +0500', '2024-08-23T05:30:00.000Z'],
+		// (a minus in front of the year itself is one before Christ)
+		['23.05.-2020', INVALID],
+		['23.05. -2020', INVALID],
+		['10:30 23.05.-2020', INVALID],
+		['23.08.--2024', INVALID],
+		['Jan--1999', INVALID],
+		['23.05.-2020 10:30 +0300', INVALID],
+	]);
+});
+
+test('"a.m." in front of a date is a part of the time, like "AM"', () => {
+	const dates = ['23.08.24', '23-08-24', '8/23/24', '23.8 2024', '23.08.2024', '2024-08-23'];
+	for (const [spelling, hour] of [
+		['AM', '08'],
+		['am', '08'],
+		['a.m.', '08'],
+		['a. m.', '08'],
+		['P.M.', '20'],
+	]) {
+		expectAll(dates.map((date) => [`10:30 ${spelling} ${date}`, `2024-08-23T${hour}:30:00.000Z`]));
+	}
+	// (without a time they are letters, and a number)
+	expectAll(['a.m. 1.2.10', 'm. 1.2.10', '5 a.m. 1.2.10', '10:30 a.x. 23.08.24'].map((text) => [text, INVALID]));
+});
+
+// (LC_ALL=zh_CN.UTF-8 date +%c. The weekday of ja_JP and ko_KR was known, the one of zh_CN and zh_TW is a number, too)
+test('what the program "date" of macOS prints in Chinese, Japanese and Korean', () => {
+	const DAYS = [...'日一二三四五六'].map((chinese, i) => [chinese, '日月火水木金土'[i], '일월화수목금토'[i], 14 + i]);
+	const rows = DAYS.flatMap(([chinese, japanese, korean, day]) =>
+		[chinese, japanese, korean].flatMap((weekday) => [
+			[`${weekday}  4/${day} 02:26:40 2024`, `2024-04-${day}T00:26:40.000Z`],
+			[`${weekday}, ${day}  4 2024 02:26:40 +0200`, `2024-04-${day}T00:26:40.000Z`],
+		]),
+	);
+	expect(rows).toHaveLength(7 * 3 * 2);
+	expectAll(rows);
+	// (18 April was a Thursday. The Chinese ones are also numbers, so that strict does not count them)
+	expect(read('水  4/18 02:26:40 2024', { strict: true })).toBe(INVALID);
+	expect(read('三  4/18 02:26:40 2024', { strict: true })).toBe('2024-04-18T00:26:40.000Z');
+});
+
 describe('programs', () => {
 	test('the datetime of SAS has a day of its month', () => {
 		expectAll([

@@ -304,3 +304,28 @@ describe('formatting in another timezone does not ask Intl for every instant', (
 		expect(texts).toEqual(expected);
 	});
 });
+
+// In Accra, the clocks were 52 seconds behind UTC until the 20th century. The timezone data of today's engines have another
+// time for it, so that Intl gets the old one here.
+test('an offset of less than a minute behind UTC keeps its sign, like in moment', () => {
+	const noon = Date.UTC(1900, 0, 15, 12);
+	moment.tz.add('Test/Accra|LMT|.Q|0|'); // (52 of 60 in the numbers of moment-timezone)
+	const reference = moment.tz(noon, 'Test/Accra');
+	expect(reference.utcOffset() * 60).toBe(-52);
+	const TEMPLATE = 'YYYY-MM-DD HH:mm:ss Z ZZ';
+	const shown = runInZone(
+		'UTC',
+		`return new kk_date(${noon}).tz('Africa/Accra').format('${TEMPLATE}');`,
+		undefined,
+		`const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format');
+		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
+			configurable: true,
+			get() {
+				const { timeZone, timeZoneName } = this.resolvedOptions();
+				return timeZone.startsWith('Africa/') && timeZoneName === 'longOffset' ? () => 'M, GMT-00:00:52' : get.call(this);
+			},
+		});`,
+	);
+	expect(shown).toBe(reference.format(TEMPLATE));
+	expect(shown).toBe('1900-01-15 11:59:08 -00:00 -0000');
+});

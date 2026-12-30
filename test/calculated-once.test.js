@@ -727,3 +727,36 @@ describe('the steps in the background', () => {
 		expect(waiting).toEqual([]);
 	});
 });
+
+// "15 January 2024 10:30" and "15 marzo ven 2024" had asked each of the 80 common languages for its own names
+test('for a weekday behind a month, only languages that have the month are asked for their names', () => {
+	const Original = Intl.DateTimeFormat;
+	const march = Date.UTC(2024, 2, 15);
+	const hasMarzo = (language) => new Original(language, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(march).includes('marzo');
+	expect(['it', 'es', 'de', 'tr'].map(hasMarzo)).toEqual([true, true, false, false]);
+	// (a copy of its own, which does not know any names yet)
+	let copy;
+	jest.isolateModules(() => {
+		copy = require('../index');
+	});
+	copy.config({ timezone: 'UTC', locale: 'en' });
+	const asked = (text) => {
+		const languages = new Set();
+		Intl.DateTimeFormat = new Proxy(Original, {
+			construct(target, args) {
+				languages.add(String(args[0]));
+				return new target(...args);
+			},
+		});
+		try {
+			expect(new copy(text).format('YYYY-MM-DD')).toBe('2024-03-15'); // (a Friday: "venerdì" in Italian)
+			return [...languages];
+		} finally {
+			Intl.DateTimeFormat = Original;
+		}
+	};
+	expect(asked('15 marzo 2024').length).toBeGreaterThan(50); // (the common languages, to know what "marzo" is)
+	const languages = asked('15 marzo ven 2024');
+	expect(languages).toContain('it');
+	expect(languages.filter((language) => !hasMarzo(language))).toEqual([]);
+});

@@ -877,8 +877,9 @@ describe('in Chrome, also the way back is noticed', () => {
 		'Africa/Abidjan',
 		'UTC',
 	];
-	const chrome = (before) => `
-		Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '40.0.0' } });
+	const ELECTRON = "Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '40.0.0' } });";
+	const chrome = (before, engine = ELECTRON) => `
+		${engine}
 		let changes = ${before};
 		const kept = new WeakMap();
 		const GETTERS = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds'].map((name) => [name, Date.prototype[name]]);
@@ -909,7 +910,20 @@ describe('in Chrome, also the way back is noticed', () => {
 		[1, 3],
 		[2, 3],
 		[3, 3],
-	])('%i changes before the page was loaded, then %i at a time', (before, step) => {
+	])('%i changes before the page was loaded, then %i at a time', (before, step) => expectTheWay(step, chrome(before)));
+
+	// NW.js has the pointers of Chrome, a processor of 32 bits has none that could be longer
+	test.each([
+		['NW.js', "Object.defineProperty(process, 'versions', { value: { ...process.versions, nw: '0.123.0' } });"],
+		['Node.js for ia32', "Object.defineProperty(process, 'arch', { value: 'ia32' });"],
+		['Node.js for arm', "Object.defineProperty(process, 'arch', { value: 'arm' });"],
+		[
+			'a Node.js that was built with short pointers',
+			"Object.defineProperty(process, 'config', { value: { variables: { v8_enable_pointer_compression: 1 } } });",
+		],
+	])('the same in %s', (_name, engine) => expectTheWay(1, chrome(0, engine)));
+
+	function expectTheWay(step, setup) {
 		const stops = WAY.filter((_, index) => index % step === step - 1);
 		const body = `
 			const old = [${AT}, ${WINTER}].map((ms) => new kk_date(ms));
@@ -923,8 +937,8 @@ describe('in Chrome, also the way back is noticed', () => {
 			const shown = [first.format(FULL), second.format(FULL), first.format('YYYY-MM-DD HH:mm:ss'), first.format(FULL)];
 			return [zone, ...shown, iso(moment.tz(TEXT, zone)), iso(first.clone().startOf('day')), second.hour()];
 		});
-		expect(runInZone('Europe/Istanbul', body, undefined, chrome(before))).toEqual(expected);
-	});
+		expect(runInZone('Europe/Istanbul', body, undefined, setup)).toEqual(expected);
+	}
 });
 
 // (the first call after the change has to be the one that reads the text: getTimezone() would notice the change for it)
@@ -1227,4 +1241,48 @@ test('the timezone of the option is noticed to be that of the system no more', (
 		return out;`,
 	);
 	expect(result).toEqual([instant, instant, instant, '10:30 +03:00', '10:30 +03:00']);
+});
+
+// Chrome since version 138: a Date that was read after the first change of the timezone of the computer still has the fields of that timezone
+// after the second one. The dates of a page that was open on a journey were a day short after add(1, 'days')
+test('in Chrome, dates that were read abroad are calculated right after the way back', () => {
+	const CHROME = `
+		Object.defineProperty(process, 'versions', { value: { ...process.versions, electron: '40.0.0' } });
+		let changes = 0;
+		const kept = new WeakMap();
+		const GETTERS = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds'].map((name) => [name, Date.prototype[name]]);
+		for (const [name] of GETTERS) {
+			Date.prototype[name] = function () {
+				if (!kept.has(this) || changes !== 2 * kept.get(this).change) {
+					kept.set(this, { change: changes, fields: Object.fromEntries(GETTERS.map(([getter, original]) => [getter, original.call(this)])) });
+				}
+				return kept.get(this).fields[name];
+			};
+		}
+		for (const name of Object.getOwnPropertyNames(Date.prototype).filter((method) => method.startsWith('set'))) {
+			const original = Date.prototype[name];
+			Date.prototype[name] = function (...args) { kept.delete(this); return original.apply(this, args); };
+		}
+		const travel = (zone) => { process.env.TZ = zone; changes++; new kk_date(0).format('HH'); };`;
+	const HOME = 'Europe/Istanbul'; // (without a change of the clocks in 2024)
+	const days = Array.from({ length: 366 }, (_, day) => moment.tz([2024, 0, 1, 2], HOME).add(day, 'days').valueOf());
+	const [stale, ...results] = runInZone(
+		HOME,
+		`const make = () => ${JSON.stringify(days)}.map((ms) => new kk_date(ms));
+		const lists = [make(), make(), make()];
+		travel('America/New_York');
+		lists.flat().forEach((date) => date.getDate().getDate());
+		travel('${HOME}');
+		return [
+			lists[0].filter((date) => date.getDate().getHours() !== 2).length,
+			lists[0].map((date) => date.add(1, 'days').getTime()),
+			lists[1].map((date) => date.add(1, 'months').getTime()),
+			lists[2].map((date) => date.set('hours', 5).getTime()),
+		];`,
+		undefined,
+		CHROME,
+	);
+	expect(stale).toBe(366); // (Date really is wrong)
+	const expected = [(date) => date.add(1, 'days'), (date) => date.add(1, 'months'), (date) => date.set('hour', 5)];
+	expect(results).toEqual(expected.map((change) => days.map((ms) => change(moment.tz(ms, HOME)).valueOf())));
 });

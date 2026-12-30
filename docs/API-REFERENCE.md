@@ -188,9 +188,10 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A year has four digits, or two next to the day and the month in a text without other words (`'Version 1.2.10'` is none, nor is
   `'5 January 09:05 24'`, with a time in between). An apostrophe marks it: `"Aug '24"` is August 2024, `"Eki '24"` October 2024, `'Aug 24'` is 24 August. A weekday can be in
   front (`'Fr 23.08.24'`), but one of a single letter, and one of two in front of slashes, only in the global language or in English:
-  `'v. 1.2.10'` and `'PO 3/4/24'` are invalid.
+  `'v. 1.2.10'`, `'# 1.2.10'` and `'PO 3/4/24'` are invalid.
 - Between three numbers there have to be the signs of a date: dashes, dots, slashes or spaces, and twice the same, unless a year of four digits
-  is behind them. `'10,20,30'`, `'1 3/16'` and `'8-16.00'` are invalid, `'23.8 2024'` is read. `'Version 2, June 1991'` has no day, and is invalid.
+  is behind them. `'10,20,30'`, `'1 3/16'` and `'8-16.00'` are invalid, `'23.8 2024'` is read. With other words in front of the date, spaces are no
+  such signs: `'Flat 1 5 2024'` is invalid. `'Version 2, June 1991'` has no day, and is invalid.
 - A time alone has minutes of two digits (`'2 PM'` and `'9:5'` are none). Behind a date, one digit is enough: `'2024-08-23 9:5'` is 09:05.
   But there has to be a number behind every colon, and none can have more than two digits: `'2024-08-23 10:'`, `'2024-08-23 10::30'` and
   `'2024-08-23 10:30:001'` are invalid. Only milliseconds have up to three behind a colon, as SQL Server writes them

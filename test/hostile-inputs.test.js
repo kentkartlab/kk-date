@@ -230,3 +230,130 @@ describe('texts full of names', () => {
 		expect(asked(`5 ${names.slice(0, -4)} 10:30`)).toBeGreaterThan(100); // (the counter works)
 	});
 });
+
+// "tháng 1" and "segunda-feira" are looked for at every place of a text. A text of 1 MB kept the process busy for 2.8 seconds, 5 with
+// strict. (Counted, as the time grows with the length only, and depends on the machine)
+describe('the names of several words are only looked for in texts that can be a date', () => {
+	const { startsWith } = String.prototype;
+	afterEach(() => {
+		String.prototype.startsWith = startsWith;
+	});
+
+	// how often a place of the text is compared with a name
+	const comparisonsFor = (text, options) => {
+		let count = 0;
+		errorOf(() => new kk_date('05 foo bbb', options)); // (the names of all languages, once)
+		String.prototype.startsWith = function (...args) {
+			count++;
+			return startsWith.apply(this, args);
+		};
+		errorOf(() => new kk_date(text, options));
+		String.prototype.startsWith = startsWith;
+		return count;
+	};
+
+	// ("th" starts dozens of these names in Vietnamese alone)
+	test.each([
+		['', (words) => `05 ${words} bbb`, undefined],
+		['strict: ', (words) => `${words}, 23 January 2024`, { strict: true }],
+	])('%s"th" from the beginning to the end', (_, textWith, options) => {
+		const short = comparisonsFor(textWith('th'.repeat(100)), options);
+		expect(short).toBeGreaterThan(1000); // (the counter works)
+		expect(comparisonsFor(textWith('th'.repeat(5000)), options)).toBeLessThan(short);
+	});
+});
+
+// The pattern of a long template takes 40 KB: a thousand of them, of somebody who can write templates, were 40 MB
+test('isValid() keeps the pattern of a template of up to 128 characters, and of no longer one', () => {
+	const Original = globalThis.RegExp;
+	const madeFor = (template, text) => {
+		let made = 0;
+		globalThis.RegExp = new Proxy(Original, {
+			construct(target, args) {
+				made++;
+				return new target(...args);
+			},
+		});
+		try {
+			expect(kk_date.isValid(text, template)).toBe(true);
+		} finally {
+			globalThis.RegExp = Original;
+		}
+		return made;
+	};
+	for (const [length, isKept] of [
+		[128, true],
+		[129, false],
+		[250, false],
+	]) {
+		const word = 'a'.repeat(length - '[] YYYY'.length);
+		const template = `[${word}] YYYY`;
+		expect(template).toHaveLength(length);
+		const first = madeFor(template, `${word} 2024`);
+		expect(first).toBeGreaterThan(0); // (the counter works)
+		expect([length, madeFor(template, `${word} 2025`)]).toEqual([length, isKept ? 0 : first]);
+	}
+});
+
+// A text of 130 characters took up to 50 ms until it was refused, and a request with a hundred of them half a second
+describe('a text with the name of a month that is no date is refused with little work', () => {
+	const read = (text) => errorOf(() => new kk_date(text).getTime());
+	// How often a regular expression is used (test(), match() and replace() call exec(), too)
+	const patternsOf = (text) => {
+		const exec = jest.spyOn(RegExp.prototype, 'exec');
+		try {
+			expect(read(text)).toBe('Error: Invalid Date');
+			return exec.mock.calls.length;
+		} finally {
+			exec.mockRestore();
+		}
+	};
+	const newCopy = () => {
+		let copy;
+		jest.isolateModules(() => {
+			copy = require('../index');
+		});
+		copy.config({ timezone: 'UTC' });
+		copy.prepare();
+		return copy;
+	};
+
+	test('the date is looked for once, and not again for every way to write a time behind it', () => {
+		read('5 agosto agosto 2024 9:15'); // (the names and patterns, once)
+		const without = patternsOf('23 agosto 2024 agosto');
+		const withTime = patternsOf('23 agosto 2024 agosto 10:30');
+		expect(without).toBeGreaterThan(200); // (the counter works)
+		expect(withTime).toBeLessThan(3 * without);
+	});
+
+	test('one that comes back is not looked at again', () => {
+		for (const text of ['23 agosto agosto 2024 10:30', '15 mai 2024 mai 10:30', 'lunes 23 de agosto de 2024 de 10:30']) {
+			read(text); // (the names and patterns, once)
+			const another = text.replace('2024', '2021');
+			const [first, ...again] = [1, 2, 3].map(() => patternsOf(another));
+			expect(first).toBeGreaterThan(1000);
+			expect([text, Math.min(...again) < first / 3]).toEqual([text, true]); // (what is kept has a limit, too)
+		}
+	});
+
+	test('no language is asked for its words when there are more numbers than a date has', () => {
+		for (const [unit, year] of [
+			['월', '년'],
+			['月', '年'],
+		]) {
+			const months = (count) => Array.from({ length: count }, (_, i) => `${i + 1}${unit}`).join(' ');
+			const asked = (text) => {
+				const copy = newCopy();
+				const intl = countIntlCalls();
+				try {
+					expect(() => new copy(text)).toThrow('Invalid Date');
+					return intl.count();
+				} finally {
+					intl.restore();
+				}
+			};
+			expect(asked(`${months(7)} 2024${year}`)).toBe(0);
+			expect(asked(`${months(2)} 2024${year}`)).toBeGreaterThan(50); // (the counter works)
+		}
+	});
+});

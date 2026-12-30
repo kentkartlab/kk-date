@@ -160,3 +160,23 @@ describe('which inputs it applies to', () => {
 		expect(() => new kk_date('2026-02-30 01:30', { strict: true, disambiguation: 'later' })).toThrow('Invalid Date');
 	});
 });
+
+// Santiago went from 23:59 on 7 September 2024 to 01:00. (With its timezone in the text, '2024-09-08[America/Santiago]', a date is its
+// first moment instead, whatever the option says)
+test('a date without a time is its midnight for the option disambiguation, also when there is none', () => {
+	kk_date.config({ timezone: 'America/Santiago' });
+	for (const [text, format] of [['2024-09-08'], ['08.09.2024'], ['8 September 2024'], ['2024-09-08', 'YYYY-MM-DD']]) {
+		for (const disambiguation of ['compatible', 'earlier', 'later']) {
+			const expected = Temporal.PlainDateTime.from('2024-09-08T00:00').toZonedDateTime('America/Santiago', { disambiguation });
+			expect([text, disambiguation, new kk_date(text, format, { disambiguation }).getTime()]).toEqual([
+				text,
+				disambiguation,
+				expected.epochMilliseconds,
+			]);
+		}
+		expect(new kk_date(text, format, { disambiguation: 'earlier' }).format('YYYY-MM-DD HH:mm')).toBe('2024-09-07 23:00');
+		expect(() => new kk_date(text, format, { disambiguation: 'reject' })).toThrow(
+			'Invalid Date: 2024-09-08 00:00:00 does not exist in America/Santiago',
+		);
+	}
+});

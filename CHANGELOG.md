@@ -47,11 +47,11 @@ text, check this list.**
 - **Three numbers need the signs of a date between them**: `'10,20,30'`, `'12*25*24'` and `'1 1 20%'` were dates, and so were `'1 3/16'`, `'8-16.00'`
   (opening hours) and `'10.10.10.10:53'` (an address with its port), which have two different ones. With a year of four digits behind them,
   dots, dashes, slashes and spaces can still be mixed (`'23.8 2024'`).
-- **One or two letters in front of a short date are no weekday of any language**: `'v. 1.2.10'`, `'§ 1.2.10'` and `'PO 3/4/24'` were dates. German
+- **One or two letters in front of a short date are no weekday of any language**: `'v. 1.2.10'`, `'# 1.2.10'` and `'PO 3/4/24'` were dates. German
   and other ones with dots are read (`'Fr 23.08.24'`), and those of the global language. Nor is a number with a comma in front of the month a day,
   when there is another word: `'Version 2, June 1991'` was 2 June.
 - **`'20 m2'` is an area**: it was 20 February, because that is `M2` in Rombo.
-- **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign: `'Tarih: 04.01.2024'` is read,
+- **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign, no space: `'Tarih: 04.01.2024'` is read,
   `'Version 1.2.10'` (was 1 February 2010), `'Ubuntu 10.04 2024'` (was 10 April), `'Due May 5'` and `'Since May 2024'` throw.
 - **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
   year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` and `'23.08.2024 2:30 (ÖS)'` in the morning. The same in the digits

@@ -34,8 +34,8 @@ const TIME_AT_MONTH_REGEX = /^[-/.]?\d{1,2}:\d/;
 // Date itself is the only one to write years with more than four digits: "Sat Sep 13 275760 00:00:00 GMT+0000 (…)"
 const DATE_OUTPUT_REGEX = /^[A-Z][a-z]{2}(?: [A-Z][a-z]{2} \d{2}|, \d{2} [A-Z][a-z]{2}) \d{5,6}(?: \d{2}:\d{2}:\d{2} GMT.*)?$/;
 // What can be between the name of a month and the number behind it: "Aug. 23", "Aug-23", "Aug '24"; in front of a year
-// also the "of" of the Romance languages, "marzo de 2024", "març del 2024"
-const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\s+(?:d[ei]|d[ae]l|de su)\s+\d{4}(?!\d))/i;
+// also the "of" of the Romance languages, "marzo de 2024", "març del 2024", "dec. de 2024"
+const MONTH_AND_NUMBER_REGEX = /^(?:[\s.,/'-]*\d|\.?\s+(?:d[ei]|d[ae]l|de su)\s+\d{4}(?!\d))/i;
 // Signs a date without a day or a year has nothing to do with: "May 5%", "#5 May"
 const OTHER_SIGN_REGEX = /[!-&*;-@]/;
 // "May 5-10", "Aug 23/24", "Mar, 10-12", "mar 14.30" (a Tuesday)
@@ -182,11 +182,16 @@ const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`) || i
 
 // Whether a word in front of a date with a part missing is a weekday. Of the shortest ones, only those of the global language and of English:
 // "v. 1.2.10" is a version, though V is Sunday in Hungarian, and "PO 3/4/24" an order, though Po is Monday in Czech (in languages that write
-// their dates with slashes, the names are longer). In Japanese and Korean, one character is a word
+// their dates with slashes, the names are longer). In Japanese and Korean, one character is a word; in Chinese a weekday is a number
 const isWeekdayOfPart = (word, hasSlashes) =>
-	word.length > (hasSlashes ? 2 : 1) || word.charCodeAt(0) >= 0x2e80 ? isDayNameInFront(word) : isOwnWeekday(word) || isOwnMinWeekday(word);
+	word.length > (hasSlashes ? 2 : 1) || word.charCodeAt(0) >= 0x2e80
+		? isDayNameInFront(word) || CHINESE_WEEKDAY_REGEX.test(word)
+		: isOwnWeekday(word) || isOwnMinWeekday(word);
+const CHINESE_WEEKDAY_REGEX = /^[日一二三四五六]$/;
 
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
+
+const HALF_DAY_WITH_PERIODS_REGEX = /(\d ?[ap])\. ?m\./gi;
 
 /**
  * Whether what is in front of a date is more than a weekday. That does not matter for a whole date
@@ -197,7 +202,7 @@ const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(n
  * @returns {boolean}
  */
 function hasOtherWords(front, hasSlashes = false) {
-	const plain = withoutComments(front);
+	const plain = withoutComments(front).replace(HALF_DAY_WITH_PERIODS_REGEX, '$1m'); // (else "a" and "m" would be words)
 	if (NUMBER_SIGN_REGEX.test(plain)) {
 		return true;
 	}
@@ -575,8 +580,12 @@ function missingInText(text, read) {
 	if (read.iso) {
 		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
 	}
-	if (hasOtherDigits(text) || (text.includes('-') && MINUS_AND_YEAR_REGEX.test(text))) {
-		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips. "Jan--1999"
+	if (hasOtherDigits(text)) {
+		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips
+	}
+	const minus = text.includes('-') ? MINUS_AND_YEAR_REGEX.exec(text) : null;
+	if (minus !== null && positions.includes(minus.index + minus[0].length - 4)) {
+		return 'date'; // "Jan--1999" (but "10:30 23.08.2024. -0500" is an offset)
 	}
 	const first = numbers[0];
 	if (months === 0 && count < 3) {

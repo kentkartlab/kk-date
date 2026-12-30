@@ -944,3 +944,35 @@ describe('the timezone behind the time of Intl', () => {
 		}
 	});
 });
+
+// The guide said that these texts are read, but in 27 of 62 languages they were not: other signs and spaces in the offset ("UTC−5", "GMT +3",
+// "UTC+5.30"), words in front of the time, names that are only asked for at last. (The most common languages are above)
+test('what Intl prints with the offset of a timezone is read in more languages than those', () => {
+	const instantOf = (text, options) => {
+		try {
+			return new kk_date(text, options).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const LANGUAGES = 'af be bs ca cy el fil fo he hu hy is ka lt lv mk ms sk sl sr sw ur zh zu'.split(' ');
+	const wrong = [];
+	for (const language of LANGUAGES) {
+		for (const timeZone of ['UTC', 'America/Bogota', 'Europe/Istanbul', 'Asia/Kolkata']) {
+			for (const dateStyle of ['full', 'long', 'medium']) {
+				const { format } = new Intl.DateTimeFormat(language, { dateStyle, timeStyle: 'long', timeZone, calendar: 'gregory' });
+				for (let month = 0; month < 12; month++) {
+					const instant = Date.UTC(2025, month, 1 + ((month * 5) % 28), month % 2 === 0 ? 2 : 21, 5, 9);
+					const text = format(instant);
+					for (const strict of [false, true]) {
+						const result = instantOf(text, { strict, timezone: 'Asia/Tokyo' });
+						if (result !== new Date(instant).toISOString()) {
+							wrong.push(`${language}, strict ${strict}: ${text}: ${result}`);
+						}
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+});

@@ -539,3 +539,28 @@ describe('where the timer of the cleaner cannot be used', () => {
 		expect([nopeRedis.getItem('short 2999'), nopeRedis.getItem('long 0'), nopeRedis.getItem('new')]).toEqual([null, 0, 1]);
 	});
 });
+
+// The time of the last use of an entry was kept in a second map: a text that was found was stored there again, and a new one stored twice
+test('the cache of parsed texts stores an entry once, and an answer stores nothing', () => {
+	let nopeRedis;
+	jest.isolateModules(() => {
+		nopeRedis = require('../nope-redis');
+	});
+	nopeRedis.SERVICE_START();
+	try {
+		const stored = jest.spyOn(Map.prototype, 'set');
+		const clock = jest.spyOn(Date, 'now');
+		const usedBy = (run) => {
+			const before = [stored.mock.calls.length, clock.mock.calls.length];
+			const value = run();
+			return { value, stored: stored.mock.calls.length - before[0], clock: clock.mock.calls.length - before[1] };
+		};
+		expect(usedBy(() => nopeRedis.setItemSync('2024-08-23 10:30', 5))).toEqual({ value: true, stored: 1, clock: 1 });
+		for (let i = 0; i < 3; i++) {
+			expect(usedBy(() => nopeRedis.getItem('2024-08-23 10:30'))).toEqual({ value: 5, stored: 0, clock: 1 });
+		}
+		expect(usedBy(() => nopeRedis.getItem('another text'))).toEqual({ value: null, stored: 0, clock: 0 });
+	} finally {
+		nopeRedis.SERVICE_KILL_SYNC();
+	}
+});

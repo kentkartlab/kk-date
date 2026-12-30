@@ -1,4 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { iso6391_languages, other_languages } = require('../constants');
@@ -387,4 +390,27 @@ describe('the preparation in the background', () => {
 	])('%s: the delays of the timers', (_, process, expected) => {
 		expect(delaysWith(process)).toEqual(expected);
 	});
+});
+
+// (the name of a function is what a profile and the trace of an error show)
+test('the functions of kk_date that have a name have the one they are called by', () => {
+	const names = ['caching', 'caching_status', 'checkTimezone', 'config', 'duration', 'getAvailableTimezones', 'isValid', 'prepare'];
+	expect(names.map((name) => kk_date[name].name)).toEqual(names);
+});
+
+// Tools for older browsers make functions of a class, which are only strict where the file says so. In others, an assignment to a frozen
+// object is ignored
+test('the methods of the class are strict without the class: a frozen date does not keep its settings without a word', () => {
+	const file = path.join(__dirname, '..', 'src', 'kk-date.js');
+	const methods = ['tz', 'config'].map((name) => `${name}: function ${kk_date.prototype[name].toString()}`);
+	const code = `${fs.readFileSync(file, 'utf8')}\nmodule.exports.asFunctions = { ${methods.join(', ')} };`;
+	const module = { exports: {} };
+	const run = vm.runInThisContext(`(function (exports, require, module) {${code}\n})`, { filename: file });
+	run(module.exports, (id) => require(path.resolve(path.dirname(file), id)), module);
+	const { tz, config } = module.exports.asFunctions;
+	expect(tz.call(new kk_date(0), 'Asia/Tokyo').format('HH:mm')).toBe('09:00'); // (they work)
+	const frozen = Object.freeze(new kk_date(0));
+	for (const change of [() => tz.call(frozen, 'Asia/Tokyo'), () => config.call(frozen, { locale: 'tr' })]) {
+		expect(change).toThrow(/^Cannot assign to read only property 'temp_config'/);
+	}
 });

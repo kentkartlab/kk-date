@@ -309,3 +309,17 @@ describe('the arguments of the constructor', () => {
 		}
 	});
 });
+
+// Only another way to write the same letters is noticed ("timeZone"). A name with a letter missing can be anything: it is ignored, as the
+// changelog says
+test('a setting with a letter missing is ignored like every other name', () => {
+	kk_date.config({ timezone: 'UTC', weekStartDay: 0 });
+	expect(new kk_date('2024-08-23 14:00', { timezon: 'Asia/Tokyo' }).getTime()).toBe(Date.UTC(2024, 7, 23, 14));
+	expect(errorOf(() => kk_date.config({ timezon: 'Asia/Tokyo', weekstart: 1, local: 'tr' }))).toBe('no error');
+	expect(kk_date.getTimezone()).toBe('UTC');
+	// 25 August 2024 was a Sunday, the first day of its week
+	expect(new kk_date('2024-08-25').startOf('weeks').format('dddd, YYYY-MM-DD')).toBe('Sunday, 2024-08-25');
+	const before = kk_date.caching_status();
+	expect(errorOf(() => kk_date.caching({ statu: true, defaultTt: 60 }))).toBe('no error');
+	expect(kk_date.caching_status()).toEqual(before);
+});

@@ -1,4 +1,5 @@
 const { describe, test, expect, afterEach } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { timezone_cache } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
@@ -374,4 +375,61 @@ describe('how isDST() finds out', () => {
 			expect(runInZone('UTC', body)).toEqual(expected);
 		}
 	});
+});
+
+// isDST() looks for a lower offset on the first days of January and July around a date. That it is July and no later month shows in Iqaluit alone:
+// the IANA database has no clock there (the offset 0) before August 1942, and from then on the daylight time of the war (rule NT_YK).
+test('the half years isDST() compares begin in January and July', () => {
+	const noon = (day) => new Date(`${day}T12:00:00Z`);
+	for (const day of ['1942-06-15', '1942-07-01', '1942-07-15', '1942-07-31']) {
+		const date = moment.tz(noon(day), 'America/Iqaluit');
+		expect([day, date.utcOffset(), date.isDST()]).toEqual([day, 0, false]);
+		expect([day, kk_date.isDST('America/Iqaluit', noon(day))]).toEqual([day, false]);
+	}
+	expect(kk_date.getTimezoneInfo('America/Iqaluit', noon('1942-08-15'))).toMatchObject({
+		isDST: true,
+		offset: -4 * 3600000,
+		standardOffset: -5 * 3600000,
+	});
+});
+
+// From December to February the clocks went back by another hour, and the law called this the exception: the IANA database has its flag there
+test('the winter of 1946/47 in Prague and Bratislava was no daylight saving time, but the summers were', () => {
+	for (const timezone of ['Europe/Prague', 'Europe/Bratislava']) {
+		for (const [day, isDST, hours] of [
+			['1946-07-15', true, 2],
+			['1946-11-15', false, 1],
+			['1946-12-15', false, 0],
+			['1947-02-15', false, 0],
+			['1947-03-15', false, 1],
+			['1947-07-15', true, 2],
+			['1947-12-15', false, 1],
+		]) {
+			const instant = Date.parse(`${day}T12:00:00Z`);
+			const { isDST: ofInfo, offset } = new kk_date(instant).getTimezoneInfo(timezone);
+			expect([timezone, day, new kk_date(instant).isDST(timezone), ofInfo, offset / 3600000]).toEqual([timezone, day, isDST, isDST, hours]);
+			expect([timezone, day, moment.tz(instant, timezone).utcOffset() / 60]).toEqual([timezone, day, hours]);
+		}
+	}
+});
+
+// Samoa moved across the date line in the middle of its daylight time: the clock went from 23:59 on 29 December 2011 to 00:00 on the 31st. (Noon
+// in UTC on the 31st, the date of the row "2011-12-31" in daylight-saving-time.test.js, is already the year 2012 there, for which it was right)
+test('the standard time of Samoa on the last day of 2011 is the one it has had since', () => {
+	const offset = (text) => moment.tz(text, 'Pacific/Apia').utcOffset() * 60000;
+	const [before, since] = [offset('2011-07-01'), offset('2012-07-01')];
+	expect([before, since]).toEqual([-11 * HOUR, 13 * HOUR]);
+	const actual = [];
+	const expected = [];
+	for (const [text, standard] of [
+		['2011-12-29 23:59', before],
+		['2011-12-31 00:00', since],
+		['2011-12-31 23:59', since],
+		['2012-01-01 00:00', since],
+	]) {
+		const info = kk_date.getTimezoneInfo('Pacific/Apia', moment.tz(text, 'Pacific/Apia').toDate());
+		actual.push([text, info.isDST, info.offset, info.standardOffset, info.daylightOffset]);
+		expected.push([text, true, offset(text), standard, standard + HOUR]);
+	}
+	expect(actual).toEqual(expected);
 });

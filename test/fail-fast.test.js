@@ -369,3 +369,31 @@ describe('the message of a wrong argument', () => {
 		expect(() => date.add('x'.repeat(100), 'days')).toThrow(new Error(`Invalid amount for add: ${'x'.repeat(100)} (string)`));
 	});
 });
+
+// (only the lengths are compared: a message of millions of characters would be too much for the report of a failed test, too)
+test('the message of a wrong argument is short, however long the argument is', () => {
+	const date = new kk_date('2024-01-15');
+	const lengthOf = (run) => {
+		try {
+			run();
+		} catch ({ message }) {
+			return message.length;
+		}
+		return 'no error';
+	};
+	const calls = {
+		'an amount of add()': (text) => date.add(text, 'days'),
+		'a unit of add()': (text) => date.add(1, text),
+		'a unit of startOf()': (text) => date.startOf(text),
+		'a unit of get()': (text) => date.get(text),
+		'an amount of duration()': (text) => kk_date.duration(text, 'days'),
+		'a unit of duration()': (text) => kk_date.duration(1, text),
+	};
+	for (const [name, call] of Object.entries(calls)) {
+		const whole = lengthOf(() => call('x'.repeat(100)));
+		expect([name, whole > 100 && whole < 300]).toEqual([name, true]);
+		// one character more is an ellipsis, and so is a million
+		const cut = [101, 5000, 1000000].map((length) => lengthOf(() => call('x'.repeat(length))));
+		expect([name, ...cut]).toEqual([name, whole + 1, whole + 1, whole + 1]);
+	}
+});

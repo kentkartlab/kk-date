@@ -518,3 +518,24 @@ test('signs in front of a date and behind it give the same date or "Invalid Date
 	expect(problems).toEqual([]);
 	expect([count, same > count / 4]).toEqual([14 * 14 * SIGNS.length * 2, true]);
 });
+
+// They look like numbers, and were skipped like a word: "August ②, 2024" was 1 August
+test('a sign that is no digit is no day behind the name of a month, and none of the numbers of a date', () => {
+	const signs = ['②', '㉓', '½', '²³', '❷', 'Ⅷ', '㈡'];
+	expect(signs.filter((sign) => /\p{Nd}/u.test(sign))).toEqual([]);
+	const texts = signs.flatMap((sign) => [
+		`August ${sign}, 2024`,
+		`August ${sign} 2024`,
+		`Friday, August ${sign}, 2024`,
+		`2024 August ${sign}`,
+		`23 August ${sign}`,
+		`2024-08-${sign}`,
+		`${sign}.08.2024`,
+		`${sign}/08/2024`,
+		`5${sign} August 2024`,
+	]);
+	for (const strict of [false, true]) {
+		expect(texts.map((text) => [text, read(text, { strict })])).toEqual(texts.map((text) => [text, 'Invalid Date']));
+	}
+	expect(read('August 23, 2024')).toBe('2024-08-23 00:00');
+});

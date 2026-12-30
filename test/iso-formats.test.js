@@ -912,3 +912,52 @@ describe('a comma behind a numeric date', () => {
 		}
 	});
 });
+
+// Date stops at a NUL character: the text is 10:30 in the timezone of the system for it, and its "Z" is gone
+test('a NUL character in front of the Z of a UTC text does not hide it', () => {
+	const texts = [
+		'2024-08-23T10:30:00\0Z',
+		'2024-08-23T10:30\0Z',
+		'2024-08-23T10:30:00.123\0 Z',
+		'2024-08-23T10:30:00Z\0Z',
+		'2024-08-23T10:30:00+03:00\0 Z',
+	];
+	expect(texts.filter((text) => Number.isNaN(new Date(text).getTime()))).toEqual([]);
+	for (const strict of [false, true]) {
+		expect(texts.map((text) => read(text, { strict }))).toEqual(texts.map(() => 'Invalid Date'));
+	}
+	expect(read('2024-08-23T10:30:00Z\0')).toBe('2024-08-23T10:30:00.000Z');
+});
+
+// "2024-02-30T10:30:00 UTC" was 1 March, although the same with an offset or without a space is invalid. (Only "2024-02-30T10:30:00Z" rolls over,
+// as in Date)
+test('a day that does not exist is none in ISO 8601 with a space in front of the timezone', () => {
+	const ZONES = { UTC: 0, GMT: 0, Z: 0, EST: -5, PDT: -7, '+03:00': 3, '(UTC)': 0 };
+	const readInUtc = (text, strict) => {
+		try {
+			return new kk_date(text, { strict }).toISOString();
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const wrong = [];
+	const counts = { real: 0, none: 0 };
+	for (const [year, month] of [2023, 2024, 2100].flatMap((y) => Array.from({ length: 12 }, (_, m) => [y, m]))) {
+		const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+		for (const day of [1, 28, 29, 30, 31]) {
+			for (const [zone, hours] of Object.entries(ZONES)) {
+				for (const time of ['10:30', '10:30:00']) {
+					const text = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}T${time} ${zone}`;
+					const expected = day > days ? 'Invalid Date' : new Date(Date.UTC(year, month, day, 10 - hours, 30)).toISOString();
+					counts[day > days ? 'none' : 'real']++;
+					if (readInUtc(text, false) !== expected || readInUtc(text, true) !== expected) {
+						wrong.push([text, readInUtc(text, false), expected]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	// (five months without a 31st and one without a 30th in each year, and two years without 29 February; 14 texts for each of the 180 days)
+	expect(counts).toEqual({ real: 160 * 14, none: 20 * 14 });
+});
