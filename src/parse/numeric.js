@@ -1,6 +1,5 @@
 // Numeric inputs: times, ISO strings, dates with separators, timestamps.
 
-const { exactProduct } = require('../core/numbers');
 const { num2, num4, cc2, cc4 } = require('../core/digits');
 const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
@@ -350,14 +349,20 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 /**
  * Milliseconds of a numeric input. A number whose integer part has up to 10 characters, sign included
  * (-999999999 to 9999999999), is Unix seconds (1700000000.5 is 1700000000500 ms), any other
- * milliseconds. What is behind the milliseconds is cut off, as in a text: 23:59:59.999999 is not the next day.
+ * milliseconds. What is behind the milliseconds is cut off, as in a text: 23:59:59.9999995 is not the next day.
  *
  * @param {number} value - a finite number
  * @returns {number}
  */
 function timestampToMs(value) {
 	const whole = Math.trunc(value);
-	return whole < 1e10 && whole > -1e9 ? Math.floor(exactProduct(value, 1000)) : value;
+	if (whole >= 1e10 || whole <= -1e9) {
+		return value;
+	}
+	// The product can be on the wrong side of a whole number (1073748534.758 * 1000 is a little less than 1073748534758). So the seconds of
+	// the nearest millisecond are compared with the value: they are the same number when it was written with three digits
+	const nearest = Math.round(value * 1000);
+	return nearest / 1000 > value ? nearest - 1 : nearest;
 }
 
 /**

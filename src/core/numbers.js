@@ -49,9 +49,9 @@ function absRound(number) {
 function exactProduct(amount, factor) {
 	const product = amount * factor;
 	const nearest = Math.round(product);
-	// (The amount and the product are rounded to 53 binary digits each, and an amount can be a sum of rounded ones: ten hours as a hundred times
-	// 0.1 are 9.99999999999998. Half a microsecond is left out for that, less than the last digit of what programs give as seconds)
-	return Math.abs(product - nearest) <= Math.max(Math.abs(product) * 2 ** -52, 5e-4) ? nearest : product;
+	// (The amount can be a sum of rounded ones: ten hours as a hundred times 0.1 are 9.99999999999998. And next to dates of today, Date itself has
+	// steps of a quarter of a microsecond: what is closer to a whole millisecond than half of that has always been one there)
+	return Math.abs(product - nearest) <= Math.max(Math.abs(product) * 2 ** -52, 2 ** -13) ? nearest : product;
 }
 
 /**

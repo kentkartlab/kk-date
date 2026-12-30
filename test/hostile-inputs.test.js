@@ -168,9 +168,9 @@ describe('remarks that look like the id of a timezone', () => {
 		const [results, count] = asked([`2024-08-23 10:30 ${remarks.join(' ')}`]);
 		expect(results).toEqual(['Error: Invalid Date']);
 		expect(count).toBeLessThan(10);
-		// (as many as a date can have)
-		const [[some], few] = asked([`2024-08-23 10:30 ${remarks.slice(0, 8).join(' ')}`]);
-		expect(some).toBe('2024-08-23T10:30:00.000Z');
+		// (as many as a date can have, and one more)
+		const [[some, more], few] = asked([8, 9].map((length) => `2024-08-23 10:30 ${remarks.slice(0, length).join(' ')}`));
+		expect([some, more]).toEqual(['2024-08-23T10:30:00.000Z', 'Error: Invalid Date']);
 		expect(few).toBeGreaterThanOrEqual(8); // (the counter works)
 	});
 

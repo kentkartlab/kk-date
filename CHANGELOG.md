@@ -229,8 +229,9 @@ text, check this list.**
 - `15 January GMT` is an instant; the timezone was ignored.
 - A `Temporal.PlainMonthDay` of another calendar than that of ISO 8601 was a day in 1972. It names no date, and throws.
 - The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
-- **Seconds with microseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was the
-  next day. The digits behind the milliseconds are cut off now, as in a text.
+- **Seconds with more digits than milliseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was
+  the next day, and next to a clock change it had the offset of the hour behind it. What is behind the milliseconds is cut off now, however many
+  digits there are (`1724457599.9999995`): a number is the same instant as a text with the same digits.
 - A text with more than nine digits of a second that start with zeros was up to a second off (`'2024-08-23 10:30:15.012345678901 UTC'`).
 - `diff()` in months, quarters and years was one short when the later date was a day with two midnights (the Azores, Cuba) or in the hour that
   occurs twice: from 25 January to 25 October 2026 it is 9 months.
