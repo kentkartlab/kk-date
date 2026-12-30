@@ -180,6 +180,7 @@ function isDayName(word) {
 
 const isDayNameInFront = (word) => isDayName(word) || isDayName(`${word}.`) || isOwnMinWeekday(word);
 
+const CHINESE_WEEKDAY_REGEX = /^[日一二三四五六]$/;
 // Whether a word in front of a date with a part missing is a weekday. Of the shortest ones, only those of the global language and of English:
 // "v. 1.2.10" is a version, though V is Sunday in Hungarian, and "PO 3/4/24" an order, though Po is Monday in Czech (in languages that write
 // their dates with slashes, the names are longer). In Japanese and Korean, one character is a word; in Chinese a weekday is a number
@@ -187,7 +188,6 @@ const isWeekdayOfPart = (word, hasSlashes) =>
 	word.length > (hasSlashes ? 2 : 1) || word.charCodeAt(0) >= 0x2e80
 		? isDayNameInFront(word) || CHINESE_WEEKDAY_REGEX.test(word)
 		: isOwnWeekday(word) || isOwnMinWeekday(word);
-const CHINESE_WEEKDAY_REGEX = /^[日一二三四五六]$/;
 
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
 
@@ -429,9 +429,9 @@ const TIME_IN_COMMENT_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d(?!\d)/;
 const YEAR_IN_COMMENT_REGEX = /(?:^|\D)\d{4}(?!\d)|['\u2018\u2019]\d\d(?!\d)/;
 // "Friday, ": one word that is no abbreviation (.NET writes "Utc")
 const ORDINARY_WORD_REGEX = /^(?![Uu]tc|[Gg]mt)[A-Z]?[a-z]+\W*$/;
-// "(PM)" behind a time, and the same in Chinese, Japanese and Korean
 // (no name of a part of the day is longer)
 const SHORT_COMMENT_REGEX = /\(([^()]{1,24})(?:\)|$)/g;
+// "(PM)" behind a time, and the same in Chinese, Japanese and Korean
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\u5348[\u524d\u5f8c]|\uc624[\uc804\ud6c4])\s*(?:\)|$)/i;
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".

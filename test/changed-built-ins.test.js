@@ -117,7 +117,7 @@ describe('subclasses with a constructor of their own', () => {
 });
 
 describe('a sandbox', () => {
-	// The Date of a Compartment of SES that got no clock. (Firefox and Safari are known by these properties)
+	// Date and Math of a Compartment of SES that got neither a clock nor random numbers. (Firefox and Safari are known by these properties)
 	test.each([
 		['Node.js', ''],
 		['Firefox', 'globalThis.InternalError = class InternalError extends Error {};'],
@@ -127,11 +127,12 @@ describe('a sandbox', () => {
 				construct: (target, args, self) => Object.defineProperty(Reflect.construct(target, args, self), 'line', { value: 1 }),
 			});`,
 		],
-	])('without a clock, everything works that does not need the present time (%s)', (_, engine) => {
+	])('without a clock and random numbers, everything works that does not need the present time (%s)', (_, engine) => {
 		const NO_CLOCK = `
 			const RealDate = Date;
 			const none = () => { throw new TypeError('secure mode Calling %SharedDate%.now() throws'); };
 			Date.now = none;
+			Math.random = () => { throw new TypeError('secure mode %SharedMath%.random() throws'); };
 			globalThis.Date = new Proxy(RealDate, { construct: (target, args, self) => (args.length === 0 ? none() : Reflect.construct(target, args, self)) });`;
 		const result = runInZone(
 			'Europe/Istanbul',

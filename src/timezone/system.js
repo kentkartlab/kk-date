@@ -342,7 +342,15 @@ function areFieldsKeptInChrome() {
 // when it is set to another instant (up to 2026), and it can still know the fields of an instant that was asked for a while ago. So the Dates are set
 // to another millisecond of the same minute each time.
 const MOVES = 59999;
-let move = Math.floor(Math.random() * MOVES);
+let move = IS_FIREFOX || IS_SAFARI ? firstMove() : 0;
+// (another one for each copy of kk-date on a page, which would ask for the same instants. A Compartment of SES has no random numbers)
+function firstMove() {
+	try {
+		return Math.floor(Math.random() * MOVES);
+	} catch {
+		return 0;
+	}
+}
 function areFieldsKeptWhenMoved() {
 	move = (move % MOVES) + 1;
 	first.setTime(instants[0] + move);
