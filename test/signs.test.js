@@ -592,3 +592,20 @@ test('the names of the parts of the day in Korean and Tamil are known without In
 	}
 	expect(replaced).toBeGreaterThan(20); // (the engine was another one)
 });
+
+// The hour of a computer next to the word of a person. 5.2.0 skipped the word, and read the first one
+test('the hour 0 in the morning is midnight, and in the afternoon none', () => {
+	const midnight = [
+		'AM 00:30 2024-08-23',
+		'오전 00:30 2024-08-23',
+		'2024-08-23 오전 00:30',
+		'2024-08-23 上午 0:30',
+		'2024年8月23日 上午00:30',
+		'2024-08-23 00:30 AM',
+	];
+	expect(midnight.map((text) => [text, read(text)])).toEqual(midnight.map((text) => [text, '2024-08-23 00:30']));
+	const invalid = ['PM 00:30 2024-08-23', '오후 00:30 2024-08-23', '2024-08-23 下午 0:30'];
+	expect(invalid.map((text) => [text, read(text)])).toEqual(invalid.map((text) => [text, INVALID]));
+	// (Japanese counts from 0)
+	expect([read('午前 0:30 2024-08-23'), read('2024-08-23 午後0:30')]).toEqual(['2024-08-23 00:30', '2024-08-23 12:30']);
+});

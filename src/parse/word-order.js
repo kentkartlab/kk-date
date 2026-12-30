@@ -247,6 +247,13 @@ function hoursOfPeriod(words, language) {
  */
 const periodNamed = (words, isCommonOnly) => findPeriod(plainText(words), languageOfParse(), (text, name) => text === name, isCommonOnly);
 
+/**
+ * @param {Map<number, number>} hours - of a part of the day
+ * @param {number} hour - the one next to it
+ * @returns {number|undefined} the hour of 24. "오전 00:30" is midnight as well, but "PM 0:30" could be that or noon
+ */
+const hourWith = (hours, hour) => hours.get(hour) ?? (hour === 0 && hours.get(12) === 0 ? 0 : undefined);
+
 // "2024. 8. 23. 오후 2:30:05", as toLocaleString() writes it, and "오후 2:30"
 const PERIOD_AND_TIME_REGEX = /^((?:\d[\d./ -]*\d\.?,? ?)?)([^\d\s:,][^\d:]*?) ?(\d{1,2})(:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
 
@@ -267,7 +274,8 @@ function withoutPeriod(text) {
 	if (!isClear) {
 		return null;
 	}
-	const found = periodNamed(words)?.value.get(+hour);
+	const hours = periodNamed(words)?.value;
+	const found = hours && hourWith(hours, +hour);
 	return found === undefined ? null : `${date}${String(found).padStart(2, '0')}${rest}`;
 }
 
@@ -290,7 +298,7 @@ function hourOfPeriod(words, hour, isOneOf24) {
 	if (last.hours === undefined || (isOneOf24 && /(?:^|\s)am\s*$/.test(words))) {
 		return hour;
 	}
-	const found = last.hours.get(isOneOf24 ? hour % 12 || 12 : hour) ?? -1;
+	const found = hourWith(last.hours, isOneOf24 ? hour % 12 || 12 : hour) ?? -1;
 	return isOneOf24 && found !== hour ? -1 : found;
 }
 
@@ -493,7 +501,7 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 function timeOf(found) {
 	const [, hour, , minute, second = 0] = found[TIME];
 	const period = found[DAY_PERIOD];
-	return [period === undefined ? +hour : (period.value.get(+hour) ?? -1), +minute, +second];
+	return [period === undefined ? +hour : (hourWith(period.value, +hour) ?? -1), +minute, +second];
 }
 
 const HYPHEN_AT_END_REGEX = /[-\u2013]$/;
