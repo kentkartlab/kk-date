@@ -197,6 +197,13 @@ describe('three numbers', () => {
 	});
 });
 
+// (the callers have looked for the month before)
+test('a word behind something that is no month is no weekday', () => {
+	const { isDayNameBehind } = require('../src/parse/text-date');
+	expect(['Mar', 'Mar.', 'Sa'].map((word) => isDayNameBehind(word, 'Xyz'))).toEqual([false, false, false]);
+	expect(['Mar', 'Mar.', 'Mon', 'Friday'].map((word) => isDayNameBehind(word, 'May'))).toEqual([false, false, true, true]);
+});
+
 describe('words that name nothing', () => {
 	const { languagesOfMonths, canBeWeekday } = require('../src/locale/names');
 
@@ -258,6 +265,31 @@ describe('an engine whose Intl lacks something', () => {
 		changeParts((parts) => parts.filter(({ type }) => type !== 'timeZoneName'));
 		const { timezonesNamed } = load('../src/timezone/names');
 		expect(timezonesNamed('en', 'nepal time', 'UTC')).toBeUndefined();
+	});
+
+	// ("(IST Indian)" is the name of Kolkata in the dates of Chuvash)
+	test('the short name of a timezone: an abbreviation in Chuvash says nothing about it, so the text is none', () => {
+		changeParts((parts) => parts.filter(({ type }) => type !== 'timeZoneName'));
+		const own = load('../index');
+		const readIn = (text) => {
+			try {
+				return new own(text, { timezone: 'Asia/Calcutta' }).toISOString();
+			} catch (error) {
+				return error.message;
+			}
+		};
+		expect([readIn('2024, утӑ, 18, 17:15:16'), readIn('2024, утӑ, 18, 17:15:16 (IST Indian)')]).toEqual(['2024-07-18T11:45:16.000Z', INVALID]);
+	});
+
+	test('the lists of decimal numbers: an ordinary one takes their place', () => {
+		const { Float64Array: FloatList } = globalThis;
+		delete globalThis.Float64Array;
+		try {
+			expect(load('../src/core/numbers').DecimalList).toBe(Array);
+		} finally {
+			globalThis.Float64Array = FloatList;
+		}
+		expect(load('../src/core/numbers').DecimalList).toBe(FloatList);
 	});
 
 	describe('a style of the names of timezones', () => {
@@ -325,6 +357,23 @@ describe('from the first century to an hour that occurs twice', () => {
 		kk_date.config({ timezone: name });
 		expect(rows.map(([text, years]) => new kk_date(text).set('years', 50).add(years, 'years').getTime())).toEqual(expected);
 	});
+
+	test('and to an ordinary day, which has another offset', () => {
+		for (const name of [SYSTEM_TIMEZONE, 'America/St_Johns', 'Asia/Kolkata']) {
+			kk_date.config({ timezone: name });
+			const date = new kk_date('2001-06-15 12:00').set('years', 50).add(1950, 'years');
+			expect([name, date.getTime()]).toEqual([name, moment.tz('2000-06-15 12:00', name).valueOf()]);
+		}
+	});
+});
+
+// (one month later than the first of them, no Date can be)
+test('months next to the end of the range of Date, in the timezone of the system and in others', () => {
+	for (const timezone of [SYSTEM_TIMEZONE, 'UTC', 'Asia/Tokyo']) {
+		kk_date.config({ timezone });
+		const [from, until] = ['+275760-08-20', '+275760-09-12'].map((day) => new kk_date(`${day}T12:00:00Z`));
+		expect([timezone, from.diff(until, 'months'), from.diff(until, 'months', true)]).toEqual([timezone, 0, expect.closeTo(23 / 31, 10)]);
+	}
 });
 
 // (a Compartment of SES in Safari)
