@@ -1,5 +1,6 @@
 // Notations that only differ in a detail from one kk-date reads.
 
+const { SLASH } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
 const { isRealDate } = require('../calendar/fields');
 const { MERIDIEM_SRC } = require('./numeric');
@@ -78,7 +79,9 @@ const ID_IN_FRONT_REGEX = /^\[?(Etc\/GMT(?:0|\+(?:\d|1[0-2])|-(?:\d|1[0-4]))|GMT
  * @returns {string} without the id when there is no time, as a date is the same in every timezone; the same text when it has none in front
  */
 function withIdBehind(text) {
-	const id = ID_IN_FRONT_REGEX.exec(text);
+	// (each of them has a slash or a number behind three letters, and a bracket can be in front)
+	const canBeId = [3, 4].some((at) => text.charCodeAt(at) === SLASH || isDigitCode(text.charCodeAt(at)));
+	const id = canBeId ? ID_IN_FRONT_REGEX.exec(text) : null;
 	if (id === null) {
 		return text;
 	}

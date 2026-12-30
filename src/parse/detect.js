@@ -7,7 +7,7 @@
 // At last, a text can be a date in the order and with the words of another language (word-order.js).
 
 const { cc2, cc4, isDigitCode } = require('../core/digits');
-const { OPENING, CLOSING, DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
+const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { withPlainSigns } = require('../core/signs');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
@@ -70,30 +70,6 @@ const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
-// A date with a time and an offset has at most ten numbers. With more than 15 outside of parentheses, a text is refused before all languages
-// are asked, which took up to 50 ms for some
-const MAX_NUMBERS = 15;
-
-function hasManyNumbers(text) {
-	let count = 0;
-	let isInNumber = false;
-	let depth = 0;
-	for (let i = 0; i < text.length && count <= MAX_NUMBERS; i++) {
-		const code = text.charCodeAt(i);
-		if (code === OPENING) {
-			depth++;
-		} else if (code === CLOSING && depth > 0) {
-			depth--;
-		}
-		const isDigit = depth === 0 && isDigitCode(code);
-		if (isDigit && !isInNumber) {
-			count++;
-		}
-		isInNumber = isDigit;
-	}
-	return count > MAX_NUMBERS;
-}
-
 /**
  * Texts tryParseTextDate declined. One with the shape of a text template names a month kk-date does
  * not know: it is invalid, except after a weekday name and before a zero-padded day, which 5.0
@@ -106,10 +82,6 @@ function hasManyNumbers(text) {
  * @returns {boolean} always true (kk.date is always assigned, possibly an Invalid Date)
  */
 function parseOtherText(kk, date, hasSpace) {
-	if (date.length > 2 * MAX_NUMBERS && hasManyNumbers(date)) {
-		kk.date = new Date(Number.NaN);
-		return true;
-	}
 	const text = composed(date);
 	if (text !== date) {
 		return parseStringInput(kk, text);
@@ -244,7 +216,6 @@ const MAX_TEXT_DATE_TIME_LENGTH = 128;
 const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
-const TIME_IN_FRONT_REGEX = /^\d{1,2}:\d/;
 // The typographic apostrophes of "Aug ’24" and "Aug ‘24"
 const APOSTROPHE_REGEX = /[’‘](?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
@@ -291,7 +262,7 @@ function parseLooseText(kk, text) {
 		kk.date = new Date(Number.NaN);
 		return;
 	}
-	const named = source.replace(APOSTROPHE_REGEX, "'");
+	const named = source.includes('’') || source.includes('‘') ? source.replace(APOSTROPHE_REGEX, "'") : source;
 	const first = readDateText(named, monthOfWord);
 	const hasTime = text.indexOf(':') !== -1;
 	const isOneName = first === null && !hasTime && ONE_NAME_REGEX.test(text);
@@ -410,7 +381,8 @@ function readLooseText(text, source, first) {
 		read.month = monthUnlikeEnglish(named, named.slice(read.monthStart, read.monthStart + 3)) || read.month;
 	}
 	const front = named.slice(0, read.start);
-	if (front !== '' && read.hour <= 12 && TIME_IN_FRONT_REGEX.test(named.slice(read.start, read.start + 4))) {
+	const isTimeNext = named.charCodeAt(read.start + 1) === COLON || named.charCodeAt(read.start + 2) === COLON;
+	if (front !== '' && isTimeNext && read.hour <= 12) {
 		// "PM 2:30 23 August 2024", "오후 2:30 2024-08-23" (readDateText() only knows AM and PM behind the time)
 		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour);
 		if (read.hour === -1) {

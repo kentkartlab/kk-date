@@ -2,7 +2,7 @@
 // takes every word that starts like an English month for it, skips words and signs, and fills in whatever is missing.
 
 const { isDigitCode } = require('../core/digits');
-const { SPACE, OPENING, CLOSING, SLASH, DASH, UPPER_A } = require('../core/characters');
+const { SPACE, OPENING, CLOSING, SLASH, DASH, DOT, UPPER_A } = require('../core/characters');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
 const { TIME_WORDS, isValidDayName, isOwnMinWeekday, isOwnWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
@@ -229,6 +229,26 @@ const TIME_BETWEEN_REGEX = /\s\d{1,2}:.*/;
 function areDateSigns(first, second, hasYearBehind) {
 	const areSigns = DATE_SIGNS_REGEX.test(first) && DATE_SIGNS_REGEX.test(second);
 	return areSigns && (hasYearBehind || first.trim() === second.trim().replace("'", ''));
+}
+
+/**
+ * areDateSigns() for a text readDateText() has read.
+ *
+ * @param {string} text
+ * @param {DateText} read - with three numbers and no month
+ * @returns {boolean}
+ */
+function haveDateSigns(text, { positions, lengths }) {
+	const from = positions[0] + lengths[0];
+	const next = positions[1] + lengths[1];
+	const code = text.charCodeAt(from);
+	const isUsual = (code === SLASH || code === DOT || code === DASH) && code === text.charCodeAt(next);
+	if (isUsual && positions[1] === from + 1 && positions[2] === next + 1) {
+		return true; // "8/23/2024"
+	}
+	// (the time can be in front of the year: "1/5 09:05 2024")
+	const between = (start, end) => text.slice(start, end).replace(TIME_BETWEEN_REGEX, ' ');
+	return areDateSigns(between(from, positions[1]), between(next, positions[2]), lengths[2] === 4);
 }
 
 const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padStart(4, '0')}`;
@@ -489,7 +509,7 @@ function missingInText(text, read) {
 	if (read.iso) {
 		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
 	}
-	if (hasOtherDigits(text) || MINUS_AND_YEAR_REGEX.test(text)) {
+	if (hasOtherDigits(text) || (text.includes('-') && MINUS_AND_YEAR_REGEX.test(text))) {
 		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips. "Jan--1999"
 	}
 	const first = numbers[0];
@@ -502,12 +522,8 @@ function missingInText(text, read) {
 	if (text.includes('%')) {
 		return 'date'; // "5% May 2024", "1 1 20%"
 	}
-	if (months === 0) {
-		// (the time can be in front of the year: "1/5 09:05 2024")
-		const [one, other] = [0, 1].map((i) => text.slice(positions[i] + lengths[i], positions[i + 1]).replace(TIME_BETWEEN_REGEX, ' '));
-		if ((first === 0 && lengths[0] < 3) || isSpacedTime(text) || !areDateSigns(one, other, lengths[2] === 4)) {
-			return 'date'; // "00, 4, 6", "10 : 30 : 45", "10,20,30"
-		}
+	if (months === 0 && ((first === 0 && lengths[0] < 3) || isSpacedTime(text) || !haveDateSigns(text, read))) {
+		return 'date'; // "00, 4, 6", "10 : 30 : 45", "10,20,30"
 	}
 	if (months === 1 && monthIndex === 0) {
 		const end = monthStart + monthLength;
