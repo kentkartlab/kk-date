@@ -117,8 +117,17 @@ describe('subclasses with a constructor of their own', () => {
 });
 
 describe('a sandbox', () => {
-	// The Date of a Compartment of SES that got no clock
-	test('without a clock, everything works that does not need the present time', () => {
+	// The Date of a Compartment of SES that got no clock. (Firefox and Safari are known by these properties)
+	test.each([
+		['Node.js', ''],
+		['Firefox', 'globalThis.InternalError = class InternalError extends Error {};'],
+		[
+			'Safari',
+			`globalThis.Error = new Proxy(Error, {
+				construct: (target, args, self) => Object.defineProperty(Reflect.construct(target, args, self), 'line', { value: 1 }),
+			});`,
+		],
+	])('without a clock, everything works that does not need the present time (%s)', (_, engine) => {
 		const NO_CLOCK = `
 			const RealDate = Date;
 			const none = () => { throw new TypeError('secure mode Calling %SharedDate%.now() throws'); };
@@ -135,7 +144,7 @@ describe('a sandbox', () => {
 				attempt(() => new kk_date()),
 			];`,
 			undefined,
-			NO_CLOCK,
+			engine + NO_CLOCK,
 		);
 		expect(result).toEqual([
 			'23.08.2024 10:23',

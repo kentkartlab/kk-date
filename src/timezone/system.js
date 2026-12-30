@@ -295,13 +295,20 @@ function changeSystemTimezone() {
 // a Date again (up to 2026), and Firefox only when the standard offset is another one, so not from Berlin to Lagos. Intl knows the
 // timezone; it is asked again when it was not for ten seconds. (There is no TZ to assign in any of them: the device has to travel.)
 const INTL_INTERVAL_MS = 10000;
-// (the others do not ask for the time while they load: a Compartment of SES can be without a clock)
-let intlAskedAt = IS_HERMES || IS_FIREFOX || IS_SAFARI ? Date.now() : 0;
+// (a Compartment of SES can be without a clock)
+const clock = () => {
+	try {
+		return Date.now();
+	} catch {
+		return Number.NaN;
+	}
+};
+let intlAskedAt = clock();
 
 function hasIntlNameChanged() {
-	const now = Date.now();
-	if (Math.abs(now - intlAskedAt) < INTL_INTERVAL_MS) {
-		return false;
+	const now = clock();
+	if (!(Math.abs(now - intlAskedAt) >= INTL_INTERVAL_MS)) {
+		return false; // (nor can it be known without a clock)
 	}
 	intlAskedAt = now;
 	return Intl.DateTimeFormat().resolvedOptions().timeZone !== intlName;
