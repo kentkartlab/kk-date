@@ -471,6 +471,7 @@ describe('Hermes, whose Date does not tell', () => {
 	});
 });
 
+// (both were noticed after ten seconds, in which 'Europe/Berlin' had the clock of the new timezone: 10:00 there was 09:00 UTC, and 15:00 in New York)
 test('Firefox, where a kept Date only follows to another standard offset', () => {
 	// Simulated with what its engine does: the local fields of a Date are calculated once, and again after setTime() or when
 	// the standard offset of the timezone is another one. Berlin and Lagos have the same.
@@ -503,18 +504,19 @@ test('Firefox, where a kept Date only follows to another standard offset', () =>
 		moment.tz(AT - DAY, zone).format(FULL),
 		moment.tz(AT - DAY, zone).hour(),
 		iso(moment.tz(AT - DAY, zone).startOf('month')),
+		iso(moment.tz(TEXT, 'Europe/Berlin')),
 	];
 	expect(
 		runInZone(
 			'Europe/Berlin',
 			`const instance = new kk_date(${AT - DAY});
 			const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
-				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString()];
+				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString(),
+				new kk_date('${TEXT}', { timezone: 'Europe/Berlin' }).toISOString()];
 			const out = [read()];
 			process.env.TZ = 'Africa/Lagos';
-			now += 10000;
 			out.push(read());
-			process.env.TZ = 'Asia/Tokyo'; // (another standard offset: at once)
+			process.env.TZ = 'Asia/Tokyo'; // (another standard offset)
 			out.push(read());
 			process.env.TZ = 'Europe/Berlin';
 			out.push(read());
@@ -533,7 +535,8 @@ test('Safari, where a kept Date never follows', () => {
 		globalThis.Error = class Error extends Plain { constructor(...args) { super(...args); this.line = 1; } };
 		let now = ${AT};
 		Date.now = () => now;
-		const getters = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getTimezoneOffset'].map((name) => [name, Date.prototype[name]]);
+		const getters = ['getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getSeconds', 'getTimezoneOffset', 'toString',
+			'toDateString', 'toTimeString'].map((name) => [name, Date.prototype[name]]);
 		const kept = new WeakMap();
 		for (const [name] of getters) {
 			Date.prototype[name] = function () {
@@ -552,6 +555,7 @@ test('Safari, where a kept Date never follows', () => {
 		moment.tz(AT - DAY, zone).hour(),
 		iso(moment.tz(AT - DAY, zone).startOf('month')),
 		moment.tz(AT, 'Europe/Berlin').format(FULL),
+		moment.tz(AT - DAY, zone).format('ddd MMM DD YYYY HH:mm:ss [GMT]ZZ | ddd MMM DD YYYY | HH:mm:ss [GMT]ZZ'),
 	];
 	expect(
 		runInZone(
@@ -559,11 +563,11 @@ test('Safari, where a kept Date never follows', () => {
 			`const instance = new kk_date(${AT - DAY});
 			const read = () => [new kk_date(${AT}).format('${FULL}'), new kk_date('${TEXT}').toISOString(), kk_date.getTimezone(),
 				instance.format('${FULL}'), instance.get('hours'), instance.clone().startOf('months').toISOString(),
-				new kk_date(${AT}).tz('Europe/Berlin').format('${FULL}')];
+				new kk_date(${AT}).tz('Europe/Berlin').format('${FULL}'),
+				[instance.toString(), instance.toDateString(), instance.toTimeString()].map((text) => text.replace(/ \\(.*/, '')).join(' | ')];
 			const out = [read()];
 			for (const zone of ['America/New_York', 'Asia/Tokyo', 'Europe/Berlin']) {
 				process.env.TZ = zone;
-				now += 10000;
 				out.push(read());
 			}
 			return out;`,

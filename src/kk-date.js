@@ -58,6 +58,9 @@ function updateTimezoneShift() {
 updateTimezoneShift();
 onSystemTimezoneChange(updateTimezoneShift);
 
+// (Safari never calculates the fields of a Date again when the timezone of the system changes, and its texts are made of them)
+const freshDate = (kk) => new Date(kk.date.getTime());
+
 class KkDate {
 	/**
 	 * Constructs a KkDate instance with the given input and format.
@@ -242,7 +245,7 @@ class KkDate {
 	 */
 	toString() {
 		isInvalid(this.date);
-		return this.date.toString();
+		return freshDate(this).toString();
 	}
 
 	/**
@@ -252,7 +255,7 @@ class KkDate {
 	 */
 	toDateString() {
 		isInvalid(this.date);
-		return this.date.toDateString();
+		return freshDate(this).toDateString();
 	}
 
 	/**
@@ -335,7 +338,7 @@ class KkDate {
 	 */
 	toTimeString() {
 		isInvalid(this.date);
-		return this.date.toTimeString();
+		return freshDate(this).toTimeString();
 	}
 
 	/**

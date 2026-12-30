@@ -131,11 +131,13 @@ let others = [];
 
 const dayAndHour = (date) => date.getDate() * 24 + date.getHours();
 
+const setMillisecond = (date, millisecond) => date.setTime(Math.floor(date.getTime() / 1000) * 1000 + millisecond);
+
 function keepFields() {
-	// (with the setters of these objects: a test can have replaced the class by another one, and Firefox calculates the
-	// fields again after a setter)
+	// (with the setters of these objects: a test can have replaced the class by another one, and the engines calculate the
+	// fields again after a setter, see areFieldsKeptWhenMoved)
 	for (const date of later) {
-		date.setTime(date.getTime());
+		setMillisecond(date, 0);
 	}
 	first.setFullYear(1811, 6, 23);
 	first.setHours(12, 0, 0, 0);
@@ -284,9 +286,8 @@ function changeSystemTimezone() {
 	}
 }
 
-// The kept Dates do not always tell in three engines. Hermes keeps the offsets it has once looked up. Safari never calculates the fields of
-// a Date again (up to 2026), and Firefox only when the standard offset is another one, so not from Berlin to Lagos. Intl knows the
-// timezone; it is asked again when it was not for ten seconds. (There is no TZ to assign in any of them: the device has to travel.)
+// The kept Dates do not tell in Hermes, which keeps the offsets it has once looked up. Intl knows the timezone; it is asked again when it was not for
+// ten seconds. (There is no TZ to assign: the device has to travel.) In Firefox and Safari as well, for the name of a timezone with the same rules.
 const INTL_INTERVAL_MS = 10000;
 // (a Compartment of SES can be without a clock)
 const clock = () => {
@@ -319,9 +320,21 @@ function areFieldsKeptInChrome() {
 	return areFieldsKept() && first.getMinutes() === 0 && first.getSeconds() === 0;
 }
 
+// Firefox calculates the fields of a kept Date again when the standard offset is another one (not from Berlin to Lagos) or the Date is set; Safari only
+// when it is set to another instant (up to 2026). So the Dates are set to another millisecond of the same second each time.
+let millisecond = 0;
+function areFieldsKeptWhenMoved() {
+	millisecond = (millisecond % 999) + 1;
+	setMillisecond(first, millisecond);
+	for (const date of others) {
+		setMillisecond(date, millisecond);
+	}
+	return areFieldsKept() && first.getMinutes() === 0 && first.getSeconds() === 0;
+}
+
 const isTimezoneKept =
 	IS_HERMES || IS_FIREFOX || IS_SAFARI
-		? () => (IS_HERMES || areFieldsKept()) && !hasIntlNameChanged()
+		? () => (IS_HERMES || areFieldsKeptWhenMoved()) && !hasIntlNameChanged()
 		: IS_CHROME
 			? areFieldsKeptInChrome
 			: areFieldsKept;

@@ -198,8 +198,8 @@ A timezone that was set stays, also when it was the one of the system: with `set
 `timezone`. The same applies to `getUserTimezone()` and `setUserTimezone()`.
 
 To notice it takes no call of `Intl`: kk-date compares a few local hours that only this timezone has. So a change between two
-names of the same rules (`Asia/Calcutta` and `Asia/Kolkata`) is not noticed, and the name stays the first one. Hermes,
-Safari and Firefox do not always tell; there `Intl` is asked again after ten seconds.
+names of the same rules (`Asia/Calcutta` and `Asia/Kolkata`) is not noticed, and the name stays the first one. Hermes
+(React Native) does not tell; there `Intl` is asked again after ten seconds.
 
 If the engine has no name for the timezone of the system, `Date` has a fixed offset, and `getTimezone()` is the timezone with
 that offset: `'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`. Names are case-sensitive in `TZ`:
