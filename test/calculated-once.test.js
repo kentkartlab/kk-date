@@ -871,3 +871,39 @@ describe('Intl is asked for the names of a language when a text needs them', () 
 		expect(read('17 Ağustos 2024', '2024-08-17')).toEqual([]);
 	});
 });
+
+// The first list of a day asks for the offsets of all timezones, and needs their formatters again. (On the same day, their offsets are known)
+test('the formatters of the offsets of all timezones are kept until the next day, and longer', () => {
+	const { DateTimeFormat } = Intl;
+	const names = moment.tz.names().filter((name) => {
+		try {
+			return new DateTimeFormat('en', { timeZone: name }) !== null;
+		} catch {
+			return false;
+		}
+	});
+	expect(names.length).toBeGreaterThan(560);
+	let created = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct: (target, [locale, options]) => {
+			created++;
+			return new target(locale, options);
+		},
+	});
+	try {
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		const counts = [Date.UTC(2023, 1, 10, 10), Date.UTC(2023, 1, 20, 10), Date.UTC(2023, 7, 23, 10)].map((ms) => {
+			created = 0;
+			const shown = names.map((timezone) => `${timezone} ${new own(ms).tz(timezone).format('HH:mm Z')}`);
+			expect(shown).toEqual(names.map((timezone) => `${timezone} ${moment.tz(ms, timezone).format('HH:mm Z')}`));
+			return created;
+		});
+		expect(counts[0]).toBeGreaterThanOrEqual(names.length); // (the counter works)
+		expect(counts.slice(1)).toEqual([0, 0]);
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+	}
+});

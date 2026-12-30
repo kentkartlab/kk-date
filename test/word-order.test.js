@@ -1056,3 +1056,75 @@ test('a comma at the end does not make a date in the words of a language invalid
 		expect([locale, read('8 listopada 2026,')]).toEqual([locale, expected]);
 	}
 });
+
+// Behind the name of a month these words come from Intl (word-order.test.js); behind a date of numbers they are a list of kk-date.
+describe('the words of a time behind a date of numbers', () => {
+	const readBoth = (text) => [read(text), read(text, { strict: true })];
+	const LANGUAGES = 'be bg bs ca cs da de el en es et fi fo fr hr id is it nl no pt ro ru sk sl sq sv uk vi'.split(' ');
+	const DAY = Date.UTC(2026, 0, 5, 14, 30);
+
+	test('"at" as Intl writes it, in the languages of Europe, Indonesian and Vietnamese', () => {
+		const words = new Set();
+		const rows = LANGUAGES.map((language) => {
+			const options = { dateStyle: 'long', timeStyle: 'short', calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23', timeZone: 'UTC' };
+			const parts = new Intl.DateTimeFormat(language, options).formatToParts(DAY);
+			const between = parts[parts.findIndex(({ type }) => type === 'hour') - 1].value;
+			// ("г." and "р." belong to the year)
+			const word = between.replace(/^[\s.,]*(?:[гр]\.)?[\s,]*/u, '').trim();
+			expect(`${language} ${word}`).toMatch(/ \p{L}[\p{L} ]*\.?$/u);
+			words.add(word);
+			return [`${language}: 23.08.2024 ${word} 14:30`, word];
+		});
+		const EXPECTED = '2024-08-23 14:30:00';
+		expect(rows.map(([text, word]) => [text, ...readBoth(`23.08.2024 ${word} 14:30`)])).toEqual(rows.map(([text]) => [text, EXPECTED, EXPECTED]));
+		expect([...words]).toEqual(expect.arrayContaining(['um', 'à', 'às', 'a las', 'om', 'kl.', 'klo', 'στις', 'в', 'pukul', 'lúc']));
+	});
+
+	test.each([
+		['Greek, at one', '23.08.2024 στη 1:30', '01:30:00'],
+		['Spanish, at one', '23.08.2024 a la 1:30', '01:30:00'],
+		['Czech, in front of a two', '23.08.2024 ve 2:30', '02:30:00'],
+		['Slovak, in front of a four', '23.08.2024 vo 4:30', '04:30:00'],
+		['Bulgarian, in front of a two', '23.08.2024 във 2:30', '02:30:00'],
+		['Ukrainian, in front of an eleven', '23.08.2024 об 11:30', '11:30:00'],
+		['Norwegian, in full', '23.08.2024 klokken 14:30'],
+		['Icelandic, in full', '23.08.2024 klukkan 14:30'],
+		['Polish', '23.08.2024 godz. 14:30'],
+		['Latvian', '23.08.2024 plkst. 14:30'],
+		['Indonesian', '23.08.2024 jam 14:30'],
+		// the word for the hour behind it
+		['German', '23.08.2024 14:30 Uhr'],
+		['Dutch', '23-08-2024 14:30 uur'],
+		['Spanish and Portuguese', '23.08.2024 14:30 h'],
+		['Spanish, with seconds and a period', '23.08.2024 14:30:15 h.', '14:30:15'],
+		['Argentina', '23-08-2024 14:30 hs'],
+		['English', '2024-08-23 14:30 hrs'],
+		['English, one hour', '2024-08-23 1:30 hr', '01:30:00'],
+	])('%s: %s', (_name, text, time = '14:30:00') => {
+		expect(readBoth(text)).toEqual([`2024-08-23 ${time}`, `2024-08-23 ${time}`]);
+	});
+});
+
+// What Intl prints in Asturian, Maltese and others, with the words and endings they have in a date. (word-order.test.js asks for all common
+// languages, but only for more than three of these, and most of them are read without these words)
+test('most dates of the languages that are not common are read when English is the global one, and none is another date', () => {
+	const languages = other_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+	expect(languages.length).toBeGreaterThan(150);
+	const wrong = [];
+	const isRead = languages.filter((language) => {
+		const format = new Intl.DateTimeFormat(language, { dateStyle: 'full', calendar: 'gregory', numberingSystem: 'latn', timeZone: 'UTC' });
+		const results = ['2026-01-13', '2026-08-20'].map((day) => {
+			const text = format.format(Date.parse(day));
+			const result = read(text);
+			if (result !== 'Invalid Date' && result !== `${day} 00:00:00`) {
+				wrong.push(`${language} "${text}": ${result}`);
+			}
+			return result;
+		});
+		return !results.includes('Invalid Date');
+	});
+	expect(wrong).toEqual([]);
+	// (145 of 170, and 73 without the words of these languages)
+	expect(isRead.length / languages.length).toBeGreaterThan(0.7);
+	expect(isRead).toEqual(expect.arrayContaining(['ast', 'mt']));
+});

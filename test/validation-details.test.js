@@ -203,3 +203,45 @@ test('zzz takes every name format() prints', () => {
 	expect(valid('2024 Midden-Europese zomertijd, 10:30', 'YYYY zzz, HH:mm')).toEqual([true, true]);
 	expect(valid('2024 Midden-Europese zomertijd, 10:70', 'YYYY zzz, HH:mm')).toEqual([false, false]);
 });
+
+// Four of the patterns for dates with names had no end, and two of them no beginning: "1st January 2024 foo" was a right 'Do MMMM YYYY'
+describe('a format takes nothing in front of a date nor behind it', () => {
+	const read = (...args) => {
+		try {
+			return new kk_date(...args).format('YYYY-MM-DD HH:mm');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const INSTANT = '2024-05-03T14:30:45.123';
+	// (the times with 12 hours have AM or PM behind them)
+	const written = Object.keys(format_types).map((format) => [format, moment.utc(INSTANT).format(format.startsWith('hh') ? `${format} A` : format)]);
+
+	test.each(written)('%s, "%s"', (format, text) => {
+		expect(kk_date.isValid(text, format)).toBe(true);
+		for (const longer of [`${text} foo`, `foo ${text}`, `${text}, foo`, `${text} 14:30`, `${text}/`]) {
+			expect([longer, kk_date.isValid(longer, format), kk_date.isValid(longer, format, true)]).toEqual([longer, false, false]);
+			expect([longer, read(longer, format)]).toEqual([longer, `Invalid format ! ${format} !`]);
+		}
+	});
+
+	test.each([
+		'1st January 2024',
+		'1st Jan 2024',
+		'Monday, 1 January 2024',
+		'1 January Monday, 2024',
+	])('without a format, a time behind it is read and another word is an error: %s', (text) => {
+		expect(read(text)).toBe('2024-01-01 00:00');
+		expect(read(`${text} 14:30`)).toBe('2024-01-01 14:30');
+		expect(read(`${text} foo`)).toBe('Invalid Date');
+	});
+});
+
+// "Friday" is no 'dd' for moment either. (kk-date knows the names of all languages, but these are none of two letters in any)
+test("strict isValid(): 'dd' is the short form of a weekday only", () => {
+	const names = ['Friday', 'Fri', 'Fr', 'Monday', 'Mon', 'Mo', 'Tuesday', 'Tue', 'Tu'];
+	const answers = names.map((name) => [name, moment(name, 'dd', true).isValid()]);
+	expect(answers.filter(([, isValid]) => isValid).map(([name]) => name)).toEqual(['Fr', 'Mo', 'Tu']);
+	expect(names.map((name) => [name, kk_date.isValid(name, 'dd', true)])).toEqual(answers);
+	expect(names.map((name) => kk_date.isValid(`${name}, 09 Feb 2024`, 'dd, DD MMM YYYY', true))).toEqual(names.map((name) => name === 'Fr'));
+});

@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const kk_date = require('../index');
 const { compiled_templates, format_types } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
+const { runInZone } = require('./helpers/run-in-zone');
 
 // Texts and templates of somebody who wants to keep a server busy or to fill its memory. What they cost is counted (calls of
 // Intl, regular expressions, entries), as a time would depend on the machine.
@@ -468,18 +469,21 @@ test('no regular expressions are made for a text full of names of a rare languag
 	expect(kk_date.isValid(`5 ${names[12]} 2024`, 'D MMMM YYYY')).toBe(true);
 });
 
-// "([1-9]|[12][0-9]|3[01])+" was the day of 'DD MMMM dddd, YYYY' and 'dddd, DD MMMM YYYY': "1111" is 1 1 1 1, 11 1 1, 1 11 1, and so on,
-// and a pattern that does not match tries them all
+// "([1-9]|[12][0-9]|3[01])+" was the day of 'dddd, DD MMMM YYYY' and 'DD MMMM dddd, YYYY': "1111" is 1 1 1 1, 11 1 1, 1 11 1, and so on, and a
+// pattern that does not match tries them all. In a process of its own, which is ended after some seconds: with such a pattern it would take years on
+// any machine
 test('no predefined format tries every way to split a run of digits', () => {
-	const digits = '1'.repeat(44);
-	for (const format of Object.keys(format_types)) {
-		for (const text of [`${digits} x y`, `Monday, ${digits} x`, `x ${digits} y`, `${digits}.${digits}`, `${digits}:${digits}`]) {
-			const start = process.cpuUsage();
-			expect([format, text, kk_date.isValid(text, format)]).toEqual([format, text, false]);
-			// (the time of the processor: it takes a millisecond, and with such a pattern fifteen seconds)
-			expect([format, text, process.cpuUsage(start).user / 1e6 < 2]).toEqual([format, text, true]);
-		}
-	}
+	const formats = Object.keys(format_types);
+	const digits = '1'.repeat(90);
+	const texts = [`${digits} x`, `${digits} x y`, `Monday, ${digits} x`, `x ${digits} y`, `${digits}.${digits}`, `${digits}:${digits}`];
+	const answers = runInZone(
+		'UTC',
+		`const texts = ${JSON.stringify(texts)};
+		const read = (text) => { try { return new kk_date(text).toISOString(); } catch (error) { return error.message; } };
+		return [texts.map(read), ${JSON.stringify(formats)}.map((format) => [false, true].map((strict) => texts.filter((text) => kk_date.isValid(text, format, strict))))];`,
+	);
+	expect(answers).toEqual([texts.map(() => 'Invalid Date'), formats.map(() => [[], []])]);
+	expect(formats.length).toBeGreaterThan(50);
 });
 
 // Twelve names of a text in each of twelve tokens are a pattern of megabytes: 200 texts filled a container of 256 MB

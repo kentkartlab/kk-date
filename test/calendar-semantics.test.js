@@ -862,3 +862,88 @@ test('months and years to a time that occurs twice are those of the calendar, be
 	expect(new kk_date('2026-10-01 01:31').diff('2026-11-01T06:30:00Z', 'months')).toBe(0);
 	expect(new kk_date('2026-10-01 01:30').diff('2026-11-01T06:30:00Z', 'months')).toBe(1);
 });
+
+// (the same for months and years: see above)
+test('quarters count to a day with two midnights, and to an hour that occurs twice, like to every other one', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	for (const [zone, end] of [
+		['Atlantic/Azores', '2026-10-25'],
+		['America/Havana', '2024-11-03'],
+		['Asia/Gaza', '2017-10-28'],
+	]) {
+		kk_date.config({ timezone: zone });
+		const to = new kk_date(end);
+		const midnights = [to.getTime(), to.getTime() + HOUR].map((ms) => moment.tz(ms, zone).format('YYYY-MM-DD HH:mm'));
+		expect(midnights).toEqual([`${end} 00:00`, `${end} 00:00`]);
+		for (let quarters = 1; quarters <= 8; quarters++) {
+			const start = Temporal.PlainDate.from(end).subtract({ months: 3 * quarters });
+			const from = new kk_date(start.toString());
+			const results = [from.diff(to, 'quarters'), from.diff(to, 'quarters', true), to.diff(from, 'quarters')];
+			if (results.join() !== [quarters, quarters, -quarters].join()) {
+				wrong.push([zone, start.toString(), results]);
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	kk_date.config({ timezone: 'America/New_York' });
+	expect(new kk_date('2026-08-01 01:30').diff('2026-11-01 01:30', 'quarters')).toBe(1);
+	expect(new kk_date('2026-08-01 01:31').diff('2026-11-01 01:30', 'quarters')).toBe(0);
+});
+
+// The five timezones that have skipped a date since 1990, on their way to the other side of the date line
+describe('diff_range() lists the dates a timezone has had, and each once', () => {
+	afterEach(() => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+	});
+
+	test.each([
+		['Pacific/Apia', '2011-12-30'],
+		['Pacific/Fakaofo', '2011-12-30'],
+		['Pacific/Kiritimati', '1994-12-31'],
+		['Pacific/Enderbury', '1994-12-31'],
+		['Pacific/Kwajalein', '1993-08-21'],
+	])('%s has had no %s', (zone, skipped) => {
+		const days = Array.from({ length: 9 }, (_, i) =>
+			DateTime.fromISO(skipped, { zone: 'UTC' })
+				.plus({ days: i - 4 })
+				.toISODate(),
+		);
+		const [first, last] = [days[0], days[8]];
+		// (noon of a date that does not exist is one of another date for Luxon)
+		const expected = days.filter((day) => DateTime.fromISO(`${day}T12:00`, { zone }).toISODate() === day);
+		expect(expected).toEqual(days.filter((day) => day !== skipped));
+		kk_date.config({ timezone: zone });
+		expect(new kk_date(first).diff_range(last, 'days')).toEqual(expected);
+		expect(new kk_date(`${first} 18:00`).diff_range(`${last} 09:00`, 'days')).toEqual(expected);
+		// in the timezone of the instance, too
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+		const start = new kk_date(DateTime.fromISO(first, { zone }).toMillis()).tz(zone);
+		expect(start.diff_range(DateTime.fromISO(`${last}T09:00`, { zone }).toMillis(), 'days')).toEqual(expected);
+	});
+});
+
+// The last date is the one the end has in the timezone of the instance, whatever date it is then in UTC and in the timezone of the system
+test('diff_range() ends on the date the end has in the timezone of the instance', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	let others = 0;
+	for (const zone of ['Pacific/Kiritimati', 'Asia/Tokyo', 'America/New_York', 'Pacific/Pago_Pago']) {
+		for (let start = Date.UTC(2024, 0, 15); start < Date.UTC(2024, 0, 16); start += 5 * HOUR) {
+			for (let end = start; end < start + 72 * HOUR; end += 5 * HOUR) {
+				const [from, to] = [DateTime.fromMillis(start, { zone }), DateTime.fromMillis(end, { zone })];
+				const expected = [];
+				for (let day = from.startOf('day'); day <= to; day = day.plus({ days: 1 })) {
+					expected.push(day.toISODate());
+				}
+				const result = new kk_date(start).tz(zone).diff_range(end, 'days');
+				others += to.toISODate() === new Date(end).toISOString().slice(0, 10) ? 0 : 1;
+				if (result.join() !== expected.join()) {
+					wrong.push([zone, from.toISO(), to.toISO(), result]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(others).toBeGreaterThan(100);
+});

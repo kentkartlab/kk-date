@@ -740,3 +740,71 @@ describe('the formatters of Intl for names from outside', () => {
 		expect(constants.displayed_names.size).toBeGreaterThan(0);
 	});
 });
+
+// The other formatters that are kept for the languages and timezones a server gets from its visitors. (Some of these maps can only be seen from
+// outside by what is created again)
+describe('the formatters of Intl are not kept without limit', () => {
+	const { DateTimeFormat } = Intl;
+	let created;
+	let hasLongOffset;
+	let own;
+	beforeEach(() => {
+		created = [];
+		hasLongOffset = true;
+		Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+			construct(target, [locale, options]) {
+				if (options?.timeZoneName === 'longOffset' && !hasLongOffset) {
+					throw new RangeError('longOffset is not supported');
+				}
+				created.push(options?.timeZoneName);
+				return new target(locale, options);
+			},
+		});
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+	});
+	afterEach(() => {
+		Intl.DateTimeFormat = DateTimeFormat;
+	});
+	const zoneOf = (i) => `+${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`;
+	/**
+	 * How many are created for the last one of 1,000 and then for the first one, when each was asked for once. The second time with another
+	 * date, as texts and offsets are kept as well.
+	 */
+	const createdAgain = (ask, timeZoneName) => {
+		for (let i = 1; i <= 1000; i++) {
+			ask(i, Date.UTC(2024, 0, 15));
+		}
+		return [1000, 1].map((i) => {
+			created = [];
+			ask(i, Date.UTC(2023, 6, 15));
+			return created.filter((name) => name === timeZoneName).length;
+		});
+	};
+
+	test.each(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'])('%s() in 1,000 languages', (method) => {
+		const ask = (i, ms) => expect(new own(ms)[method](`en-x-u${i}`)).toBe(new Date(ms)[method]('en'));
+		expect(createdAgain(ask)).toEqual([0, 1]);
+	});
+
+	test('toLocaleString() in 1,000 timezones', () => {
+		const options = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+		const ask = (i, ms) => expect(new own(ms).toLocaleString('en', { ...options, timeZone: zoneOf(i) })).toBe(zoneOf(i).slice(1));
+		expect(createdAgain(ask)).toEqual([0, 1]);
+	});
+
+	test('the long names of 1,000 timezones', () => {
+		const ask = (i, ms) => {
+			const parts = new DateTimeFormat('en', { timeZone: zoneOf(i), timeZoneName: 'long' }).formatToParts(ms);
+			expect(new own(ms).tz(zoneOf(i)).format('zzz')).toBe(parts.find(({ type }) => type === 'timeZoneName').value);
+		};
+		expect(createdAgain(ask, 'long')).toEqual([0, 1]);
+	});
+
+	test('the offsets of 1,000 timezones in an engine without longOffset', () => {
+		hasLongOffset = false;
+		const ask = (i, ms) => expect(new own(ms).tz(zoneOf(i)).format('HH:mm Z')).toBe(`${zoneOf(i).slice(1)} ${zoneOf(i)}`);
+		expect(createdAgain(ask)).toEqual([0, 1]);
+	});
+});

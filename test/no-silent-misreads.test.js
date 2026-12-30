@@ -1689,3 +1689,94 @@ describe('the year of a date of numbers is one of the Gregorian calendar', () =>
 		}
 	});
 });
+
+describe('more texts that are no dates', () => {
+	const YEAR = 2026;
+	beforeEach(() => {
+		jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) });
+		kk_date.config({ timezone: 'UTC', locale: 'en' });
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+		kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
+	});
+
+	const read = (text, options) => {
+		try {
+			return new kk_date(text, options).format('YYYY-MM-DD HH:mm');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const expectAll = (rows) => {
+		for (const strict of [false, true]) {
+			expect(rows.map(([text]) => [text, read(text, { strict })])).toEqual(rows);
+		}
+	};
+	const invalid = (texts) => texts.map((text) => [text, 'Invalid Date']);
+
+	// "Mar" is also a Tuesday in Spanish, French and Italian: "May 5 Mar" was 5 March, and is not 5 May either
+	test('two months with the day between them', () => {
+		expectAll([...invalid(['Jan 5 Mar', 'May 5 Mar', 'Jan 24 mar', 'Aug 5 Mar']), ['May 5', `${YEAR}-05-05 00:00`]]);
+	});
+
+	// ("0/01-24" has two different signs, which are no date whatever the numbers are)
+	test('a 0 where the month or the day stands is not the year 2000', () => {
+		expectAll([...invalid(['00/12/24', '00/4/06', '00/12/24 10:30']), ['10/12/24', '2024-10-12 00:00']]);
+	});
+
+	test('nor the day before the first one, when there is no year', () => {
+		expectAll([
+			...invalid(['January 0', '0 January', 'Aug 00', '00 Aug', 'January 0 10:30']),
+			['January 1', `${YEAR}-01-01 00:00`],
+			['01 Aug', `${YEAR}-08-01 00:00`],
+		]);
+	});
+
+	test('a day or a month with three digits', () => {
+		expectAll([
+			...invalid(['May 005, 2024', '005 May 2024', '012/005/2024', '1/005/2024', '2024/05/012', 'May 012 24']),
+			['May 05, 2024', '2024-05-05 00:00'],
+			['1/05/2024', '2024-01-05 00:00'],
+		]);
+	});
+
+	test('a label with a slash in front of two numbers and a year', () => {
+		expectAll(invalid(['PO/3-11 2024', 'PO/ 3-11 2024']));
+	});
+
+	// (it would be read in the global timezone without a word)
+	test('a timezone in front of the date counts, also behind a remark between parentheses', () => {
+		const lines = ['(x) UTC 2024-01-05 09:05', '(gate 5) UTC: 5 January 2024 09:05'];
+		for (const line of lines) {
+			expect([line, read(line, { timezone: 'UTC' })]).toEqual([line, '2024-01-05 09:05']);
+			expect([line, read(line, { timezone: 'Asia/Tokyo' })]).toEqual([line, 'Invalid Date']);
+		}
+	});
+
+	test('an offset with "h" or "hours" behind it is a timezone, too, but "+3h" alone can be a delay', () => {
+		const inKathmandu = { timezone: 'Asia/Kathmandu' }; // (+05:45)
+		for (const name of ['UTC+3h', 'GMT+3 h', 'UTC+3 hours', 'GMT+03:00 hrs']) {
+			const text = `2024-01-05 09:05 (${name})`;
+			expect([text, read(text, { timezone: 'Europe/Istanbul' })]).toEqual([text, '2024-01-05 09:05']);
+			expect([text, read(text, inKathmandu)]).toEqual([text, 'Invalid Date']);
+		}
+		expect(read('2024-01-05 09:05 (+3h)', inKathmandu)).toBe('2024-01-05 09:05');
+	});
+
+	// Other words can only be in front of a complete date, but "de" belongs to the month. (These names are also those of Filipino, Catalan and
+	// French: without a year, the month has to be one of a common language)
+	test('but a month and a day are one as Intl prints them in Ligurian and Occitan: "de marso 23"', () => {
+		const rows = [
+			['lij', 2],
+			['oc', 2],
+			['oc', 10],
+		].map(([language, month]) => {
+			const date = new Date(Date.UTC(YEAR, month, 23));
+			const format = new Intl.DateTimeFormat(language, { month: 'long', day: 'numeric', timeZone: 'UTC' });
+			return [format.format(date), `${date.toISOString().slice(0, 10)} 00:00`];
+		});
+		expect(rows.map(([text]) => text)).toEqual(['de marso 23', 'de març 23', 'de novembre 23']);
+		expectAll(rows);
+	});
+});

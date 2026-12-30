@@ -213,3 +213,26 @@ test('the abbreviations of the United States stay those where they mean somethin
 		}
 	}
 });
+
+// What the timezone of the computer and the global one are has nothing to do with these: none of the offsets is that of a timezone here
+describe('a text with a zone in one of the rarer spellings is the instant it says', () => {
+	afterEach(() => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+	});
+
+	test.each([
+		['Jan 15, 2024 10:00:00 PM UTC', '2024-01-15T22:00:00.000Z'],
+		['15 Jan 2024 22:00 +3', '2024-01-15T19:00:00.000Z'],
+		['15 Jan 2024 22:00 -03', '2024-01-16T01:00:00.000Z'],
+		['Mon Jan 15 2024 10:30:45 GMT +0300', '2024-01-15T07:30:45.000Z'],
+		['2024-01-15 10:30:45 GMT +0300', '2024-01-15T07:30:45.000Z'],
+		['15 Jan 2024 GMT 10:20', '2024-01-15T10:20:00.000Z'],
+		['15 Jan 2024 22:00 +3   ', '2024-01-15T19:00:00.000Z'],
+		['2024-01-15 10:30:45+03', '2024-01-15T07:30:45.000Z'],
+	])('%s', (text, instant) => {
+		for (const timezone of ['Asia/Kolkata', 'America/Los_Angeles', 'Pacific/Auckland']) {
+			kk_date.config({ timezone });
+			expect([timezone, new kk_date(text).toISOString()]).toEqual([timezone, instant]);
+		}
+	});
+});

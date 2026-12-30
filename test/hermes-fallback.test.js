@@ -391,3 +391,39 @@ test('without longOffset, a timezone in another spelling needs no formatter of i
 		Intl.DateTimeFormat = DateTimeFormat;
 	}
 });
+
+// Offsets are only asked for at midnights of UTC. That is the hour 24 of such an engine in the timezones that have no offset
+test('an engine that writes midnight as 24 does not make a day of it: London, Accra and Reykjavik', () => {
+	const instant = Date.UTC(2024, 0, 15, 10, 20);
+	const { DateTimeFormat } = Intl;
+	let hours24 = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct(target, [locale, options]) {
+			if (options?.timeZoneName === 'longOffset') {
+				throw new RangeError('longOffset is not supported');
+			}
+			const real = new target(locale, options);
+			const formatToParts = (date) =>
+				real.formatToParts(date).map((part) => {
+					const isMidnight = part.type === 'hour' && +part.value % 24 === 0;
+					hours24 += isMidnight ? 1 : 0;
+					return isMidnight ? { ...part, value: '24' } : part;
+				});
+			return options?.hour12 === false ? { formatToParts, resolvedOptions: () => real.resolvedOptions() } : real;
+		},
+	});
+	try {
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		for (const zone of ['Europe/London', 'Africa/Accra', 'Atlantic/Reykjavik']) {
+			const date = new own(instant).tz(zone);
+			expect([zone, date.format('YYYY-MM-DD HH:mm Z')]).toEqual([zone, '2024-01-15 10:20 +00:00']);
+			expect([zone, date.add(1, 'days').format('YYYY-MM-DD HH:mm')]).toEqual([zone, '2024-01-16 10:20']);
+		}
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+	}
+	expect(hours24).toBeGreaterThan(2);
+});

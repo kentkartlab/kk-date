@@ -961,3 +961,28 @@ test('a day that does not exist is none in ISO 8601 with a space in front of the
 	// (five months without a 31st and one without a 30th in each year, and two years without 29 February; 14 texts for each of the 180 days)
 	expect(counts).toEqual({ real: 160 * 14, none: 20 * 14 });
 });
+
+// (these two have a time, but no day: the parser for ISO 8601 leaves them to the one that reads what Date reads)
+test('a month and a year with a time: the first three digits of a fraction count as well, however many there are', () => {
+	const wrong = [];
+	for (const [date, day] of [
+		['2024-08', '2024-08-01'],
+		['2024', '2024-01-01'],
+	]) {
+		for (const [zone, hour] of [
+			['Z', '10'],
+			['+03:00', '07'],
+			['-0530', '16'],
+		]) {
+			for (const digits of ['012345678901', '0012345678901234567890', '000000000001', '099999999999', '100000000000', '012', '01', '1']) {
+				const text = `${date}T10:30:15.${digits}${zone}`;
+				const expected = `${day}T${hour}:${zone === '-0530' ? '00' : '30'}:15.${digits.padEnd(3, '0').slice(0, 3)}Z`;
+				const actual = new kk_date(text).toISOString();
+				if (actual !== expected) {
+					wrong.push([text, actual, expected]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+});

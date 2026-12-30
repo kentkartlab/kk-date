@@ -268,10 +268,11 @@ const haveTwoSigns = (first, second) => first.trim() !== second.trim() && (secon
 
 /**
  * @param {string} front - what is in front of a date
- * @param {boolean} hasSlashes - whether the date has some (see hasOtherWords())
+ * @param {boolean} hasSlashes - whether the date has some (see hasOtherWords()). A label with one ("PO/ 3-11 2024") counts like them
  * @returns {boolean} whether there is more than a weekday, or it can be a month as well: "Mar" is Tuesday in Spanish, "Ara" Wednesday in Bambara
  */
-const hasOtherWordsOrMonth = (front, hasSlashes) => hasOtherWords(front, hasSlashes) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
+const hasOtherWordsOrMonth = (front, hasSlashes) =>
+	hasOtherWords(front, hasSlashes || front.includes('/')) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
 
 /**
  * The signs between the three numbers readDateText() has read.
