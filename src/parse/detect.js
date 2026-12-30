@@ -216,6 +216,7 @@ const MAX_TEXT_DATE_TIME_LENGTH = 128;
 const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
+const MERIDIEM_BEHIND_TIME_REGEX = /:\d\d(?:[:.,]\d+)* ?[ap]\.? ?m(?![a-z])/i;
 // The typographic apostrophes of "Aug ’24" and "Aug ‘24"
 const APOSTROPHE_REGEX = /[’‘](?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
@@ -382,9 +383,10 @@ function readLooseText(text, source, first) {
 	}
 	const front = named.slice(0, read.start);
 	const isTimeNext = named.charCodeAt(read.start + 1) === COLON || named.charCodeAt(read.start + 2) === COLON;
-	if (front !== '' && isTimeNext && read.hour <= 12) {
+	const isBehind = front !== '' && isTimeNext && MERIDIEM_BEHIND_TIME_REGEX.test(named);
+	if (front !== '' && isTimeNext && (read.hour <= 12 || isBehind)) {
 		// "PM 2:30 23 August 2024", "오후 2:30 2024-08-23" (readDateText() only knows AM and PM behind the time)
-		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour);
+		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour, isBehind);
 		if (read.hour === -1) {
 			return null;
 		}

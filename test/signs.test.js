@@ -117,10 +117,25 @@ describe('the part of the day in front of the time', () => {
 			['ɣetrɔ ga 2:30:00 8/23/2024', '2024-08-23 14:30'], // what Intl prints by default in Ewe
 			['odp. 2:30 23.08.2024', '2024-08-23 14:30'], // Czech
 			['PM 0:30 23.08.2024', INVALID],
+			// behind the time as well: the same twice, or a contradiction
+			['PM 2:30 PM 23.08.2024', '2024-08-23 14:30'],
+			['AM 12:15 a.m. 23.08.2024', '2024-08-23 00:15'],
+			['오후 2:30 PM 2024-08-23', '2024-08-23 14:30'],
+			['AM 12:15 PM 23.08.2024', INVALID],
+			['PM 2:30 AM 2024-08-23', INVALID],
+			['AM 2:30 PM 23 August 2024', INVALID],
+			['오전 2:30 PM 2024-08-23', INVALID],
+			['PM 12:15 am 8/23/2024', INVALID],
 			// a label, a word with the letters in it, and an hour that is none of twelve
 			['AM/PM 2:30 23.08.2024', '2024-08-23 02:30'],
 			['Spam 2:30 23.08.2024', '2024-08-23 02:30'],
 			['I am late: 12:30 23.08.2024', '2024-08-23 12:30'],
+			['I am 12:15 23.08.2024', '2024-08-23 12:15'], // (the word, and not the part of the day)
+			['Fri am 12:15 23.08.2024', '2024-08-23 00:15'],
+			['Fri, am 12:15 23.08.2024', '2024-08-23 00:15'],
+			['am 12:15 23.08.2024', '2024-08-23 00:15'],
+			['am 10:36 PM 16.08.1999', '1999-08-16 22:36'], // (a word again, as in German)
+			['Ready AM 12:15 23.08.2024', '2024-08-23 00:15'],
 			['PM 14:30 23.08.2024', '2024-08-23 14:30'],
 			// everyday words that are a part of the day in a language that is not the global one ("Sa" in Vietnamese, "du" in Hungarian)
 			['Sa 12:30 24.08.2024', '2024-08-24 12:30'],

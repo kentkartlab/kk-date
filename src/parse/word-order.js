@@ -4,7 +4,15 @@
 // A text is only read when a pattern accounts for all of it, names, words and signs. Nothing is skipped: "Calle 2 de Mayo"
 // is a street.
 
-const { TIME_WORDS, irregularNamesIn, isDisputedMonth, languageOfParse, languagesOfMonths, languageTable } = require('../locale/names');
+const {
+	TIME_WORDS,
+	irregularNamesIn,
+	isDisputedMonth,
+	isValidDayName,
+	languageOfParse,
+	languagesOfMonths,
+	languageTable,
+} = require('../locale/names');
 const {
 	DAY,
 	MONTH,
@@ -176,6 +184,9 @@ let otherPeriods = null;
 // The last words, as a list often has the same in every line
 const last = { words: '', language: '', hours: undefined };
 
+// "I am 12:15", but not "Fri am 12:15"
+const VERB_REGEX = /([\p{L}\p{M}]+)[.,:]?\s+am\s*$/u;
+
 // Whether a name is one of the words, not the end of an abbreviation ("م." in "غ.م."). One in ASCII has to be the last ("I am late 12:30")
 function isWordOf(text, name) {
 	const at = text.lastIndexOf(name);
@@ -196,7 +207,8 @@ function isWordOf(text, name) {
  */
 function hoursOfPeriod(words, language) {
 	const text = plainText(words);
-	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text)) {
+	const verb = VERB_REGEX.exec(words);
+	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) || (verb !== null && !isValidDayName(verb[1]))) {
 		return undefined; // ("AM/PM: 10:30", a label)
 	}
 	const isPeriod = (period) => isWordOf(text, period.text);
@@ -222,16 +234,22 @@ function hoursOfPeriod(words, language) {
  *
  * @param {string} words
  * @param {number} hour - 0-12
- * @returns {number} the hour itself when none of the words is a part of the day; -1 when one is and does not go with it ("PM 0:30")
+ * @param {boolean} isBehind - whether a part of the day is behind the time as well: the hour is one of 24 then, and has to be the same
+ * @returns {number} the hour itself when none of the words is a part of the day; -1 when one is and does not go with it ("PM 0:30", "PM 2:30 AM")
  */
-function hourOfPeriod(words, hour) {
+function hourOfPeriod(words, hour, isBehind) {
 	const language = languageOfParse();
 	if (last.words !== words || last.language !== language) {
 		last.hours = hoursOfPeriod(words, language);
 		last.words = words;
 		last.language = language;
 	}
-	return last.hours === undefined ? hour : (last.hours.get(hour) ?? -1);
+	// (with a part of the day behind the time, a small "am" is only a word: "am 10:30 PM", in German)
+	if (last.hours === undefined || (isBehind && /(?:^|\s)am\s*$/.test(words))) {
+		return hour;
+	}
+	const found = last.hours.get(isBehind ? hour % 12 || 12 : hour) ?? -1;
+	return isBehind && found !== hour ? -1 : found;
 }
 
 /**
