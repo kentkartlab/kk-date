@@ -98,6 +98,14 @@ describe('what runs on GitHub', () => {
 		expect([testJob, publish].map((job) => /\bref:/.test(job))).toEqual([false, false]);
 	});
 
+	test('a pull request can only be merged when every job has passed', () => {
+		const { 'all-checks': last, ...others } = jobsOf('pr-checks.yml');
+		const [, needs] = /^ {4}needs: \[(.*)\]$/m.exec(last);
+		expect(Object.keys(others).length).toBeGreaterThan(4);
+		expect(needs.split(', ').sort()).toEqual(Object.keys(others).sort());
+		expect(last).toMatch(/^ {4}if: always\(\)$/m); // (a job that is skipped counts as passed for GitHub)
+	});
+
 	test('the tests also run on the oldest Node.js that package.json allows', () => {
 		const [, oldest] = /^>=(\d+(?:\.\d+)*)$/.exec(engines.node);
 		const [major, minor = '0', patch = '0'] = oldest.split('.');

@@ -321,7 +321,7 @@ jobs:
   all-checks:
     name: All checks passed
     if: always()
-    needs: [lint, unit-tests, timezone-tests, hermes-fallback-tests, hermes-simulation-test]
+    needs: [lint, unit-tests, windows-tests, timezone-tests, hermes-fallback-tests, hermes-simulation-test]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs succeeded
