@@ -2939,9 +2939,9 @@
 	},
 	{
 		"id": "dayjs#268",
-		"what": "toString() is that of Date",
-		"code": "new kk_date('2018-07-04T10:13:49Z').toString()",
-		"expected": "Wed Jul 04 2018 13:13:49 GMT+0300 (Moscow Standard Time)",
+		"what": "toString() is that of Date, whose name of the timezone is in the language of the system",
+		"code": "((text) => [text.split(' (')[0], text === new Date('2018-07-04T10:13:49Z').toString()])(new kk_date('2018-07-04T10:13:49Z').toString())",
+		"expected": ["Wed Jul 04 2018 13:13:49 GMT+0300", true],
 		"timezone": "Europe/Moscow"
 	},
 	{
