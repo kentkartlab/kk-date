@@ -734,7 +734,8 @@ whole number of a [unit](#units); when it is negative, so are all parts. Without
 quarter three such months and a year 365 days; for the months between two dates use [`diff()`](#diffdate-unit-is_decimal).
 
 The methods `asMilliseconds()`, `asSeconds()`, `asMinutes()`, `asHours()`, `asDays()`, `asWeeks()`, `asMonths()`,
-`asQuarters()` and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration.
+`asQuarters()` and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration. Two of them can be compared and
+subtracted: `a > b`, `a - b` (in milliseconds).
 
 ```javascript
 const flight = kk_date.duration(1530, 'minutes');
@@ -742,6 +743,7 @@ const flight = kk_date.duration(1530, 'minutes');
 flight.asHours();                            // 25.5
 const early = kk_date.duration(-90, 'minutes');
 [early.hours, early.minutes];                // [-1, -30]
+early < flight;                              // true
 kk_date.duration(1.5, 'hours');              // throws 'Invalid amount for duration: 1.5'
 ```
 

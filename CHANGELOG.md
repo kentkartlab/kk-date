@@ -190,6 +190,7 @@ text, check this list.**
 - **A strict parse takes no label for a weekday**: `'Son tarih: 2024-01-05'` ("deadline" in Turkish), `'Due to 2024-01-05'`, `'La Paz: …'` and
   `'America/St_Johns 2024-01-05 09:05'` were invalid on most days, because `Son`, `to`, `Paz` and `St` are the abbreviation of a weekday in
   some language. The name of a wrong weekday still is (`'Meeting Mon 5 January 2024'`).
+- **Durations can be compared**: `a > b` was `false` for any two of them and `a <= b` `true`, so that `if (elapsed <= limit)` was always taken.
 - With `strict`, the formats `Do MMMM YYYY` and `Do MMM YYYY` want one space between the parts, like all others and like moment (`'1st  August 2025'` was
   valid).
 - **kk-date can be loaded in Cloudflare Workers again.** 5.2.0 started a timer while it was loaded, which is not allowed

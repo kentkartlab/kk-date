@@ -755,6 +755,8 @@ declare namespace KkDate {
 		asMonths(): number;
 		asQuarters(): number;
 		asYears(): number;
+		/** The milliseconds, so that durations can be compared: `a > b`, `a <= b`, `a - b` */
+		valueOf(): number;
 	}
 
 	/**

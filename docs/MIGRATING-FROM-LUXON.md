@@ -213,7 +213,7 @@ new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format(
 | `date.toSeconds()` | `date.getTime() / 1000` |
 | `date.toJSDate()` | `date.getDate()` |
 | `date.toLocaleString(DateTime.DATE_FULL)` | `date.toLocaleDateString({ dateStyle: 'long' })` |
-| `date.toLocaleString(DateTime.TIME_SIMPLE)` | `date.toLocaleString({ hour: 'numeric', minute: 'numeric' })` |
+| `date.toLocaleString(DateTime.TIME_24_SIMPLE)` | `date.toLocaleString({ hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })` |
 | `date.toLocaleString({ month: 'long', day: 'numeric' })` | `date.toLocaleString({ month: 'long', day: 'numeric' })` |
 | `date.toSQL({ includeOffset: false })` | `date.format('YYYY-MM-DD HH:mm:ss.SSS')` |
 | `date.weekdayShort` | `date.format('ddd')` |
@@ -325,8 +325,7 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 - `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or
   months between two dates, cover the most common uses. Both include the end.
-- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums and comparisons (`a > b` is always
-  `false`: compare `a.asMilliseconds() > b.asMilliseconds()`).
+- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums. (`a > b` and `a - b` work.)
 - Setting a week or a day of the year with `set({ weekNumber })` and `set({ ordinal })`. A text can say it (`'2024-W34-1'` is the Monday of week 34), and
   `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - The name of a timezone behind a text, as `toSQL({ includeZone: true })` prints it: only with brackets, `'2014-10-25T13:46:20[America/New_York]'`.

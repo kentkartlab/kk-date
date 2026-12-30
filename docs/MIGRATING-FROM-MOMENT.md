@@ -323,8 +323,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
 ## What Has No Counterpart
 
 - `calendar()`, `from()`, `to()`, `toNow()` and `duration().humanize()`; `fromNow()` exists.
-- Durations that are calculated with or compared, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole
-  number of one unit, split into parts. `a > b` is always `false`: compare `a.asMilliseconds() > b.asMilliseconds()`.
+- Durations that are calculated with (`add()`, `subtract()`), and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole
+  number of one unit, split into parts. `a > b` and `a - b` work.
 - `parseZone()`: the offset of a text is used for the instant, but not kept.
 - `moment.defineLocale()`, `updateLocale()`, `relativeTimeThreshold()` and `moment.fn`.
 - `toObject()`, `toArray()`, `creationData()`, `parsingFlags()`, eras.

@@ -343,8 +343,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' }); // '14:30'
 ## What Has No Counterpart
 
 - `from()`, `to()`, `toNow()`, `calendar()` and `duration().humanize()` or `.format()`; `fromNow()` exists.
-- Durations that are calculated with or compared, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
-  one unit, split into parts. `a > b` is always `false`: compare `a.asMilliseconds() > b.asMilliseconds()`.
+- Durations that are calculated with (`add()`, `subtract()`), and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
+  one unit, split into parts. `a > b` and `a - b` work.
 - Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the Monday of
   week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - Plugins of your own (`dayjs.extend()`), `updateLocale`, `localeData` and changed `thresholds`.

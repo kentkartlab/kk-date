@@ -124,6 +124,45 @@ describe('zero and negative amounts', () => {
 	});
 });
 
+// (a > b was false for all of them and a <= b true, as both were "[object Object]": `if (elapsed <= limit)` was always taken)
+describe('two durations are compared like those of moment', () => {
+	const AMOUNTS = [
+		[2, 'hours'],
+		[1, 'hours'],
+		[60, 'minutes'],
+		[-90, 'minutes'],
+		[0, 'days'],
+		[1, 'milliseconds'],
+		[25, 'hours'],
+		[1, 'days'],
+		[3, 'weeks'],
+	];
+	const all = AMOUNTS.map(([amount, unit]) => [kk_date.duration(amount, unit), moment.duration(amount, unit)]);
+
+	test('with each other and with a number', () => {
+		const signs = (a, b) => [a > b, a >= b, a < b, a <= b, a - b, Math.max(a, b), +a];
+		for (const [own, other] of all) {
+			for (const [own2, other2] of all) {
+				expect(signs(own, own2)).toEqual(signs(other, other2));
+			}
+			expect(signs(own, 3600000)).toEqual(signs(other, 3600000));
+		}
+		const sorted = (list) => [...list].sort((a, b) => a - b).map((duration) => duration.asMilliseconds());
+		expect(sorted(all.map(([own]) => own))).toEqual(sorted(all.map(([, other]) => other)));
+	});
+
+	test('nothing else has changed: a duration is no date, and its JSON has the parts', () => {
+		for (const input of [kk_date.duration(1, 'days'), kk_date.duration(1724409045, 'seconds'), kk_date.duration(0, 'days')]) {
+			expect(() => new kk_date(input)).toThrow('Invalid Date');
+			expect(() => new kk_date('2024-08-23').isBefore(input)).toThrow('Invalid Date');
+		}
+		expect(JSON.parse(JSON.stringify(kk_date.duration(90, 'minutes')))).toEqual({
+			...Object.fromEntries(PARTS.map((part) => [part, { hours: 1, minutes: 30 }[part] ?? 0])),
+			$kk_date: { milliseconds: 5400000 },
+		});
+	});
+});
+
 describe('quarters', () => {
 	// A quarter is three months in moment and in Luxon; a month has 31 days here
 	test('are three months', () => {

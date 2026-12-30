@@ -8,7 +8,7 @@ const { timeInMilliseconds } = require('../../constants');
  * @description A length of time, divided into parts. Every part has the sign of the whole.
  * @param {number} time - a whole number, also zero or negative
  * @param {"years" | "quarters" | "months" | "weeks" | "days" | "hours" | "minutes" | "seconds" | "milliseconds"} type
- * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asQuarters: function(): number, asYears: function(): number}}
+ * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asQuarters: function(): number, asYears: function(): number, valueOf: function(): number}}
  * @example
  * // Example usage:
  * const result = duration(1234, 'minutes');
@@ -69,6 +69,7 @@ function duration(time, type) {
 		asMonths: () => _milliseconds / timeInMilliseconds.months,
 		asQuarters: () => _milliseconds / timeInMilliseconds.quarters,
 		asYears: () => _milliseconds / timeInMilliseconds.years,
+		valueOf: () => _milliseconds, // (a > b, a <= b, a - b)
 	};
 }
 
