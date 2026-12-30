@@ -539,3 +539,56 @@ test('a sign that is no digit is no day behind the name of a month, and none of 
 	}
 	expect(read('August 23, 2024')).toBe('2024-08-23 00:00');
 });
+
+// Intl of Node.js 22.22 (ICU 78.2) writes "PM 2:30" in Korean, and today's writes "2:30 PM" in Tamil: "오후 2:30 2024-08-23" was half past two in the
+// night there. What other programs have written does not change with the version of the engine
+test('the names of the parts of the day in Korean and Tamil are known without Intl', () => {
+	const { DateTimeFormat } = Intl;
+	const EXPECTED = '2024-08-23 14:30';
+	const texts = [
+		'오후 2:30 2024-08-23',
+		'2024-08-23 오후 2:30',
+		'2024. 8. 23. 오후 2:30',
+		'2024년 8월 23일 오후 2:30',
+		'PM 2:30 2024-08-23',
+		'பிற்பகல் 2:30 2024-08-23',
+		'2024-08-23 பிற்பகல் 2:30',
+	];
+	const inTheMorning = ['오전 12:05 2024-08-23', '2024년 8월 23일 오전 12:05', 'முற்பகல் 12:05 2024-08-23'];
+	let replaced = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct(target, [locales, options]) {
+			const formatter = new target(locales, options);
+			if (!/^(?:ko|ta)\b/.test(String(locales)) || options?.hour12 !== true) {
+				return formatter;
+			}
+			const formatToParts = (date) =>
+				formatter.formatToParts(date).map((part) => {
+					replaced += part.type === 'dayPeriod' ? 1 : 0;
+					return part.type === 'dayPeriod' ? { ...part, value: new Date(date).getUTCHours() < 12 ? 'AM' : 'PM' } : part;
+				});
+			return { formatToParts, format: (date) => formatter.format(date), resolvedOptions: () => formatter.resolvedOptions() };
+		},
+	});
+	try {
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		for (const locale of ['en', 'ko', 'ta']) {
+			own.config({ timezone: 'UTC', locale });
+			const readOwn = (text) => {
+				try {
+					return new own(text).format('YYYY-MM-DD HH:mm');
+				} catch (error) {
+					return error.message;
+				}
+			};
+			expect([locale, ...texts.map(readOwn)]).toEqual([locale, ...texts.map(() => EXPECTED)]);
+			expect([locale, ...inTheMorning.map(readOwn)]).toEqual([locale, ...inTheMorning.map(() => '2024-08-23 00:05')]);
+		}
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+	}
+	expect(replaced).toBeGreaterThan(20); // (the engine was another one)
+});

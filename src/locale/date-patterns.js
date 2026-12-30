@@ -222,6 +222,10 @@ const datesOf = keep(knownDates, (locale) => {
 	return { patterns: [...patterns.values()], weekdays, words: new Set([...patterns.values()].flat().filter(isWord)) };
 });
 
+// Morning and afternoon in front of a time, in the languages that do not have them in every version of Intl: Node.js 22.22 writes "PM 2:30" in Korean,
+// and all but the oldest "2:30 PM" in Tamil. (Names behind a time are no problem: a text with one that is not known is invalid)
+const HALF_DAYS = { ko: ['오전', '오후'], ta: ['முற்பகல்', 'பிற்பகல்'] };
+
 /**
  * The hours a language names with a part of the day: "3 م" is 15 in Arabic.
  *
@@ -245,6 +249,11 @@ const dayPeriods = keep(knownPeriods, (locale) => {
 			names.set(name, hours);
 			isInFront = period < number;
 		}
+	}
+	const [morning, afternoon] = HALF_DAYS[locale.split('-')[0]] ?? [];
+	for (let hour = 0; hour < 24 && morning !== undefined; hour++) {
+		const name = plainText(hour < 12 ? morning : afternoon);
+		names.set(name, (names.get(name) ?? new Map()).set(hour % 12 || 12, hour));
 	}
 	return { names, isInFront };
 });

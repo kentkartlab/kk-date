@@ -72,8 +72,7 @@ function offsetsInDaylightTime(timezone, date, offset) {
 	// together with the daylight time)
 	const offsets = [-1, 1].map((direction) => nearestStandardOffset(timezone, ms, offset, direction));
 	// (or to the one that is an hour behind it, as nearly every standard time is: Tehran in 1977)
-	const usual = offsets.filter((other) => offset - other === HOUR_MS);
-	const standardOffset = usual.length === 1 ? usual[0] : Math.max(...offsets);
+	const standardOffset = offsets.find((other) => offset - other === HOUR_MS) ?? Math.max(...offsets);
 	return { standardOffset: Number.isFinite(standardOffset) ? standardOffset : offset, daylightOffset: offset };
 }
 
