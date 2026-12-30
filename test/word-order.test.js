@@ -794,6 +794,29 @@ describe('what Intl is asked for', () => {
 		expect(other[0]).toBe(true);
 	});
 
+	// ("mardi", "martes" and "janv" start like English months: each of these took a fifth of a second in every process)
+	test('nor for ordinary dates of the common languages, whatever the global one is', () => {
+		const texts = [
+			['fr', 'mardi 6 février 2024'],
+			['fr', '5 janv. 2024'],
+			['fr', 'janv 5, 2024 10:30'],
+			['it', 'martedì 6 febbraio 2024'],
+			['es', 'martes, 6 de febrero de 2024'],
+			['de', '5. Okt. 2024'],
+			['da', '5. okt. 2024'],
+			['cs', '5. ledna 2024 v 10:30'],
+			['ar', 'الثلاثاء، 6 فبراير 2024'],
+			['fa', 'سه‌شنبه 6 فوریه 2024'],
+			['tr', '5 Ocak 2024 Cuma'],
+		];
+		for (const locale of [undefined, 'own']) {
+			for (const [language, text] of texts) {
+				const [[isRead, asked]] = languagesFor([text], `kk_date.config({ locale: '${locale === undefined ? 'en' : language}' });`);
+				expect([text, isRead, asked.filter((name) => other_languages.includes(name))]).toEqual([text, true, []]);
+			}
+		}
+	});
+
 	test('the rare languages are only asked when no common one has the name', () => {
 		const texts = [
 			'1 января 2026 г.',

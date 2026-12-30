@@ -157,6 +157,8 @@ const AT_SRC = `(?:${[
 ].join('|')})\\.?`;
 const AT_REGEX = new RegExp(`^(.*?[\\d\\p{L}.]),? ${AT_SRC} (?=\\d{1,2}:[0-5]\\d)`, 'iu');
 const AT_AT_END_REGEX = new RegExp(`(?:^| )${AT_SRC}$`, 'iu');
+// Times, and not the offsets behind them
+const TIMES_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d/g;
 // (" H" is a timezone of RFC 822)
 const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?)(?: ?(?:[Uu]hr|UHR|[Uu]ur|UUR|[Hh]rs?|HRS?|[Hh]s|HS|h)|H)\.?$/;
 
@@ -167,19 +169,16 @@ const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?)(?: ?(?:[Uu]hr|UHR|[Uu]u
  * @returns {string} the same text when it has none, and when it has no other number than the time ("9:30 Uhr")
  */
 function withoutTimeWords(text) {
-	if (text.length > MAX_LENGTH) {
+	// (the result comes back here: the words of ten times would be taken away in ten parses, and two times are no date)
+	if (text.length > MAX_LENGTH || (text.match(TIMES_REGEX)?.length ?? 0) > 1) {
 		return text;
 	}
 	const behind = HOUR_WORD_REGEX.exec(text);
 	const isBehindDate = behind !== null && /\d/.test(text.slice(0, behind.index));
 	const time = isBehindDate ? text.slice(0, behind.index) + behind[1] : text;
 	const at = AT_REGEX.exec(time);
-	if (at === null || AT_AT_END_REGEX.test(at[1])) {
-		return time;
-	}
-	const rest = time.slice(at[0].length);
-	// (once: the text comes back here, and "at at 10:30" or "at 10:30 at 11:30", which is no date, would do so for every one of them)
-	return AT_REGEX.test(`0 ${rest}`) ? text : `${at[1]} ${rest}`;
+	// (once: "at at at 10:30" would come back here for every one of them)
+	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
 }
 
 // (readDateText() knows such a year behind a name that starts like the English one)

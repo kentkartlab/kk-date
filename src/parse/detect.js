@@ -166,11 +166,12 @@ function checkWeekday({ weekday, month }, year, day) {
  * @param {KkDate} kk
  * @param {string} text
  * @param {'en'|'common'|'all'} languages
+ * @param {boolean} [isTemplateTried] - else a text of the common languages that one of the templates can read is left to it
  * @returns {boolean} false when it is none
  */
-function parseWords(kk, text, languages) {
+function parseWords(kk, text, languages, isTemplateTried = false) {
 	const read = readWords(text, languages);
-	if (read === null || (languages === 'common' && canBeTemplate(read, text))) {
+	if (read === null || (languages === 'common' && !isTemplateTried && canBeTemplate(read, text))) {
 		return false;
 	}
 	const day = read.day === 0 ? 1 : read.day;
@@ -469,8 +470,12 @@ function parseIrregularNames(kk, date) {
 	}
 	const find = (isCommonOnly) =>
 		IRREGULAR_NAME_TEMPLATES.find((candidate) => matchesWithKnownNames(candidate, date, isCommonOnly) && hasDayNameBehind(candidate, date));
-	// (the names of the rare languages take a fifth of a second once: "15. Dez. 2024" does not need them)
-	const template = find(true) ?? find(false);
+	// (the names of the rare languages take a fifth of a second once: "15. Dez. 2024" does not need them, nor do dates in the words of a common one)
+	const common = find(true);
+	if (common === undefined && parseWords(kk, date, 'common', true)) {
+		return;
+	}
+	const template = common ?? find(false);
 	if (template !== undefined) {
 		parseForcedTemplate(kk, date, template, fullYear);
 	}
@@ -505,10 +510,12 @@ function parseTextDateTime(kk, date) {
 	const front = date.slice(0, match.index).trimEnd();
 	let read = null;
 	if (WORD_AT_END_REGEX.test(front)) {
-		// "1 января 2026 г. в 10:30" is read in one piece, too, before all languages are asked for a weekday of the name "в"
-		const isOther = WORD_BEHIND_YEAR_REGEX.test(front) && !endsWithCommonName(front);
-		read = isOther ? null : readTextDate(front, true);
-		if (read === null && (isOther || !endsWithCommonName(front)) && parseWords(kk, date, 'common')) {
+		// "1 января 2026 г. в 10:30" is read in one piece, too, before all languages are asked for a weekday of the name "в" (or "v", which is
+		// Sunday in Hungarian)
+		const isBehindYear = WORD_BEHIND_YEAR_REGEX.test(front);
+		const isCommon = endsWithCommonName(front);
+		read = isBehindYear && !isCommon ? null : readTextDate(front, true);
+		if (read === null && (isBehindYear || !isCommon) && parseWords(kk, date, 'common')) {
 			return true;
 		}
 	}

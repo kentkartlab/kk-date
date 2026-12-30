@@ -5,7 +5,16 @@ const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, DOT, UPPER_A } = require('../core/characters');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
 const { isRealDate } = require('../calendar/fields');
-const { TIME_WORDS, isValidDayName, isOwnMinWeekday, isOwnWeekday, weekdaysOfName, getMonthNumber, isCommonMonth } = require('../locale/names');
+const {
+	TIME_WORDS,
+	isValidDayName,
+	isOwnMinWeekday,
+	isOwnWeekday,
+	weekdaysOfName,
+	getMonthNumber,
+	isCommonMonth,
+	isCommonName,
+} = require('../locale/names');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
 const { namesWrongWeekday } = require('./weekday');
 const { namesOtherTimezone } = require('./zone-remark');
@@ -144,7 +153,13 @@ function monthOfWord(word, english) {
 	if (words[0].length < word.length) {
 		return monthOfWord(words[0], english);
 	}
-	for (const name of monthNamesOf(word)) {
+	// (the names of the rare languages take a fifth of a second once. "mardi 6 février 2024" and "5 janv 2024" do not need them)
+	const names = monthNamesOf(word);
+	const common = names.find(isCommonName);
+	if (common !== undefined) {
+		return getMonthNumber(common);
+	}
+	for (const name of names) {
 		const month = getMonthNumber(name);
 		if (month !== 0) {
 			return month;

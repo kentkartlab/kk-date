@@ -549,6 +549,15 @@ function isCommonMonth(monthName) {
 }
 
 /**
+ * @param {string} name
+ * @returns {boolean} whether it is one of a month or a weekday in the global language or in a common one
+ */
+function isCommonName(name) {
+	const folded = foldName(name);
+	return knows(ownTable(), folded) || knows(commonTable.get(), folded);
+}
+
+/**
  * Whether a text ends with the name of a month or a weekday, in the global language or a common one.
  *
  * @param {string} text
@@ -806,6 +815,7 @@ module.exports = {
 	languagesOfMonths,
 	isDisputedMonth,
 	isCommonMonth,
+	isCommonName,
 	endsWithCommonName,
 	haveCommonLanguage,
 	prepareNames,

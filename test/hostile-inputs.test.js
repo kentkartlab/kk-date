@@ -371,14 +371,26 @@ describe('a text with the name of a month that is no date is refused with little
 			['5 mar', 'v 1:00'],
 			['mar 5', '@ 1:00'],
 			['5. mars', 'kl. 1:00'],
+			['mar 5 mar PM', 'h 1:00'],
+			// (and those behind it)
+			['sa', '1:00h'],
+			['5 mar', '1:00 Uhr'],
 		]) {
 			read(`${front} ${word} ${word}`); // (the names and patterns, once)
 			const [few, many] = [3, 11].map((times) => patternsOf(`${front}${` ${word}`.repeat(times)}`.replace(/ PM$/, '')));
-			expect([word, few > 100, many < 6 * few]).toEqual([word, true, true]);
-			expect([word, many < 60000]).toEqual([word, true]);
+			expect([word, few > 100, many < 3 * few]).toEqual([word, true, true]);
+			expect([word, many < 20000]).toEqual([word, true]);
 		}
 		// (with one of them, it is a date)
-		expect(errorOf(() => new kk_date('5 mar 2024 v 1:00').toISOString())).toBe('2024-03-05T01:00:00.000Z');
+		for (const text of [
+			'5 mar 2024 v 1:00',
+			'5 mar 2024 1:00 Uhr',
+			'5 mar 2024 um 1:00 Uhr',
+			'5 mar 2024 v 4:00 +03:00',
+			'5 mar 2024 v 4:00 GMT+3',
+		]) {
+			expect([text, errorOf(() => new kk_date(text).toISOString())]).toEqual([text, '2024-03-05T01:00:00.000Z']);
+		}
 	});
 
 	// (a column of "10:30 - 12:30" behind its dates took 0.6 ms for each)
@@ -467,5 +479,42 @@ test('no predefined format tries every way to split a run of digits', () => {
 			// (the time of the processor: it takes a millisecond, and with such a pattern fifteen seconds)
 			expect([format, text, process.cpuUsage(start).user / 1e6 < 2]).toEqual([format, text, true]);
 		}
+	}
+});
+
+// Twelve names of a text in each of twelve tokens are a pattern of megabytes: 200 texts filled a container of 256 MB
+test('isValid() keeps a pattern with the names of a text, unless it is a long one', () => {
+	const twelve = ['az', 'pt', 'vi']
+		.flatMap((locale) => {
+			const formatter = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
+			return Array.from({ length: 7 }, (_, i) => formatter.format(Date.UTC(2024, 0, 1 + i)));
+		})
+		.filter((name) => /[ -]/.test(name))
+		.slice(0, 12);
+	expect(twelve).toHaveLength(12);
+	expect(twelve).toEqual(expect.arrayContaining(['çərşənbə axşamı', 'segunda-feira', 'Thứ Hai']));
+	const Original = globalThis.RegExp;
+	const madeFor = (template, text) => {
+		let made = 0;
+		globalThis.RegExp = new Proxy(Original, {
+			construct(target, args) {
+				made++;
+				return new target(...args);
+			},
+		});
+		try {
+			expect([template, kk_date.isValid(text, template)]).toEqual([template, true]);
+		} finally {
+			globalThis.RegExp = Original;
+		}
+		return made;
+	};
+	for (const [template, text, isKept] of [
+		['[zz]dddd, D', `zz${twelve[0]}, 5`, true],
+		[`[zy]${'dddd '.repeat(twelve.length)}`, `zy${twelve.join(' ')} `, false],
+	]) {
+		const first = madeFor(template, text);
+		expect(first).toBeGreaterThan(0); // (the counter works)
+		expect([template, madeFor(template, text) === 0]).toEqual([template, isKept]);
 	}
 });

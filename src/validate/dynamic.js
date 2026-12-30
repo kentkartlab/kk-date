@@ -186,7 +186,7 @@ const groupsOfToken = (spec) => (spec.ordinal === true ? 2 : 1);
  *
  * @param {string} template
  * @param {string} [nameSrc=NAME_TOKEN_SRC] - pattern of the name tokens
- * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Slot[], names: boolean}}
+ * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Slot[], names: boolean, length: number}} length: of the patterns
  */
 function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 	if (typeof template !== 'string') {
@@ -219,7 +219,7 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 			slots.push(slotOfToken(spec, token, groups + 1));
 		}
 		if (parts.length === MAX_VALIDATION_INPUT_LENGTH) {
-			return { regex: NEVER_REGEX, slots, names: false }; // (every token takes at least one character)
+			return { regex: NEVER_REGEX, slots, names: false, length: 0 }; // (every token takes at least one character)
 		}
 		groups += groupsOfToken(spec);
 		if (token === 'dd') {
@@ -237,14 +237,15 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 		throw new Error('Invalid template !');
 	}
 	if (parts.length + literals > MAX_VALIDATION_INPUT_LENGTH) {
-		return { regex: NEVER_REGEX, slots, names: false };
+		return { regex: NEVER_REGEX, slots, names: false, length: 0 };
 	}
 	if ((tokens.has('h') || tokens.has('hh')) && !tokens.has('A') && !tokens.has('a')) {
 		src += '(?: [AP]M)?'; // format() adds it
 	}
 	parts.push(src);
 	const regex = isAmbiguous(template) ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
-	return { regex, slots, names: NAME_TOKENS.some((token) => tokens.has(token)) };
+	const length = parts.reduce((sum, part) => sum + part.length, 0);
+	return { regex, slots, names: NAME_TOKENS.some((token) => tokens.has(token)), length };
 }
 
 const compiledValidators = new Map();
@@ -258,6 +259,8 @@ const compiledNameValidators = new Map();
 const MAX_VALIDATION_INPUT_LENGTH = 256;
 // The pattern of a long template takes 40 KB: a thousand of them, from somebody who writes templates to do harm, are not kept
 const MAX_KEPT_TEMPLATE_LENGTH = 128;
+// Those with the names of a text have all of them in each token: up to a megabyte. (Of a usual template and a date they have 1,000 characters)
+const MAX_KEPT_PATTERN_LENGTH = 10000;
 // for a template that is longer
 const NEVER_REGEX = /(?!)/;
 
@@ -292,7 +295,9 @@ function matchWithKnownNames(template, text) {
 		let extended = compiledNameValidators.get(key);
 		if (extended === undefined) {
 			extended = compileValidator(template, names);
-			boundedSet(compiledNameValidators, key, extended);
+			if (extended.length <= MAX_KEPT_PATTERN_LENGTH) {
+				boundedSet(compiledNameValidators, key, extended);
+			}
 		}
 		const match = extended.regex.exec(text);
 		if (match !== null) {
