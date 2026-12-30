@@ -706,15 +706,28 @@ converted to a text first (`2024` is valid for `'YYYY'`).
 
 By default only the shape is checked:
 
-- Digits and names are in their places, months go up to 12, days up to 31.
+- Digits and names are in their places, months go up to 12, days up to 31. `DD MMMM`, `DD MMMM YYYY` and its forms with a weekday also
+  take one digit for the day (`'5 January 2024'`), and `Do MMMM YYYY` a day without its suffix.
 - Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and
   `YYYY-MM-DDTHH:mm:ss`. `HH:mm` also takes seconds.
 - In most predefined formats, years go from 1700 to 2199, and many of them take two digits as well (`'24-08-23'` is valid
   for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is November 2010 without a day). Other templates take any four digits.
 
-With `is_strict`, the rules are those of moment's strict mode: the date has to exist, hours end at 23 (or `24:00`), names
-have the form of the token and the weekday is that of the date, `D` and `H` have no leading zero. Unlike in moment,
-`YYYY` only takes 1700 to 2199.
+With `is_strict`, the rules are those of moment's strict mode: the date has to exist (29 February does when there is no year),
+hours end at 23 or `24:00`, names have the form of the token, in any language, and tokens of one letter have no leading zero. When
+a template has a field twice, also in another notation (`MMMM` and `MM`), the last one counts for the date. Some things are
+stricter than in moment:
+
+- `YYYY` only takes 1700 to 2199, `Do` no leading zero, and `24:00` is not taken by the five formats that end at 23 above.
+- Every weekday of a text, name or number (`d`, `do`, `E`, `e`), has to be that of the date. Without a complete date they only
+  have to be the same one. (A quarter, a day of the year and a week that are not those of the date are taken, as in moment.)
+- Week 53 needs a year that has one: that of `GGGG` or `gggg`, else that of the date. The first three days of January can also be in
+  that of the year before.
+- Each value of a field that is there twice has to be possible on its own: `29` is no hour in `'29 10'`.
+
+`e`, `w` and `gg` count from the global [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start); that of an instance is not known here. `GG` and
+`gg` mean the year next to that of the date; without a date they are 1969 to 2068, like `YY`. Two names next to one another, also that
+of a timezone, need something between them: `'FridayAugust'` is not valid for `ddddMMMM`.
 
 ```javascript
 kk_date.isValid('2024-08-23', 'YYYY-MM-DD');                // true
@@ -727,6 +740,12 @@ kk_date.isValid('25:00', 'HH:mm');                          // true
 kk_date.isValid('25:00', 'HH:mm', true);                    // false
 kk_date.isValid('23 Aug 2024', 'DD MMMM YYYY', true);       // false (MMMM is the full name)
 kk_date.isValid('Monday, 23 August 2024', 'dddd, DD MMMM YYYY', true); // false (a Friday)
+kk_date.isValid('2024-08-23 1', 'YYYY-MM-DD E', true);      // false (5 is Friday)
+kk_date.isValid('2021-01-01 20-W53', 'YYYY-MM-DD GG-[W]WW', true); // true (this day is in the last week of 2020)
+kk_date.isValid('2021-01-01 21-W53', 'YYYY-MM-DD GG-[W]WW', true); // false (2021 has 52 weeks)
+kk_date.isValid('01.01.2027 KW 53', 'DD.MM.YYYY [KW] W', true); // true
+kk_date.isValid('30 August 2024 (02)', 'DD MMMM YYYY (MM)', true); // false (30 February)
+kk_date.isValid('29 10', 'HH HH', true);                    // false
 ```
 
 ### Durations

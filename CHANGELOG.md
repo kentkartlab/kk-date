@@ -127,10 +127,11 @@ text, check this list.**
 - **`isDST()` and `getTimezoneInfo()`: a clock change that stays is no daylight saving time.** They said `true` until
   the end of the year, as moment does: for Istanbul in December 2016, for Moscow in December 2011. `standardOffset` and
   `daylightOffset` are the offsets without and with daylight saving time; they were the smaller and the larger one of 1
-  January and 1 July. **For all timezones and all days from 1900 to 2026 the answer is that of the IANA database now**: the periods in
-  which the offsets do not tell are in a list. In 5.2.0 it was another one in about 160 of 418 timezones on some days since 1970 (Moscow in the
-  winter of 2011, Indiana in 2006, Costa Rica in 1991). Only in Morocco it is a matter of definition: the hour less in Ramadan is no daylight
-  saving time, nor is the rest of the year.
+  January and 1 July. **For all timezones and all days from 1900 to 2026, and for 2027 as it is planned, the answer is that of the IANA
+  database now** (version 2026f, where the engine has the same offsets): the periods in which the offsets do not tell are in a list, also
+  the 20 months for which Cuba leaves its clocks forward since March 2026. In 5.2.0 it was another one in about 160 of 418 timezones on some
+  days since 1970 (Moscow in the winter of 2011, Indiana in 2006, Costa Rica in 1991). Before 1900 there is none (Broken Hill had one in 1895).
+  Only in Morocco it is a matter of definition: the hour less in Ramadan is no daylight saving time, nor is the rest of the year.
 
 ### Added
 
@@ -263,8 +264,21 @@ text, check this list.**
 - `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
 - `isValid(text, '… zzz')` takes every name of a timezone `format()` prints: those with an apostrophe, a dash, a comma or digits were refused
   (`'heure d’été d’Europe centrale'`, `'GMT-03:00'`).
-- Strict `isValid()` looks at every name of a template, not only at the last month and weekday (`isValid('Foo Aug', 'MMMM MMM', true)` was `true`),
-  and takes no timestamp beyond the range of `Date` (`isValid('9999999999999999', 'x', true)`).
+- **Strict `isValid()` looks at every field of a template**, not only at the last one of its kind: `isValid('Foo Aug', 'MMMM MMM', true)`,
+  `isValid('29 10', 'HH HH', true)` and `isValid('+25:00 +0300', 'Z ZZ', true)` were `true`. `'23:59:59.999 24:00:00.000'` was refused, and by
+  default `'99 10'` was taken for two hours. It takes no timestamp beyond the range of `Date` (`isValid('9999999999999999', 'x', true)`).
+- When a template has a month with its name and its number, or a year with four and with two digits, the last one counts in strict
+  `isValid()`, as in moment: `'30 August 2024 (02)'` was valid for `DD MMMM YYYY (MM)`, and `'30 February 2024 (08)'` was not.
+- **Strict `isValid()` takes week 53 on the first days of January**: `'01.01.2027 KW 53'` was refused for `DD.MM.YYYY [KW] W`, although `format()`
+  prints it (47 days in the years 2000 to 2099). It knows the short years of weeks, `GG` and `gg`: `'21-W53'` was valid, although 2021 has 52
+  weeks, and `'2021-01-01 20-W53'` was not.
+- **Strict `isValid()` compares every weekday with the date**, also the numbers `E`, `e` and `do`, and weekdays with one another:
+  `isValid('2024-08-23 1', 'YYYY-MM-DD E', true)` was `true` for a Friday (moment takes it, too), `'2024-W34-5 Monday'` as well.
+- `isValid()` divides numbers without separators so that each one is possible: `'2024101'` (`YYYYMD`) and `'015'` (`Hm`) were refused with
+  `is_strict`, `'359'` (`Hm`) always.
+- Strict `isValid()` takes the name of a timezone next to that of a month or a weekday in every language: what `format('dddd zzz')` prints was
+  refused in 140 languages, `h:mm zzz dddd` also in English.
+- `new kk_date('ut', 'ddd')` is Tuesday, the Slovak name, as `isValid()` says. It threw, because `UT` is a word of a time.
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
   whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
 - An application started from a **startup snapshot** of Node.js lost its timers, because it kept one of kk-date.
@@ -272,7 +286,9 @@ text, check this list.**
 - `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
   `new kk_date(0).add(1.15, 'hours')` is 01:09. The same for sums of such fractions.
 - The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Bahía de Banderas in 2010 it is -6 and
-  was -7, in Buenos Aires from October 1999 to March 2000 -4 and was -3. It is that of the IANA database in every summer since 1900.
+  was -7, in Buenos Aires from October 1999 to March 2000 -4 and was -3. It is that of the IANA database in every summer since 1900. The
+  `daylightOffset` belongs to this standard time (San Luis in February 2008: -3 and was -2), and is also there for a year whose only
+  daylight saving time was inside a month (Vienna in 1945).
 - `new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`: a test that has replaced only this function had two present times.
 - A `Duration` of Protocol Buffers with 1,000 to 9,999 seconds was a year; it throws, like every list.
 - With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:
@@ -280,7 +296,7 @@ text, check this list.**
 - **React Native on Android with a Hermes without `longOffset`** (not the one of React Native 0.88): the instants of dates before 15 October 1582
   were 5 to 10 days off, more in the first centuries, because `Intl` shows these dates in the Julian calendar there.
 - **The last hours a `Date` can hold, in engines without `longOffset`** (older versions of Hermes) are right in timezones east of UTC: `format()`
-  gave `0000-03-00`.
+  gave `0000-03-00`. `getTimezoneInfo()` threw there in every engine.
 
 ### Performance
 

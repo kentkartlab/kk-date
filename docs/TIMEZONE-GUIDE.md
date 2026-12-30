@@ -142,13 +142,16 @@ kk_date.isDST('Europe/Istanbul', '2016-12-01');  // false (Turkey has stayed on 
 kk_date.isDST('Australia/Sydney', '2024-01-15'); // true
 ```
 
-For all timezones and all days from 1900 to 2026 the answer is that of the IANA database (version 2026f). In some periods different
-decisions have led to the same offsets (Russia in 1991, Cuba from 2004 to 2006, Antarctic stations): kk-date has a list of them. Two
-things are a matter of definition:
+For all timezones and all days from 1900 to 2026, and for 2027 as it is planned, the answer is that of the IANA database (version
+2026f). In some periods different decisions have led to the same offsets (Russia in 1991, Cuba from 2004 to 2006 and from 2026 to 2027,
+Antarctic stations): kk-date has a list of them. The offsets themselves always come from `Intl`. An engine with an older version of the
+database (`process.versions.tz` in Node.js) has the old ones, and `isDST()` says what follows from them: version 2026f is the first that
+knows that Cuba did not put its clocks back in November 2026. Two things are a matter of definition:
 
 - In Ireland and Namibia it is daylight saving time in summer, although the law calls or called winter the exception. The same in Prague
   and Bratislava in the winter of 1946/47, when their clocks went back by an hour.
-- The hour less that Morocco had in Ramadan from 2018 to 2026 is none, nor is the rest of the year.
+- The hour less that Morocco had in Ramadan from 2019 to 2026 is none, nor is the rest of these years. (An older version of the database goes
+  on with it until 2087.)
 
 What will be decided after that is concluded from the offsets alone, until a new version of kk-date has it in its list: where the clocks
 go forward as every year and then stay there, it is daylight saving time up to a week longer than in the year before, and when it lasts
@@ -157,8 +160,8 @@ longer than a year it is not recognized from the second year on.
 ## Names of Timezones
 
 A timezone is a name of the IANA database, such as `Europe/Istanbul`: `kk_date.getAvailableTimezones()` lists them. What
-else the `Intl` of the engine accepts can be used, too: `UTC`, and in newer engines (since Node.js 22, not in Hermes) an offset such as
-`+03:00`, which is the same all year round.
+else the `Intl` of the engine accepts can be used, too: `UTC`, in Node.js and Chrome short names such as `NST` for
+`Pacific/Auckland`, and in newer engines (since Node.js 22, not in Hermes) an offset such as `+03:00`, which is the same all year round.
 
 ```javascript
 new kk_date('2024-08-23 10:00', { timezone: '+03:00' }).toISOString(); // '2024-08-23T07:00:00.000Z'

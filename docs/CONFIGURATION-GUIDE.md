@@ -91,11 +91,18 @@ How dates are read in other languages is described in the
 ## Week Start
 
 The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isBetween(…, 'weeks')` and the tokens `w`, `gg` and `e`. The
-global one also decides which day a weekday alone is: `new kk_date('Sunday', 'dddd')` is in the current week.
+global one also decides which day a weekday alone is: `new kk_date('Sunday', 'dddd')` is in the current week. And strict `isValid()`
+counts `e`, `w` and `gg` from it. It does not know the setting of an instance: `e` in a text of an instance whose week starts on
+another day is not valid there. `E` and `W` do not depend on any of them.
 
 ```javascript
 new kk_date('2024-08-23').startOf('weeks').format('dddd, DD MMMM');                           // 'Sunday, 18 August'
 new kk_date('2024-08-23').config({ weekStartDay: 1 }).startOf('weeks').format('dddd, DD MMMM'); // 'Monday, 19 August'
+
+new kk_date('2024-08-23').config({ weekStartDay: 1 }).format('YYYY-MM-DD e'); // '2024-08-23 4'
+kk_date.isValid('2024-08-23 4', 'YYYY-MM-DD e', true);                        // false (globally it starts on Sunday)
+kk_date.config({ weekStartDay: 1 });
+kk_date.isValid('2024-08-23 4', 'YYYY-MM-DD e', true);                        // true
 ```
 
 ## Reading Texts
