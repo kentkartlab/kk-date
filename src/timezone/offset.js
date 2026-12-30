@@ -332,7 +332,7 @@ function getTimezoneOffsetFallback(timezone, date) {
 		// Add milliseconds from original date (formatter doesn't include ms)
 		return tzTimeAsUtc - (date.getTime() - date.getMilliseconds());
 	} catch {
-		throw new Error(`Invalid timezone: ${shown(timezone)}`);
+		throw new Error(`Invalid timezone: ${timezone}`);
 	}
 }
 
