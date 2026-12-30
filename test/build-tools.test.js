@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const typescript = require('typescript');
 
 // What bundlers, minifiers and pages do to the source. The package is published as it is written, so each of them gets these files.
 const ROOT = path.join(__dirname, '..');
@@ -206,4 +207,25 @@ test('kk-date starts no timer while a snapshot of Node.js is built', () => {
 	} finally {
 		fs.rmSync(directory, { recursive: true, force: true });
 	}
+});
+
+// The methods of a class are strict, those of the function a tool makes of it for older browsers only where the file says so. In others, an
+// assignment to a frozen object is ignored
+test('a frozen date does not ignore tz() and config() where a tool has made a function of the class', () => {
+	const file = path.join(__dirname, '..', 'src', 'kk-date.js');
+	const { ES5 } = typescript.ScriptTarget;
+	const { CommonJS } = typescript.ModuleKind;
+	const { outputText } = typescript.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { target: ES5, module: CommonJS } });
+	expect(outputText).toMatch(/^\s*function KkDate\(/m); // (the tool has done it)
+	expect(outputText).not.toMatch(/^\s*class /m);
+	const module = { exports: {} };
+	const run = vm.runInThisContext(`(function (exports, require, module) {${outputText}\n})`, { filename: file });
+	run(module.exports, (id) => require(path.resolve(path.dirname(file), id)), module);
+	const KkDate = module.exports;
+	expect(new KkDate(0).tz('Asia/Tokyo').config({ locale: 'de' }).format('dddd HH:mm')).toBe('Donnerstag 09:00'); // (it works)
+	const frozen = Object.freeze(new KkDate(0).tz('UTC'));
+	for (const change of [() => frozen.tz('Asia/Tokyo'), () => frozen.config({ locale: 'de' })]) {
+		expect(change).toThrow(/^Cannot assign to read only property 'temp_config'/);
+	}
+	expect(frozen.format('dddd HH:mm')).toBe('Thursday 00:00');
 });

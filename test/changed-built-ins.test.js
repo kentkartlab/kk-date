@@ -279,3 +279,113 @@ describe('Intl fails once', () => {
 		expect(results).toEqual([1, 2, 3, 4].map(() => ['06:23 -04:00', '13:23 +03:00']));
 	});
 });
+
+// API reference: clone() is "an independent instance with the same date, timezone, language and week start"
+test('a clone has the settings of the original, and not those the constructor of a subclass gives a copy', () => {
+	class InTokyo extends kk_date {
+		constructor(input) {
+			super(input);
+			if (input instanceof kk_date) {
+				this.tz('Asia/Tokyo').config({ locale: 'de' });
+			}
+		}
+	}
+	const original = new InTokyo('2025-01-31T22:00:00Z');
+	expect(new InTokyo(original).format('dddd HH:mm')).toBe('Samstag 07:00'); // (the constructor does it)
+	expect(original.clone().format('dddd HH:mm Z')).toBe(original.format('dddd HH:mm Z'));
+	expect(original.tz('America/New_York').clone().format('dddd HH:mm')).toBe('Friday 17:00');
+});
+
+// V8 throws "RangeError: Internal error. Icu error." without memory. What was read then must not stay until the process ends
+describe('Intl fails once while kk-date finds out what it has', () => {
+	const load = () => {
+		let library;
+		jest.isolateModules(() => {
+			library = require('../index');
+		});
+		return library;
+	};
+	const originals = Object.getOwnPropertyDescriptors(Intl);
+	const { DateTimeFormat, supportedValuesOf } = Intl;
+	afterEach(() => Object.defineProperties(Intl, originals));
+
+	test('while it lists the timezones: the list is that of the engine, and not the short one for engines without any', () => {
+		const library = load();
+		let calls = 0;
+		Intl.supportedValuesOf = (key) => {
+			calls++;
+			if (calls === 1) {
+				throw new RangeError('Internal error. Icu error.');
+			}
+			return supportedValuesOf.call(Intl, key);
+		};
+		library.getAvailableTimezones();
+		const zones = library.getAvailableTimezones();
+		expect(calls).toBeGreaterThan(0); // (it has failed)
+		expect([...zones].sort()).toEqual([...new Set(['UTC', ...supportedValuesOf.call(Intl, 'timeZone')])].sort());
+	});
+
+	// "Central European Summer Time" is only one of the names of the style "long". Without them the text was invalid in Berlin itself
+	test('while it is asked which styles of names it has: they are all known afterwards', () => {
+		const results = [1, 2, 3, 4, 5, 6].map((call) => {
+			const library = load();
+			library.setTimezone('Europe/Berlin');
+			const read = (text) => {
+				try {
+					return new library(text).toISOString();
+				} catch (error) {
+					return error.message;
+				}
+			};
+			new library('2024-06-15 10:00').format('HH:mm Z');
+			let calls = 0;
+			Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+				construct: (target, args) => {
+					calls++;
+					if (calls === call) {
+						throw new RangeError('Internal error. Icu error.');
+					}
+					return new target(...args);
+				},
+			});
+			read('2024-06-15 10:00 (Brasilia Standard Time)');
+			Intl.DateTimeFormat = DateTimeFormat;
+			return [
+				call,
+				calls >= call,
+				read('2024-07-15 10:00 (Central European Summer Time)'),
+				read('2024-01-15 10:00 (Central European Standard Time)'),
+			];
+		});
+		expect(results).toEqual([1, 2, 3, 4, 5, 6].map((call) => [call, true, '2024-07-15T08:00:00.000Z', '2024-01-15T09:00:00.000Z']));
+	});
+});
+
+// prototype.js: Array.from() takes no function, and makes an empty list of a Map. The offsets that are kept were not counted, then
+test('on a page with prototype.js, not more than 120,000 offsets are kept', () => {
+	const original = Array.from;
+	const zones = Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC');
+	let library;
+	jest.isolateModules(() => {
+		library = { ...require('../functions'), ...require('../constants') };
+	});
+	const { getTimezoneOffset, timezone_cache } = library;
+	const entries = () => [...timezone_cache.values()].reduce((sum, { blocks, edges }) => sum + blocks.size + edges.size, 0);
+	let largest = 0;
+	let lookups = 0;
+	Array.from = (iterable) => (Array.isArray(iterable) ? iterable.slice() : Array.prototype.slice.call(iterable ?? []));
+	try {
+		for (const zone of zones) {
+			for (let i = 0; i < 110; i++) {
+				getTimezoneOffset(zone, new Date(Date.UTC(2024, 0, 1) + i * 8 * 86400000));
+				lookups++;
+			}
+			largest = Math.max(largest, entries());
+		}
+	} finally {
+		Array.from = original;
+	}
+	expect(lookups * 3).toBeGreaterThan(125000); // (a block and its two ends each)
+	expect(largest).toBeGreaterThan(60000);
+	expect(largest).toBeLessThanOrEqual(120000);
+});

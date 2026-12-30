@@ -394,3 +394,56 @@ describe('strict: a label in front of a date is no weekday', () => {
 		}
 	});
 });
+
+describe('a boolean as the second argument', () => {
+	// (moment has it behind the format only)
+	test('true is short for { strict: true }', () => {
+		for (const [text, expected] of [
+			['2026-02-30', 'Invalid Date'],
+			['30.02.2026 10:00', 'Invalid Date'],
+			['2026-12-22 25:30', 'Invalid Date'],
+			['Monday, 23 August 2024', 'Invalid Date'], // (a Friday)
+			['2026-02-28', '2026-02-28 00:00:00'],
+			['Friday, 23 August 2024', '2024-08-23 00:00:00'],
+		]) {
+			expect(`${text} ${outcome(text, true)}`).toBe(`${text} ${expected}`);
+			expect(`${text} ${outcome(text, { strict: true })}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	test('false is short for { strict: false }, also when config() says otherwise', () => {
+		expect(outcome('2026-02-30', false)).toBe('2026-03-02 00:00:00');
+		kk_date.config({ strict: true });
+		expect(outcome('2026-02-30')).toBe('Invalid Date');
+		expect(outcome('2026-02-30', false)).toBe('2026-03-02 00:00:00');
+	});
+});
+
+// Most texts of a format are none of another one. But "05" is a day, a month, an hour, a minute and a second, and "2023-08-05" is the
+// text of two formats, of different days
+describe('strict: every format reads the texts of all others like moment strict', () => {
+	const FORMATS = Object.keys(format_types);
+	// (without A, kk-date's hh stands for "hh:mm A")
+	const forMoment = (format) => (format.startsWith('hh') ? `${format} A` : format);
+
+	test.each(['2023-08-05 07:08:09', '2024-12-28 23:59:59'])('%s', (time) => {
+		const date = moment(time);
+		// what a text leaves out is that of today
+		jest.useFakeTimers({ now: date.valueOf() });
+		const wrong = [];
+		let valid = 0;
+		for (const text of new Set(FORMATS.map((format) => date.format(forMoment(format))))) {
+			for (const format of FORMATS) {
+				const reference = moment(text, forMoment(format), true);
+				const expected = reference.isValid() ? reference.format('YYYY-MM-DD HH:mm:ss') : null;
+				const actual = outcome(text, format, { strict: true });
+				valid += expected === null ? 0 : 1;
+				if (expected === null ? !actual.startsWith('Invalid') : actual !== expected) {
+					wrong.push(`"${text}" ${format}: ${actual}, moment ${expected}`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(valid).toBeGreaterThan(FORMATS.length);
+	});
+});

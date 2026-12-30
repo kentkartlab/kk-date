@@ -2,6 +2,8 @@ const moment = require('moment-timezone');
 const { getTimezoneOffset } = require('../functions');
 const { runInZone } = require('./helpers/run-in-zone');
 
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 describe('Hermes/React Native Fallback - getTimezoneOffset', () => {
 	describe('Normal operation (longOffset supported)', () => {
 		it('should return correct offset for UTC', () => {
@@ -345,6 +347,46 @@ test('without longOffset, the formatters of all timezones are kept at the same t
 		});
 		expect(counts[0]).toBeGreaterThanOrEqual(names.length); // (the counter works)
 		expect(counts[1]).toBe(0);
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+	}
+});
+
+// A server that takes the timezone of its visitors as it was written, in an engine whose Intl has no "longOffset"
+test('without longOffset, a timezone in another spelling needs no formatter of its own', () => {
+	const { DateTimeFormat } = Intl;
+	let made = 0;
+	let refused = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct: (target, args) => {
+			if (args[1]?.timeZoneName === 'longOffset') {
+				refused++;
+				throw new RangeError('Value longOffset out of range for Intl.DateTimeFormat options property timeZoneName');
+			}
+			made++;
+			return new target(...args);
+		},
+	});
+	try {
+		let library;
+		jest.isolateModules(() => {
+			library = require('../index');
+		});
+		const DAY = 86400000;
+		const show = (timezone, ms) => new library(ms).tz(timezone).format('YYYY-MM-DD HH:mm Z');
+		// (the clock of the system's own is that of Date)
+		const zones = ['Europe/Berlin', 'America/New_York', 'Asia/Kathmandu', 'Asia/Tokyo'].filter((zone) => zone !== SYSTEM_TIMEZONE);
+		const rows = zones.flatMap((zone) =>
+			[zone, zone.toLowerCase(), zone.toUpperCase()].map((spelling, i) => [zone, spelling, 1724407200000 + i * 100 * DAY]),
+		);
+		for (const zone of zones) {
+			show(zone, 1700000000000);
+		}
+		expect([refused > 0, made > 0]).toEqual([true, true]); // (the counters work)
+		made = 0;
+		const shown = rows.map(([, spelling, ms]) => show(spelling, ms));
+		expect(made).toBe(0);
+		expect(shown).toEqual(rows.map(([zone, , ms]) => moment.tz(ms, zone).format('YYYY-MM-DD HH:mm Z')));
 	} finally {
 		Intl.DateTimeFormat = DateTimeFormat;
 	}

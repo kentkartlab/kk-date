@@ -814,3 +814,51 @@ test('diff() in months and years reads the days of the month in the timezone of 
 	expect(wrong).toEqual([]);
 	expect(otherDays).toBeGreaterThan(500);
 });
+
+// From 1 October 01:31 to 1 November 01:30 in New York it was a month when 01:30 was the second one of that night: more time had passed than to
+// the first 01:31, which counted as the end of the month. (The other way around it was a month short)
+test('months and years to a time that occurs twice are those of the calendar, before its end and behind it', () => {
+	const wrong = [];
+	const counts = { all: 0, isWhole: 0, isShorter: 0 };
+	for (const [zone, change] of [
+		['America/New_York', '2026-11-01T06:00:00Z'],
+		['Europe/Berlin', '2024-10-27T01:00:00Z'],
+		['America/Havana', '2024-11-03T05:00:00Z'],
+		['Atlantic/Azores', '2026-10-25T01:00:00Z'],
+		['Australia/Lord_Howe', '2024-04-06T15:00:00Z'],
+	]) {
+		kk_date.config({ timezone: zone });
+		const [before, behind] = [-1, 0].map((ms) => moment.tz(Date.parse(change) + ms, zone).utcOffset());
+		expect([zone, before > behind]).toEqual([zone, true]); // (the clocks go back)
+		// 5, 10 and 15 minutes before they do, and behind it
+		for (const minutes of [-15, -10, -5, 5, 10, 15]) {
+			const end = moment.tz(Date.parse(change) + minutes * 60000, zone);
+			const wallOfEnd = Temporal.PlainDateTime.from(end.format('YYYY-MM-DDTHH:mm:ss'));
+			for (const months of [1, 2, 5, 11, 12, 13, 24, 36]) {
+				for (const difference of [-1, 0, 1]) {
+					const wallOfStart = wallOfEnd.subtract({ months }).add({ minutes: difference });
+					const start = moment.tz(wallOfStart.toString(), zone);
+					if (start.format('YYYY-MM-DDTHH:mm:ss') !== wallOfStart.toString({ smallestUnit: 'second' })) {
+						continue; // (skipped by the clocks on that day)
+					}
+					const from = new kk_date(start.valueOf());
+					const to = new kk_date(end.valueOf());
+					const results = [from.diff(to, 'months'), to.diff(from, 'months'), from.diff(to, 'years')];
+					const whole = wallOfStart.until(wallOfEnd, { largestUnit: 'months' }).months;
+					const { years } = wallOfStart.until(wallOfEnd, { largestUnit: 'years' });
+					counts.all++;
+					counts[whole === months ? 'isWhole' : 'isShorter']++;
+					if (results.join() !== [whole, whole === 0 ? 0 : -whole, years].join()) {
+						wrong.push([zone, start.format(), end.format(), results, [whole, years]]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(counts.isShorter).toBeGreaterThan(200);
+	expect(counts.isWhole).toBeGreaterThan(400);
+	kk_date.config({ timezone: 'America/New_York' });
+	expect(new kk_date('2026-10-01 01:31').diff('2026-11-01T06:30:00Z', 'months')).toBe(0);
+	expect(new kk_date('2026-10-01 01:30').diff('2026-11-01T06:30:00Z', 'months')).toBe(1);
+});
