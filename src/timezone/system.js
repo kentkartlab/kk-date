@@ -190,9 +190,9 @@ const acceptsTimezone = (timezone) => {
 	}
 };
 
-// In another language than that of the process: in Node.js 22.0, that one has the clock of the computer for the name Intl gives its timezone, whatever
-// timezone has this name (a container without tzdata, see readTimezone)
-const languageToAsk = () => (/^en/.test(Intl.DateTimeFormat().resolvedOptions().locale) ? 'de' : 'en-US');
+// In Node.js 22.0, the language of the process has the clock of the computer for the name Intl gives its timezone, whatever timezone has this name (a
+// container without tzdata, see readTimezone); and in the language that is asked, Date has that of the real one from then on. So it is Esperanto.
+const LANGUAGES_TO_ASK = ['eo', 'en-US'];
 
 /**
  * Whether Date has the clock of a timezone in January and in July of this year. In Node.js, 'JST' in TZ gives Date the clock of UTC, unless the
@@ -209,7 +209,7 @@ function hasClockOfDate(timezone) {
 	}
 	try {
 		const year = presentDate().getUTCFullYear();
-		const formatter = new Intl.DateTimeFormat(languageToAsk(), {
+		const formatter = new Intl.DateTimeFormat(LANGUAGES_TO_ASK, {
 			timeZone: timezone,
 			day: 'numeric',
 			hour: 'numeric',
