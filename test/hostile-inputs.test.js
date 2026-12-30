@@ -103,7 +103,14 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['20240823103000.', ''],
 		['', ' 10:30 Uhr'],
 		['PM ', ' 2:30 23 August 2024'],
+		['5 jan 2024 (', ') mar'], // (a Tuesday or a month)
 	];
+	const cpuTime = (run) => {
+		const start = process.cpuUsage();
+		errorOf(run);
+		const { user, system } = process.cpuUsage(start);
+		return (user + system) / 1000;
+	};
 
 	test.each(FRAMES)('between %j and %j', (before, behind) => {
 		errorOf(() => new kk_date('1 x')); // (the names of all languages, once)
@@ -115,16 +122,22 @@ describe('the time grows with the length of a text, not with its square', () => 
 				() => new kk_date(text, { strict: true }),
 				() => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
 			]) {
-				const start = process.cpuUsage();
-				errorOf(read);
-				const { user, system } = process.cpuUsage(start);
-				const time = (user + system) / 1000;
+				const time = cpuTime(read);
 				if (time > LIMIT_MS) {
 					slow.push([part, Math.round(time)]);
 				}
 			}
 		}
 		expect(slow).toEqual([]);
+	});
+
+	test('nor does that of a template', () => {
+		kk_date.isValid('Mo', 'dd'); // (the names of all languages, once)
+		for (const token of ['dd ', 'dddd ', 'MMMM ', 'D ', 'zzz ', '[a]', 'YYYY-MM-DD ', 'a', '[']) {
+			const template = `YYYY ${token.repeat(100000 / token.length)}`;
+			expect([token, cpuTime(() => kk_date.isValid('2024 5', template)) < LIMIT_MS]).toEqual([token, true]);
+			expect([token, cpuTime(() => kk_date.isValid('2024 5', template, true)) < LIMIT_MS]).toEqual([token, true]);
+		}
 	});
 });
 

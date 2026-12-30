@@ -149,7 +149,6 @@ function* knownNameSources(text) {
 const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
 // the same for dd, with its own names of other characters ("T2")
 const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${nameSrc.slice(1)}`;
-const patternOfName = (token, nameSrc) => (token === 'dd' ? minNameSource(nameSrc) : nameSrc);
 
 /**
  * Which group of a pattern holds the field of a token.
@@ -197,6 +196,7 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 	let groups = 0;
 	let literals = 0;
 	let lastIndex = 0;
+	let minNameSrc = null; // (made once: it has the names of all languages)
 	const addLiteral = (text) => {
 		src += escapeForRegex(text);
 		literals += text.length;
@@ -214,8 +214,17 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 		if (spec.kind !== '' || spec.zeroless === true) {
 			slots.push(slotOfToken(spec, token, groups + 1));
 		}
+		if (parts.length === MAX_VALIDATION_INPUT_LENGTH) {
+			return { regex: NEVER_REGEX, slots, names: false }; // (every token takes at least one character)
+		}
 		groups += groupsOfToken(spec);
-		parts.push(src + (spec.src === NAME_TOKEN_SRC ? patternOfName(token, nameSrc) : spec.src));
+		if (token === 'dd') {
+			minNameSrc = minNameSrc ?? minNameSource(nameSrc);
+			src += minNameSrc;
+		} else {
+			src += spec.src === NAME_TOKEN_SRC ? nameSrc : spec.src;
+		}
+		parts.push(src);
 		src = '';
 		tokens.add(token);
 	}
@@ -224,7 +233,7 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC) {
 		throw new Error('Invalid template !');
 	}
 	if (parts.length + literals > MAX_VALIDATION_INPUT_LENGTH) {
-		return { regex: NEVER_REGEX, slots, names: false }; // (every token takes at least one character)
+		return { regex: NEVER_REGEX, slots, names: false };
 	}
 	if ((tokens.has('h') || tokens.has('hh')) && !tokens.has('A') && !tokens.has('a')) {
 		src += '(?: [AP]M)?'; // format() adds it

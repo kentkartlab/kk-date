@@ -18,7 +18,8 @@ const DAY_FIRST_REGEX = /^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?[^\d(
 const SHORTEST_DATE_LENGTH = '1.1.24'.length;
 const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
 const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?$/u;
-const COMPLETE_DATE_REGEX = /\d\D.*\d{4}$/;
+const YEAR_AT_END_REGEX = /\d{4}$/;
+const DAY_IN_FRONT_REGEX = /\d\D/;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
 const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
@@ -311,6 +312,8 @@ function dayFirstText(text) {
  */
 const isRangeOfMonths = (text) => RANGE_OF_MONTHS_REGEX.test(text);
 
+const isCompleteDate = (text) => YEAR_AT_END_REGEX.test(text) && DAY_IN_FRONT_REGEX.test(text.slice(0, -4));
+
 /**
  * A text without the weekday it starts or ends with, for one that has two names of months: "mar" is also Tuesday in
  * Spanish ("mar, 2 jul 2024").
@@ -325,7 +328,7 @@ function withoutWeekday(text) {
 	}
 	// "3 mars mardi", "14-mar-2023, mar"
 	const last = LAST_WORD_REGEX.exec(text);
-	const isWeekday = last !== null && isDayNameInFront(last[2]) && (!isMonthName(last[2]) || COMPLETE_DATE_REGEX.test(last[1]));
+	const isWeekday = last !== null && isDayNameInFront(last[2]) && (!isMonthName(last[2]) || isCompleteDate(last[1]));
 	return isWeekday ? last[1] : text;
 }
 

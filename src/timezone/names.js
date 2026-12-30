@@ -72,7 +72,7 @@ function timezoneOfId(text) {
 	let id = foundIds.get(text);
 	if (id === undefined) {
 		const spellings = [text, text.replace(/[ -]/g, '_'), text.replace(/ /g, '-'), text.replace(/ ?([+-]) ?/g, '$1')];
-		id = spellings.find(isTimezone) ?? null;
+		id = [...new Set(spellings)].find(isTimezone) ?? null;
 		boundedSet(foundIds, text, id);
 	}
 	return id ?? undefined;
