@@ -436,14 +436,11 @@ describe('a text with the name of a month that is no date is refused with little
 
 // The names of the rarer languages are only looked for when those of the common ones did not match, and have a limit of their own
 test('no regular expressions are made for a text full of names of a rare language', () => {
-	// "P1" to "P6" are weekdays in Hawaiian, "1-Kysã" to "7-Kysã" months in Kaingang
+	// "1-Kysã" to "12-Kysã" are the months in Kaingang, "יום שני" is Monday in Hebrew
 	const month = new Intl.DateTimeFormat('kgp', { month: 'long', timeZone: 'UTC' });
-	const weekday = new Intl.DateTimeFormat('haw', { weekday: 'short', timeZone: 'UTC' });
-	const names = [
-		...Array.from({ length: 6 }, (_, i) => weekday.format(Date.UTC(2024, 0, 1 + i))),
-		...Array.from({ length: 7 }, (_, i) => month.format(Date.UTC(2024, i, 15))),
-	];
-	expect([names[0], names[5], names[6], names[12]]).toEqual(['P1', 'P6', '1-Kysã', '7-Kysã']);
+	const names = Array.from({ length: 12 }, (_, i) => month.format(Date.UTC(2024, i, 15)));
+	names.push(new Intl.DateTimeFormat('he', { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 0, 1)));
+	expect([names[0], names[11], names[12]]).toEqual(['1-Kysã', '12-Kysã', 'יום שני']);
 	const Original = RegExp;
 	const patternsOf = (some) => {
 		const text = `5 ${some.join(' ')} 2024`;
@@ -463,10 +460,10 @@ test('no regular expressions are made for a text full of names of a rare languag
 			globalThis.RegExp = Original;
 		}
 	};
-	patternsOf(names.slice(5, 7)); // (the templates and tables first)
-	expect(patternsOf(names.slice(1))).toBeGreaterThan(0); // (twelve names: the counter works)
+	patternsOf(names.slice(0, 2)); // (the templates and tables first)
+	expect(patternsOf(names.slice(0, 12))).toBeGreaterThan(0); // (twelve names, more than any date has: the counter works)
 	expect(patternsOf(names)).toBe(0);
-	expect(kk_date.isValid(`5 ${names[12]} 2024`, 'D MMMM YYYY')).toBe(true);
+	expect(kk_date.isValid(`5 ${names[11]} 2024`, 'D MMMM YYYY')).toBe(true);
 });
 
 // "([1-9]|[12][0-9]|3[01])+" was the day of 'dddd, DD MMMM YYYY' and 'DD MMMM dddd, YYYY': "1111" is 1 1 1 1, 11 1 1, 1 11 1, and so on, and a
