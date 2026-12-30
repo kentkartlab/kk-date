@@ -1,5 +1,6 @@
 // The timezones by their names, for texts like "09:05 (London time)" and "09:05 (hora de Europa central)".
 
+const { boundedSet } = require('../core/bounded-set');
 const { DAY_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { checkTimezone } = require('./offset');
@@ -56,6 +57,9 @@ const plainName = (name) =>
 		.replace(/^\((.*)\)$/, '$1')
 		.replace(/^[^\p{L}\p{N}+-]+|[^\p{L}\p{N})]+$/gu, '');
 
+// What timezoneOfId() has found, null for none: Intl takes as long to say no as for ten texts (bounded)
+const foundIds = new Map();
+
 /**
  * @param {string} text - "Europe/Berlin", "europe/berlin" or "America/New York"
  * @returns {string|undefined} the id of a timezone that exists
@@ -65,8 +69,13 @@ function timezoneOfId(text) {
 		return undefined;
 	}
 	// "America/New York", "America/New-York", "America/Port au Prince", "Etc/GMT + 3"
-	const spellings = [text, text.replace(/[ -]/g, '_'), text.replace(/ /g, '-'), text.replace(/ ?([+-]) ?/g, '$1')];
-	return spellings.find(isTimezone);
+	let id = foundIds.get(text);
+	if (id === undefined) {
+		const spellings = [text, text.replace(/[ -]/g, '_'), text.replace(/ /g, '-'), text.replace(/ ?([+-]) ?/g, '$1')];
+		id = spellings.find(isTimezone) ?? null;
+		boundedSet(foundIds, text, id);
+	}
+	return id ?? undefined;
 }
 
 function isTimezone(id) {

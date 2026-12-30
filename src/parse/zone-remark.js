@@ -151,6 +151,8 @@ const NO_PLACE_REGEX =
 const PLACE_REGEX = /^hora de (.+)$/i;
 // No name is as long: the longest of Intl has 63 characters (in Catalan)
 const MAX_NAME_LENGTH = 100;
+// A date has one remark or two. With more than these, a text is none: for each of them, Intl can be asked whether there is such a timezone
+const MAX_REMARKS = 8;
 
 // (one more pair inside, as in "CET (Argel)"; the last can lack its end)
 const COMMENT_REGEX = /\(((?:[^()]|\([^()]*\))*)\)?/g;
@@ -328,7 +330,8 @@ function namesOtherTimezone(comments, front, wall) {
 		}
 		return answer === false;
 	};
-	return isOther(front, isFrontHere) || [...comments.matchAll(COMMENT_REGEX)].some(([, comment]) => isOther(comment, isCommentHere));
+	const remarks = [...comments.matchAll(COMMENT_REGEX)];
+	return remarks.length > MAX_REMARKS || isOther(front, isFrontHere) || remarks.some(([, comment]) => isOther(comment, isCommentHere));
 }
 
 /**

@@ -147,6 +147,45 @@ describe('what is kept has a size', () => {
 	});
 });
 
+describe('remarks that look like the id of a timezone', () => {
+	const word = (i) => [...i.toString(26).padStart(4, '0')].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 26))).join('');
+	const asked = (texts) => {
+		const Original = Intl.DateTimeFormat;
+		let count = 0;
+		Intl.DateTimeFormat = new Proxy(Original, {
+			construct(target, args) {
+				count++;
+				return new target(...args);
+			},
+		});
+		try {
+			return [texts.map((text) => errorOf(() => new kk_date(text).toISOString())), count];
+		} finally {
+			Intl.DateTimeFormat = Original;
+		}
+	};
+
+	test('Intl is not asked for thousands of them in one text', () => {
+		new kk_date('2024-08-23 10:30 (Europe/London)', { timezone: 'Europe/London' });
+		const remarks = Array.from({ length: 5000 }, (_, i) => `(Europe/${word(i)})`);
+		expect(new Set(remarks).size).toBe(5000);
+		const [results, count] = asked([`2024-08-23 10:30 ${remarks.join(' ')}`]);
+		expect(results).toEqual(['Error: Invalid Date']);
+		expect(count).toBeLessThan(10);
+		// (as many as a date can have)
+		const [[some], few] = asked([`2024-08-23 10:30 ${remarks.slice(0, 8).join(' ')}`]);
+		expect(some).toBe('2024-08-23T10:30:00.000Z');
+		expect(few).toBeGreaterThanOrEqual(8); // (the counter works)
+	});
+
+	test('nor again for the same one in every line of a list', () => {
+		const lines = Array.from({ length: 100 }, (_, i) => `2024-08-23 ${10 + (i % 10)}:${10 + (i % 50)} (America/Nowhere at all)`);
+		const [results, count] = asked(lines);
+		expect(results[7]).toBe('2024-08-23T17:17:00.000Z');
+		expect(count).toBeLessThan(5);
+	});
+});
+
 describe('texts full of names', () => {
 	const NAMES = ['tháng 1', 'thứ hai', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'thứ ba', 'thứ tư', 'tháng 12'];
 
