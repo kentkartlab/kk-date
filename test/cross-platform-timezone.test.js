@@ -25,11 +25,25 @@ describe('Cross-Platform Timezone Compatibility Tests', () => {
 		test.each([
 			['America/New_York', '2024-01-15T12:00:00Z', 'EST'],
 			['America/New_York', '2024-07-15T12:00:00Z', 'EDT'],
-			['Europe/London', '2024-01-15T12:00:00Z', 'GMT'],
 			['Europe/London', '2024-07-15T12:00:00Z', 'GMT+1'],
 			['UTC', '2024-07-15T12:00:00Z', 'UTC'],
 		])('%s at %s is %s', (timezone, instant, expected) => {
 			expect(kk_date.getTimezoneAbbreviation(timezone, new Date(instant))).toBe(expected);
+		});
+
+		// The names are data of the engine. The files that came with version 2026f of the IANA database have given London a name of its own, and V8 has no
+		// text for it in winter: Node.js 28 prints "GMT+0" (a nightly build of 30 December 2026), as every version with these files will
+		test('Europe/London in winter: GMT, and GMT+0 since version 2026f', () => {
+			const winter = new Date('2024-01-15T12:00:00Z');
+			const known = { '2026f': 'GMT+0' };
+			const version = process.versions.tz;
+			const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/London', timeZoneName: 'short' }).formatToParts(winter);
+			const inEngine = parts.find(({ type }) => type === 'timeZoneName').value;
+			// (what later versions will have, nobody knows yet: there, only the name of the engine counts)
+			const expected = version <= '2026e' ? 'GMT' : (known[version] ?? inEngine);
+			expect([version, kk_date.getTimezoneAbbreviation('Europe/London', winter)]).toEqual([version, expected]);
+			expect([version, new kk_date(winter.getTime()).tz('Europe/London').format('z')]).toEqual([version, expected]);
+			expect([version, inEngine]).toEqual([version, expected]);
 		});
 	});
 

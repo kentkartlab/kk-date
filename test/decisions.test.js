@@ -6,6 +6,7 @@ const { system } = require('../src/timezone/system');
 const { offsetAt, isSystemZone } = require('../src/timezone/offset');
 const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock');
 const { runInZone } = require('./helpers/run-in-zone');
+const { offsetInIntl } = require('./helpers/offset-in-intl');
 
 // Decisions of the code that only programs in processes of their own had met, or nothing. (The coverage counts what runs in this one.)
 // Expected values come from the calendar, moment, Intl, or from how the engine is changed here.
@@ -202,6 +203,7 @@ test('a word behind something that is no month is no weekday', () => {
 	const { isDayNameBehind } = require('../src/parse/text-date');
 	expect(['Mar', 'Mar.', 'Sa'].map((word) => isDayNameBehind(word, 'Xyz'))).toEqual([false, false, false]);
 	expect(['Mar', 'Mar.', 'Mon', 'Friday'].map((word) => isDayNameBehind(word, 'May'))).toEqual([false, false, true, true]);
+	expect(read('15 Nyakanga Mar', { strict: true })).toBe(INVALID); // (a month in two languages, July and September)
 });
 
 describe('words that name nothing', () => {
@@ -281,6 +283,20 @@ describe('an engine whose Intl lacks something', () => {
 		expect([readIn('2024, утӑ, 18, 17:15:16'), readIn('2024, утӑ, 18, 17:15:16 (IST Indian)')]).toEqual(['2024-07-18T11:45:16.000Z', INVALID]);
 	});
 
+	test('the same in another timezone, whatever the engine has: no name of its own, and a remark that is no timezone', () => {
+		const readIn = (own, text) => {
+			try {
+				return new own(text, { timezone: 'Asia/Kathmandu' }).toISOString();
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const answers = (own) => ['(IST Indian)', '(Zoom)'].map((remark) => readIn(own, `2024, утӑ, 18, 17:15:16 ${remark}`));
+		expect(answers(kk_date)).toEqual([INVALID, '2024-07-18T11:30:16.000Z']);
+		changeParts((parts) => parts.filter(({ type }) => type !== 'timeZoneName'));
+		expect(answers(load('../index'))).toEqual([INVALID, '2024-07-18T11:30:16.000Z']);
+	});
+
 	test('the lists of decimal numbers: an ordinary one takes their place', () => {
 		const { Float64Array: FloatList } = globalThis;
 		delete globalThis.Float64Array;
@@ -329,7 +345,7 @@ describe('no timezone given', () => {
 
 	test('is that of the system, everywhere', () => {
 		for (const ms of INSTANTS) {
-			const offset = moment.tz(ms, SYSTEM_TIMEZONE).utcOffset() * 60000;
+			const offset = offsetInIntl(SYSTEM_TIMEZONE, ms);
 			// (0 or -0)
 			expect([ms, offsetAt(undefined, ms) === offset, offsetAt(system.timezone, ms) === offset]).toEqual([ms, true, true]);
 			const wall = ms + offset;
@@ -362,7 +378,8 @@ describe('from the first century to an hour that occurs twice', () => {
 		for (const name of [SYSTEM_TIMEZONE, 'America/St_Johns', 'Asia/Kolkata']) {
 			kk_date.config({ timezone: name });
 			const date = new kk_date('2001-06-15 12:00').set('years', 50).add(1950, 'years');
-			expect([name, date.getTime()]).toEqual([name, moment.tz('2000-06-15 12:00', name).valueOf()]);
+			const noon = Date.UTC(2000, 5, 15, 12);
+			expect([name, date.getTime()]).toEqual([name, noon - offsetInIntl(name, noon)]);
 		}
 	});
 });
@@ -387,6 +404,38 @@ test('months next to the end of the range of Date, in the timezone of the system
 			expect.closeTo((23 * DAY_MS) / month, 10),
 		]);
 	}
+});
+
+// (the end of the last month is behind the range of Date: it is calculated in the same year of another cycle of 400 years, which has 4800 months)
+test('months to the last instant there is', () => {
+	kk_date.config({ timezone: 'America/New_York' });
+	const FAR = 8.64e15; // 275760-09-12 20:00 in New York
+	const CYCLE_MS = 146097 * 86400000;
+	const first = new kk_date('2024-08-31T12:00:00Z'); // 08:00
+	const last = new kk_date(new Date(FAR));
+	// from 31 August 08:00 it is 12.5 days, of 30 to the end of September
+	const expected = (275760 - 2024) * 12 + 12.5 / 30;
+	expect(first.diff(last, 'months', true)).toBeCloseTo(expected, 8);
+	expect(last.diff(first, 'months', true)).toBeCloseTo(-expected, 8);
+	expect([first.diff(last, 'months'), last.diff(first, 'months')]).toEqual([3284832, -3284832]);
+	expect(first.diff(new kk_date(new Date(FAR - CYCLE_MS)), 'months', true)).toBeCloseTo(expected - 4800, 8);
+});
+
+describe('an offset that is preferred for a time of the clock', () => {
+	const inNewYork = (wall, hours) => new Date(wallClockToInstant('America/New_York', Date.parse(`${wall}Z`), hours * 3600000)).toISOString();
+
+	test('does not count where the timezone does not have it', () => {
+		expect(inNewYork('2024-07-15T12:00:00', -5)).toBe('2024-07-15T16:00:00.000Z');
+		expect(inNewYork('2024-01-15T12:00:00', -4)).toBe('2024-01-15T17:00:00.000Z');
+	});
+
+	test('decides in the hour that occurs twice', () => {
+		expect([-4, -5, -6].map((hours) => inNewYork('2024-11-03T01:30:00', hours))).toEqual([
+			'2024-11-03T05:30:00.000Z',
+			'2024-11-03T06:30:00.000Z',
+			'2024-11-03T05:30:00.000Z', // (none of the two: the first one)
+		]);
+	});
 });
 
 // (a Compartment of SES in Safari)
@@ -436,17 +485,34 @@ describe('the days of a timezone whose clocks change across a midnight', () => {
 		expect(moment.tz('2009-11-01 12:00', 'America/St_Johns').startOf('day').toISOString()).toBe(NEW_DAY);
 	});
 
-	// (scripts/coverage.js runs the tests in this timezone, too)
-	test('all days of some years in the timezone of the system, twice', () => {
-		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+	// The start of the day in moment is the second midnight, also where the clocks go back to the same day, as in Cuba at one o'clock. There it is
+	// the first one for kk-date and Temporal (docs/TIMEZONE-GUIDE.md): the clock of the millisecond before says how long ago that was
+	function startOfDay(noon) {
+		const second = noon.clone().startOf('day');
+		const before = second.clone().subtract(1, 'milliseconds');
+		const clock = ((before.hours() * 60 + before.minutes()) * 60 + before.seconds()) * 1000 + before.milliseconds();
+		return before.date() === noon.date() ? before.valueOf() - clock : second.valueOf();
+	}
+
+	// (scripts/coverage.js runs the tests in St. John's, too)
+	test.each([...new Set([SYSTEM_TIMEZONE, 'America/Havana', 'Asia/Amman'])])('all days of some years in %s, twice', (timezone) => {
+		kk_date.config({ timezone });
+		let twoMidnights = 0;
 		for (const year of [1988, 2009, 2024]) {
 			for (let round = 0; round < 2; round++) {
 				for (let day = 0; day < 366; day++) {
-					const noon = moment.tz([year, 0, 1, 12], SYSTEM_TIMEZONE).add(day, 'days');
-					const found = new kk_date(noon.valueOf()).startOf('days').toISOString();
-					expect([year, day, found]).toEqual([year, day, noon.clone().startOf('day').toISOString()]);
+					const noon = moment.tz([year, 0, 1, 12], timezone).add(day, 'days');
+					const expected = startOfDay(noon);
+					if ([noon.valueOf(), expected].some((ms) => offsetInIntl(timezone, ms) !== moment.tz(ms, timezone).utcOffset() * 60000)) {
+						continue; // (the engine has older data)
+					}
+					twoMidnights += expected === noon.clone().startOf('day').valueOf() ? 0 : 1;
+					expect([year, day, new kk_date(noon.valueOf()).startOf('days').getTime()]).toEqual([year, day, expected]);
 				}
 			}
+		}
+		if (timezone === 'America/Havana' || timezone === 'Asia/Amman') {
+			expect(twoMidnights).toBeGreaterThan(0);
 		}
 	});
 });
