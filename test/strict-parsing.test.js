@@ -230,7 +230,7 @@ describe('strict with a format follows moment strict', () => {
 		for (const template of Object.keys(format_types)) {
 			for (const value of values) {
 				const text = new kk_date(value.toDate()).format(template);
-				// also the text of one format read with the next one
+				// (also with another last digit; the texts of the other formats are below)
 				for (const candidate of [String(text), String(text).replace(/\d(?=\D*$)/, '9')]) {
 					// isValid() cannot know the year of a text without one. The constructor takes the current
 					// year, in which the day has to exist and to be on the weekday the text names. (moment

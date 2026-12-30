@@ -16,7 +16,7 @@ describe('zzz in a locale with a calendar', () => {
 			const languages = ['my', 'en', 'tr', 'th'];
 			console.log(JSON.stringify(languages.map((l) => [name(l), ...calendars.map((c) => name(l + '-u-ca-' + c))])));
 		`;
-		const { status, stdout } = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
+		const { status, stdout } = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', timeout: 60000 }); // (a crash can hang)
 		expect(status).toBe(0);
 		const names = JSON.parse(stdout);
 		expect(names[1]).toEqual(Array(9).fill('Eastern Daylight Time'));

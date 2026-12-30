@@ -206,7 +206,8 @@ it is the global one. They come from the engine, too, so there is no list of the
   (`'August 23rd, 2024'`), and as `1er` and `1º`.
 
 The years are always those of the Gregorian calendar. `Intl` prints others in some languages: `new Date().toLocaleDateString('th')` is
-`'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for `{ calendar: 'gregory' }`.
+`'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for
+`{ calendar: 'gregory', dateStyle: 'long' }`: with the calendar alone, `'5/2/2024'` is 5 February in Thai, and 2 May for kk-date.
 
 What is not read:
 

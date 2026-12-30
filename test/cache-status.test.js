@@ -141,11 +141,10 @@ describe('the number of entries', () => {
 		kk_date.caching({ status: true });
 		const { maxCacheSize } = kk_date.caching_status();
 		expect(maxCacheSize).toBe(10000);
-		const first = fill(0);
-		expect(Math.abs(first - maxCacheSize)).toBeLessThanOrEqual(1);
+		expect(fill(0)).toBe(maxCacheSize);
 		kk_date.caching_flush();
 		expect(kk_date.caching_status().cacheSize).toBe(0);
-		expect(fill(20000)).toBe(first);
+		expect(fill(20000)).toBe(maxCacheSize);
 	});
 });
 

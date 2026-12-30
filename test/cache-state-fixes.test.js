@@ -49,9 +49,11 @@ describe('constructor parse cache', () => {
 		kk_date.config({ timezone: 'UTC' });
 		jest.useFakeTimers({ now: Date.UTC(2026, 9, 19, 23, 50) });
 		expect(new kk_date('09:00').format('YYYY-MM-DD HH:mm')).toBe('2026-10-19 09:00');
-		expect(new kk_date('15 March').format('YYYY-MM-DD')).toBe('2026-03-15');
 		jest.setSystemTime(Date.UTC(2026, 9, 20, 0, 10));
 		expect(new kk_date('09:00').format('YYYY-MM-DD HH:mm')).toBe('2026-10-20 09:00');
+		// (twenty minutes: an entry is kept for an hour)
+		jest.setSystemTime(Date.UTC(2026, 11, 31, 23, 50));
+		expect(new kk_date('15 March').format('YYYY-MM-DD')).toBe('2026-03-15');
 		jest.setSystemTime(Date.UTC(2027, 0, 1, 0, 10));
 		expect(new kk_date('15 March').format('YYYY-MM-DD')).toBe('2027-03-15');
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
@@ -686,12 +688,14 @@ describe('caches stay bounded', () => {
 
 	test('timezone spellings and locale tags cannot grow the Intl caches without limit', () => {
 		const variants = [];
-		for (let i = 0; i < 1100 && variants.length < 600; i++) {
+		for (let i = 0; i < 2048 && variants.length < 800; i++) {
 			const name = [...'europe/istanbul'].map((c, j) => ((i >> (j % 11)) & 1 ? c.toUpperCase() : c)).join('');
 			if (!variants.includes(name)) {
 				variants.push(name);
 			}
 		}
+		expect(variants).toHaveLength(800);
+		const formatters = constants.long_timezone_cache.size;
 		for (const zone of variants) {
 			new kk_date('2024-01-15T10:00:00Z').tz(zone).format('YYYY-MM-DD HH:mm dddd');
 		}
@@ -699,8 +703,8 @@ describe('caches stay bounded', () => {
 			new kk_date('2024-01-15').config({ locale: `en-x-u${i}` }).format('dddd');
 		}
 		expect(constants.timezone_check_cache.size).toBeLessThanOrEqual(700);
-		expect(constants.long_timezone_cache.size).toBeLessThanOrEqual(700);
-		expect(constants.displayed_names.size).toBeLessThanOrEqual(700);
+		expect(constants.long_timezone_cache.size - formatters).toBeLessThanOrEqual(1); // (the same for all spellings)
+		expect(constants.displayed_names.size).toBeLessThanOrEqual(500);
 	});
 });
 

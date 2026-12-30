@@ -1,6 +1,7 @@
 // Parsing with the constructor's format argument.
 
 const { cc2, cc4 } = require('../core/digits');
+const { shown } = require('../core/errors');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { getWeekdayIndex, getMonthNumber, isValidDayName, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
@@ -86,7 +87,7 @@ function dayOfThisWeek(today, weekday) {
  */
 function parseForcedTemplate(kk, date, template, withCentury = (year) => year + (year > 68 ? 1900 : 2000)) {
 	if (!format_types_regex_cache.has(template)) {
-		throw new Error(`Unsupported Format! ${template} !`);
+		throw new Error(`Unsupported Format! ${shown(template)} !`);
 	}
 	const text = String(date);
 	const input = matchingInput(template, text) ?? (isStrictParse() ? null : matchingTime(template, text));

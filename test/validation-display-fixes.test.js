@@ -273,6 +273,10 @@ describe('Hermes-style "24" midnight is hour 0 of the same day', () => {
 		expect(getTimezoneOffset('Europe/Istanbul', new Date(Date.UTC(2024, 0, 14, 21)))).toBe(3 * 3600000);
 		expect(getTimezoneOffset('America/New_York', new Date(Date.UTC(2024, 0, 15, 5)))).toBe(-5 * 3600000);
 		expect(getTimezoneOffset('UTC', new Date(Date.UTC(2024, 0, 15)))).toBe(0);
+		// Intl is only asked at midnights of UTC, which are those of the clocks here
+		for (const timezone of ['Africa/Abidjan', 'Atlantic/Reykjavik', 'Europe/London']) {
+			expect([timezone, getTimezoneOffset(timezone, new Date(Date.UTC(2024, 0, 15)))]).toEqual([timezone, 0]);
+		}
 	});
 	test('a midnight is printed as 00, not 24', () => {
 		constants.timezone_cache.clear();
@@ -282,6 +286,8 @@ describe('Hermes-style "24" midnight is hour 0 of the same day', () => {
 		expect(new kk_date(Date.UTC(2024, 0, 15)).tz('UTC').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
 		expect(new kk_date(Date.UTC(2024, 0, 14, 21)).format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
 		expect(new kk_date(Date.UTC(2024, 0, 15, 5)).tz('America/New_York').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 15)).tz('Africa/Abidjan').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 15, 12)).tz('Europe/London').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 12:00');
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
 });

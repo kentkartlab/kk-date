@@ -233,19 +233,18 @@ describe('a day outside 1-31 is no day', () => {
 });
 
 describe('ReDoS: crafted digit runs are rejected in linear time', () => {
-	test.each([
-		[`Monday, ${'1'.repeat(44)} x`],
-		[`${'1'.repeat(44)} x`],
-		[`Monday, ${'1'.repeat(2000)} x`],
-		[`${'1'.repeat(5000)} x`],
-	])('input of %#', (input) => {
-		// (the processor time of this process, with room for a slow machine: they take a millisecond, and with a pattern that
-		// tries every way to split the digits they would take years)
-		const start = process.cpuUsage();
-		expect(() => new kk_date(input)).toThrow('Invalid Date');
-		expect(kk_date.isValid(input, 'dddd, DD MMMM YYYY', true)).toBe(false);
-		expect(kk_date.isValid(input, 'DD MMMM dddd, YYYY')).toBe(false);
-		expect(process.cpuUsage(start).user / 1e6).toBeLessThan(10);
+	test.each([['Monday, '], ['']])('behind %j', (front) => {
+		// (the processor time of this process: each takes less than a millisecond. With a pattern that tries every way to split the digits, 44 of them
+		// take a second and each more takes longer, so that the test fails before the texts that would take years)
+		for (const count of [36, 40, 44, 46, 2000, 5000]) {
+			const input = `${front}${'1'.repeat(count)} x y`;
+			const start = process.cpuUsage();
+			expect(() => new kk_date(input)).toThrow('Invalid Date');
+			expect(kk_date.isValid(input, 'dddd, DD MMMM YYYY', true)).toBe(false);
+			expect(kk_date.isValid(input, 'DD MMMM dddd, YYYY')).toBe(false);
+			const seconds = process.cpuUsage(start).user / 1e6;
+			expect([count, seconds < 0.5 ? 'at once' : `${seconds} s`]).toEqual([count, 'at once']);
+		}
 	});
 });
 
@@ -548,7 +547,8 @@ describe('explicit zones are recognized exactly as the engine reads them', () =>
 		];
 		const out = runInZone(
 			'Asia/Tokyo',
-			`kk_date.setTimezone('Europe/Istanbul'); return ${JSON.stringify(samples)}.map((s) => [new kk_date(s).getTime(), Date.parse(s)]);`,
+			// (no sample has the offset of one of the two)
+			`kk_date.setTimezone('Asia/Kolkata'); return ${JSON.stringify(samples)}.map((s) => [new kk_date(s).getTime(), Date.parse(s)]);`,
 		);
 		for (const [kk, engine] of out) {
 			expect(kk).toBe(engine);

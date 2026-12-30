@@ -296,7 +296,9 @@ describe('what Intl prints is read back', () => {
 			{ isOwn: false, isNamed: (name) => /\p{L}/u.test(name) && !/^[a-z]{1,3}\d{0,2}\.?$/i.test(name) },
 		);
 		expect(others.wrong).toEqual([]);
-		expect(others.read.size).toBeGreaterThan(3);
+		// (without a year, a month only counts under a name that a common language has as well)
+		const hasYear = 'year' in STYLES[style] || 'dateStyle' in STYLES[style];
+		expect(others.read.size).toBeGreaterThan(hasYear ? 100 : 3);
 	});
 
 	// "jan. de 2024" was read by 5.2.0, and refused for a week of 5.3.0 like "2024 MET", which is no month. (A month and a year with only a space

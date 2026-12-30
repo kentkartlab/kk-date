@@ -363,7 +363,7 @@ describe('the message of a wrong argument', () => {
 
 	test('does not have the whole of a long text in it', () => {
 		const date = new kk_date('2024-01-15');
-		const text = 'x'.repeat(2 ** 28);
+		const text = 'x'.repeat(100000);
 		expect(() => date.add(text, 'days')).toThrow(new Error(`Invalid amount for add: ${'x'.repeat(100)}… (string)`));
 		expect(() => date.startOf(text)).toThrow(`Invalid unit for startOf: ${'x'.repeat(100)}…. Must be one of: `);
 		expect(() => date.add('x'.repeat(100), 'days')).toThrow(new Error(`Invalid amount for add: ${'x'.repeat(100)} (string)`));
@@ -388,6 +388,14 @@ test('the message of a wrong argument is short, however long the argument is', (
 		'a unit of get()': (text) => date.get(text),
 		'an amount of duration()': (text) => kk_date.duration(text, 'days'),
 		'a unit of duration()': (text) => kk_date.duration(1, text),
+		'the timezone of tz()': (text) => date.clone().tz(text),
+		'the timezone of config()': (text) => kk_date.config({ timezone: text }),
+		'the timezone of setTimezone()': (text) => kk_date.setTimezone(text),
+		'the timezone of checkTimezone()': (text) => kk_date.checkTimezone(text),
+		'the timezone of getTimezoneOffset()': (text) => kk_date.getTimezoneOffset(text),
+		'the timezone of prepare()': (text) => kk_date.prepare({ timezones: [text] }),
+		'the timezone of the constructor': (text) => new kk_date('2024-01-15', { timezone: text }),
+		'the format of the constructor': (text) => new kk_date('2024-01-15', text),
 	};
 	for (const [name, call] of Object.entries(calls)) {
 		const whole = lengthOf(() => call('x'.repeat(100)));
@@ -396,4 +404,6 @@ test('the message of a wrong argument is short, however long the argument is', (
 		const cut = [101, 5000, 1000000].map((length) => lengthOf(() => call('x'.repeat(length))));
 		expect([name, ...cut]).toEqual([name, whole + 1, whole + 1, whole + 1]);
 	}
+	// (it has the message of checkTimezone() in it)
+	expect(lengthOf(() => kk_date.getTimezoneInfo('x'.repeat(1000000)))).toBeLessThan(300);
 });

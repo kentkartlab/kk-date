@@ -45,7 +45,7 @@ describe('texts that are longer than any date', () => {
 // A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
 // where 20 milliseconds are usual. (Time of the processor, and a limit far from both, so that a busy computer does not matter)
 describe('the time grows with the length of a text, not with its square', () => {
-	const LENGTH = 30000;
+	const LENGTH = 60000;
 	const LIMIT_MS = 1000;
 	const PARTS = [
 		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|:10|1 : |1 - |5% |()|(a |1st ',

@@ -304,18 +304,17 @@ describe('kk_date.prepare()', () => {
 // Looking for a word in the languages kk-date does not know yet takes tenths of a second
 describe('no language is asked for in vain', () => {
 	test.each([
-		['en', '15 January 2024', 0],
-		['tr', '15 Ocak 2024', 6], // (the formatters of the English names)
-		['ru', '15 января 2024', 6],
-	])('locale %s: %s with a time', (locale, date, english) => {
+		['en', '15 January 2024', 6, 0],
+		['tr', '15 Ocak 2024', 7, 6], // (the formatters of the English names)
+		['ru', '15 января 2024', 7, 6],
+	])('locale %s: %s with a time', (locale, date, own, english) => {
 		const [first, withTime, value] = counted(`
 			kk_date.config({ timezone: 'UTC', locale: '${locale}' });
 			const first = createdBy(() => new kk_date('${date}'));
 			let value;
 			const withTime = createdBy(() => { value = new kk_date('${date} 10:30').getTime(); });
 			return [first, withTime, value];`);
-		expect(first).toBeGreaterThan(0); // (the counter works)
-		expect(withTime).toBe(english);
+		expect([first, withTime]).toEqual([own, english]);
 		expect(value).toBe(Date.UTC(2024, 0, 15, 10, 30));
 	});
 

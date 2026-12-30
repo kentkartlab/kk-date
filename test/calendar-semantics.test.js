@@ -456,7 +456,9 @@ describe('diff_range()', () => {
 		const pick = (list) => list[Math.floor(random() * list.length)];
 		const text = (base, days) => {
 			const date = DateTime.fromISO(base, { zone: 'UTC' }).plus({ days }).toFormat('yyyy-MM-dd');
-			return random() < 0.5 ? date : `${date} ${DateTime.fromMillis(Math.floor(random() * 86400) * 1000, { zone: 'UTC' }).toFormat('HH:mm:ss')}`;
+			// (one in three in the last hour of the day, for the gap in Nuuk)
+			const second = random() < 0.33 ? 82800 + Math.floor(random() * 3600) : Math.floor(random() * 86400);
+			return random() < 0.5 ? date : `${date} ${DateTime.fromMillis(second * 1000, { zone: 'UTC' }).toFormat('HH:mm:ss')}`;
 		};
 		const LUXON_FORMAT = 'yyyy-MM-dd HH:mm:ss ZZ';
 		const luxonRange = (start, end, unit) => {

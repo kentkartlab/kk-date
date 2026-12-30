@@ -244,15 +244,16 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('large time values', () => {
-			// kk_date overflow değerleri için hata fırlatmıyor, normal şekilde işliyor
-			expect(() => new kk_date('100:00:00').format('HH:mm:ss')).toThrow('Invalid Date'); // 100 % 24 = 4
-			expect(() => new kk_date('12:120:00').format('HH:mm:ss')).toThrow('Invalid Date'); // 120 dakika = 2 saat
-			expect(() => new kk_date('12:30:3600').format('HH:mm:ss')).toThrow('Invalid Date'); // 3600 saniye; 3600 yılı da değil
+			// Yalnız 24-29 saatleri ertesi güne taşar; 100 saat, 120 dakika ve 3600 saniye saat değildir (3600 yıl da değildir)
+			for (const text of ['100:00:00', '12:120:00', '12:30:3600', '30:00:00', '12:60:00', '12:30:60']) {
+				expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
+			}
+			expect(new kk_date('29:59:59').format('HH:mm:ss')).toBe('05:59:59');
 		});
 
 		test('zero and negative time handling', () => {
 			expect(new kk_date('00:00:00').format('HH:mm:ss')).toBe('00:00:00');
-			// Negatif değerler için davranış kk_date'in implementasyonuna bağlı
+			expect(() => new kk_date('-01:00:00')).toThrow(new Error('Invalid Date'));
 		});
 	});
 
