@@ -521,7 +521,7 @@ function hasOtherTimezone(front, read, source) {
 		return false;
 	}
 	const { plain, comments } = splitComments(source);
-	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read));
+	return HAS_TIME_REGEX.test(plain) && namesOtherTimezone(comments, isOrdinary ? '' : withoutComments(front), wallClockOfText(read), plain);
 }
 
 // (with nothing else in front of it than quotation marks, brackets and marks of direction)

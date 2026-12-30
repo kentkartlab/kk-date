@@ -88,13 +88,13 @@ describe('the names Intl gives the timezones', () => {
 		expect(count).toBeGreaterThan(1500);
 	});
 
-	test('whole texts of Intl are never another instant', () => {
+	test.each(['full', 'long'])('whole texts of Intl are never another instant (%s)', (timeStyle) => {
 		const wrong = [];
 		let right = 0;
 		for (const language of LANGUAGES) {
 			kk_date.config({ locale: language });
 			for (const timeZone of ZONES) {
-				const formatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'full', timeZone, calendar: 'gregory' });
+				const formatter = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle, timeZone, calendar: 'gregory' });
 				for (const instant of [WINTER, SUMMER]) {
 					const text = formatter.format(instant);
 					const result = read(text);
@@ -899,6 +899,56 @@ describe('the names of places do not depend on the day a text is read', () => {
 			expect(texts.map(([text, timezone]) => [text, readOwn(text, timezone)])).toEqual(expected);
 			// (Nepal has a time of its own)
 			expect(texts.map(([text]) => [text, readOwn(text, 'Asia/Kathmandu')])).toEqual(texts.map(([text]) => [text, 'Invalid Date']));
+		}
+	});
+});
+
+// Chuvash is the only language in which Intl writes abbreviations between parentheses: "2024, утӑ, 18, 17:15:16 (IST Indian)". They were skipped
+// like the words many of them are in others, and the time was one of the reader
+describe('the abbreviations Intl has in Chuvash', () => {
+	test.each(['en', 'cv'])('in its own dates every one of them counts (%s)', (locale) => {
+		kk_date.config({ locale });
+		const wrong = [];
+		let right = 0;
+		for (const zone of Intl.supportedValuesOf('timeZone')) {
+			for (const month of [0, 2, 3, 6, 9, 11]) {
+				const instant = Date.UTC(2024, month, 18, 9, 5, 16);
+				const options = { dateStyle: 'long', timeStyle: 'long', timeZone: zone, calendar: 'gregory' };
+				const date = new Intl.DateTimeFormat('cv', options).format(instant);
+				for (const timezone of [zone, 'Pacific/Marquesas', 'Asia/Katmandu']) {
+					const result = read(date, { timezone });
+					right += result === instant ? 1 : 0;
+					if (result !== instant && result !== 'Invalid Date') {
+						wrong.push(`${date} in ${timezone}: ${new Date(result).toISOString()}`);
+					}
+				}
+			}
+		}
+		expect(wrong.slice(0, 20)).toEqual([]);
+		// (nearly all of them are read in their own timezone)
+		expect(right).toBeGreaterThan(Intl.supportedValuesOf('timeZone').length * 5);
+	});
+
+	// (the versions of Intl have other names: that of Kathmandu is "GMT+5:45" in Node.js 22.0)
+	test('what is no abbreviation stays a remark', () => {
+		const names = new Intl.DateTimeFormat('cv', { timeZone: 'Asia/Katmandu', timeZoneName: 'short' }).formatToParts(Date.UTC(2024, 6, 18));
+		const own = names.find(({ type }) => type === 'timeZoneName').value;
+		const local = Date.UTC(2024, 6, 18, 11, 30, 16);
+		const readIn = (remark, change = (text) => text) => read(change(`2024, утӑ, 18, 17:15:16 (${remark})`), { timezone: 'Asia/Katmandu' });
+		expect(['Zoom', 'тунтикун', 'Berlin', own].map((remark) => [remark, readIn(remark)])).toEqual(
+			['Zoom', 'тунтикун', 'Berlin', own].map((remark) => [remark, local]),
+		);
+		for (const change of [String, (text) => text.toUpperCase(), (text) => text.normalize('NFD')]) {
+			const others = ['IST Indian', 'BRT', 'ACT Acre', 'Казахстан вхч'].map((remark) => readIn(remark, change));
+			expect(others).toEqual(others.map(() => 'Invalid Date'));
+			expect(readIn(own, change)).toBe(local);
+		}
+	});
+
+	test('in the dates of other languages they can be anything, as before', () => {
+		const local = Date.UTC(2024, 0, 5, 3, 20);
+		for (const name of ['ART', 'PET', 'CAT', 'BRT', 'IST Indian']) {
+			expect([name, read(`2024-01-05 09:05 (${name})`, { timezone: 'Asia/Katmandu' })]).toEqual([name, local]);
 		}
 	});
 });

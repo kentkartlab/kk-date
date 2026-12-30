@@ -233,8 +233,9 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   the IANA database with a slash or a number: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`, `'EST5EDT 2024-08-23 10:30'`. (The others
   can be a place: `'Japan 2024-08-23 10:30'`.)
 - Everything else between parentheses is skipped, also when it can be something else than a timezone: `'(Istanbul)'`, `'(IST)'` (an
-  airport), `'(est)'` (an estimate), `'(ET)'`, `'(heure de Paris)'` (`Intl` writes the names between parentheses only in Basque, Catalan,
-  Chuvash, Croatian, Mongolian, Pashto, Persian, Spanish and Uzbek; besides them, the English ones count). There are two exceptions: with
+  airport), `'(est)'` (an estimate), `'(ET)'`, `'(BRT)'` (the IANA database does not have it any more), `'(heure de Paris)'` (`Intl` writes the
+  names between parentheses only in Basque, Catalan, Chuvash, Croatian, Mongolian, Pashto, Persian, Spanish and Uzbek; besides them, the
+  English ones count). There are two exceptions: with
   `'(+3)'`, a timezone, a day or a delay, the text is only read where it is no difference, and a name like `'(W. Europe Standard Time)'`, which is
   certainly a timezone, but none that `Intl` knows, makes it invalid. (A text with a time and more than eight different remarks is no date.)
 - With the words of a language (`'23 de agosto de 2024'`), its order (`'Ağustos 23, 2024'`) or an ordinal, every word and

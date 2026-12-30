@@ -315,15 +315,27 @@ function isCommentHere(comment, here, instant) {
 	return languages.reduce((found, language) => found ?? isIn(language), null) ?? (SEASON_REGEX.test(plain) ? false : null);
 }
 
+// Chuvash is the only language in which Intl writes abbreviations between parentheses, "17:15:16 (IST Indian)". Many of them are words in
+// others, "(ART)", "(PET)", and only count in its dates: those with a letter of its own, and March, April, October and December
+const CHUVASH_REGEX = /[ӑӗҫӳ]|(?:^|[^\p{L}])(?:пуш|ака|юпа|раштав)(?!\p{L})/iu;
+const CHUVASH_NAME_REGEX = /^(?:[A-Z]{3,6}|VnzlT)(?: [A-Z][A-Za-z]+)*$| (?:вхч|ВХЧ)$/;
+
+function isChuvashNameHere(comment, here, instant) {
+	const name = plainName(comment);
+	const own = plainName(timezoneName('cv', here, 'short', instant) ?? '');
+	return own.toLowerCase() === name.toLowerCase() ? true : CHUVASH_NAME_REGEX.test(name) ? false : null;
+}
+
 /**
  * Whether a text names another timezone than the one it is read in.
  *
  * @param {string} comments - see splitComments()
  * @param {string} front - what is in front of its date
  * @param {number} wall - the wall clock the text names, UTC-encoded
+ * @param {string} plain - the text without the comments
  * @returns {boolean}
  */
-function namesOtherTimezone(comments, front, wall) {
+function namesOtherTimezone(comments, front, wall, plain) {
 	followInParse(true); // (the text can name the timezone the system had before, whose clock Date does not have any more)
 	const here = timezoneOfParse();
 	const option = givenDisambiguation();
@@ -344,7 +356,9 @@ function namesOtherTimezone(comments, front, wall) {
 			return true;
 		}
 	}
-	return isOther(front, isFrontHere) || [...remarks].some((comment) => isOther(comment, isCommentHere));
+	const isChuvash = remarks.size > 0 && CHUVASH_REGEX.test(plain);
+	const isRemarkHere = (...remark) => isCommentHere(...remark) ?? (isChuvash ? isChuvashNameHere(...remark) : null);
+	return isOther(front, isFrontHere) || [...remarks].some((comment) => isOther(comment, isRemarkHere));
 }
 
 /**
