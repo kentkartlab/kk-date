@@ -1149,6 +1149,23 @@ describe('texts that are no dates', () => {
 		}
 	});
 
+	// Quicken writes "3/27'21", and Go "08/23 07:30:45AM '24 +0000" (time.Layout). (Refused for a week of 5.3.0, as the two signs are not the same)
+	test('such a year behind a slash needs no other sign, as in QIF files', () => {
+		kk_date.config({ timezone: 'UTC' });
+		for (let i = 0; i < 400; i++) {
+			const date = new Date(Date.UTC(1950, 0, 1) + i * 86400000 * 91);
+			const [year, month, day] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+			const short = pad(year % 100);
+			for (const text of [`${month}/${day}'${short}`, `${month}/${String(day).padStart(2)}'${short}`, `${pad(month)}/${pad(day)} '${short}`]) {
+				expect([text, new kk_date(text).getTime()]).toEqual([text, date.getTime()]);
+			}
+			const layout = `${pad(month)}/${pad(day)} 07:30:45AM '${short} +0000`;
+			expect([layout, new kk_date(layout).getTime()]).toEqual([layout, date.getTime() + ((7 * 60 + 30) * 60 + 45) * 1000]);
+		}
+		// (which one is the month?)
+		expectRejected(["3.4'21", "3-4'21", "3 4'21", "3/27'21'22", "3/27 x '21"]);
+	});
+
 	// ("Mart '24" was read, because it starts like March, and "Nisan '24" was not)
 	test('such a year is that of four digits behind the names of all languages', () => {
 		const read = (text) => {

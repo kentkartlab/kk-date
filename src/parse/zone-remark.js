@@ -86,6 +86,7 @@ const LOCAL_ABBREVIATIONS = [
 	[/^Asia\/Pyongyang$/i, { KST: 510 }], // (from 2015 to 2018)
 	[/^(?:Europe\/(?:Moscow|Simferopol|Kirov|Volgograd)|W-SU)$/i, { MSK: 240 }], // (from 2011 to 2014)
 ];
+const LOCAL_NAMES = new Set(LOCAL_ABBREVIATIONS.flatMap(([, local]) => Object.keys(local)));
 // Those that are something else as well, for texts that say the offset, too
 const OTHER_ABBREVIATIONS = { CAT: [120], EAT: [180], GMT: [0], IST: [330, 60, 120], UTC: [0], WAT: [60], WEST: [60], WET: [0], WIT: [540] };
 // In front of a date, where a label can be: "EDT: " is a timetable in French, "SST: ", "KST: " and "ADT: " are anything
@@ -192,6 +193,9 @@ function offsetsOf(text, here) {
 	const name = ABBREVIATIONS_ELSEWHERE.get(written) ?? written;
 	if (!ABBREVIATIONS.has(name)) {
 		return undefined;
+	}
+	if (LOCAL_NAMES.has(name)) {
+		noteTimezoneUsed(); // (whatever the answer is: it is another one elsewhere)
 	}
 	const local = LOCAL_ABBREVIATIONS.find(([regex]) => regex.test(here))?.[1][name];
 	return local === undefined ? [ABBREVIATIONS.get(name)] : [ABBREVIATIONS.get(name), local];

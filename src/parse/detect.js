@@ -368,7 +368,13 @@ function readLooseText(text, source, first) {
 			read = readDateText(named, monthOfWord);
 		}
 	}
-	const missing = read === null ? 'date' : missingDatePart(named, read, text);
+	let missing = read === null ? 'date' : missingDatePart(named, read, text);
+	if (missing === 'date' && read !== null && read.months === 0 && irregularNamesIn(text, false).length > 0) {
+		// "Tháng 8 23, 2024 10:30 AM": the first of the three numbers belongs to the name of the month
+		named = withEnglishDate(text) ?? text;
+		read = named === text ? null : readDateText(named, monthOfWord);
+		missing = read === null ? 'date' : missingDatePart(named, read, text);
+	}
 	if (missing === 'date') {
 		return null;
 	}
@@ -517,6 +523,7 @@ function parseTextDateTime(kk, date) {
 	}
 	kk.date = localFromFields(read.year, read.month, read.day, hour, minute, second, 0);
 	kk.detected_format = null;
+	lastWords = null; // (they are those of the date, without this time)
 	return true;
 }
 

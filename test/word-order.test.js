@@ -299,6 +299,33 @@ describe('what Intl prints is read back', () => {
 		expect(others.read.size).toBeGreaterThan(3);
 	});
 
+	// "jan. de 2024" was read by 5.2.0, and refused for a week of 5.3.0 like "2024 MET", which is no month. (A month and a year with only a space
+	// between them can be anything: 'eka. 2024' is not read, but with Basque as the global language)
+	test('a month and a year with more than a space between them or a period behind them', () => {
+		const wrong = [];
+		let count = 0;
+		for (const language of COMMON) {
+			for (const month of ['short', 'long']) {
+				const format = new Intl.DateTimeFormat(language, { month, year: 'numeric', timeZone: 'UTC' });
+				for (let m = 0; m < 12; m++) {
+					const text = format.format(Date.UTC(2024, m, 1));
+					const [first, sign, last, end] = format.formatToParts(Date.UTC(2024, m, 1)).map(({ value }) => value);
+					// (nor is the Armenian "2024 թ. հնվ" read, and the Bulgarian "01.2024 г." has no name)
+					if ((sign === ' ' && end === undefined) || (language === 'hy' && month === 'short') || !/\p{L}/u.test(first + last)) {
+						continue;
+					}
+					count++;
+					const result = read(text);
+					if (result !== `2024-${String(m + 1).padStart(2, '0')}-01 00:00:00`) {
+						wrong.push(`${language} "${text}": ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(200);
+	});
+
 	test('with the digits of the language', () => {
 		const languages = LANGUAGES.filter((language) => !/^latn$/.test(new Intl.DateTimeFormat(language).resolvedOptions().numberingSystem));
 		languages.push('ar-EG', 'ta-u-nu-tamldec', 'th-u-nu-thai');
@@ -410,6 +437,34 @@ test('what format() prints with a name is read back in the global language', () 
 	}
 	expect(wrong).toEqual([]);
 	expect(texts).toBeGreaterThan(50000);
+});
+
+// (Vietnamese has "tháng 8" for August: 'Tháng 8 23, 2024 10:30 AM' was refused for a week of 5.3.0, as it has three numbers)
+test('what format() prints with a name and a time is read back in the global language', () => {
+	const DATES_IN_WORDS = ['MMMM D, YYYY', 'D MMMM YYYY', 'dddd, D MMMM YYYY', 'YYYY MMMM D', 'DD MMM YYYY'];
+	const TIMES = ['HH:mm', 'HH:mm:ss', 'hh:mm A', 'h:mm a', 'HH:mm Z', 'hh:mm A Z', 'HH:mm:ss ZZ'];
+	const wrong = [];
+	let count = 0;
+	for (const language of COMMON) {
+		kk_date.config({ locale: language, timezone: 'Asia/Kolkata' });
+		for (const date of DATES_IN_WORDS) {
+			for (const time of TIMES) {
+				for (const month of language === 'vi' ? Array.from({ length: 12 }, (_, index) => index) : [0, 4, 7, 9]) {
+					if (language === 'kw' && month === 7) {
+						continue; // ("Est", August in Cornish, is a timezone next to an offset)
+					}
+					const instant = Date.UTC(YEAR, month, 14 + month, 9, 30);
+					const text = new kk_date(instant).format(`${date} ${time}`);
+					count++;
+					if (read(text) !== moment(instant).utcOffset(330).format('YYYY-MM-DD HH:mm:ss')) {
+						wrong.push(`${language} ${date} ${time} "${text}": ${read(text)}`);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(count).toBeGreaterThan(9000);
 });
 
 describe('nothing is skipped', () => {

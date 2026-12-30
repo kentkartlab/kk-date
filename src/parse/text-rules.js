@@ -279,6 +279,17 @@ function haveDateSigns(text, read) {
 	if (isUsual && positions[1] === from + 1 && positions[2] === next + 1) {
 		return true; // "8/23/2024"
 	}
+	// "3/27'21" in the files of Quicken, "08/23 07:30:45AM '24" of Go: behind a slash, the apostrophe is sign enough
+	const isMarked = lengths[2] === 2 && text[positions[2] - 1] === "'" && text.slice(from, positions[1]).trim() === '/';
+	if (
+		isMarked &&
+		text
+			.slice(next, positions[2] - 1)
+			.replace(TIME_BETWEEN_REGEX, ' ')
+			.trim() === ''
+	) {
+		return true;
+	}
 	return areDateSigns(...signsBetween(text, read), lengths[2] === 4);
 }
 

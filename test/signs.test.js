@@ -68,6 +68,55 @@ describe('digits of another script', () => {
 		expect(right).toBeGreaterThan(SYSTEMS.length * 8);
 	});
 
+	// "2024年8月23日 10：30 GMT+8" was midnight: the date was read, and the time behind it forgotten. (A Chinese or Japanese keyboard writes such a colon)
+	test('a time in them that has a timezone behind it is not lost, in any language', () => {
+		const at = Date.UTC(2024, 7, 23, 14, 30, 45);
+		const instant = (text, options) => {
+			try {
+				return new kk_date(text, options).toISOString();
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const right = new Date(at).toISOString();
+		const wrong = [];
+		let count = 0;
+		for (const language of Object.keys(iso6391_languages).filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
+			kk_date.config({ timezone: 'Asia/Tokyo', locale: language });
+			const texts = new Set();
+			for (const numberingSystem of ['latn', 'fullwide']) {
+				for (const dateStyle of ['full', 'long', 'medium']) {
+					const text = new Date(at).toLocaleString(language, { dateStyle, timeStyle: 'long', timeZone: 'UTC', calendar: 'gregory', numberingSystem });
+					texts.add(text).add(text.replaceAll(':', '：'));
+				}
+				const date = new Date(at).toLocaleDateString(language, { dateStyle: 'long', timeZone: 'UTC', calendar: 'gregory', numberingSystem });
+				for (const time of ['14:30:45 UTC', '22：30：45 GMT+8', '１４：３０：４５ UTC', '１６:３０:４５ +02:00', '14：30：45 (UTC)']) {
+					texts.add(`${date} ${time}`);
+				}
+			}
+			for (const text of texts) {
+				for (const strict of [false, true]) {
+					const result = instant(text, { strict });
+					count += result === right ? 1 : 0;
+					if (result !== right && result !== INVALID) {
+						wrong.push(`${language} ${text}: ${result}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(2000);
+		kk_date.config({ timezone: 'Asia/Tokyo', locale: 'en' });
+		for (const [text, expected] of [
+			['2024年8月23日 10：30 GMT+8', '2024-08-23T02:30:00.000Z'],
+			['August 23rd, 2024 １０：３０ UTC', '2024-08-23T10:30:00.000Z'],
+			['２０２４年８月２３日 １４:３０:４５ UTC', right],
+			['2024年8月23日 10：30', '2024-08-23T01:30:00.000Z'],
+		]) {
+			expect([text, instant(text)]).toEqual([text, expected]);
+		}
+	});
+
 	test('all numbers in them, as Intl writes a date with them', () => {
 		const notRead = [];
 		for (const system of SYSTEMS) {

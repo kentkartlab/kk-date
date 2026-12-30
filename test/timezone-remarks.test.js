@@ -364,6 +364,39 @@ describe('abbreviations', () => {
 		expect(at('Africa/Nairobi', '2024-01-05 09:05 (AST)')).toBe('Invalid Date');
 	});
 
+	// The first timezone that asked decided for all others: "(CST)" was the time of Chicago in Shanghai then
+	test('nor does the cache keep its meaning for another timezone', () => {
+		const ZONES = [
+			'UTC',
+			'America/Chicago',
+			'Asia/Shanghai',
+			'America/Havana',
+			'Asia/Manila',
+			'Asia/Riyadh',
+			'America/Halifax',
+			'America/Los_Angeles',
+		];
+		const texts = ['CST', 'PST', 'AST', 'CST/CDT'].flatMap((name) => [
+			`2024-01-05 09:05 (${name})`,
+			`(${name}) 2024-01-05 09:05`,
+			`5 January 2024 09:05 (${name})`,
+		]);
+		const expected = new Map(texts.map((text) => [text, ZONES.map((timezone) => read(text, { timezone }))]));
+		expect(new Set(expected.get('2024-01-05 09:05 (CST)')).size).toBeGreaterThan(2);
+		kk_date.caching({ status: true });
+		try {
+			for (const first of ZONES) {
+				for (const text of texts) {
+					kk_date.caching_flush();
+					read(text, { timezone: first });
+					expect([first, text, ...ZONES.map((timezone) => read(text, { timezone }))]).toEqual([first, text, ...expected.get(text)]);
+				}
+			}
+		} finally {
+			kk_date.caching({ status: false });
+		}
+	});
+
 	test('those that are something else as well are remarks: "(IST)" is also the airport of Istanbul', () => {
 		expect(inKathmandu(NOT_CERTAIN)).toEqual(all(NOT_CERTAIN, SKIPPED));
 		expect(read('2024-01-05 09:05 (IST)', { timezone: 'Europe/Istanbul' })).toBe(Date.UTC(2024, 0, 5, 6, 5));

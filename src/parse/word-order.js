@@ -462,8 +462,9 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		if (!isKnown && canBeOther) {
 			// Only read as the language writes it: "1. Mai" is German, but "here 12", "Set 12", "12. set" and "10 August St." are no dates
 			// ("here" is October in Breton, "set" September in Filipino, "M8" August in Rombo), and "23 August 2024 10.30" can have an amount
-			// ("1898 DU" and "2024 MET" are no months, though Cornish has them behind the year)
-			const isAmbiguous = !isOwn || (isShort && (day === -1 || (!hasYear && isMonthFirst && pattern.length === MONTH_AND_DAY)));
+			// ("1898 DU" and "2024 MET" are no months, though Cornish has them behind the year; but "jan. de 2024" is Portuguese)
+			const isMonthAndYear = day === -1 && pattern.every((item) => typeof item !== 'string' || item === ' ');
+			const isAmbiguous = !isOwn || (isShort && (isMonthAndYear || (!hasYear && isMonthFirst && pattern.length === MONTH_AND_DAY)));
 			if (isAmbiguous || !isDateOf({ ...reading, isExact: true, canBeCut: false }, pattern, times)) {
 				continue;
 			}
