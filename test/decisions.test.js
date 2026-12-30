@@ -369,10 +369,23 @@ describe('from the first century to an hour that occurs twice', () => {
 
 // (one month later than the first of them, no Date can be)
 test('months next to the end of the range of Date, in the timezone of the system and in others', () => {
-	for (const timezone of [SYSTEM_TIMEZONE, 'UTC', 'Asia/Tokyo']) {
+	const DAY_MS = 86400000;
+	const [from, until] = [new Date(Date.UTC(275760, 7, 20, 12)), new Date(Date.UTC(275760, 8, 12, 12))];
+	// In Chile the clocks go forward between them, so that this month is an hour shorter
+	const change = (from.getTimezoneOffset() - until.getTimezoneOffset()) * 60000;
+	for (const [timezone, month] of [
+		[SYSTEM_TIMEZONE, 31 * DAY_MS - change],
+		['UTC', 31 * DAY_MS],
+		['Asia/Tokyo', 31 * DAY_MS],
+		['America/Santiago', 31 * DAY_MS - 3600000],
+	]) {
 		kk_date.config({ timezone });
-		const [from, until] = ['+275760-08-20', '+275760-09-12'].map((day) => new kk_date(`${day}T12:00:00Z`));
-		expect([timezone, from.diff(until, 'months'), from.diff(until, 'months', true)]).toEqual([timezone, 0, expect.closeTo(23 / 31, 10)]);
+		const [first, last] = [from, until].map((date) => new kk_date(date));
+		expect([timezone, first.diff(last, 'months'), first.diff(last, 'months', true)]).toEqual([
+			timezone,
+			0,
+			expect.closeTo((23 * DAY_MS) / month, 10),
+		]);
 	}
 });
 
