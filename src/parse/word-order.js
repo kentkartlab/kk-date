@@ -201,17 +201,13 @@ function isWordOf(text, name) {
 }
 
 /**
- * @param {string} words
+ * @param {string} text - in its plain form
  * @param {string} language - the global one
- * @returns {Map<number, number>|undefined} the hours of the part of the day that is one of the words, by the number they have with it
+ * @param {function(string, string): boolean} isIn - whether the name of a part of the day is in the text
+ * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day
  */
-function hoursOfPeriod(words, language) {
-	const text = plainText(words);
-	const verb = VERB_REGEX.exec(words);
-	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) || (verb !== null && !isValidDayName(verb[1]))) {
-		return undefined; // ("AM/PM: 10:30", a label)
-	}
-	const isPeriod = (period) => isWordOf(text, period.text);
+function findPeriod(text, language, isIn) {
+	const isPeriod = (period) => isIn(text, period.text);
 	const isAscii = ASCII_REGEX.test(text);
 	let period = [language, 'en'].flatMap(periodsOf).find(isPeriod);
 	if (period === undefined && (!isAscii || text.includes('.'))) {
@@ -226,30 +222,69 @@ function hoursOfPeriod(words, language) {
 		otherPeriods = otherPeriods ?? other_languages.flatMap(periodsOf).filter((other) => !ASCII_REGEX.test(other.text));
 		period = otherPeriods.find(isPeriod);
 	}
-	return period?.value;
+	return period;
+}
+
+/**
+ * @param {string} words
+ * @param {string} language - the global one
+ * @returns {Map<number, number>|undefined} the hours of the part of the day that is one of the words, by the number they have with it
+ */
+function hoursOfPeriod(words, language) {
+	const text = plainText(words);
+	const verb = VERB_REGEX.exec(words);
+	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) || (verb !== null && !isValidDayName(verb[1]))) {
+		return undefined; // ("AM/PM: 10:30", a label)
+	}
+	return findPeriod(text, language, isWordOf)?.value;
+}
+
+// "2024. 8. 23. 오후 2:30:05", as toLocaleString() writes it, and "오후 2:30"
+const PERIOD_AND_TIME_REGEX = /^((?:\d[\d./ -]*\d\.?,? ?)?)([^\d\s:,][^\d:]*?) ?(\d{1,2})(:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
+
+/**
+ * A time that has nothing else than a part of the day in front of it, alone or behind a date in numbers.
+ *
+ * @param {string} text
+ * @returns {string|null} the same with the hour of 24; null when it is another text, or the hour does not go with the part of the day
+ */
+function withoutPeriod(text) {
+	const match = text.length > MAX_LENGTH ? null : PERIOD_AND_TIME_REGEX.exec(text);
+	if (match === null) {
+		return null;
+	}
+	const [, date, words, hour, rest] = match;
+	// ("24. 8. 23." is a day of 2024 in Korean and one of 2023 in German, and "5/8/2024" of August in Amharic)
+	const isClear = date === '' || /^\d{4}\D/.test(date) || (/\D\d{4}\D*$/.test(date) && (!date.includes('/') || ASCII_REGEX.test(words)));
+	if (!isClear) {
+		return null;
+	}
+	const period = findPeriod(plainText(words), languageOfParse(), (text, name) => text === name);
+	const found = period?.value.get(+hour);
+	return found === undefined ? null : `${date}${String(found).padStart(2, '0')}${rest}`;
 }
 
 /**
  * The hour of a time with the words in front of it: 14 for "오후 2:30" and "PM 2:30". Korean, Chinese, Japanese and Ewe write it like that.
  *
  * @param {string} words
- * @param {number} hour - 0-12
- * @param {boolean} isBehind - whether a part of the day is behind the time as well: the hour is one of 24 then, and has to be the same
+ * @param {number} hour
+ * @param {boolean} isOneOf24 - "14:30", and "2:30 PM" with the part of the day behind the time as well: the hour has to be the same then
  * @returns {number} the hour itself when none of the words is a part of the day; -1 when one is and does not go with it ("PM 0:30", "PM 2:30 AM")
  */
-function hourOfPeriod(words, hour, isBehind) {
+function hourOfPeriod(words, hour, isOneOf24) {
 	const language = languageOfParse();
 	if (last.words !== words || last.language !== language) {
 		last.hours = hoursOfPeriod(words, language);
 		last.words = words;
 		last.language = language;
 	}
-	// (with a part of the day behind the time, a small "am" is only a word: "am 10:30 PM", in German)
-	if (last.hours === undefined || (isBehind && /(?:^|\s)am\s*$/.test(words))) {
+	// (with such an hour, a small "am" is only a word: "am 10:30 PM", in German)
+	if (last.hours === undefined || (isOneOf24 && /(?:^|\s)am\s*$/.test(words))) {
 		return hour;
 	}
-	const found = last.hours.get(isBehind ? hour % 12 || 12 : hour) ?? -1;
-	return isBehind && found !== hour ? -1 : found;
+	const found = last.hours.get(isOneOf24 ? hour % 12 || 12 : hour) ?? -1;
+	return isOneOf24 && found !== hour ? -1 : found;
 }
 
 /**
@@ -601,4 +636,4 @@ function readPlainWords(source, plain, languages, language) {
 	);
 }
 
-module.exports = { readWords, hourOfPeriod };
+module.exports = { readWords, hourOfPeriod, withoutPeriod };

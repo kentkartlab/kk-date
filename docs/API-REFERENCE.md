@@ -201,7 +201,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   offset of a timezone still is one, because programs write it like that: `'2024-08-23 09:00-04:00'` is 13:00 in UTC. No timezone is further from
   UTC than 14 hours: `'2024-08-23 10:30 +25'` is invalid. (With a `T` in front of the time, up to 23:59, as in RFC 3339.)
 - The time can be in front of the date: `'10:30, 23 August 2024 (UTC)'` (Wikipedia).
-- A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` are 14:30.
+- A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'2024. 8. 23. 오후 2:30:05'` (what `toLocaleString('ko')` prints),
+  `'PM 2:30 23 August 2024'` and `'오후 2:30'` are half past two in the afternoon.
 - NUL characters (`\0`) at the end are skipped like white space. A text with one in front of something else is invalid.
 - Signs that stand for nothing are skipped (`'2024-08-23!'`), except with the words of a language, see below, and so are quotation marks and
   brackets around a date with its year (`'"2024-08-23 10:30:15"'`, `'[23/Aug/2024:10:30:00 +0300]'`). A minus in front of a year
@@ -705,7 +706,7 @@ By default only the shape is checked:
 - Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and
   `YYYY-MM-DDTHH:mm:ss`. `HH:mm` also takes seconds.
 - In most predefined formats, years go from 1700 to 2199, and many of them take two digits as well (`'24-08-23'` is valid
-  for `YYYY-MM-DD`). Other templates take any four digits.
+  for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is November 2010 without a day). Other templates take any four digits.
 
 With `is_strict`, the rules are those of moment's strict mode: the date has to exist, hours end at 23 (or `24:00`), names
 have the form of the token and the weekday is that of the date, `D` and `H` have no leading zero. Unlike in moment,

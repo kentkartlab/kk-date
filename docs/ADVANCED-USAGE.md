@@ -46,6 +46,16 @@ ageOn('2008-10-19', now.format('YYYY-MM-DD'));                   // 18 (in Sao P
 ageOn('2008-10-19', now.tz('America/Lima').format('YYYY-MM-DD')); // 17 (it is 23:00 there, on the evening before)
 ```
 
+  Who was born on 29 February is a year older on 28 February in the other years, as in Moment.js and Day.js: `ageOn('2004-02-29', '2022-02-28')`
+  is 18. Where the law says 1 March, compare the texts:
+
+```javascript
+const ageFromMarch = (birthday, day) => day.slice(0, 4) - birthday.slice(0, 4) - (day.slice(5) < birthday.slice(5) ? 1 : 0);
+
+ageFromMarch('2004-02-29', '2022-02-28'); // 17
+ageFromMarch('2004-02-29', '2022-03-01'); // 18
+```
+
 - **A business day that ends at 04:00**: take the hour, not four hours less, which is another day after the clocks have changed.
 
 ```javascript

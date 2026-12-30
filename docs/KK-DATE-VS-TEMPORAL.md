@@ -114,7 +114,7 @@ compares the two clocks, Temporal also the instants. And decimal months and year
 the point.
 
 **Adding days, weeks, months or years that ends at a time which occurs twice**: Temporal takes the first one, kk-date the one
-with the offset the date had before, like Moment.js and Luxon. Both keep the time of day:
+with the offset the date had before, like Moment Timezone and Luxon. Both keep the time of day:
 
 ```javascript
 const monday = '2024-11-04T01:30:00-05:00[America/New_York]';

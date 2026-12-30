@@ -18,8 +18,11 @@ text, check this list.**
 - **The word behind a day and a month has to be a weekday**: `'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
-- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15
+- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'May 5-10'` 5 May 2010, `'Feb 1/22'` 1 February 2022, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15
   October, `'mar 14.30'` (a Tuesday at half past two in Italian) 14 March 2030. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
+- **With the formats `YYYYMMDD` and `YYYYMMDDHHmmss`, a date that lacks its last part has no year of two digits**: `'201011'` (November 2010) was
+  11 October 2020 and `'201012011030'` (1 December 2010, without the seconds) 12 October 2020, in all years from 2001 to 2012. `'240823'` is still
+  23 August 2024.
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
@@ -161,7 +164,10 @@ text, check this list.**
 - **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
 - **Digits of another script next to an English month**: `'٢٣ August 2024'` was 1 August, and `'٢٠٢٤ August 23'` in the current year. And the part of the
-  day in front of the time: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30.
+  day in front of the time: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30. (With an hour of 24, it has to be the
+  right one: `'AM 14:30 2024-08-23'` is invalid.)
+- What `toLocaleString()` prints in Korean and in Chinese of Taiwan and Hong Kong, `'2024. 8. 23. 오후 2:30:05'` and `'2024/8/23 下午2:30:05'`, and such a time
+  alone, `'오후 2:30'`.
 - What Chinese and Japanese keyboards, word processors and Windows make of a date: `'２０２４/０８/２３'`, `'2024年8月23日（金）'`,
   `'2024 年 8 月 23 日'`, `'“2024-08-23”'`, and invisible marks of direction.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.`
@@ -184,6 +190,8 @@ text, check this list.**
 - **A strict parse takes no label for a weekday**: `'Son tarih: 2024-01-05'` ("deadline" in Turkish), `'Due to 2024-01-05'`, `'La Paz: …'` and
   `'America/St_Johns 2024-01-05 09:05'` were invalid on most days, because `Son`, `to`, `Paz` and `St` are the abbreviation of a weekday in
   some language. The name of a wrong weekday still is (`'Meeting Mon 5 January 2024'`).
+- With `strict`, the formats `Do MMMM YYYY` and `Do MMM YYYY` want one space between the parts, like all others and like moment (`'1st  August 2025'` was
+  valid).
 - **kk-date can be loaded in Cloudflare Workers again.** 5.2.0 started a timer while it was loaded, which is not allowed
   there. `caching()` works there now, too.
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded

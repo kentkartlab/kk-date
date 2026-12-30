@@ -271,6 +271,8 @@ new kk_date(noon).tz('America/Santiago').startOf('days').format('YYYY-MM-DD HH:m
   From such a day on, `add(1, 'days')` stays at 01:00, where `moment.tz()` goes back to 00:00. A loop over days with `isSameOrBefore()` can lose
   its last one; how to avoid it is in [Advanced Usage](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
 
+- **`add()` and `set()` that lead to a time which occurs twice**: `moment()`, in the timezone of the computer, takes the first one, like `Date`.
+  kk-date keeps the offset the date had before, like `moment.tz()`: a day before 01:30 on 4 November 2024 in New York is 01:30 in standard time.
 - **`isDST()` after a country has kept its summer time** (Istanbul in December 2016) is `true` until the end of the year in
   Moment.js, and `false` in kk-date.
 
@@ -314,10 +316,13 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
 
 - `calendar()`, `from()`, `to()`, `toNow()` and `duration().humanize()`; `fromNow()` exists.
 - Durations that are calculated with or compared, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole
-  number of one unit, split into parts.
+  number of one unit, split into parts. `a > b` is always `false`: compare `a.asMilliseconds() > b.asMilliseconds()`.
 - `parseZone()`: the offset of a text is used for the instant, but not kept.
 - `moment.defineLocale()`, `updateLocale()`, `relativeTimeThreshold()` and `moment.fn`.
-- `toObject()`, `toArray()`, `creationData()`, `parsingFlags()`, `weekday()` with a number, eras.
+- `toObject()`, `toArray()`, `creationData()`, `parsingFlags()`, eras.
+- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the Monday of
+  week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
+- The dates in the JSON of old versions of ASP.NET, `/Date(1198908717056)/`: take the number out.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
 
 ## One File at a Time

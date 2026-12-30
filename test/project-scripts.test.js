@@ -206,7 +206,7 @@ describe('scripts/coverage.js', () => {
 	test('adds up three timezones and leaves only what it was asked for', () => {
 		write('fails-in', '');
 		expect(runScript('coverage.js', ['--json', 'coverage.json'])).toMatchObject({ status: 0, stderr: '' });
-		expect(read('runs')).toBe('America/New_York\nUTC\nAmerica/Recife\n');
+		expect(read('runs')).toBe('America/St_Johns\nUTC\nAmerica/Recife\n');
 		expect(JSON.parse(read('coverage.json'))).toEqual({ type: 'coverage', tests: 7, statements: 100, branches: 100, functions: 100, lines: 100 });
 		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
 	});

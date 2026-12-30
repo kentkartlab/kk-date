@@ -273,7 +273,8 @@ new kk_date('2024-03-09 12:00', { timezone: 'America/New_York' });
 
 **After a clock change, objects with a timezone are wrong in Day.js.** What `dayjs.tz()` and `.tz()` return keeps its offset
 in `add()` and `set()`, so results on the other side of a clock change are an hour off: a day later as well as half a year
-later. (Dates in the timezone of the machine, `dayjs()`, are not affected.) In New York the clocks went forward on 10 March
+later. (Dates in the timezone of the machine, `dayjs()`, are not affected. Only when `add()` or `set()` leads to a time that occurs twice,
+`dayjs()` takes the first one, and kk-date the one with the offset the date had before.) In New York the clocks went forward on 10 March
 2024:
 
 ```javascript
@@ -341,8 +342,10 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' }); // '14:30'
 ## What Has No Counterpart
 
 - `from()`, `to()`, `toNow()`, `calendar()` and `duration().humanize()` or `.format()`; `fromNow()` exists.
-- Durations that are calculated with, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
-  one unit, split into parts.
+- Durations that are calculated with or compared, and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
+  one unit, split into parts. `a > b` is always `false`: compare `a.asMilliseconds() > b.asMilliseconds()`.
+- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the Monday of
+  week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - Plugins of your own (`dayjs.extend()`), `updateLocale`, `localeData` and changed `thresholds`.
 - `toObject()`, `toArray()`, `objectSupport`, `arraySupport`, `isoWeeksInYear()`, eras and `buddhistEra`.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.

@@ -7,6 +7,8 @@ const { checkHour } = require('./numeric');
 const { isWeekdayConsistent } = require('./dynamic');
 const { parseTemplateFields } = require('./template-fields');
 
+const SINGLE_SPACES_REGEX = /^[^\s]+(?: [^\s]+)*$/;
+
 /**
  * Strict (moment-strict) semantics for a predefined template validated by its legacy regex:
  * 4-digit years 1700-2199, known month and weekday names, real calendar days (leap years
@@ -45,7 +47,8 @@ function strictTemplateCheck(template, input) {
 		if (month !== -1 && !isRealDate(f.year !== -1 ? f.year : 2000, month, f.day)) {
 			return false;
 		}
-		if (f.dayToken === 'Do' && !f.ordinal) {
+		// (the patterns with Do take tabs and several spaces)
+		if (f.dayToken === 'Do' && (!f.ordinal || !SINGLE_SPACES_REGEX.test(input))) {
 			return false;
 		}
 	}

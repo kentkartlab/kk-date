@@ -11,7 +11,8 @@ const { isRealDate } = require('../calendar/fields');
  * Every validator replicates its legacy regex in `constants.format_types_regex`
  * bit-for-bit when `isStrict` is false — including the deliberate quirks
  * (hour 20-29 day-overflow support, `HH:mm` accepting an optional `:ss` tail,
- * the empty-year-alternative that also matches 2-digit years). They are plain
+ * the empty-year-alternative that also matches 2-digit years, but not for digits
+ * that are an incomplete date with a year of four, see startsWithYearAndMonth()). They are plain
  * charCode/integer checks so they beat the multi-alternation regexes without
  * allocating.
  *
@@ -137,6 +138,32 @@ function hmAt(s, i, isStrict, hourMax) {
 	return checkHour(h, mi, -1, -1, isStrict, hourMax);
 }
 
+/**
+ * Whether digits are a year of these two centuries with its month: "201011" with the format YYYYMMDD is rather a date without its day than
+ * 11 October 2020.
+ *
+ * @param {string} s
+ * @returns {boolean}
+ */
+function startsWithYearAndMonth(s) {
+	const year = num4(s, 0);
+	const month = num2(s, 4);
+	return year >= 1900 && year <= 2099 && month >= 1 && month <= 12;
+}
+
+/**
+ * The same for "201012011030" with the format YYYYMMDDHHmmss, a time without its seconds.
+ *
+ * @param {string} s - with 12 characters
+ * @returns {boolean}
+ */
+function lacksSeconds(s) {
+	const day = num2(s, 6);
+	const hour = num2(s, 8);
+	const minute = num2(s, 10);
+	return startsWithYearAndMonth(s) && day >= 1 && day <= 31 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
 const format_validators = new Map();
 {
 	const dateYmd = (sep) => (input, isStrict) => {
@@ -257,7 +284,7 @@ const format_validators = new Map();
 			return !isStrict || isRealDate(y, m, d);
 		}
 		if (s.length === 6 && !isStrict) {
-			if (num2(s, 0) < 0) {
+			if (num2(s, 0) < 0 || startsWithYearAndMonth(s)) {
 				return false;
 			}
 			const m = num2(s, 2);
@@ -284,7 +311,7 @@ const format_validators = new Map();
 			y = num2(s, 0);
 			m = num2(s, 2);
 			d = num2(s, 4);
-			if (y < 0) {
+			if (y < 0 || lacksSeconds(s)) {
 				return false;
 			}
 			timeAt = 6;

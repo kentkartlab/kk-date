@@ -42,6 +42,12 @@ const STRICT = [
 	['1st January 2024', 'Do MMMM YYYY', true],
 	['1 January 2024', 'Do MMMM YYYY', false],
 	['1st Jan 2024', 'Do MMMM YYYY', false],
+	['1st  January 2024', 'Do MMMM YYYY', false], // (as in every other format, one space is one space)
+	['1st\tJanuary 2024', 'Do MMMM YYYY', false],
+	['1st January  2024', 'Do MMMM YYYY', false],
+	['1st\u00a0January 2024', 'Do MMMM YYYY', false],
+	['1st Jan\t2024', 'Do MMM YYYY', false],
+	['1st Jan 2024', 'Do MMM YYYY', true],
 	['3rd May 2024', 'Do MMM YYYY', true],
 	['3rd June 2024', 'Do MMM YYYY', false],
 	['2023-02-29 10', 'YYYY-MM-DD HH', false],

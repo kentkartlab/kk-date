@@ -592,6 +592,57 @@ describe('the parse cache and the global timezone see the same dates', () => {
 
 // README: "A text that is no date throws, also where Date would make one up". Date takes every word that starts
 // with the first three letters of an English month for that month, and skips words, signs and numbers it cannot use.
+// HL7, DICOM and names of files leave out what they do not know: "201011" was 11 October 2020 and "201012011030" 12 October 2020, 01:10:30. (In the
+// texts of 2024 the month would be 23, and nobody saw it)
+describe('digits without signs that lack their last part, with a format', () => {
+	const readWith = (...args) => {
+		try {
+			return new kk_date(...args).format('YYYY-MM-DD HH:mm:ss');
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const all = (format, text) => [
+		kk_date.isValid(text, format),
+		kk_date.isValid(text, format, true),
+		readWith(text, format),
+		readWith(text, format, { strict: true }),
+	];
+	const REFUSED = (format) => [false, false, `Invalid format ! ${format} !`, `Invalid format ! ${format} !`];
+
+	test('a year and a month are no date', () => {
+		for (let year = 1900; year < 2100; year++) {
+			for (let month = 1; month <= 12; month++) {
+				const text = `${year}${pad(month)}`;
+				expect([text, ...all('YYYYMMDD', text)]).toEqual([text, ...REFUSED('YYYYMMDD')]);
+			}
+		}
+	});
+
+	test('a time without its seconds is none', () => {
+		for (const [year, month, day] of DATES.filter((_, i) => i % 5 === 0)) {
+			for (const time of ['0000', '0110', '1030', '2359']) {
+				const text = `${year}${pad(month)}${pad(day)}${time}`;
+				expect([text, ...all('YYYYMMDDHHmmss', text)]).toEqual([text, ...REFUSED('YYYYMMDDHHmmss')]);
+			}
+		}
+	});
+
+	test('what can only have a year of two digits still has one, unless it is strict', () => {
+		for (const [text, format, expected] of [
+			['240823', 'YYYYMMDD', '2024-08-23 00:00:00'],
+			['990823', 'YYYYMMDD', '1999-08-23 00:00:00'],
+			['201231', 'YYYYMMDD', '2020-12-31 00:00:00'],
+			['201013', 'YYYYMMDD', '2020-10-13 00:00:00'],
+			['240823103015', 'YYYYMMDDHHmmss', '2024-08-23 10:30:15'],
+			['201012103015', 'YYYYMMDDHHmmss', '2020-10-12 10:30:15'], // (there is no hour 30)
+			['201231103015', 'YYYYMMDDHHmmss', '2020-12-31 10:30:15'],
+		]) {
+			expect([text, ...all(format, text)]).toEqual([text, true, false, expected, 'Invalid Date']);
+		}
+	});
+});
+
 describe('texts that are no dates', () => {
 	const read = (text, options) => {
 		try {

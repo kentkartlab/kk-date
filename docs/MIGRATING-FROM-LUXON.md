@@ -315,7 +315,11 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 
 - `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or
   months between two dates, cover the most common uses. Both include the end.
-- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums.
+- `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums and comparisons (`a > b` is always
+  `false`: compare `a.asMilliseconds() > b.asMilliseconds()`).
+- Setting a week or a day of the year with `set({ weekNumber })` and `set({ ordinal })`. A text can say it (`'2024-W34-1'` is the Monday of week 34), and
+  `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
+- The name of a timezone behind a text, as `toSQL({ includeZone: true })` prints it: only with brackets, `'2014-10-25T13:46:20[America/New_York]'`.
 - `setZone: true`: the offset of a text is used for the instant, but not kept. Other calendars and numbering systems
   (`reconfigure()`), except with `toLocaleString()`.
 - `toRelativeCalendar()` and the options of `toRelative()`; `Settings.now` (see

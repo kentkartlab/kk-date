@@ -99,6 +99,46 @@ describe('the part of the day in front of the time', () => {
 		return ['dayPeriod', 'hour'].map((type) => parts.find((part) => part.type === type)?.value);
 	};
 
+	// What a page in Korea or Taiwan shows and sends back
+	test('between a date and the time, as toLocaleString() writes it, and alone', () => {
+		const today = new Date(new Date().toISOString().slice(0, 10)).getTime();
+		for (const locale of ['ko', 'zh-TW', 'zh-HK']) {
+			const texts = new Set();
+			for (let i = 0; i < 400; i++) {
+				const ms = Date.UTC(1999, 0, 1) + i * 30_000_007_000;
+				const text = new Date(ms).toLocaleString(locale, { timeZone: 'UTC', hour12: true });
+				texts.add(text);
+				if (/^\d{4}/.test(text)) {
+					expect([text, new kk_date(text).toISOString()]).toEqual([text, new Date(ms).toISOString()]);
+				}
+				const time = new Date(ms).toLocaleTimeString(locale, { timeZone: 'UTC', hour12: true });
+				expect([time, new kk_date(time).getTime()]).toEqual([time, today + (ms % 86400000)]);
+			}
+			expect(texts.size).toBe(400);
+		}
+		for (const [text, expected] of [
+			['2024. 8. 23. 오후 2:30:05', '2024-08-23 14:30'],
+			['2024/8/23 下午2:30:05', '2024-08-23 14:30'],
+			['2024-08-23 PM 2:30', '2024-08-23 14:30'],
+			['2024-08-23, AM 12:15', '2024-08-23 00:15'],
+			['23.08.2024 PM 2:30:15.5', '2024-08-23 14:30'],
+			['8/23/2024 PM 2:30', '2024-08-23 14:30'],
+			// 14 is no hour of an afternoon, and there is another word or a number too much
+			['2024. 8. 23. 오후 14:30', INVALID],
+			['2024. 8. 23. 오후 0:30', INVALID],
+			['2024-08-23 foo 2:30', INVALID],
+			['2024-08-23 PM 2:30 PM', INVALID],
+			['2024 PM 2:30', INVALID],
+			['foo 2:30', INVALID],
+			['PM 14:30', INVALID],
+			// (23 August 2024 in Korean, 24 August 2023 in German; and what an Amharic page shows is 5 August)
+			['24. 8. 23. 오후 2:30', INVALID],
+			['5/8/2024 ከሰዓት 2:30:05', INVALID],
+		]) {
+			expect([text, read(text)]).toEqual([text, expected]);
+		}
+	});
+
 	test('"PM 2:30" is 14:30, in English and in the languages that write it like that', () => {
 		const rows = [
 			['PM 2:30 23 August 2024', '2024-08-23 14:30'],
@@ -139,6 +179,9 @@ describe('the part of the day in front of the time', () => {
 			['am 10:36 PM 16.08.1999', '1999-08-16 22:36'], // (a word again, as in German)
 			['Ready AM 12:15 23.08.2024', '2024-08-23 00:15'],
 			['PM 14:30 23.08.2024', '2024-08-23 14:30'],
+			['오후 14:30 2024-08-23', '2024-08-23 14:30'],
+			['AM 14:30 23.08.2024', INVALID],
+			['오전 14:30 2024-08-23', INVALID],
 			// everyday words that are a part of the day in a language that is not the global one ("Sa" in Vietnamese, "du" in Hungarian)
 			['Sa 12:30 24.08.2024', '2024-08-24 12:30'],
 			['du 2:30 23.08.2024', '2024-08-23 02:30'],

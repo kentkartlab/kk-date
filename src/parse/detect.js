@@ -44,7 +44,7 @@ const { parseIso } = require('./iso');
 const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, hasOffsetInComment } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
-const { readWords, hourOfPeriod } = require('./word-order');
+const { readWords, hourOfPeriod, withoutPeriod } = require('./word-order');
 const { DAY, MONTH, YEAR, WEEKDAY, isGap } = require('../locale/date-patterns');
 const { format_types, format_types_regex_cache, month_numbers } = require('../../constants');
 
@@ -311,7 +311,7 @@ function parseLooseText(kk, text) {
  * @returns {boolean} whether there is another notation of the text (see spellings.js), which was read then
  */
 function parseOtherSpelling(kk, text) {
-	const other = otherSpelling(text);
+	const other = otherSpelling(text) ?? withoutPeriod(text);
 	if (other === null) {
 		return false;
 	}
@@ -385,10 +385,10 @@ function readLooseText(text, source, first) {
 	}
 	const front = named.slice(0, read.start);
 	const isTimeNext = named.charCodeAt(read.start + 1) === COLON || named.charCodeAt(read.start + 2) === COLON;
-	const isBehind = front !== '' && isTimeNext && TIME_WITH_MERIDIEM_REGEX.test(named.slice(read.start));
-	if (front !== '' && isTimeNext && (read.hour <= 12 || isBehind)) {
+	if (front !== '' && isTimeNext) {
 		// "PM 2:30 23 August 2024", "오후 2:30 2024-08-23" (readDateText() only knows AM and PM behind the time)
-		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour, isBehind);
+		const isOneOf24 = read.hour > 12 || TIME_WITH_MERIDIEM_REGEX.test(named.slice(read.start));
+		read.hour = hourOfPeriod(FRONT_REGEX.exec(text)[0], read.hour, isOneOf24);
 		if (read.hour === -1) {
 			return null;
 		}
