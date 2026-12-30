@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { runInZone } = require('./helpers/run-in-zone');
 const { iso6391_languages, other_languages } = require('../constants');
 
 // Digits, marks and signs that are not those of ASCII, and the parts of the day in front of a time. What the texts mean is known from how
@@ -633,4 +634,37 @@ test('the hour 0 in the morning is midnight, and in the afternoon none', () => {
 	expect(invalid.map((text) => [text, read(text)])).toEqual(invalid.map((text) => [text, INVALID]));
 	// (Japanese counts from 0)
 	expect([read('午前 0:30 2024-08-23'), read('2024-08-23 午後0:30')]).toEqual(['2024-08-23 00:30', '2024-08-23 12:30']);
+});
+
+// For a language Intl does not have, it answers in that of the system: kk-date took its words for those of a common language, with the hours they
+// have there. "午後 12:30" was noon in an English system and no time in a Japanese one, "e.m. 2:30" in the afternoon in a Norwegian one only.
+// (Windows has another setting for its language)
+test('what a text says about the part of the day does not depend on the language of the system', () => {
+	const texts = [
+		'午後 12:30 2024-08-23',
+		'午前 12:30 2024-08-23',
+		'午後 0:30 2024-08-23',
+		'下午 12:30 2024-08-23',
+		'上午 2:30 2024-08-23',
+		'e.m. 2:30 2024-08-23',
+		'i.n. 2:30 2024-08-23',
+		'23.08.2024 12:30 (Ọ̀sán)',
+		'23.08.2024 2:30 (غ.و.)',
+		'2024-08-23 2:30 PM',
+	];
+	const readWith = (language) =>
+		runInZone(
+			'UTC',
+			`return ${JSON.stringify(texts)}.map((text) => {
+				try { return [text, new kk_date(text).format('YYYY-MM-DD HH:mm')]; } catch (error) { return [text, error.message]; }
+			});`,
+			undefined,
+			'',
+			{ LC_ALL: `${language}.UTF-8` },
+		);
+	const expected = readWith('en_US');
+	expect(expected.slice(0, 5).map(([, result]) => result.slice(-5))).toEqual(['12:30', '00:30', '12:30', '12:30', '02:30']);
+	for (const language of ['ja_JP', 'zh_TW', 'nn_NO', 'ga_IE', 'yo_NG', 'ps_AF']) {
+		expect([language, readWith(language)]).toEqual([language, expected]);
+	}
 });

@@ -5,6 +5,7 @@ const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { latinDigits, withoutInvisible } = require('../core/signs');
 const { foldName, languageTable } = require('./names');
 const { nameFormatter } = require('./printed-names');
+const { isSupported } = require('./resolve');
 const { boundedSet } = require('../core/bounded-set');
 
 // The parts of a pattern; what is between them is text
@@ -237,7 +238,8 @@ const HALF_DAYS = { ko: ['오전', '오후'], ta: ['முற்பகல்', '
 const dayPeriods = keep(knownPeriods, (locale) => {
 	const names = new Map();
 	let isInFront = false;
-	const format = nameFormatter(locale, { timeStyle: 'short', hour12: true });
+	// (for a language it does not have, Intl answers in that of the system: "午後 12:30" was noon in England, and no time in Japan)
+	const format = isSupported(locale) ? nameFormatter(locale, { timeStyle: 'short', hour12: true }) : {};
 	const hasParts = typeof format.formatToParts === 'function';
 	for (let hour = 0; hour < 24 && hasParts; hour++) {
 		const parts = format.formatToParts(SAMPLE_DAY + hour * HOUR_MS);
