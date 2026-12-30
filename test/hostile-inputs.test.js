@@ -75,7 +75,15 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['5 May 24 (', ') 10:30'],
 		['Fri (', ') 5 May 2024 10:30'],
 	];
+	// What looks slow is measured again: on a busy computer, the processor can stop for a second. (A text that is slow is so each time)
 	const cpuTime = (run) => {
+		let time = cpuTimeOnce(run);
+		for (let i = 0; i < 3 && time > LIMIT_MS && time < 5 * LIMIT_MS; i++) {
+			time = Math.min(time, cpuTimeOnce(run));
+		}
+		return time;
+	};
+	const cpuTimeOnce = (run) => {
 		const start = process.cpuUsage();
 		const result = errorOf(run);
 		const { user, system } = process.cpuUsage(start);
