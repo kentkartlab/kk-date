@@ -11,7 +11,7 @@ npx jest test/timezone.test.js             # one file
 npx jest -t "strict"                       # tests with this in their name
 npm run test:coverage                      # with coverage, in three timezones of the system (scripts/coverage.js)
 TZ=America/New_York npm test               # with another timezone of the system
-LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system
+LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system (Windows has a setting for it instead)
 npx jest --randomize                       # the tests of each file in random order
 ```
 
@@ -21,6 +21,10 @@ Every test has to pass in every timezone and language of the system, on every da
 the id of a timezone, `Asia/Tokyo`: with `JST`, `Date` is in UTC, and `Intl`, from which the tests take the name, says otherwise.) Pull
 requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26 and on Windows (`.github/workflows/pr-checks.yml`), and the
 tests of the fallback for Hermes in jobs of their own.
+
+A new test most often fails there for one of three reasons: the clocks of a timezone change between its dates (Chile in September), Node.js 22.0.0
+has other names and signs for some languages, or a text has the name of a timezone in the language of the system (`toString()`). Run the
+changed files with `TZ=America/Santiago`, with Node.js 22.0.0 and with another `LC_ALL` before you push.
 
 ## Writing
 
