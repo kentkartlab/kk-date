@@ -952,3 +952,32 @@ describe('the abbreviations Intl has in Chuvash', () => {
 		}
 	});
 });
+
+// (the names of today count first. jest.spyOn(Date, 'now') leaves new Date() with the real time)
+test('the names of all timezones are asked for once a year, also when a test has replaced only Date.now()', () => {
+	const { DateTimeFormat } = Intl;
+	const clock = jest.spyOn(Date, 'now');
+	let created = 0;
+	Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+		construct(target, [locale, options]) {
+			created++;
+			return new target(locale, options);
+		},
+	});
+	try {
+		let own;
+		jest.isolateModules(() => {
+			own = require('../index');
+		});
+		const counts = ['2026-03-01', '2026-12-01', '2031-03-01'].map((day) => {
+			clock.mockReturnValue(Date.parse(day));
+			created = 0;
+			expect(() => new own('2024-01-05 09:05 (Brasilia Standard Time)', { timezone: 'Asia/Tokyo' })).toThrow('Invalid Date');
+			return created > 300;
+		});
+		expect(counts).toEqual([true, false, true]);
+	} finally {
+		Intl.DateTimeFormat = DateTimeFormat;
+		clock.mockRestore();
+	}
+});
