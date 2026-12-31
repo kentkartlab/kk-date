@@ -150,7 +150,8 @@ test('a date without a time is the first moment of its day, wherever the clocks 
 	});
 	const known = skipped.filter(isKnown);
 	expect(skipped.length).toBeGreaterThan(3000);
-	expect(known.length / skipped.length).toBeGreaterThan(0.95);
+	// (data of early 2024 does not have what IANA has corrected since, in the Azores, Lisbon and Mongolia: 95 % in Node.js 22.0, else 99.9 %)
+	expect(known.length / skipped.length).toBeGreaterThan(0.9);
 
 	const wrong = [];
 	const inside = new Set();
@@ -179,7 +180,7 @@ test('a date without a time is the first of two midnights, wherever the clocks h
 	});
 	const known = repeated.filter(isKnown);
 	expect(repeated.length).toBeGreaterThan(300);
-	expect(known.length / repeated.length).toBeGreaterThan(0.95);
+	expect(known.length / repeated.length).toBeGreaterThan(0.85); // (90 % in Node.js 22.0, else 96 %)
 	const wrong = [];
 	for (const [timezone, { before, after }, midnight] of known) {
 		const day = iso(midnight).slice(0, 10);

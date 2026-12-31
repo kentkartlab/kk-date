@@ -91,7 +91,8 @@ describe('the time grows with the length of a text, not with its square', () => 
 		// (The best of up to eight, as the time of the processor has that of the garbage collector in it, and a computer can have slow and fast
 		// processors. Each time with another text: the last answers are kept)
 		let quarter = cpuTime(runFor(length / 4));
-		const isTooLong = () => whole > LIMIT_MS || whole > 8 * quarter;
+		// (Windows counts in steps of 16 ms: what is short again when it is measured once more has nothing to be compared with)
+		const isTooLong = () => whole > LIMIT_MS || (whole > USUAL_MS && whole > 8 * quarter);
 		for (let i = 1; i < 8 && isTooLong() && whole < 100 * USUAL_MS; i++) {
 			whole = Math.min(whole, cpuTime(runFor(length - 100 * i)));
 			quarter = Math.min(quarter, cpuTime(runFor((length - 100 * i) / 4)));
