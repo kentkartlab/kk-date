@@ -137,8 +137,19 @@ new kk_date('2026-10-25 01:30', { disambiguation: 'reject' });              // t
 
 `kk_date.config({ disambiguation })` sets it for every text. It has no effect on inputs that are instants, nor on
 calculations. A text with the name of its timezone but no offset (`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which it
-decides, too. A date without a time is midnight, which some timezones skip once a year as well: in Santiago, `2024-09-08` with `'reject'`
-throws, and with `'earlier'` it is 23:00 of the day before.
+decides, too.
+
+A date without a time is the first moment of its day by default, as in Temporal. Some timezones skip midnight once a year, and the day begins at
+the change: in Santiago at 01:00 on 8 September 2024, in Toronto at 00:30 on 31 March 1919 (the clocks went from 23:30 to 00:30). With one of the
+other choices such a date is the time 00:00, like every other one in the gap: with `'reject'` it throws, and with `'earlier'` it is 23:00 of the
+day before.
+
+```javascript
+kk_date.setTimezone('America/Toronto');
+new kk_date('1919-03-31').format('YYYY-MM-DD HH:mm');                                // '1919-03-31 00:30'
+new kk_date('1919-03-31 00:00').format('YYYY-MM-DD HH:mm');                          // '1919-03-31 01:00' (forward by the gap)
+new kk_date('1919-03-31', { disambiguation: 'earlier' }).format('YYYY-MM-DD HH:mm'); // '1919-03-30 23:00'
+```
 
 ## Daylight Saving Time
 

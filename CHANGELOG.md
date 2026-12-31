@@ -216,6 +216,8 @@ text, check this list.**
   with it, starts at its second midnight now, as in moment and Luxon (it was the first one). A text without a time is still the first one, which is a
   part of the day before now: in St. John's, `startOf('days')` of `'2010-11-07'` is 6 November, and was the 7th. And `startOf('days')` was not the
   first moment of the day where they skipped it (Toronto in 1919).
+- **A date without a time is the first moment of its day** also where the clocks skipped midnight together with a time before it. That happened once:
+  `'1919-03-31'` in Toronto and Nassau is 00:30, and was 01:00, like `'1919-03-31 00:00'` still is.
 - **Reading a date no longer changes the instance.** After `format()`, two equal dates were unequal for
   `assert.deepStrictEqual`, `toEqual` of Jest and `isEqual` of lodash, strict stores threw, and a frozen date could not
   be formatted in a bundle.
@@ -275,12 +277,18 @@ text, check this list.**
 - **Strict `isValid()` takes week 53 on the first days of January**: `'01.01.2027 KW 53'` was refused for `DD.MM.YYYY [KW] W`, although `format()`
   prints it (47 days in the years 2000 to 2099). It knows the short years of weeks, `GG` and `gg`: `'21-W53'` was valid, although 2021 has 52
   weeks, and `'2021-01-01 20-W53'` was not.
-- **Strict `isValid()` compares every weekday with the date**, also the numbers `E`, `e` and `do`, and weekdays with one another:
+- **Strict `isValid()` compares a weekday with the date also when it is a number** (`E`, `e`, `do`), and a name with the numbers:
   `isValid('2024-08-23 1', 'YYYY-MM-DD E', true)` was `true` for a Friday (moment takes it, too), `'2024-W34-5 Monday'` as well.
 - `isValid()` divides numbers without separators so that each one is possible: `'2024101'` (`YYYYMD`) and `'015'` (`Hm`) were refused with
   `is_strict`, `'359'` (`Hm`) always.
+- **Strict `isValid()` takes numbers without separators when one of all ways to divide them is a date that exists**: `'20240112401'` for
+  `YYYYMMDHmm` is 12 January, 4:01, as there is no 24:01 on the 1st. What `format('YYYYMMDHmm')` prints was refused for a quarter of all minutes of
+  a year.
 - Strict `isValid()` takes the name of a timezone next to that of a month or a weekday in every language: what `format('dddd zzz')` prints was
-  refused in 140 languages, `h:mm zzz dddd` also in English.
+  refused in 140 languages, `h:mm zzz dddd` also in English. And `zzz` takes no part of the other name: `'bazar ertəsi Türkiya standart vaxtı'` was a
+  Sunday (`bazar`), but this is Monday in Azeri. Some rare languages have such names, too.
+- **In strict `isValid()`, the text of `z`, `zz` and `zzz` does not begin with a digit**: `'2024-2-30UTC'` was valid for `YYYY-M-Dz`, as the 3rd in the
+  timezone `0UTC`, and `'10:305UTC'` for `HH:mmz`.
 - `new kk_date('ut', 'ddd')` is Tuesday, the Slovak name, as `isValid()` says. It threw, because `UT` is a word of a time.
 - **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
   whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
@@ -322,7 +330,7 @@ text, check this list.**
   parentheses behind a time, which was skipped unread, takes 4 µs, and 17 when it is the name of a timezone. To refuse a text with the name of a
   month takes 20 to 200 µs instead of 4 to 17.
 - Loading kk-date takes 14 ms longer than before (45 ms instead of 31 on the same computer), as there is more to load: the
-  package has 201 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
+  package has 205 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
   that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)

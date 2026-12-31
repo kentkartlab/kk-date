@@ -132,7 +132,8 @@ A **timezone in brackets** belongs to the text like an offset. The instance is a
 and the option `timezone` does not change how the text is read.
 
 - With an offset, both have to fit: `+02:00[Europe/Istanbul]` is invalid in 2024, and so is a timezone the engine does not know. With `Z`,
-  the time is in UTC.
+  the time is in UTC. An offset with seconds, as they were in use until 1972, can be rounded to minutes, as Temporal prints it. Where that
+  makes two instants of a text, some seconds apart, it is the first one, like in Temporal.
 - Without an offset, it is the wall clock in this timezone. If that occurs twice or never, the option `disambiguation` decides.
   A date alone (`2024-09-08[America/Santiago]`) is its first moment, like in Temporal.
 - Notes such as `[u-ca=hebrew]` are ignored: the date in the text is always one of the Gregorian calendar. With an exclamation mark
@@ -726,11 +727,16 @@ a template has a field twice, also in another notation (`MMMM` and `MM`), the la
 stricter than in moment:
 
 - `YYYY` only takes 1700 to 2199, `Do` no leading zero, and `24:00` is not taken by the five formats that end at 23 above.
-- Every weekday of a text, name or number (`d`, `do`, `E`, `e`), has to be that of the date. Without a complete date they only
-  have to be the same one. (A quarter, a day of the year and a week that are not those of the date are taken, as in moment.)
+- The weekday of a text has to be that of the date, as a name and as a number (`d` or `do`, `E`, `e`). Without a complete date these only
+  have to be the same one. Of two names, or of the same number twice, the last one counts, as for every field. (A quarter, a day of the
+  year and a week that are not those of the date are taken, as in moment.)
 - Week 53 needs a year that has one: that of `GGGG` or `gggg`, else that of the date. The first three days of January can also be in
   that of the year before.
 - Each value of a field that is there twice has to be possible on its own: `29` is no hour in `'29 10'`.
+
+Without anything between two numbers, there can be several ways to divide a text. It is valid when one of them is a date that exists: `'2024111'` is
+11 January or 1 November for `YYYYMD`. The text of a timezone does not begin with a digit (`'2024-2-30UTC'` is not valid for `YYYY-M-Dz`), and takes no
+part of a name next to it: `'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday.
 
 `e`, `w` and `gg` count from the global [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start); that of an instance is not known here. `GG` and
 `gg` mean the year next to that of the date; without a date they are 1969 to 2068, like `YY`. Two names next to one another, also that
@@ -753,6 +759,8 @@ kk_date.isValid('2021-01-01 21-W53', 'YYYY-MM-DD GG-[W]WW', true); // false (202
 kk_date.isValid('01.01.2027 KW 53', 'DD.MM.YYYY [KW] W', true); // true
 kk_date.isValid('30 August 2024 (02)', 'DD MMMM YYYY (MM)', true); // false (30 February)
 kk_date.isValid('29 10', 'HH HH', true);                    // false
+kk_date.isValid('20240112401', 'YYYYMMDHmm', true);         // true (12 January, 4:01)
+kk_date.isValid('2024111 5', 'YYYYMD E', true);             // true (1 November, a Friday)
 ```
 
 ### Durations
