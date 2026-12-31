@@ -236,6 +236,7 @@ describe('ReDoS: crafted digit runs are rejected in linear time', () => {
 	test.each([['Monday, '], ['']])('behind %j', (front) => {
 		// (the processor time of this process: each takes less than a millisecond. With a pattern that tries every way to split the digits, 44 of them
 		// take a second and each more takes longer, so that the test fails before the texts that would take years)
+		expect(() => new kk_date(`${front}11 x y`)).toThrow('Invalid Date'); // (the names of all languages, once)
 		for (const count of [36, 40, 44, 46, 2000, 5000]) {
 			const input = `${front}${'1'.repeat(count)} x y`;
 			const start = process.cpuUsage();

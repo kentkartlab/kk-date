@@ -10,7 +10,7 @@ const INVALID = 'Invalid Date';
 const YEAR = 2026; // (of the clock of these tests: on New Year's Eve, that of the computer can be in another one than the file was loaded in)
 
 beforeEach(() => {
-	jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12), doNotFake: ['performance', 'hrtime'] });
+	jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) });
 	kk_date.config({ timezone: 'UTC', locale: 'en' });
 });
 
@@ -275,23 +275,32 @@ test('isValid() and the strict constructor agree about the months of all languag
 	expect(kk_date.isValid('EST 1947', 'MMM YYYY', true)).toBe(false); // (August in Cornish)
 });
 
-// Refusing "21.5 Mai" took 20 times as long as reading a date, because the orders of all languages with this month were tried
-test('a text with a month and other numbers than those of a date is refused as fast as a date is read', () => {
-	const timeOf = (text) => {
-		read(text);
-		let best = Number.POSITIVE_INFINITY;
-		for (let round = 0; round < 7; round++) {
-			const start = performance.now();
-			for (let i = 0; i < 40; i++) {
-				read(text);
-			}
-			best = Math.min(best, performance.now() - start);
+// Refusing "21.5 Mai" took 20 times as long as reading a date, because the orders of all languages with this month were tried. (What the texts
+// are compared with is counted, as a time depends on the computer. The answer for the last texts is kept, so each of them is a new one)
+test('a text with a month and other numbers than those of a date is refused with as little work as a date is read', () => {
+	const comparisonsFor = (text, expected) => {
+		const spies = [jest.spyOn(RegExp.prototype, 'exec'), jest.spyOn(String.prototype, 'startsWith'), jest.spyOn(String.prototype, 'includes')];
+		const result = read(text);
+		const count = spies.reduce((sum, { mock }) => sum + mock.calls.length, 0);
+		for (const spy of spies) {
+			spy.mockRestore();
 		}
-		return best;
+		expect([text, result]).toEqual([text, expected]);
+		return count;
 	};
-	const reference = timeOf('23 de agosto de 2024');
-	for (const text of ['21.5 Mai', '21.5.20 December', 'Marseille 1 - 9 Mar', 'FEB: 99', '9417 MAR 0986', '26-31;November', 'Mart 1250.10']) {
-		expect(read(text)).toBe(INVALID);
-		expect([text, timeOf(text) < 8 * reference]).toEqual([text, true]);
+	read('24 de agosto de 2024'); // (the names and patterns, once)
+	const reference = comparisonsFor('23 de agosto de 2024', '2024-08-23 00:00:00');
+	expect(reference).toBeGreaterThan(100); // (the counter works)
+	for (const [another, text] of [
+		['22.5 Mai', '21.5 Mai'],
+		['22.5.20 December', '21.5.20 December'],
+		['Marseille 1 - 8 Mar', 'Marseille 1 - 9 Mar'],
+		['FEB: 98', 'FEB: 99'],
+		['9416 MAR 0986', '9417 MAR 0986'],
+		['25-31;November', '26-31;November'],
+		['Mart 1251.10', 'Mart 1250.10'],
+	]) {
+		read(another);
+		expect([text, comparisonsFor(text, INVALID) < 2 * reference]).toEqual([text, true]);
 	}
 });

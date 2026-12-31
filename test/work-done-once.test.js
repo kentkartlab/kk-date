@@ -218,8 +218,13 @@ test('dates and times of digits are checked and read without a regular expressio
 });
 
 test('the settings of an instance are looked up by its first format(), and again when they change', () => {
-	const kk_date = require('../index');
-	const { global_config } = require('../constants');
+	let kk_date;
+	let global_config;
+	// (instances with the same settings share what was looked up: here, no test before has formatted one)
+	jest.isolateModules(() => {
+		kk_date = require('../index');
+		({ global_config } = require('../constants'));
+	});
 	const NAMES = ['locale', 'weekStartDay'];
 	const values = Object.fromEntries(NAMES.map((name) => [name, global_config[name]]));
 	let reads = 0;

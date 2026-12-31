@@ -1,5 +1,6 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 kk_date.config({ timezone: 'UTC' });
 
@@ -170,6 +171,8 @@ const TIME_CASES = [
 ];
 
 describe('parser behavior lock (auto-detection)', () => {
+	pinToOrdinaryDay(); // (a time alone is one of today, which must not end in the middle of a test)
+
 	test('date-carrying inputs keep their detected_format and instant', () => {
 		for (const [input, detected, formatted] of DATE_CASES) {
 			if (detected === 'THROW') {

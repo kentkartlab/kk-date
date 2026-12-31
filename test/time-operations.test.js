@@ -1,7 +1,10 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 kk_date.config({ timezone: 'UTC' });
+// (two times without a date are of the same day, unless one is read before midnight and one after it)
+pinToOrdinaryDay();
 
 describe('Time Operations Tests', () => {
 	describe('Time Addition Operations', () => {

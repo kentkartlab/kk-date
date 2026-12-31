@@ -43,9 +43,11 @@ describe('texts that are longer than any date', () => {
 });
 
 // A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
-// where 20 milliseconds are usual. (Time of the processor, and a limit far from both, so that a busy computer does not matter)
+// where 20 milliseconds are usual. What takes longer than any of them does today is compared with a quarter of its length: that takes a quarter
+// of the time, or a sixteenth if it grows with the square. So a fast computer hides nothing. And no text may take longer than a second.
 describe('the time grows with the length of a text, not with its square', () => {
 	const LENGTH = 60000;
+	const USUAL_MS = 200;
 	const LIMIT_MS = 1000;
 	const PARTS = [
 		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|:10|1 : |1 - |5% |()|(a |1st ',
@@ -75,15 +77,28 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['5 May 24 (', ') 10:30'],
 		['Fri (', ') 5 May 2024 10:30'],
 	];
-	// What looks slow is measured again: on a busy computer, the processor can stop for a second. (A text that is slow is so each time)
-	const cpuTime = (run) => {
-		let time = cpuTimeOnce(run);
-		for (let i = 0; i < 3 && time > LIMIT_MS && time < 5 * LIMIT_MS; i++) {
-			time = Math.min(time, cpuTimeOnce(run));
+
+	/**
+	 * @param {(length: number) => () => *} runFor - what is measured, for a text of about this length
+	 * @param {number} length
+	 * @returns {number[]|null} the time of the whole length and of a quarter of it, when the first one is too long; else null
+	 */
+	const tooSlow = (runFor, length) => {
+		let whole = cpuTime(runFor(length));
+		if (whole <= USUAL_MS) {
+			return null;
 		}
-		return time;
+		// (The best of up to eight, as the time of the processor has that of the garbage collector in it, and a computer can have slow and fast
+		// processors. Each time with another text: the last answers are kept)
+		let quarter = cpuTime(runFor(length / 4));
+		const isTooLong = () => whole > LIMIT_MS || whole > 8 * quarter;
+		for (let i = 1; i < 8 && isTooLong() && whole < 100 * USUAL_MS; i++) {
+			whole = Math.min(whole, cpuTime(runFor(length - 100 * i)));
+			quarter = Math.min(quarter, cpuTime(runFor((length - 100 * i) / 4)));
+		}
+		return isTooLong() ? [whole, quarter].map(Math.round) : null;
 	};
-	const cpuTimeOnce = (run) => {
+	const cpuTime = (run) => {
 		const start = process.cpuUsage();
 		const result = errorOf(run);
 		const { user, system } = process.cpuUsage(start);
@@ -96,16 +111,19 @@ describe('the time grows with the length of a text, not with its square', () => 
 		errorOf(() => new kk_date('1 x')); // (the names of all languages, once)
 		const slow = [];
 		for (const part of PARTS) {
-			const text = before + part.repeat(Math.ceil(LENGTH / part.length)) + behind;
 			for (const read of [
-				() => new kk_date(text),
-				() => new kk_date(text, { strict: true }),
-				() => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
+				(text) => new kk_date(text),
+				(text) => new kk_date(text, { strict: true }),
+				(text) => kk_date.isValid(text, 'dddd D MMMM YYYY', true),
 			]) {
+				const runFor = (length) => {
+					const text = before + part.repeat(Math.ceil(length / part.length)) + behind;
+					return () => read(text);
+				};
 				// (three are enough to know, as each of them can take minutes)
-				const time = slow.length < 3 ? cpuTime(read) : 0;
-				if (time > LIMIT_MS) {
-					slow.push([part, Math.round(time)]);
+				const times = slow.length < 3 ? tooSlow(runFor, LENGTH) : null;
+				if (times !== null) {
+					slow.push([part, ...times]);
 				}
 			}
 		}
@@ -115,9 +133,13 @@ describe('the time grows with the length of a text, not with its square', () => 
 	test('nor does that of a template', () => {
 		kk_date.isValid('Mo', 'dd'); // (the names of all languages, once)
 		for (const token of ['dd ', 'dddd ', 'MMMM ', 'D ', 'zzz ', '[a]', 'YYYY-MM-DD ', 'a', '[']) {
-			const template = `YYYY ${token.repeat(100000 / token.length)}`;
-			expect([token, cpuTime(() => kk_date.isValid('2024 5', template)) < LIMIT_MS]).toEqual([token, true]);
-			expect([token, cpuTime(() => kk_date.isValid('2024 5', template, true)) < LIMIT_MS]).toEqual([token, true]);
+			for (const isStrict of [false, true]) {
+				const runFor = (length) => {
+					const template = `YYYY ${token.repeat(length / token.length)}`;
+					return () => kk_date.isValid('2024 5', template, isStrict);
+				};
+				expect([token, isStrict, tooSlow(runFor, 100000)]).toEqual([token, isStrict, null]);
+			}
 		}
 	});
 
@@ -475,7 +497,7 @@ test('no regular expressions are made for a text full of names of a rare languag
 });
 
 // "([1-9]|[12][0-9]|3[01])+" was the day of 'dddd, DD MMMM YYYY' and 'DD MMMM dddd, YYYY': "1111" is 1 1 1 1, 11 1 1, 1 11 1, and so on, and a
-// pattern that does not match tries them all. In a process of its own, which is ended after some seconds: with such a pattern it would take years on
+// pattern that does not match tries them all. In a process of its own, which is stopped after two minutes: with such a pattern it would take years on
 // any machine
 test('no predefined format tries every way to split a run of digits', () => {
 	const formats = Object.keys(format_types);

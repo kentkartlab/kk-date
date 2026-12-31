@@ -360,12 +360,12 @@ describe('constructor parse cache', () => {
 describe('enabling caching does not keep the process alive', () => {
 	test('a script that only enables caching exits by itself', () => {
 		const index = path.join(__dirname, '..', 'index.js');
-		// (one that does not is ended after the timeout, and has no exit code)
+		// (one that does not is ended after the timeout, and has no exit code. It takes a tenth of a second, but 15 were not enough on a busy computer)
 		const result = spawnSync(
 			process.execPath,
 			['-e', `require(${JSON.stringify(index)}).caching({ status: true }); new (require(${JSON.stringify(index)}))('15.01.2024');`],
 			{
-				timeout: 15000,
+				timeout: 120000,
 			},
 		);
 		expect(result.status).toBe(0);

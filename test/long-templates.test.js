@@ -6,11 +6,23 @@ const { matchParts } = require('../src/validate/ambiguous');
 const { runInZone } = require('./helpers/run-in-zone');
 
 // A template can come from a setting an application lets its users write. Its length must not decide whether the process
-// still answers: what is measured here took hours before. (The other process is ended after 20 seconds.)
+// still answers: what is measured here took minutes before, or never ended. (In a process of its own, which can be stopped. The time of its
+// processor is 0.6 seconds at most, so it does not matter how slow or busy the computer is.)
 describe('the time does not explode', () => {
-	test('format(): brackets that are never closed', () => {
-		const lengths = runInZone(
+	const resultOf = (body) => {
+		const { result, seconds } = runInZone(
 			'UTC',
+			`const start = process.cpuUsage();
+			const result = (() => { ${body} })();
+			const { user, system } = process.cpuUsage(start);
+			return { result, seconds: (user + system) / 1e6 };`,
+		);
+		expect(seconds).toBeLessThan(15);
+		return result;
+	};
+
+	test('format(): brackets that are never closed', () => {
+		const lengths = resultOf(
 			`const date = new kk_date('2024-08-23');
 			return ['[', '[a][', ']['].map((text) => date.format(text.repeat(500000) + 'YYYY').length);`,
 		);
@@ -18,8 +30,7 @@ describe('the time does not explode', () => {
 	});
 
 	test('isValid(): tokens that can share a text in many ways', () => {
-		const valid = runInZone(
-			'UTC',
+		const valid = resultOf(
 			`const check = (template, text) => [text, text + '!'].flatMap((input) => [kk_date.isValid(input, template), kk_date.isValid(input, template, true)]);
 			return {
 				names: check('MMMMdddd'.repeat(20), 'a'.repeat(250)),
@@ -47,8 +58,7 @@ describe('the time does not explode', () => {
 	});
 
 	test('isValid(): a template longer than any text it takes', () => {
-		const valid = runInZone(
-			'UTC',
+		const valid = resultOf(
 			`return ['['.repeat(500000) + 'YYYY', 'YYYY-'.repeat(40000), 'MMMM'.repeat(40000), '[' + 'a'.repeat(252) + ']YYYY', '[' + 'a'.repeat(253) + ']YYYY'].map((template) =>
 				['x', '2024', 'a'.repeat(252) + '2024', 'a'.repeat(253) + '2024'].map((text) => kk_date.isValid(text, template)));`,
 		);

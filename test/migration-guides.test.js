@@ -9,7 +9,7 @@ const kk_date = require('../index');
 // The tables of the guides in docs/MIGRATING-FROM-*.md: both sides of every row are run with the same dates, and have to give the
 // same. (The ```javascript blocks are run by docs.test.js.)
 const PLUGINS = ['utc', 'timezone', 'customParseFormat', 'isBetween', 'isSameOrBefore', 'isSameOrAfter', 'isoWeek', 'dayOfYear'];
-PLUGINS.push('quarterOfYear', 'minMax', 'duration', 'isLeapYear', 'localizedFormat', 'isToday');
+PLUGINS.push('quarterOfYear', 'minMax', 'duration', 'isLeapYear', 'localizedFormat', 'isToday', 'relativeTime');
 for (const plugin of PLUGINS) {
 	dayjs.extend(require(`dayjs/plugin/${plugin}`));
 }
@@ -329,7 +329,7 @@ describe('the search commands of the guides', () => {
 	});
 
 	test('Day.js: every method that has another result or no counterpart', () => {
-		const internal = ['calMilliseconds', 'init', 'parse', 'parseFromMilliseconds'];
+		const internal = ['calMilliseconds', 'fromToBase', 'init', 'parse', 'parseFromMilliseconds'];
 		const sameLengths = ['as', 'asDays', 'asHours', 'asMilliseconds', 'asMinutes', 'asSeconds', 'asWeeks'];
 		const known = [...SAME, 'toISOString', ...internal, ...sameLengths].sort();
 		const prototypes = [Object.getPrototypeOf(dayjs()), Object.getPrototypeOf(dayjs.duration(1))];
@@ -431,7 +431,6 @@ describe('what the guides say', () => {
 	});
 
 	test('fromNow(): other words, and no argument', () => {
-		dayjs.extend(require('dayjs/plugin/relativeTime'));
 		jest.useFakeTimers({ now: NOW }); // (24 hours are no day when the clocks change)
 		const ago = (ms) => new Date(Date.now() - ms);
 		const [hour, day] = [3600000, 86400000];

@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 // A text can say the same thing twice, and differently: "09:05 +03:00 -07:00", "09:05 AM PM", "09:05 +03:00 18:45". Date takes the
 // last one. For kk-date such a text is no date, in no spelling and with no setting: whatever it took would be a guess. The texts are
@@ -358,6 +359,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 });
 
 describe('a NUL character in what languages print', () => {
+	pinToOrdinaryDay(); // (a time alone is one of today, which must not end in the middle of a test)
 	const DATE = new Date(Date.UTC(2024, 0, 5, 9, 5, 7));
 	const texts = new Set();
 	for (const language of LANGUAGES) {

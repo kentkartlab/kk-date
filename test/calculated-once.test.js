@@ -353,7 +353,7 @@ describe('prepare() on its own', () => {
 	const run = (script) => {
 		const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', script], {
 			encoding: 'utf8',
-			timeout: 20000,
+			timeout: 120000, // (for one that never ends: a second of work takes half a minute on a busy computer)
 			env: { ...process.env, TZ: 'Europe/Istanbul' },
 		});
 		expect({ status, stderr }).toEqual({ status: 0, stderr: '' });
@@ -443,15 +443,21 @@ describe('prepare() on its own', () => {
 		expect(prepared).toBe(false);
 	});
 
-	// (with the timers of Node.js) `asked`: how often Intl was asked for a text, `first`: ms after loading
+	// (with the timers of Node.js) `asked`: how often Intl was asked for a text, `first`: ms after the first timer was started. On a busy computer
+	// each timer can come too late for a step (see "a timer that comes late does nothing"): so the clock kk-date looks at stands still
 	test('starts a second after the application; an error in it does not reach the application', () => {
 		const [asked, first] = run(`
+			const now = performance.now.bind(performance);
+			const original = setTimeout;
+			let start;
+			globalThis.setTimeout = Object.assign((...args) => { start ??= now(); return original(...args); }, { ${FORM} });
 			const kk_date = require(${INDEX});
-			const start = performance.now();
+			globalThis.setTimeout = original;
+			performance.now = () => 0;
 			kk_date.config({ timezone: 'America/New_York' });
 			let asked = 0;
 			let first = null;
-			const fail = () => { asked++; first ??= performance.now() - start; throw new Error('broken'); };
+			const fail = () => { asked++; first ??= now() - start; throw new Error('broken'); };
 			Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { get: fail });
 			Intl.DateTimeFormat.prototype.formatToParts = fail;
 			const waiting = setInterval(() => {
@@ -461,7 +467,7 @@ describe('prepare() on its own', () => {
 				}
 			}, 20);`);
 		expect(asked).toBeGreaterThan(0);
-		expect(first).toBeGreaterThan(950);
+		expect(first).toBeGreaterThan(998); // (the timers of Node.js count whole milliseconds)
 	});
 
 	describe('only in Node.js: elsewhere it would delay the start of an app, or fail', () => {

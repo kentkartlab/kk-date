@@ -109,7 +109,7 @@ const everyPosition = (call) => {
 	// (UTC: offsets of timezones are not what is tested)
 	const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', `${script}${EVERY_POSITION}`], {
 		encoding: 'utf8',
-		timeout: 120000,
+		timeout: 600000, // (for one that never ends: these four seconds are two minutes on a busy computer)
 		env: { ...process.env, TZ: 'UTC' },
 	});
 	expect({ status, stderr }).toEqual({ status: 0, stderr: '' });

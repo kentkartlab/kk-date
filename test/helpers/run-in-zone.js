@@ -7,6 +7,9 @@ const { spawnSync } = require('node:child_process');
  * paths) must not depend on the zone of the machine running the tests. `kk_date` is in scope;
  * Date.now() is pinned to `nowMs` when given.
  *
+ * A process that never ends is stopped after two minutes: a second of work takes half a minute on a busy computer. So this is no limit for
+ * the time that something takes. A test that is about it asks the process for the time of its processor.
+ *
  * @param {string} tz
  * @param {string} body - function body returning a JSON-serializable value
  * @param {number} [nowMs]
@@ -19,7 +22,7 @@ function runInZone(tz, body, nowMs, before = '', env = {}) {
 	const pin = nowMs === undefined ? '' : `Date.now = () => ${nowMs};`;
 	const script = `${pin} ${before}; const kk_date = require(${index}); const out = (() => { ${body} })(); process.stdout.write(JSON.stringify(out));`;
 	// (not as an argument: Windows allows 32,767 characters for all of them)
-	const result = spawnSync(process.execPath, ['-'], { input: script, env: { ...process.env, ...env, TZ: tz }, encoding: 'utf8', timeout: 20000 });
+	const result = spawnSync(process.execPath, ['-'], { input: script, env: { ...process.env, ...env, TZ: tz }, encoding: 'utf8', timeout: 120000 });
 	if (result.status !== 0) {
 		throw result.error ?? new Error(result.stderr || `child process exited with ${result.status}`);
 	}

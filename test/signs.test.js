@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 const { runInZone } = require('./helpers/run-in-zone');
 const { iso6391_languages, other_languages } = require('../constants');
 
@@ -139,6 +140,7 @@ describe('digits of another script', () => {
 });
 
 describe('the part of the day in front of the time', () => {
+	pinToOrdinaryDay(); // (a time alone is one of today, which must not end in the middle of a test)
 	const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 	const isSupported = (language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
 	const COMMON = Object.keys(iso6391_languages).filter(isSupported);

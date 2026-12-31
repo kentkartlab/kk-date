@@ -689,16 +689,19 @@ test('a comma at the end does not change what a text is', () => {
 	]) {
 		expect([text, read(text), read(`${text},`)]).toEqual([text, expected, expected]);
 	}
-	const thisYear = new Date().getFullYear();
-	expect([read('23 août,'), read('23 Ağustos,'), read('23 August,')]).toEqual(Array(3).fill(`${thisYear}-08`));
+	jest.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) }); // (without a year, it is that of the clock)
+	const withoutYear = ['23 août,', '23 Ağustos,', '23 August,'].map(read);
+	jest.useRealTimers();
+	expect(withoutYear).toEqual(Array(3).fill('2026-08'));
 });
 
 test('one comma: a text of many is refused, and at once', () => {
+	expect(() => new kk_date('23 août 2024,,,')).toThrow(new Error('Invalid Date')); // (the names of all languages, once)
 	const start = process.cpuUsage();
 	for (const text of [','.repeat(90000), `23 août${','.repeat(90000)}`, `23 août${', '.repeat(45000)},`, '23 août 2024,,', '23 août 2024 ,']) {
 		expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
 	}
-	expect(process.cpuUsage(start).user / 1000).toBeLessThan(3000); // (0.2 s)
+	expect(process.cpuUsage(start).user / 1000).toBeLessThan(3000); // (20 ms)
 });
 
 // parseStringInput() is called again for these: what the text in front of it was read with must not count
