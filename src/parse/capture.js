@@ -4,7 +4,7 @@ const { presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
-const { toWallClock, wallClockToInstant } = require('../timezone/wall-clock');
+const { LAST_YEAR_WITH_SPLIT_GAP, toWallClock, wallClockToInstant, dayToInstant } = require('../timezone/wall-clock');
 const { system, followSystemTimezone, onSystemTimezoneChange } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
@@ -17,6 +17,8 @@ let parsedToday = Number.NaN;
 // reinterprets that wall clock in the global zone, and reading it back from the local Date would
 // be wrong whenever the reading falls in a system-zone DST gap (the local Date shifts forward).
 let parsedWall = Number.NaN;
+// Whether it was asked for a date without a time (see hasNoTime)
+let isDayOnly = false;
 // The day (month 0-based) the most recent local construction was asked for, whatever the timezone of the system made of it
 const parsedDay = { year: 0, month: 0, day: 0 };
 // Needed while the global timezone differs from the system one (the default, kept in sync by
@@ -178,6 +180,7 @@ function followInParse(always = false) {
  * @returns {Date}
  */
 function localFromFields(y, mo, d, h, mi, s, ms) {
+	isDayOnly = false;
 	if (captureWall || global_config.timezoneConfigured) {
 		followInParse();
 	}
@@ -203,6 +206,43 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 		}
 	}
 	return new Date(y, mo, d, h, mi, s, ms);
+}
+
+/**
+ * localFromFields() for a text without a time: the first moment of the day. Date moves a skipped midnight forward by the whole gap, which is another
+ * time when that began before midnight. To ask each Date for its clock would take up to as long as the rest of a parse, so that later ones are not asked.
+ *
+ * @param {number} y
+ * @param {number} mo - 0-based
+ * @param {number} d
+ * @returns {Date}
+ */
+function localFromDay(y, mo, d) {
+	const local = localFromFields(y, mo, d, 0, 0, 0, 0);
+	isDayOnly = true;
+	if (y > LAST_YEAR_WITH_SPLIT_GAP || local.getHours() === 0) {
+		return local;
+	}
+	followInParse(true);
+	return new Date(dayToInstant(system.timezone, daysFromCivil(y, mo, d) * DAY_MS));
+}
+
+/**
+ * Whether the text of the last parse is a date without a time. Its wall clock is midnight, but it stands for the first moment of the day.
+ *
+ * @returns {boolean}
+ */
+function hasNoTime() {
+	return isDayOnly;
+}
+
+/**
+ * hasNoTime() for a parse that comes from the cache.
+ *
+ * @param {boolean} value
+ */
+function setNoTime(value) {
+	isDayOnly = value;
 }
 
 /**
@@ -252,6 +292,7 @@ function resetParseCapture(strict, timezone, disambiguation) {
 	timezoneUsed = false;
 	parseMismatch = false;
 	parsedWall = Number.NaN;
+	isDayOnly = false;
 	takeLocaleNamesUsed();
 	parsedToday = Number.NaN;
 	captureWall = captureDefault;
@@ -328,6 +369,9 @@ module.exports = {
 	forgetMismatch,
 	hasMismatch,
 	localFromFields,
+	localFromDay,
+	hasNoTime,
+	setNoTime,
 	lastParsedDay,
 	takeParsedWall,
 	takeParsedToday,

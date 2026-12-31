@@ -4,7 +4,7 @@ const { num2, num4, cc2, cc4 } = require('../core/digits');
 const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('../core/characters');
 const { isRealDate } = require('../calendar/fields');
 const { isValid } = require('../validate');
-const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { fullYear } = require('./text-rules');
 const { format_types } = require('../../constants');
 
@@ -248,7 +248,10 @@ function claimDate(kk, s, probe2, probe4, templates) {
 	const month = cc2(s, isDayFirst ? 3 : 5);
 	const day = cc2(s, isDayFirst ? 0 : 8);
 	const len = s.length;
-	kk.date = localFromFields(year, month - 1, day, len > 10 ? cc2(s, 11) : 0, len > 13 ? cc2(s, 14) : 0, len > 16 ? cc2(s, 17) : 0, 0);
+	kk.date =
+		len > 10
+			? localFromFields(year, month - 1, day, cc2(s, 11), len > 13 ? cc2(s, 14) : 0, len > 16 ? cc2(s, 17) : 0, 0)
+			: localFromDay(year, month - 1, day);
 	kk.detected_format = template;
 	return true;
 }
@@ -275,7 +278,7 @@ function claimShortYear(kk, s, probe2, templates) {
 		return false;
 	}
 	const len = s.length;
-	kk.date = localFromFields(year, month - 1, day, len > 8 ? cc2(s, 9) : 0, len > 8 ? cc2(s, 12) : 0, len > 14 ? cc2(s, 15) : 0, 0);
+	kk.date = len > 8 ? localFromFields(year, month - 1, day, cc2(s, 9), cc2(s, 12), len > 14 ? cc2(s, 15) : 0, 0) : localFromDay(year, month - 1, day);
 	kk.detected_format = template;
 	return true;
 }
@@ -293,8 +296,10 @@ function claimDigits(kk, s, template) {
 	if (!isValid(s, template)) {
 		return false;
 	}
-	const hasTime = s.length === 14;
-	kk.date = localFromFields(cc4(s, 0), cc2(s, 4) - 1, cc2(s, 6), hasTime ? cc2(s, 8) : 0, hasTime ? cc2(s, 10) : 0, hasTime ? cc2(s, 12) : 0, 0);
+	const year = cc4(s, 0);
+	const month = cc2(s, 4);
+	const day = cc2(s, 6);
+	kk.date = s.length === 14 ? localFromFields(year, month - 1, day, cc2(s, 8), cc2(s, 10), cc2(s, 12), 0) : localFromDay(year, month - 1, day);
 	kk.detected_format = template;
 	return true;
 }
@@ -312,7 +317,7 @@ function claimYearDayMonth(kk, s) {
 	if (!isValid(s, template) || !isRealDate(cc4(s, 0), cc2(s, 8), cc2(s, 5))) {
 		return false;
 	}
-	kk.date = localFromFields(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5), 0, 0, 0, 0);
+	kk.date = localFromDay(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5));
 	kk.detected_format = template;
 	return true;
 }
@@ -349,7 +354,7 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 			if (probe4 !== DASH || !isValid(s, format_types['YYYY-MM'])) {
 				return false;
 			}
-			kk.date = localFromFields(cc4(s, 0), cc2(s, 5) - 1, 1, 0, 0, 0, 0);
+			kk.date = localFromDay(cc4(s, 0), cc2(s, 5) - 1, 1);
 			kk.detected_format = format_types['YYYY-MM'];
 			return true;
 		default:

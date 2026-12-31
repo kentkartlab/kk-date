@@ -2,7 +2,7 @@
 
 const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { isValid } = require('../validate');
-const { captureWallForParse, takeParsedWall, isStrictParse, hasMismatch } = require('./capture');
+const { captureWallForParse, takeParsedWall, setNoTime, isStrictParse, hasMismatch } = require('./capture');
 const { cacheKeyOf, cachedParse, keepParse } = require('./cache');
 const { parseTimestampNumber } = require('./numeric');
 const { parseStringInput } = require('./detect');
@@ -49,6 +49,7 @@ function parseInput(kk, input, template, needsWall) {
 		// reinterpretation and UTC formatting, so a hit must behave like the parse it cached.
 		kk.date = new Date(cached.t);
 		kk.detected_format = cached.f;
+		setNoTime(cached.n);
 		return cached.w;
 	}
 	if (cacheKey !== null || needsWall) {

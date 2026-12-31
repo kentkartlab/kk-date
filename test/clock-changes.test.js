@@ -12,8 +12,8 @@ const DAY = 86400000;
 const FROM = Date.UTC(1970, 0, 1);
 const UNTIL = Date.UTC(2027, 11, 1);
 
-/** The changes in a row of the fixture: the instant, and the offsets before and after it, in ms */
-function changesOf({ types, times }) {
+/** The changes in a row of the fixture since an instant: when, and the offsets before and after it, in ms */
+function changesOf({ types, times }, from) {
 	let seconds = Date.UTC(1900, 0, 1) / 1000;
 	let before;
 	const changes = [];
@@ -21,7 +21,7 @@ function changesOf({ types, times }) {
 		const [after, type] = entry.split(':');
 		seconds += Number.parseInt(after, 36);
 		const offset = types[type][0] * 1000;
-		if (before !== undefined && before !== offset && seconds * 1000 >= FROM && seconds * 1000 < UNTIL) {
+		if (before !== undefined && before !== offset && seconds * 1000 >= from && seconds * 1000 < UNTIL) {
 			changes.push({ at: seconds * 1000, before, after: offset });
 		}
 		before = offset;
@@ -54,24 +54,32 @@ function timesNextTo({ at, before, after }) {
 const iso = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const read = (wall, timezone, options) => new kk_date(new Date(wall).toISOString().slice(0, 19).replace('T', ' '), { timezone, ...options });
 
-describe(`the changes of the clocks since 1970 in the IANA database (${version})`, () => {
+/** The changes of all timezones since an instant: [timezone, change] */
+function changesSince(from) {
 	const rows = [];
 	for (const { names, ...row } of ZONES) {
-		const changes = changesOf(row);
+		const changes = changesOf(row, from);
 		for (const timezone of names.split(' ')) {
 			for (const change of changes) {
 				rows.push([timezone, change]);
 			}
 		}
 	}
-	// (an engine with older data does not know the last decisions)
-	const known = rows.filter(([timezone, { at, before, after }]) => {
-		try {
-			return offsetInIntl(timezone, at - 1000) === before && offsetInIntl(timezone, at) === after;
-		} catch {
-			return false;
-		}
-	});
+	return rows;
+}
+
+// (an engine with older data does not know the last decisions)
+function isKnown([timezone, { at, before, after }]) {
+	try {
+		return offsetInIntl(timezone, at - 1000) === before && offsetInIntl(timezone, at) === after;
+	} catch {
+		return false;
+	}
+}
+
+describe(`the changes of the clocks since 1970 in the IANA database (${version})`, () => {
+	const rows = changesSince(FROM);
+	const known = rows.filter(isKnown);
 
 	test('the engine knows nearly all of them', () => {
 		expect(rows.length).toBeGreaterThan(10000);
@@ -130,4 +138,57 @@ describe(`the changes of the clocks since 1970 in the IANA database (${version})
 			'Pacific/Kwajalein': 1,
 		});
 	});
+});
+
+// Where the clocks skip a midnight, the day begins at the change: in Toronto at 00:30 on 31 March 1919, in Santiago at 01:00. A text with the time
+// 00:00 is one like every other in the gap: it moves forward by the whole of it, in Toronto to 01:00.
+test('a date without a time is the first moment of its day, wherever the clocks have skipped its midnight since 1900', () => {
+	const skipped = changesSince(Date.UTC(1900, 0, 1)).flatMap(([timezone, change]) => {
+		const [start, end] = [change.at + change.before, change.at + change.after];
+		const midnight = Math.ceil(start / DAY) * DAY;
+		return midnight < end ? [[timezone, change, midnight]] : [];
+	});
+	const known = skipped.filter(isKnown);
+	expect(skipped.length).toBeGreaterThan(3000);
+	expect(known.length / skipped.length).toBeGreaterThan(0.95);
+
+	const wrong = [];
+	const inside = new Set();
+	for (const [timezone, { at, before }, midnight] of known) {
+		const day = iso(midnight).slice(0, 10);
+		const results = [new kk_date(day, { timezone }), new kk_date(`${day}[${timezone}]`), read(midnight, timezone)].map((date) => date.getTime());
+		if (results[0] !== at || results[1] !== at || results[2] !== midnight - before) {
+			wrong.push(`${timezone}, ${day}: ${results.map(iso).join(', ')} instead of ${iso(at)} twice and ${iso(midnight - before)}`);
+		}
+		if (midnight - before !== at) {
+			inside.add(`${timezone} ${day}`);
+		}
+	}
+	expect(wrong).toEqual([]);
+	// (nearly always the gap begins at midnight, and both are the same)
+	const names = ['America/Montreal', 'America/Nassau', 'America/Nipigon', 'America/Thunder_Bay', 'America/Toronto', 'Canada/Eastern'];
+	expect([...inside].sort()).toEqual(names.map((name) => `${name} 1919-03-31`));
+});
+
+// In St. John's, the clocks went from 00:01 on 7 November 2010 back to 23:01, and in Cuba they go from 01:00 back to midnight
+test('a date without a time is the first of two midnights, wherever the clocks have gone back over one since 1900', () => {
+	const repeated = changesSince(Date.UTC(1900, 0, 1)).flatMap(([timezone, change]) => {
+		const [start, end] = [change.at + change.after, change.at + change.before];
+		const midnight = Math.ceil(start / DAY) * DAY;
+		return midnight < end ? [[timezone, change, midnight]] : [];
+	});
+	const known = repeated.filter(isKnown);
+	expect(repeated.length).toBeGreaterThan(300);
+	expect(known.length / repeated.length).toBeGreaterThan(0.95);
+	const wrong = [];
+	for (const [timezone, { before, after }, midnight] of known) {
+		const day = iso(midnight).slice(0, 10);
+		const results = [new kk_date(day, { timezone }), new kk_date(`${day}[${timezone}]`), new kk_date(day, { timezone, disambiguation: 'later' })].map(
+			(date) => date.getTime(),
+		);
+		if (results[0] !== midnight - before || results[1] !== midnight - before || results[2] !== midnight - after) {
+			wrong.push(`${timezone}, ${day}: ${results.map(iso).join(', ')} instead of ${iso(midnight - before)} twice and ${iso(midnight - after)}`);
+		}
+	}
+	expect(wrong).toEqual([]);
 });

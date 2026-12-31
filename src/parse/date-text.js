@@ -201,6 +201,7 @@ function milliseconds(text, start, length) {
  * @property {number} year - with the century of a 2-digit year
  * @property {number} month - 1-12
  * @property {number} day - 1-31, also when the month does not have it
+ * @property {boolean} hasTime
  * @property {number} hour - 0-24
  * @property {number} minute
  * @property {number} second
@@ -233,6 +234,7 @@ function emptyRead() {
 		year: 0,
 		month: 0,
 		day: 0,
+		hasTime: false,
 		hour: 0,
 		minute: 0,
 		second: 0,
@@ -556,6 +558,7 @@ class LooseText {
 			this.noteZone();
 			read.offset = this.saidOffset;
 		}
+		read.hasTime = this.timeLength > 0;
 		return setDate(read, this.named) && setTime(read, this.time, this.halfDay) ? read : null;
 	}
 }
@@ -630,6 +633,7 @@ function readIsoTime(read, i, tokens, text) {
 	if (!isPair(i, 24) || !isSymbol(i + 1, COLON) || !isPair(i + 2, 59)) {
 		return null;
 	}
+	read.hasTime = true;
 	read.hour = values[i];
 	read.minute = values[i + 2];
 	let next = i + 3;

@@ -34,7 +34,7 @@ const { setWallCapture, resetParseCapture } = require('./parse/capture');
 const { timestampToMs } = require('./parse/numeric');
 const { parseInput } = require('./parse/input');
 const { caching, caching_status, cachingFlush } = require('./parse/cache');
-const { ABSOLUTE_FORMATS, parseWithTimezone } = require('./parse/global-timezone');
+const { ABSOLUTE_FORMATS, instantOfParse, parseWithTimezone } = require('./parse/global-timezone');
 const { readObject } = require('./parse/object');
 const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
@@ -105,7 +105,7 @@ class KkDate {
 			if (!ABSOLUTE_FORMATS.has(this.detected_format)) {
 				const timezone = ownTimezone ?? global_config.timezone;
 				const isCompatible = disambiguation === 'compatible';
-				this.date = new Date(isCompatible ? wallClockToInstant(timezone, wall) : resolveWallClock(timezone, wall, disambiguation));
+				this.date = new Date(isCompatible ? instantOfParse(timezone, wall) : resolveWallClock(timezone, wall, disambiguation));
 			}
 			if (ownTimezone !== undefined) {
 				this.temp_config = settingsOf(ownTimezone, undefined, undefined);

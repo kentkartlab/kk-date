@@ -1,6 +1,6 @@
 // Objects of Temporal, the engine's or those of a polyfill.
 
-const { localFromFields, parseToday } = require('./capture');
+const { localFromFields, localFromDay, parseToday } = require('./capture');
 
 /**
  * What an object of Temporal says. Instant and ZonedDateTime are instants; the plain types are wall clocks
@@ -20,9 +20,9 @@ function readTemporal(value) {
 		case '[object Temporal.PlainDateTime]':
 			return [...dateFields(value), ...timeFields(value)];
 		case '[object Temporal.PlainDate]':
-			return [...dateFields(value), 0, 0, 0, 0];
+			return dateFields(value);
 		case '[object Temporal.PlainYearMonth]':
-			return [...dateFields(value.toPlainDate({ day: 1 })), 0, 0, 0, 0];
+			return dateFields(value.toPlainDate({ day: 1 }));
 		case '[object Temporal.PlainTime]':
 			return timeFields(value);
 		case '[object Temporal.PlainMonthDay]':
@@ -45,7 +45,7 @@ function timeFields({ hour, minute, second, millisecond }) {
 /**
  * @param {KkDate} kk
  * @param {number[]} fields - of readTemporal(): year, month, day, hour, minute, second and millisecond, or only the
- * last four of them, for a time of today
+ * first three of them, or only the last four, for a time of today
  */
 function parseTemporalFields(kk, fields) {
 	let date = fields;
@@ -53,8 +53,8 @@ function parseTemporalFields(kk, fields) {
 		const today = parseToday();
 		date = [today.year, today.month + 1, today.day, ...fields];
 	}
-	const [year, month, day, hour, minute, second, millisecond] = date;
-	kk.date = localFromFields(year, month - 1, day, hour, minute, second, millisecond);
+	const [year, month, day, ...time] = date;
+	kk.date = time.length === 0 ? localFromDay(year, month - 1, day) : localFromFields(year, month - 1, day, ...time);
 }
 
 module.exports = { readTemporal, parseTemporalFields };

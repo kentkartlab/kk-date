@@ -38,7 +38,7 @@ const {
 	withoutPadding,
 	goesOnBehindNul,
 } = require('./text-rules');
-const { localFromFields, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
+const { localFromFields, localFromDay, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
 const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, withFullYear, hasOffsetInComment } = require('./spellings');
@@ -180,7 +180,7 @@ function parseWords(kk, text, languages, isTemplateTried = false) {
 	const day = read.day === 0 ? 1 : read.day;
 	const year = read.year === 0 ? parseToday().year : read.year;
 	checkWeekday(read, year, day);
-	kk.date = localFromFields(year, read.month - 1, day, ...(read.time ?? [0, 0, 0]), 0);
+	kk.date = read.time === null ? localFromDay(year, read.month - 1, day) : localFromFields(year, read.month - 1, day, ...read.time, 0);
 	lastWords = read;
 	return true;
 }
@@ -435,7 +435,9 @@ function assignDate(kk, text, read) {
 		noteMismatch();
 	}
 	if (read.offset === null) {
-		kk.date = localFromFields(read.year, read.month - 1, read.day, read.hour, read.minute, read.second, read.ms);
+		kk.date = read.hasTime
+			? localFromFields(read.year, read.month - 1, read.day, read.hour, read.minute, read.second, read.ms)
+			: localFromDay(read.year, read.month - 1, read.day);
 	} else if (isNoOffset(text, read.offset, read.year)) {
 		kk.date = new Date(Number.NaN);
 	} else {
@@ -694,7 +696,7 @@ function parseStringInput(kk, date) {
 	const probe4 = date.charCodeAt(4);
 	// Hottest shape first.
 	if (probe4 === DASH && len === 10 && isValid(date, format_types['YYYY-MM-DD'])) {
-		kk.date = localFromFields(cc4(date, 0), cc2(date, 5) - 1, cc2(date, 8), 0, 0, 0, 0);
+		kk.date = localFromDay(cc4(date, 0), cc2(date, 5) - 1, cc2(date, 8));
 		kk.detected_format = 'YYYY-MM-DD';
 		return false;
 	}

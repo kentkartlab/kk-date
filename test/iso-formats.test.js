@@ -556,6 +556,46 @@ describe('a date with its timezone (RFC 9557)', () => {
 		expect(read('1960-01-01T00:00:00-00:45:00[Africa/Monrovia]')).toBe('Invalid Date');
 	});
 
+	// The clocks went back by some seconds, and both offsets are the same rounded to minutes: [timezone, the change, how many seconds occurred twice]
+	const SAME_MINUTES = [
+		['Asia/Kolkata', '1854-06-27T18:06:32Z', 8], // +05:53:28 -> +05:53:20
+		['Europe/Simferopol', '1879-12-31T21:43:36Z', 24], // +02:16:24 -> +02:16
+		['Europe/Chisinau', '1879-12-31T22:04:40Z', 20],
+		['Europe/Minsk', '1879-12-31T22:09:44Z', 16],
+		['America/Denver', '1883-11-18T19:00:00Z', 4],
+		['America/Santo_Domingo', '1890-01-01T04:39:36Z', 24],
+		['America/Anchorage', '1900-08-20T21:59:36Z', 24],
+		['America/Glace_Bay', '1902-06-15T03:59:48Z', 12],
+		['America/Paramaribo', '1911-01-01T03:40:40Z', 12], // -03:40:40 -> -03:40:52
+		['Africa/Ndjamena', '1911-12-31T22:59:48Z', 12],
+		['Pacific/Gambier', '1912-10-01T08:59:48Z', 12],
+		['Pacific/Niue', '1952-10-16T11:19:40Z', 20], // -11:19:40 -> -11:20
+	];
+
+	test.each(implementations)('of two instants with the same text it is the first one, like in Temporal (%s)', (_, Implementation) => {
+		const print = (zone, ms) => Implementation.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone).toString();
+		for (const [zone, change, seconds] of SAME_MINUTES) {
+			for (let second = 0; second < seconds; second++) {
+				const first = Date.parse(change) + (second - seconds) * 1000;
+				const text = print(zone, first);
+				expect(print(zone, first + seconds * 1000)).toBe(text);
+				expect(Implementation.ZonedDateTime.from(text).epochMilliseconds).toBe(first);
+				expect([text, read(text)]).toEqual([text, iso(first)]);
+			}
+		}
+	});
+
+	test('the second one of them has the seconds of its offset in the text', () => {
+		// (the instants are those of test262, the tests of the standard)
+		const first = -543069621000;
+		expect(read('1952-10-15T23:59:59-11:19:40[Pacific/Niue]')).toBe(iso(first));
+		expect(read('1952-10-15T23:59:59-11:20[Pacific/Niue]')).toBe(iso(first));
+		expect(read('1952-10-15T23:59:59-11:20:00[Pacific/Niue]')).toBe(iso(first + 20000));
+		expect(read('1952-10-15T23:59:59-11:19:50[Pacific/Niue]')).toBe('Invalid Date');
+		// after the change there is only one
+		expect(read('1952-10-16T00:00:00-11:20[Pacific/Niue]')).toBe('1952-10-16T11:20:00.000Z');
+	});
+
 	test('Z and -00:00 say nothing about the offset', () => {
 		// (RFC 9557, section 3.4, says that of both; Temporal takes -00:00 for the offset)
 		for (const offset of ['Z', 'z', '-00:00', '-0000', '-00']) {

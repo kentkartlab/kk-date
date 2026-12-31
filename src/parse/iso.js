@@ -4,12 +4,12 @@
 
 const { isDigitCode } = require('../core/digits');
 const { SPACE, PLUS, COMMA, DASH, DOT, ZERO, COLON, UPPER_T, UPPER_W, UPPER_Z, OPENING_BRACKET } = require('../core/characters');
-const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { civilFromDays, daysFromCivil, isRealDate, isoWeeksInYear, weekdayOf } = require('../calendar/fields');
 const { checkTimezone, offsetAt } = require('../timezone/offset');
-const { wallClockToInstant, resolveWallClock } = require('../timezone/wall-clock');
+const { wallClockToInstant, resolveWallClock, dayToInstant } = require('../timezone/wall-clock');
 const { followSystemTimezone } = require('../timezone/system');
-const { localFromFields, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
+const { localFromFields, localFromDay, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
 const { isNoOffset } = require('./text-rules');
 
 const isLetter = (code, upper) => code === upper || code === upper + 32;
@@ -299,22 +299,24 @@ function instantInZone(wall, zone, hasTime) {
 	}
 	followSystemTimezone();
 	if (offset === null) {
-		const disambiguation = hasTime ? disambiguationOfParse() : 'compatible';
+		if (!hasTime) {
+			return dayToInstant(zone, wall);
+		}
+		const disambiguation = disambiguationOfParse();
 		return disambiguation === 'compatible' ? wallClockToInstant(zone, wall) : resolveWallClock(zone, wall, disambiguation);
 	}
 	const instant = wall - offset;
-	if (offsetAt(zone, instant) === offset) {
-		return instant;
+	if (hasOffsetSeconds || instant >= WHOLE_MINUTE_OFFSETS_FROM) {
+		return offsetAt(zone, instant) === offset ? instant : Number.NaN;
 	}
-	if (!hasOffsetSeconds) {
-		// Temporal rounds an offset with seconds to minutes: "+01:56" is +01:55:52, Istanbul before 1880. (The instant can lie on the
-		// other side of a change by these seconds.)
-		for (const near of [instant - MINUTE_MS, instant, instant + MINUTE_MS]) {
-			const exact = offsetAt(zone, near);
-			const rounded = Math.sign(exact) * Math.round(Math.abs(exact) / MINUTE_MS) * MINUTE_MS;
-			if (rounded === offset && offsetAt(zone, wall - exact) === exact) {
-				return wall - exact;
-			}
+	// Temporal rounds an offset with seconds to minutes: "+01:56" is +01:55:52, Istanbul before 1880. (The instant can lie on the
+	// other side of a change by these seconds.) Of two instants with the same text, it is the first one, also when only the offset of the
+	// second one is a whole number of minutes: "1952-10-15T23:59:50-11:20[Pacific/Niue]" is at -11:19:40, before the change to -11:20.
+	for (const near of [instant - MINUTE_MS, instant + MINUTE_MS]) {
+		const exact = offsetAt(zone, near);
+		const rounded = Math.sign(exact) * Math.round(Math.abs(exact) / MINUTE_MS) * MINUTE_MS;
+		if (rounded === offset && offsetAt(zone, wall - exact) === exact) {
+			return wall - exact;
 		}
 	}
 	return Number.NaN;
@@ -401,7 +403,7 @@ function parseIso(kk, text) {
 		if (isLeapSecond && !(hour === 23 && minute === 59 && !isRealDate(year, month, day + 1))) {
 			return false;
 		}
-		kk.date = localFromFields(year, month - 1, day, hour, minute, second, ms);
+		kk.date = hasTime ? localFromFields(year, month - 1, day, hour, minute, second, ms) : localFromDay(year, month - 1, day);
 		return true;
 	}
 	const wall = daysFromCivil(year, month - 1, day) * DAY_MS + hour * HOUR_MS + minute * MINUTE_MS + second * 1000 + ms;

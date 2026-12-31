@@ -4,7 +4,7 @@ const { COMMA } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
 const { daysFromCivil, weekdayOf } = require('../calendar/fields');
 const { getMonthNumber, isCommonMonth, haveCommonLanguage, isOwnWeekday, weekdaysOfName } = require('../locale/names');
-const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { namesWrongWeekday } = require('./weekday');
 const { fullYear, isDayName, isEnglishMonth } = require('./text-rules');
 const { format_types, format_types_regex } = require('../../constants');
@@ -86,7 +86,7 @@ function claimTextDate(kkDate, input, template, year, monthToken, day) {
 	if (isStrictParse() && namesWrongWeekday(input, year, monthNumber, day)) {
 		noteMismatch();
 	}
-	kkDate.date = localFromFields(year, monthNumber - 1, day, 0, 0, 0, 0);
+	kkDate.date = localFromDay(year, monthNumber - 1, day);
 	kkDate.detected_format = format_types[template];
 	return true;
 }

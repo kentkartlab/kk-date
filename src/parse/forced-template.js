@@ -5,7 +5,7 @@ const { shown } = require('../core/errors');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { getWeekdayIndex, getMonthNumber, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
-const { localFromFields, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { MERIDIEM_SRC } = require('./numeric');
 const { format_types, global_config, format_types_regex_cache } = require('../../constants');
 
@@ -99,12 +99,12 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	}
 	// Hot shapes keep their charCode fast paths.
 	if (input.length === 10 && template === 'YYYY-MM-DD') {
-		kk.date = localFromFields(cc4(input, 0), cc2(input, 5) - 1, cc2(input, 8), 0, 0, 0, 0);
+		kk.date = localFromDay(cc4(input, 0), cc2(input, 5) - 1, cc2(input, 8));
 		kk.detected_format = 'YYYY-MM-DD';
 		return;
 	}
 	if (template === 'YYYY-DD-MM') {
-		kk.date = localFromFields(cc4(input, 0), cc2(input, 8) - 1, cc2(input, 5), 0, 0, 0, 0);
+		kk.date = localFromDay(cc4(input, 0), cc2(input, 8) - 1, cc2(input, 5));
 		kk.detected_format = 'YYYY-DD-MM';
 		return;
 	}
@@ -125,7 +125,10 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 		}
 	}
 	const hour = fields.hour12 === -1 ? given(fields.hour, 0) : (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
-	kk.date = localFromFields(year, month - 1, day, hour, given(fields.minute, 0), given(fields.second, 0), given(fields.ms, 0));
+	const hasTime = fields.hour !== -1 || fields.minute !== -1 || fields.second !== -1; // (with "hh", a template always has the minutes)
+	kk.date = hasTime
+		? localFromFields(year, month - 1, day, hour, given(fields.minute, 0), given(fields.second, 0), given(fields.ms, 0))
+		: localFromDay(year, month - 1, day);
 	kk.detected_format = format_types[template];
 }
 

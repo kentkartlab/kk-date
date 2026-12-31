@@ -106,6 +106,24 @@ function dayStartToInstant(timezone, midnight) {
 	return transitionInstant(timezone, last - 1, first, after);
 }
 
+// The only year in which the clocks have skipped a midnight together with a time before it: in Toronto they went from 23:30 to 00:30.
+// (test/clock-changes.test.js looks for another year in the IANA database)
+const LAST_YEAR_WITH_SPLIT_GAP = 1919;
+const SPLIT_GAPS_UNTIL = Date.UTC(LAST_YEAR_WITH_SPLIT_GAP + 1, 0, 1);
+
+/**
+ * The first instant at which the clock shows a time of a day: what a date without a time stands for, like in Temporal. It is midnight, the
+ * first one of two, or the change of the clocks that skips it (see dayStartToInstant, for which this day can begin later: at the second one).
+ *
+ * @param {string|undefined} timezone
+ * @param {number} midnight - UTC-encoded ms, may lie beyond the range of Date
+ * @returns {number} instant in ms
+ */
+function dayToInstant(timezone, midnight) {
+	const isSkipped = midnight < SPLIT_GAPS_UNTIL && offsetAt(timezone, midnight + DAY_MS) > offsetAt(timezone, midnight - DAY_MS);
+	return isSkipped ? dayStartToInstant(timezone, midnight) : wallClockToInstant(timezone, midnight);
+}
+
 // By the year: 1 when it has plain midnights (see below), 2 when it has not, 0 when nobody has asked yet
 const plainMidnights = new Uint8Array(10000);
 onSystemTimezoneChange(() => plainMidnights.fill(0));
@@ -309,9 +327,11 @@ function transitionInstant(timezone, lo, hi, offset) {
 }
 
 module.exports = {
+	LAST_YEAR_WITH_SPLIT_GAP,
 	toWallClock,
 	wallClockToInstant,
 	dayStartToInstant,
+	dayToInstant,
 	hasPlainMidnights,
 	resolveWallClock,
 	keepSystemOffset,

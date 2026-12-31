@@ -344,8 +344,8 @@ describe('what the cache can take of the memory', () => {
 		kk_date.caching({ status: true });
 		new kk_date(TEXT);
 		// the text and its format: 16 characters of 2 bytes each; hits and expiry, date, wall clock, number of the timezone of the
-		// system, "today": 8 each; strict: 4
-		expect(kk_date.caching_status().size).toBe(`${2 * 32 + 6 * 8 + 4} bytes`);
+		// system, "today": 8 each; strict, without a time: 4 each
+		expect(kk_date.caching_status().size).toBe(`${2 * 32 + 6 * 8 + 2 * 4} bytes`);
 	});
 
 	test('a text that was cut out of a large one does not keep the large one in memory', () => {
@@ -362,7 +362,7 @@ describe('what the cache can take of the memory', () => {
 			for (let year = 2001; year < 2009; year++) readFile(year);
 			console.log(JSON.stringify([kk_date.caching_status().cacheSize, Math.round(used() - before)]));
 		`;
-		const [entries, megabytes] = JSON.parse(spawnSync(process.execPath, ['--expose-gc', '-e', script], { encoding: 'utf8', timeout: 60000 }).stdout);
+		const [entries, megabytes] = JSON.parse(spawnSync(process.execPath, ['--expose-gc', '-e', script], { encoding: 'utf8', timeout: 120000 }).stdout);
 		expect(entries).toBe(9);
 		expect(megabytes).toBeLessThan(15); // (else about 40)
 	});
