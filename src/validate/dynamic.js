@@ -190,6 +190,9 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 	const slots = [];
 	// the pattern, cut behind every token
 	const parts = [];
+	// the text of the template in front of each token, and at the end; and all tokens
+	const gaps = [];
+	const sequence = [];
 	const tokens = new Set();
 	let src = '';
 	let literals = 0;
@@ -226,6 +229,8 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 			slots.push({ g: parts.length + 1, kind: spec.kind, token, inFront, behind: null });
 		}
 		previous = token;
+		gaps.push(gap);
+		sequence.push(token);
 		gap = '';
 		if (parts.length === MAX_VALIDATION_INPUT_LENGTH) {
 			return NEVER_VALID; // (every token takes at least one character)
@@ -242,6 +247,7 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 		tokens.add(token);
 	}
 	addLiteral(template.slice(lastIndex));
+	gaps.push(gap);
 	if (parts.length === 0) {
 		throw new Error('Invalid template !');
 	}
@@ -256,7 +262,7 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 	const regex = isAmbiguous ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
 	const length = parts.reduce((sum, part) => sum + part.length, 0);
 	const names = NAME_TOKENS.some((token) => tokens.has(token));
-	return { regex, parts, slots, canShare: canShare || isNumberBehindName || nameSrc !== NAME_TOKEN_SRC, names, length };
+	return { regex, parts, gaps, sequence, slots, canShare: canShare || isNumberBehindName || nameSrc !== NAME_TOKEN_SRC, names, length };
 }
 
 const compiledValidators = new Map();
@@ -274,7 +280,7 @@ const MAX_KEPT_TEMPLATE_LENGTH = 128;
 // Those with the names of a text have all of them in each token: up to a megabyte. (Of a usual template and a date they have 1,000 characters)
 const MAX_KEPT_PATTERN_LENGTH = 10000;
 // for a template that is longer
-const NEVER_VALID = { regex: /(?!)/, parts: [], slots: [], canShare: false, names: false, length: 0 };
+const NEVER_VALID = { regex: /(?!)/, parts: [], gaps: [], sequence: [], slots: [], canShare: false, names: false, length: 0 };
 
 /**
  * @param {string} template
@@ -607,22 +613,30 @@ const NAME_WORK = 40;
 /**
  * Whether a text names a date that exists in any of its divisions among the tokens: "20240112401" with YYYYMMDHmm is 12 January, 4:01, as there is
  * no 24:01 on the 1st. (The pattern of a template only gives the first one.) A name has to be a word of its own in them: with 170 languages, some
- * name is in nearly every word.
+ * name is in nearly every word. Where the template has a text next to it, the name ends there, also at a letter: "Cumadır" with dddd[dır]; and it
+ * begins behind the day of Do: "1stFriday". (Not next to AM, PM and Z: "KamAMUTC", Thursday in Indonesian, would be "K", Tuesday in Hungarian)
  *
  * @param {Object} validator - see compileValidator()
  * @param {string} text
  * @returns {boolean}
  */
 function isDateInDivisions(validator, text) {
-	const { parts, slots } = validator;
+	const { parts, gaps, sequence, slots } = validator;
 	const names = slots.filter(({ token }) => NAME_TOKENS.includes(token)).map(({ g }) => g - 1);
 	const isPossible = (part, group, end) => {
 		if (!names.includes(part)) {
 			return true;
 		}
+		const start = end - group.length;
+		// (what is in front of the name has matched already)
+		const isBeginning = gaps[part] !== '' || sequence[part - 1] === 'Do';
 		// (not with a pattern for the end: that of V8 14 does not find a letter of two units there)
-		const inFront = [...text.slice(0, end - group.length).slice(-2)].pop() ?? '';
-		return !STARTS_WITH_LETTER.test(inFront) && !STARTS_WITH_LETTER.test(text.slice(end));
+		if (!isBeginning && STARTS_WITH_LETTER.test([...text.slice(Math.max(0, start - 2), start)].pop() ?? '')) {
+			return false;
+		}
+		const gap = gaps[part + 1];
+		const behind = text.slice(end);
+		return gap === '' ? !STARTS_WITH_LETTER.test(behind) : behind.startsWith(gap);
 	};
 	validator.patterns = validator.patterns ?? parts.map((part) => new RegExp(`^(?:${part})$`, 'u'));
 	return hasDivision(validator.patterns, text, slots.length + NAME_WORK * names.length, isPossible, (match) => {

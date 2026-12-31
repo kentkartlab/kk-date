@@ -216,6 +216,170 @@ test('numbers in any order: valid when one of all divisions is a date', () => {
 });
 
 // Azeri: "bazar" is Sunday, "bazar ertəsi" Monday, "çərşənbə" Wednesday, "çərşənbə axşamı" Tuesday
+// "[dır]" is written as it is, so the name in front of it ends there, although a letter is behind it. In each of these texts the first division is
+// wrong: 11 January 2024 was a Thursday, and there is no 24:01. (The dates are from the calendar of Date, the names from Intl)
+describe('a text of the template next to a name', () => {
+	const DAYS_OF_2024 = Array.from({ length: 366 }, (_, day) => Date.UTC(2024, 0, 1 + day));
+	const numbersOf = (ms) => `${fieldsAt(ms).year}${fieldsAt(ms).month}${fieldsAt(ms).day}`;
+
+	test.each([
+		['tr', '2024111 Cumadır', 'YYYYMD dddd[dır]'],
+		['tr', '2024111 Perşembedir', 'YYYYMD dddd[dir]'], // (the first division)
+		['tr', '2024111 Cuma günü', 'YYYYMD dddd[ günü]'],
+		['en', '2024111 Fridays', 'YYYYMD dddd[s]'],
+		['en', '2024111 Fris', 'YYYYMD ddd[s]'],
+		['en', '2024111 Frs', 'YYYYMD dd[s]'],
+		['en', '2024111 xFriday', 'YYYYMD [x]dddd'],
+		['en', '2024111 xFridays', 'YYYYMD [x]dddd[s]'],
+		['en', 'xFridays2024111', '[x]dddd[s]YYYYMD'],
+		['ja', '2024年111日金曜日', 'YYYY[年]MD[日]dddd'],
+		['ja', '2024年111日 金曜日', 'YYYY[年]MD[日 ]dddd'],
+		['en', '20240112401 xJanuary', 'YYYYMMDHmm [x]MMMM'],
+		['en', '20240112401 Januaryx', 'YYYYMMDHmm MMMM[x]'],
+		// (the T between them, not the one of UTC)
+		['en', '2024-11-01 FridayTUTC', 'YYYY-MM-DD dddd[T]z'],
+		['en', '2024-11-01 FridayTUTC', 'YYYY-MM-DD dddd[T]zz'],
+		['en', '2024-11-01 UTCTFriday', 'YYYY-MM-DD z[T]dddd'],
+		// (two names, with a text between them)
+		['en', '2024111 FridayxNovember', 'YYYYMD dddd[x]MMMM'],
+		// without brackets, and with other characters behind the letter
+		['ja', '2024年111日金曜日', 'YYYY年MD日dddd'],
+		['ja', '2024111 金曜日に', 'YYYYMD ddddに'],
+		['en', '2024111 Fridays, 10:30', 'YYYYMD dddd[s, ]HH:mm'],
+		['tr', '2024111 Cumadır, 10:30', 'YYYYMD dddd[dır, ]HH:mm'],
+		['en', '20240112401 Janx', 'YYYYMMDHmm MMM[x]'],
+		['en', '20240112401 xJan', 'YYYYMMDHmm [x]MMM'],
+		['en', '10:20:30.456 PM +00:00 4 2024111 Fridays', 'hh:mm:ss.SSS A Z Q YYYYMD dddd[s]'],
+		['en', '2024111 Friday\u0301', 'YYYYMD dddd[\u0301]'],
+		['en', '\u{1e900}Friday 2024111', '[\u{1e900}]dddd YYYYMD'],
+		// (so many names with the letters of others in them: only where the text of the template is can one of them end)
+		['en', `${'Friday.'.repeat(30)}2024111`, `${'dddd.'.repeat(30)}YYYYMD`],
+		['en', `${'Fridays'.repeat(30)}2024111`, `${'dddd[s]'.repeat(30)}YYYYMD`],
+		['en', `${'a.m.Friday '.repeat(8)}2024111`, `${'Adddd '.repeat(8)}YYYYMD`],
+		// the day of Do ends by itself, too
+		['en', '2024111stFriday', 'YYYYMDodddd'],
+		['ja', '2024111日金曜日', 'YYYYMDodddd'],
+		['tr', '2024111 1stCumadır', 'YYYYMD Dodddd[dır]'],
+		['en', '2024111 p.m.Friday', 'YYYYMD adddd'],
+		['ff-Adlm', '2024111\u{1e903}\u{1e922}\u{1e931}\u{1e932}\u{1e923}\u{1e92b}', 'YYYYMDdddd'],
+	])('%s: %s (%s) is valid', (locale, text, template) => {
+		kk_date.config({ locale });
+		expect(isStrict(text, template)).toBe(true);
+	});
+
+	test.each([
+		// another day
+		['tr', '2024111 Cumartesidir', 'YYYYMD dddd[dir]'],
+		['en', '2024111 xSaturday', 'YYYYMD [x]dddd'],
+		['ja', '2024年111日土曜日', 'YYYY[年]MD[日]dddd'],
+		['en', '20240130401 xFebruary', 'YYYYMMDHmm [x]MMMM'], // (of two months, the last one counts: 30 February)
+		['en', '20240112401 xFoo', 'YYYYMMDHmm [x]MMMM'],
+		['en', '2024-11-01 ThursdayTUTC', 'YYYY-MM-DD dddd[T]z'],
+		['en', '2024-11-01 UTCTThursday', 'YYYY-MM-DD z[T]dddd'],
+		// another text, none, or more than there is in the template
+		['tr', '2024111 Cumadır', 'YYYYMD dddd[dir]'],
+		['tr', '2024111 Cuma', 'YYYYMD dddd[dır]'],
+		['tr', '2024111 Cumadır', 'YYYYMD dddd'],
+		['tr', '2024111 Cumaadır', 'YYYYMD dddd[dır]'],
+		['en', '2024111 xxFriday', 'YYYYMD [x]dddd'],
+		['en', '2024111 Fridayss', 'YYYYMD dddd[s]'],
+		['ja', '2024年111日土曜日', 'YYYY年MD日dddd'],
+		['tr', '2024111 Cumartesidir, 10:30', 'YYYYMD dddd[dir, ]HH:mm'],
+		['en', '2024111stSaturday', 'YYYYMDodddd'],
+		// AM, PM and Z are no end of a name: these are Thursday in Indonesian, Saturday in Swahili and Sunday in Turkish, not "K", "Jum" and "P"
+		['id', '2024-11-05 KamAMUTC', 'YYYY-MM-DD dddAz'],
+		['id', '2024-11 5thKamAMUTC', 'YYYY-MM DodddAz'],
+		['id', '2024115 Kam', 'YYYYMD dddA'],
+		['sw', '2024-11-01 JumamosiAMUTC', 'YYYY-MM-DD dddAz'],
+		['tr', '2024-11-01 PZZUTC', 'YYYY-MM-DD ddZz'],
+		['hu', '2024-11-04 UTCZSZE', 'YYYY-MM-DD zZddd'],
+		['en', '2018121 Satpm+03:00', 'YYYYMD dddAzzz'],
+		// the text on one side says nothing about the other one
+		['en', '2024111 xFridayNovember', 'YYYYMD [x]ddddMMMM'],
+		['en', '2024111 FridayNovembers', 'YYYYMD ddddMMMM[s]'],
+		// nothing between them
+		['tr', 'FridayAugust', 'ddddMMMM'],
+		['tr', 'MondayyUTC', 'ddd[]z'],
+		['en', '2024111 FridayNovember', 'YYYYMD dddd[]MMMM'],
+	])('%s: %s (%s) is not', (locale, text, template) => {
+		kk_date.config({ locale });
+		expect(isStrict(text, template)).toBe(false);
+	});
+
+	// "vr" is Friday in Dutch, "v" Sunday in Hungarian. A timezone takes no letter of the name, also when it is that of the template
+	test.each([
+		['nl', '2024-01-07 vrrUTC', 'YYYY-MM-DD ddd[r]z', '2024-01-05 vrrUTC'],
+		['nl', '2024-01-07 vrrUTC', 'YYYY-MM-DD ddd[r]zzz', '2024-01-05 vrrUTC'],
+		['tr', '2024-01-12 PerrUTC', 'YYYY-MM-DD ddd[r]z', '2024-01-11 PerrUTC'],
+		['id', '2024-01-10 MinnUTC', 'YYYY-MM-DD ddd[n]z', '2024-01-14 MinnUTC'],
+		['it', '2024-01-11 dommUTC', 'YYYY-MM-DD ddd[m]z', '2024-01-14 dommUTC'],
+		['af', '2024-01-13 SondaggUTC', 'YYYY-MM-DD dddd[g]z', '2024-01-14 SondaggUTC'],
+		['nl', '2024-01-07 vrrZ', 'YYYY-MM-DD ddd[r]z', '2024-01-05 vrrZ'],
+		['nl', '2024-01-07 vrrrUTC', 'YYYY-MM-DD ddd[rr]z', '2024-01-05 vrrrUTC'],
+		['nl', '2024-01-07 VRRUTC', 'YYYY-MM-DD ddd[R]z', '2024-01-05 VRRUTC'],
+		// the timezone in front of the name ("n" is Thursday in Estonian)
+		['id', '2024-01-11 UTCMiMin', 'YYYY-MM-DD z[Mi]ddd', '2024-01-07 UTCMiMin'],
+		['it', '2024-01-08 UTCmme', 'YYYY-MM-DD z[m]dd', '2024-01-10 UTCmme'],
+		// (Friday and Wednesday in Polish, with the accents as characters of their own)
+		['pl', '2024-01-12 UTCs\u0301s\u0301r', 'YYYY-MM-DD z[s\u0301]dd', '2024-01-10 UTCs\u0301s\u0301r'],
+		// (Monday in Azeri, and no timezone)
+		['az', '2024-01-07 bazar ertəsi', 'YYYY-MM-DD dddd zzz', '2024-01-08 bazar ertəsi Qərbi Avropa vaxtı'],
+	])('%s: %s (%s) is another day', (locale, text, template, right) => {
+		kk_date.config({ locale });
+		expect([isStrict(text, template), isStrict(right, template)]).toEqual([false, true]);
+	});
+
+	// Not when the text of the template is there only once: this very text, next to the name, and with something left for the timezone
+	test.each([
+		['en', '2024-01-08 HuUTC', 'YYYY-MM-DD ddd[u]z'], // ("H" is Monday in Hungarian)
+		['en', '2024-01-11 domMST', 'YYYY-MM-DD ddd[m]z'], // ("do" is Thursday in Dutch)
+		['kw', '30 MeuUTC', 'D MMM[u]z'], // ("Me" is May in Cornish, "Meu" March)
+		['sn', '2024-01-08 MugGMT+0', 'YYYY-MM-DD dd[g]z'],
+		['id', '2024-01-11 UTCMin', 'YYYY-MM-DD z[Mi]ddd'],
+		['nl', '2024-01-07 vrr', 'YYYY-MM-DD ddd[r]z'],
+		['nl', '2024-01-07 vrCentral European Time', 'YYYY-MM-DD ddd[r]zzz'],
+		['en', '2024-01-08 Central European Timeme', 'YYYY-MM-DD zzz[m]dd'],
+		['az', '2024-01-07 bazar Qərbi bazar ertəsi vaxtı', 'YYYY-MM-DD dddd zzz'],
+	])('%s: %s (%s) is this day', (locale, text, template) => {
+		kk_date.config({ locale });
+		expect(isStrict(text, template)).toBe(true);
+	});
+
+	test.each([
+		'tr',
+		'en',
+		'de',
+		'fr',
+		'ja',
+		'az',
+		'vi',
+		'ar',
+	])('%s: every day of 2024 with its own name, and none with that of the next day', (locale) => {
+		kk_date.config({ locale });
+		const names = namesIn(locale, { weekday: 'long' }, WEEK);
+		const wrong = [];
+		for (const ms of DAYS_OF_2024) {
+			const { weekday } = fieldsAt(ms);
+			for (const [template, write] of [
+				['YYYYMD dddd[dir]', (name) => `${numbersOf(ms)} ${name}dir`],
+				['YYYYMD [x]dddd', (name) => `${numbersOf(ms)} x${name}`],
+				['YYYYMD dddd[T]z', (name) => `${numbersOf(ms)} ${name}TUTC`],
+			]) {
+				if (!isStrict(write(names[weekday]), template)) {
+					wrong.push(`refused: ${write(names[weekday])}`);
+				}
+				// (the other division of the numbers can be such a day)
+				const next = names[(weekday + 1) % 7];
+				const isOther = DAYS_OF_2024.some((other) => numbersOf(other) === numbersOf(ms) && fieldsAt(other).weekday === (weekday + 1) % 7);
+				if (isStrict(write(next), template) !== isOther) {
+					wrong.push(`${isOther ? 'refused' : 'accepted'}: ${write(next)}`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+});
+
 describe('zzz takes no part of a name next to it', () => {
 	const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 

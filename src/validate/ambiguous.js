@@ -156,8 +156,9 @@ function matchParts(parts, text) {
 	return match;
 }
 
-// How many fields may be looked at for one text: that takes about 0.1 s. (A text of 128 digits has more divisions for "HmHmHm…" than a computer can
-// count. What format() writes for all 20 fields without anything between them needs less: 2,000,000 were the most for 500,000 such texts.)
+// How many fields may be looked at for one text: that takes about 0.1 s for numbers, and up to 1.5 s for a template made to be slow. (A text of 128
+// digits has more divisions for "HmHmHm…" than a computer can count. What format() writes for all 20 fields without anything between them needs
+// less: 2,000,000 were the most for 500,000 such texts.)
 const MAX_WORK = 3000000;
 
 /**

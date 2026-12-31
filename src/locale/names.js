@@ -682,11 +682,12 @@ function longerNames(name, token) {
 }
 
 /**
- * Whether the name of a month or a weekday is only a part of a longer one (see longerNames()), and the text next to it has the rest.
+ * Whether the name of a month or a weekday is only a part of a longer one (see longerNames()), and the text next to it has the rest. (That can also
+ * be the text of the template, when it is there once more: "vrrUTC" with ddd[r]z is "vr", Friday in Dutch, and not "v", Sunday in Hungarian)
  *
  * @param {string} name - see longerNames()
  * @param {string} token
- * @param {string} gap - what is between it and the text of the next token, into which the longer one has to go
+ * @param {string} gap - what is between it and the text of the next token
  * @param {string} next - this text
  * @param {boolean} isInFront - whether the name is in front of it
  * @returns {boolean}
@@ -696,9 +697,19 @@ function isPartOfName(name, token, gap, next, isInFront) {
 	if (names.length === 0) {
 		return false;
 	}
-	const text = foldName(isInFront ? name + gap + next : next + gap + name);
+	const written = composed(isInFront ? name + gap + next : next + gap + name);
+	const text = foldName(written);
 	const { length } = foldName(name + gap);
-	return names.some((longer) => longer.length > length && (isInFront ? text.startsWith(longer) : text.endsWith(longer)));
+	const between = composed(gap);
+	return names.some((longer) => {
+		if (!(isInFront ? text.startsWith(longer) : text.endsWith(longer))) {
+			return false;
+		}
+		// (as it is written: the template asks for this very text, and the U of "HuUTC" is no "u")
+		const count = text.length - longer.length;
+		const rest = isInFront ? written.slice(-count) : written.slice(0, count);
+		return longer.length > length || (count > between.length && (isInFront ? rest.startsWith(between) : rest.endsWith(between)));
+	});
 }
 
 // The names are looked for at every place of a text. None of the texts that can have one is longer (see
