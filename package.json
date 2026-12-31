@@ -84,7 +84,7 @@
 	"homepage": "https://github.com/kentkartlab/kk-date#readme",
 	"overrides": {
 		"glob": "^15.0.9",
-		"minimatch": "^11.0.21"
+		"minimatch": "^11.0.31"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.4.6",
