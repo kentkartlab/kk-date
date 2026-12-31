@@ -1,4 +1,4 @@
-// Matching of templates whose tokens can share the same text in very many ways ("MMMMddddMMMM", "HmHmHmHm…").
+// Texts that can be divided among the tokens of a template in several ways ("Hm": 1:11 or 11:1), also in very many ("MMMMddddMMMM", "HmHmHmHm…").
 
 const { tokensOf } = require('../format/compile');
 
@@ -36,13 +36,13 @@ const MAX_NAMES = 12;
 const MAX_TOKENS = 128;
 
 /**
- * Whether a regular expression could need very long for a text that does not match the template. Two tokens share a
- * text when the first one can consist of everything between them: "MMMMdddd", but not "MMMM dddd".
+ * Two tokens share a text when the first one can consist of everything between them: "MMMMdddd", but not "MMMM dddd".
  *
  * @param {string} template
- * @returns {boolean}
+ * @returns {{canShare: boolean, isAmbiguous: boolean}} canShare: whether two tokens do; isAmbiguous: whether a regular expression could
+ * need very long for a text that does not match the template
  */
-function isAmbiguous(template) {
+function sharingOf(template) {
 	let ways = 0;
 	let names = 0;
 	// the last token of variable length, until something comes that it cannot contain
@@ -70,7 +70,7 @@ function isAmbiguous(template) {
 		names += NAME_TOKEN_REGEX.test(token) ? 1 : 0;
 		open = variable;
 	}
-	return ways > MAX_WAYS || names > MAX_NAMES;
+	return { canShare: ways > 0, isAmbiguous: ways > MAX_WAYS || names > MAX_NAMES };
 }
 
 /**
@@ -156,4 +156,52 @@ function matchParts(parts, text) {
 	return match;
 }
 
-module.exports = { isAmbiguous, matchParts, ZONE_NAME_SRC };
+// How many fields may be looked at for one text: that takes about 0.1 s. (A text of 128 digits has more divisions for "HmHmHm…" than a computer can
+// count. What format() writes for all 20 fields without anything between them needs less: 2,000,000 were the most for 500,000 such texts.)
+const MAX_WORK = 3000000;
+
+/**
+ * Whether one of all divisions of a text among the parts of a template is right. (matchParts() and a regular expression only give the first one.)
+ *
+ * @param {RegExp[]} patterns - of the parts, see matchParts(): each for a text that is nothing but this part, with one group for its token
+ * @param {string} text
+ * @param {number} fields - how many of them isRight() looks at
+ * @param {(part: number, group: string, end: number) => boolean} isPossible - whether a token can have a text at all, whatever the others have.
+ * end: the place behind it
+ * @param {(match: Array<string|undefined>) => boolean} isRight - is given each division as matchParts() returns it (always the same array)
+ * @returns {boolean} false also when there are too many divisions to look at all of them
+ */
+function hasDivision(patterns, text, fields, isPossible, isRight) {
+	let work = MAX_WORK;
+	// by part and place: what the part can take from there on, when the rest of the text matches behind it
+	const known = patterns.map(() => []);
+	const piecesOf = (part, from) => {
+		if (known[part][from] === undefined) {
+			const pieces = [];
+			const isLast = part === patterns.length - 1;
+			for (let to = isLast ? text.length : from; to <= text.length && work > 0; to++) {
+				work -= 5 + (to - from) / 8; // (what comparing them takes)
+				const match = patterns[part].exec(text.slice(from, to));
+				if (match !== null && (isLast || (isPossible(part, match[1], to) && piecesOf(part + 1, to).length > 0))) {
+					pieces.push({ to, group: match[1] });
+				}
+			}
+			known[part][from] = pieces;
+		}
+		return known[part][from];
+	};
+	const match = [text];
+	const walk = (part, from) => {
+		if (part === patterns.length) {
+			work -= fields;
+			return isRight(match);
+		}
+		return piecesOf(part, from).some(({ to, group }) => {
+			match[part + 1] = group;
+			return work > 0 && walk(part + 1, to);
+		});
+	};
+	return walk(0, 0);
+}
+
+module.exports = { sharingOf, matchParts, hasDivision, ZONE_NAME_SRC };

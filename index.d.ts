@@ -424,7 +424,8 @@ declare namespace KkDate {
 		strict?: boolean | undefined;
 		/**
 		 * Which instant a wall clock stands for that occurs twice or never because the clocks change, as in
-		 * Temporal. Default: 'compatible' (the first one; moved forward by the gap).
+		 * Temporal. Default: 'compatible' (the first one; moved forward by the gap; a date without a time is the
+		 * first moment of its day).
 		 */
 		disambiguation?: 'compatible' | 'earlier' | 'later' | 'reject' | undefined;
 	}
@@ -835,10 +836,12 @@ declare namespace KkDate {
 	 * @param template - Format template
 	 * @param is_strict - Adds moment-strict semantics on top of the shape check: 4-digit years
 	 * 1700-2199, real calendar days incl. leap years, hours 00-23 plus exactly 24:00[:00], no :ss tail
-	 * on HH:mm, month/weekday names of the token's form (any supported language), weekdays that match the
-	 * date and one another (also as a number: d, do, E, and e, which counts from the global weekStartDay),
-	 * two-digit DD, no leading zero on D/Do/M/H/h/m/s, the ordinal suffix on Do, week numbers that exist in
-	 * their week-year and UTC offsets within ±14:00. Defaults to false.
+	 * on HH:mm, month/weekday names of the token's form (any supported language), a weekday that matches the
+	 * date, as a name and as a number (d or do, E, and e, which counts from the global weekStartDay; of two
+	 * names, or of the same number twice, the last one counts), two-digit DD, no leading zero on
+	 * D/Do/M/H/h/m/s, the ordinal suffix on Do, week numbers that exist in their week-year and UTC offsets
+	 * within ±14:00. Numbers without anything between them are valid when one way to divide them is such a
+	 * date. Defaults to false.
 	 */
 	function isValid(date_string: string | number | null | undefined, template: FormatType | (string & {}), is_strict?: boolean): boolean;
 

@@ -83,14 +83,14 @@ function foldName(name) {
  *
  * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekdaySets: Map<string, number>,
  * minWeekdaySets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Map<string, string>>,
- * languages: Map<string, string>, disputed: Set<string>}} months:
+ * languages: Map<string, string>, disputed: Set<string>, longer: Object<string, Map<string, string[]>>}} months:
  * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekdaySets:
  * the days a name stands for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in
  * Czech; minWeekdaySets: the same for the names of dd, which only a template with dd reads; forms: the names format()
  * prints for a token, for strict validation (like moment: MMMM and dddd long, MMM and ddd short); irregular: names of
  * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), with their folded form, by the first two
  * characters of that; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
- * that are different months in them ("listopada" is October in Croatian and November in Polish)
+ * that are different months in them ("listopada" is October in Croatian and November in Polish); longer: the answers of longerNames()
  */
 function emptyTable() {
 	return {
@@ -102,6 +102,7 @@ function emptyTable() {
 		irregular: new Map(),
 		languages: new Map(),
 		disputed: new Set(),
+		longer: { months: new Map(), weekdaySets: new Map(), minWeekdaySets: new Map() },
 	};
 }
 
@@ -654,6 +655,52 @@ function isNameOfForm(name, token) {
 	return ownTable().forms[token].has(folded) || (!isTimeWord && sharedTable(folded).forms[token].has(folded));
 }
 
+/**
+ * The names that begin or end with another one and mean something else: "bazar ertəsi", Monday in Azeri, for "bazar", Sunday. They are those of the
+ * global language, and of the common ones, or else of the others, when it does not have the short one.
+ *
+ * @param {string} name - of the form of the token (see isNameOfForm())
+ * @param {string} token - MMMM, MMM, dddd, ddd or dd
+ * @returns {string[]} folded; none for nearly all names
+ */
+function longerNames(name, token) {
+	const kind = token[0] === 'M' ? 'months' : token === 'dd' ? 'minWeekdaySets' : 'weekdaySets';
+	const own = ownTable();
+	let longer = own.longer[kind].get(name);
+	if (longer === undefined) {
+		const folded = foldName(name);
+		let table = own;
+		if (!own[kind].has(folded)) {
+			table = commonTable.get()[kind].has(folded) ? commonTable.get() : otherTable.get();
+		}
+		const names = [own, table].flatMap((each) => (kind === 'months' ? [...each.months] : [...each.weekdaySets, ...each.minWeekdaySets]));
+		const isLonger = (other) => other.length > folded.length && (other.startsWith(folded) || other.endsWith(folded));
+		longer = names.filter(([other, meaning]) => isLonger(other) && meaning !== table[kind].get(folded)).map(([other]) => other);
+		boundedSet(own.longer[kind], name, longer);
+	}
+	return longer;
+}
+
+/**
+ * Whether the name of a month or a weekday is only a part of a longer one (see longerNames()), and the text next to it has the rest.
+ *
+ * @param {string} name - see longerNames()
+ * @param {string} token
+ * @param {string} gap - what is between it and the text of the next token, into which the longer one has to go
+ * @param {string} next - this text
+ * @param {boolean} isInFront - whether the name is in front of it
+ * @returns {boolean}
+ */
+function isPartOfName(name, token, gap, next, isInFront) {
+	const names = longerNames(name, token);
+	if (names.length === 0) {
+		return false;
+	}
+	const text = foldName(isInFront ? name + gap + next : next + gap + name);
+	const { length } = foldName(name + gap);
+	return names.some((longer) => longer.length > length && (isInFront ? text.startsWith(longer) : text.endsWith(longer)));
+}
+
 // The names are looked for at every place of a text. None of the texts that can have one is longer (see
 // MAX_VALIDATION_INPUT_LENGTH in validate/dynamic.js).
 const MAX_TEXT_LENGTH = 256;
@@ -821,6 +868,7 @@ module.exports = {
 	prepareNames,
 	irregularNamesIn,
 	isNameOfForm,
+	isPartOfName,
 	configuredLanguage,
 	getWeekdayIndex,
 	getMonthNumber,

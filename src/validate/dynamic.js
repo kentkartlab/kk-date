@@ -4,9 +4,9 @@ const { asString } = require('../core/digits');
 const { MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
-const { composed, foldName, irregularNamesIn, isNameOfForm, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
+const { composed, foldName, irregularNamesIn, isNameOfForm, isPartOfName, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
-const { isAmbiguous, matchParts, ZONE_NAME_SRC } = require('./ambiguous');
+const { sharingOf, matchParts, hasDivision, ZONE_NAME_SRC } = require('./ambiguous');
 const { tokensOf } = require('../format/compile');
 const { global_config } = require('../../constants');
 
@@ -26,6 +26,7 @@ const ORDINAL_SUFFIX_SRC = `(?:${ORDINAL_SUFFIX_ALTS})?`;
 const NAME_TOKEN_SRC = '([\\p{L}\\p{M}.]+)';
 const DAY_OF_YEAR_SRC = '([1-9]\\d?|[12]\\d{2}|3[0-5]\\d|36[0-6])';
 const OFFSET_SRC = '([+-]\\d{2}(?::?\\d{2})?|Z)';
+const SHORT_ZONE_SRC = '([\\p{L}\\p{M}+\\-:\\d]+?)';
 // (at most 14 hours, with minutes up to 59)
 const STRICT_OFFSET_SRC = '([+-](?:(?:0\\d|1[0-3])(?::?[0-5]\\d)?|14(?::?00)?)|Z)';
 
@@ -83,15 +84,18 @@ const validatorTokenMap = {
 	a: { src: '([AaPp]\\.?[Mm]?\\.?)', kind: '' },
 	X: { src: '([+-]?\\d{1,13}(?:\\.\\d{1,3})?)', kind: 'unixSeconds' },
 	x: { src: '([+-]?\\d{1,16})', kind: 'unixMs' },
-	zzz: { src: ZONE_NAME_SRC, kind: '' },
-	zz: { src: '([\\p{L}\\p{M}+\\-:\\d]+?)', kind: '' },
-	z: { src: '([\\p{L}\\p{M}+\\-:\\d]+?)', kind: '' },
+	// (no name of a timezone begins with a digit: "2024-2-30UTC" is not the 3rd in "0UTC")
+	zzz: { src: ZONE_NAME_SRC, strict: `(?!\\p{Nd})${ZONE_NAME_SRC}`, kind: '' },
+	zz: { src: SHORT_ZONE_SRC, strict: `(?!\\d)${SHORT_ZONE_SRC}`, kind: '' },
+	z: { src: SHORT_ZONE_SRC, strict: `(?!\\d)${SHORT_ZONE_SRC}`, kind: '' },
 	// moment takes every notation for both tokens
 	ZZ: { src: OFFSET_SRC, strict: STRICT_OFFSET_SRC, kind: '' },
 	Z: { src: OFFSET_SRC, strict: STRICT_OFFSET_SRC, kind: '' },
 };
 
 const NAME_TOKENS = Object.keys(validatorTokenMap).filter((token) => validatorTokenMap[token].src === NAME_TOKEN_SRC);
+const ZONE_NAME_TOKENS = ['zzz', 'zz', 'z'];
+const NO_GAP_OR_DIGIT = /^(?:$|\d)/;
 
 function escapeForRegex(text) {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -162,6 +166,8 @@ const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join(
  * @property {number} g - the group
  * @property {string} kind - the field
  * @property {string} token
+ * @property {string|null} inFront - for the name of a month or a weekday behind that of a timezone: the text between them
+ * @property {string|null} behind - for one in front of it
  */
 
 /**
@@ -174,7 +180,8 @@ const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join(
  * @param {string} template
  * @param {string} [nameSrc=NAME_TOKEN_SRC] - pattern of the name tokens
  * @param {boolean} [isStrict=false]
- * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, slots: Slot[], names: boolean, length: number}} length: of the patterns
+ * @returns {{regex: {exec: (text: string) => Array<string|undefined>|null}, parts: string[], slots: Slot[], canShare: boolean, names: boolean,
+ * length: number}} parts: see matchParts(); canShare: whether a text can have several divisions; length: of the patterns
  */
 function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) {
 	if (typeof template !== 'string') {
@@ -188,8 +195,12 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 	let literals = 0;
 	let lastIndex = 0;
 	let minNameSrc = null; // (made once: it has the names of all languages)
+	let previous = '';
+	let gap = ''; // (the text between two tokens)
+	let isNumberBehindName = false; // (names can end in a digit: "Tháng 11" and "Tháng 1", "T2")
 	const addLiteral = (text) => {
 		src += escapeForRegex(text);
+		gap += text;
 		literals += text.length;
 	};
 	for (const match of tokensOf(template)) {
@@ -202,17 +213,28 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 		}
 		// S-runs other than SSS (S, SS, SSSS..SSSSSSSSS) are the only tokens missing from the map.
 		const spec = validatorTokenMap[token] || { src: `(\\d{${token.length}})`, kind: 'ms' };
-		if (spec.kind !== '') {
-			slots.push({ g: parts.length + 1, kind: spec.kind, token });
+		isNumberBehindName = isNumberBehindName || (NAME_TOKENS.includes(previous) && NO_GAP_OR_DIGIT.test(gap));
+		const isBehindName = NAME_TOKENS.includes(previous) && ZONE_NAME_TOKENS.includes(token);
+		if (isBehindName) {
+			slots[slots.length - 1].behind = gap;
 		}
+		// (with the strict pattern of a timezone, a name directly in front of it would give letters back: "Lw2UTC", Tuesday in Luganda, is
+		// not "L", Saturday in Estonian. See isCutOff())
+		const hasStrictPattern = isStrict && spec.strict !== undefined && !(isBehindName && gap === '');
+		if (spec.kind !== '') {
+			const inFront = NAME_TOKENS.includes(token) && ZONE_NAME_TOKENS.includes(previous) ? gap : null;
+			slots.push({ g: parts.length + 1, kind: spec.kind, token, inFront, behind: null });
+		}
+		previous = token;
+		gap = '';
 		if (parts.length === MAX_VALIDATION_INPUT_LENGTH) {
-			return { regex: NEVER_REGEX, slots, names: false, length: 0 }; // (every token takes at least one character)
+			return NEVER_VALID; // (every token takes at least one character)
 		}
 		if (token === 'dd') {
 			minNameSrc = minNameSrc ?? minNameSource(nameSrc);
 			src += minNameSrc;
 		} else {
-			const pattern = isStrict && spec.strict !== undefined ? spec.strict : spec.src;
+			const pattern = hasStrictPattern ? spec.strict : spec.src;
 			src += pattern === NAME_TOKEN_SRC ? nameSrc : pattern;
 		}
 		parts.push(src);
@@ -224,15 +246,17 @@ function compileValidator(template, nameSrc = NAME_TOKEN_SRC, isStrict = false) 
 		throw new Error('Invalid template !');
 	}
 	if (parts.length + literals > MAX_VALIDATION_INPUT_LENGTH) {
-		return { regex: NEVER_REGEX, slots, names: false, length: 0 };
+		return NEVER_VALID;
 	}
 	if ((tokens.has('h') || tokens.has('hh')) && !tokens.has('A') && !tokens.has('a')) {
 		src += '(?: [AP]M)?'; // format() adds it
 	}
 	parts.push(src);
-	const regex = isAmbiguous(template) ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
+	const { canShare, isAmbiguous } = sharingOf(template);
+	const regex = isAmbiguous ? { exec: (text) => matchParts(parts, text) } : new RegExp(`^${parts.join('')}$`, 'u');
 	const length = parts.reduce((sum, part) => sum + part.length, 0);
-	return { regex, slots, names: NAME_TOKENS.some((token) => tokens.has(token)), length };
+	const names = NAME_TOKENS.some((token) => tokens.has(token));
+	return { regex, parts, slots, canShare: canShare || isNumberBehindName || nameSrc !== NAME_TOKEN_SRC, names, length };
 }
 
 const compiledValidators = new Map();
@@ -250,7 +274,7 @@ const MAX_KEPT_TEMPLATE_LENGTH = 128;
 // Those with the names of a text have all of them in each token: up to a megabyte. (Of a usual template and a date they have 1,000 characters)
 const MAX_KEPT_PATTERN_LENGTH = 10000;
 // for a template that is longer
-const NEVER_REGEX = /(?!)/;
+const NEVER_VALID = { regex: /(?!)/, parts: [], slots: [], canShare: false, names: false, length: 0 };
 
 /**
  * @param {string} template
@@ -273,14 +297,14 @@ function validatorOf(template, isStrict) {
 }
 
 /**
- * Reads a text whose names have more than one word, see knownNameSources().
+ * answerOf() with the names of more than one word, see knownNameSources().
  *
  * @param {string} template
  * @param {string} text
  * @param {boolean} isStrict
- * @returns {Object|null} see fieldsIn()
+ * @returns {boolean|null} see answerOf()
  */
-function fieldsWithKnownNames(template, text, isStrict) {
+function answerWithKnownNames(template, text, isStrict) {
 	for (const names of knownNameSources(text)) {
 		const key = `${names}\u0001${isStrict}\u0001${template}`;
 		let extended = compiledNameValidators.get(key);
@@ -290,9 +314,9 @@ function fieldsWithKnownNames(template, text, isStrict) {
 				boundedSet(compiledNameValidators, key, extended);
 			}
 		}
-		const fields = fieldsIn(extended, text, isStrict);
-		if (fields !== null) {
-			return fields;
+		const answer = answerOf(extended, text, isStrict);
+		if (answer !== null) {
+			return answer;
 		}
 	}
 	return null;
@@ -302,11 +326,24 @@ function fieldsWithKnownNames(template, text, isStrict) {
  * @param {Object} validator - see compileValidator()
  * @param {string} text
  * @param {boolean} isStrict
- * @returns {Object|null} the fields in strict mode, else only the groups; null when the text is not one of the template
+ * @returns {boolean|null} null when the text is not right with the names of this validator, but could be with others
  */
-function fieldsIn({ regex, slots }, text, isStrict) {
-	const match = regex.exec(text);
-	return match === null || !isStrict ? match : fieldsOfMatch(slots, match);
+function answerOf(validator, text, isStrict) {
+	const match = validator.regex.exec(text);
+	if (match === null) {
+		return null;
+	}
+	if (!isStrict) {
+		return true;
+	}
+	const fields = fieldsOfMatch(validator.slots, match);
+	if (fields !== null && isInCalendar(fields)) {
+		return true;
+	}
+	if (validator.canShare) {
+		return isDateInDivisions(validator, text) || null;
+	}
+	return fields === null ? null : false;
 }
 
 const noFields = () => ({
@@ -351,7 +388,7 @@ function fieldsOfMatch(slots, match) {
 		const { kind, g, token } = slots[i];
 		const raw = match[g];
 		if (kind === 'monthName' || kind === 'weekdayName') {
-			if (!isNameOfForm(raw, token)) {
+			if (!isNameOfForm(raw, token) || isCutOff(slots[i], raw, match[g - 1], match[g + 1])) {
 				return null;
 			}
 			if (kind === 'monthName') {
@@ -446,6 +483,25 @@ function fieldsOfMatch(slots, match) {
 		}
 	}
 	return isHourOfDay(fields) && (fields.hour !== 24 || (fields.minute <= 0 && fields.second <= 0 && fields.ms <= 0)) ? fields : null;
+}
+
+const STARTS_WITH_DIGIT = /^\p{Nd}/u;
+
+/**
+ * Whether the text of a timezone next to a name has the rest of it: the pattern of zzz takes every text, also "ertəsi Türkiya standart vaxtı" behind
+ * "bazar", and "2UTC" behind "Lw".
+ *
+ * @param {Slot} slot - of the name
+ * @param {string} name
+ * @param {string} before - what the token in front of it has
+ * @param {string} after - what the one behind it has
+ * @returns {boolean}
+ */
+function isCutOff({ token, inFront, behind }, name, before, after) {
+	return (
+		(inFront !== null && isPartOfName(name, token, inFront, before, false)) ||
+		(behind !== null && (STARTS_WITH_DIGIT.test(after) || isPartOfName(name, token, behind, after, true)))
+	);
 }
 
 // 24 is only the end of a day
@@ -544,6 +600,37 @@ function canBeNewYear({ quarter, day, doy }, month) {
 	return quarter <= 1 && month <= 1 && day <= 3 && doy <= 3 && Math.max(quarter, month, day, doy) !== -1;
 }
 
+const STARTS_WITH_LETTER = /^[\p{L}\p{M}]/u;
+// To look at a name takes as long as this many numbers
+const NAME_WORK = 40;
+
+/**
+ * Whether a text names a date that exists in any of its divisions among the tokens: "20240112401" with YYYYMMDHmm is 12 January, 4:01, as there is
+ * no 24:01 on the 1st. (The pattern of a template only gives the first one.) A name has to be a word of its own in them: with 170 languages, some
+ * name is in nearly every word.
+ *
+ * @param {Object} validator - see compileValidator()
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isDateInDivisions(validator, text) {
+	const { parts, slots } = validator;
+	const names = slots.filter(({ token }) => NAME_TOKENS.includes(token)).map(({ g }) => g - 1);
+	const isPossible = (part, group, end) => {
+		if (!names.includes(part)) {
+			return true;
+		}
+		// (not with a pattern for the end: that of V8 14 does not find a letter of two units there)
+		const inFront = [...text.slice(0, end - group.length).slice(-2)].pop() ?? '';
+		return !STARTS_WITH_LETTER.test(inFront) && !STARTS_WITH_LETTER.test(text.slice(end));
+	};
+	validator.patterns = validator.patterns ?? parts.map((part) => new RegExp(`^(?:${part})$`, 'u'));
+	return hasDivision(validator.patterns, text, slots.length + NAME_WORK * names.length, isPossible, (match) => {
+		const fields = fieldsOfMatch(slots, match);
+		return fields !== null && isInCalendar(fields);
+	});
+}
+
 /**
  * Validates an input against an arbitrary display-token template (compiled and
  * memoized on first use). Default mode is shape-only, mirroring the predefined
@@ -551,7 +638,8 @@ function canBeNewYear({ quarter, day, doy }, month) {
  * moment-strict semantics: wall-clock hours (24 only as exactly 24:00[:00]),
  * 4-digit years 1700-2199 (YY: 1969-2068), real-calendar day checks when year+month+day
  * are present, weekdays that match them and one another, no zero-padded values on single-letter tokens (D M H h m s), a
- * required ordinal suffix on Do, and week numbers that exist in their week-year.
+ * required ordinal suffix on Do, and week numbers that exist in their week-year. A text that can be divided in
+ * several ways is right when one of them is.
  *
  * @param {string} template
  * @param {*} input
@@ -564,12 +652,12 @@ function validateDynamicTemplate(template, input, isStrict) {
 	if (text.length > MAX_VALIDATION_INPUT_LENGTH) {
 		return false;
 	}
-	const fields = fieldsIn(compiled, text, isStrict) ?? (compiled.names ? fieldsWithKnownNames(template, text, isStrict) : null);
-	if (fields === null) {
+	const answer = answerOf(compiled, text, isStrict) ?? (compiled.names ? answerWithKnownNames(template, text, isStrict) : null);
+	if (answer === null) {
 		const other = composed(text);
 		return other !== text && validateDynamicTemplate(template, other, isStrict);
 	}
-	return !isStrict || isInCalendar(fields);
+	return answer;
 }
 
 /**
