@@ -2,6 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const kk_date = require('../index');
 const { compiled_templates, format_types } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
+const { growthOf } = require('./helpers/growth');
 const { runInZone } = require('./helpers/run-in-zone');
 
 // Texts and templates of somebody who wants to keep a server busy or to fill its memory. What they cost is counted (calls of
@@ -43,8 +44,8 @@ describe('texts that are longer than any date', () => {
 });
 
 // A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
-// where 20 milliseconds are usual. What takes longer than any of them does today is compared with a quarter of its length: that takes a quarter
-// of the time, or a sixteenth if it grows with the square. So a fast computer hides nothing. And no text may take longer than a second.
+// where 20 milliseconds are usual. What takes longer than any of them does today is compared with four texts of a quarter of its length: they
+// take as long, or a quarter of the time if it grows with the square (test/helpers/growth.js). So a fast computer hides nothing. And no text may take longer than a second.
 describe('the time grows with the length of a text, not with its square', () => {
 	const LENGTH = 60000;
 	const USUAL_MS = 200;
@@ -81,23 +82,16 @@ describe('the time grows with the length of a text, not with its square', () => 
 	/**
 	 * @param {(length: number) => () => *} runFor - what is measured, for a text of about this length
 	 * @param {number} length
-	 * @returns {number[]|null} the time of the whole length and of a quarter of it, when the first one is too long; else null
+	 * @returns {{ growth: number, whole: number }|null} what growthOf() has measured, when that is too much; else null
 	 */
 	const tooSlow = (runFor, length) => {
-		let whole = cpuTime(runFor(length));
-		if (whole <= USUAL_MS) {
+		if (cpuTime(runFor(length)) <= USUAL_MS) {
 			return null;
 		}
-		// (The best of up to eight, as the time of the processor has that of the garbage collector in it, and a computer can have slow and fast
-		// processors. Each time with another text: the last answers are kept)
-		let quarter = cpuTime(runFor(length / 4));
-		// (Windows counts in steps of 16 ms: what is short again when it is measured once more has nothing to be compared with)
-		const isTooLong = () => whole > LIMIT_MS || (whole > USUAL_MS && whole > 8 * quarter);
-		for (let i = 1; i < 8 && isTooLong() && whole < 100 * USUAL_MS; i++) {
-			whole = Math.min(whole, cpuTime(runFor(length - 100 * i)));
-			quarter = Math.min(quarter, cpuTime(runFor((length - 100 * i) / 4)));
-		}
-		return isTooLong() ? [whole, quarter].map(Math.round) : null;
+		// (another text than the one above; what takes minutes is measured once)
+		const measured = growthOf((n) => cpuTime(runFor(n)), length - 100, { step: 12, isEnough: (ms) => ms >= 100 * USUAL_MS });
+		// (Windows counts in steps of 16 ms: what is short when it is measured again has nothing to be compared with)
+		return measured.whole > LIMIT_MS || (measured.whole > USUAL_MS && measured.growth > 2) ? measured : null;
 	};
 	const cpuTime = (run) => {
 		const start = process.cpuUsage();
@@ -124,7 +118,7 @@ describe('the time grows with the length of a text, not with its square', () => 
 				// (three are enough to know, as each of them can take minutes)
 				const times = slow.length < 3 ? tooSlow(runFor, LENGTH) : null;
 				if (times !== null) {
-					slow.push([part, ...times]);
+					slow.push([part, times]);
 				}
 			}
 		}

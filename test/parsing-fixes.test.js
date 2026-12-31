@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { MAX_TEXT_LENGTH } = require('../src/core/numbers');
+const { growthOf } = require('./helpers/growth');
 const { runInZone } = require('./helpers/run-in-zone');
 const { format_types } = require('../constants');
 
@@ -678,9 +679,9 @@ describe('text dates in other languages', () => {
 	});
 
 	test('rejecting long text takes linear time', () => {
-		// As long as a text can be that is read at all (MAX_TEXT_LENGTH), and a quarter of it: that takes a quarter of the time, or a
-		// sixteenth if it grows with the square of the length. So the answer does not depend on how fast the machine is. (The time of the
-		// processor, the best of three, each with a text of its own: the last answer is kept.)
+		// As long as a text can be that is read at all (MAX_TEXT_LENGTH), and four texts of a quarter of it: they take as long, or a quarter
+		// of the time if it grows with the square of the length (test/helpers/growth.js). So the answer does not depend on how fast the
+		// machine is. (The time of the processor, each with a text of its own: the last answer is kept.)
 		const inputsOf = (n) => [
 			' '.repeat(n),
 			`a${' '.repeat(n)}x9`,
@@ -705,46 +706,35 @@ describe('text dates in other languages', () => {
 			// (a word is no month because it starts like one)
 			`mar${'x'.repeat(n)} 5 2024`,
 		];
-		const best = new Map();
-		const measure = (n, isMeant) => {
-			for (const [part, inputs] of [inputsOf(n / 4), inputsOf(n)].entries()) {
-				for (const [index, input] of inputs.entries()) {
-					for (const strict of [false, true]) {
-						const name = `${index} ${input.slice(0, 20)}, strict ${strict}`;
-						if (!isMeant(name)) {
-							continue;
-						}
-						expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
-						const start = process.cpuUsage();
-						let result = 'read';
-						try {
-							new kk_date(input, { strict });
-						} catch (error) {
-							result = error.message;
-						}
-						// (a long remark is skipped)
-						expect(result).toBe(input.includes('January 2024 10:30') ? 'read' : 'Invalid Date');
-						const ms = process.cpuUsage(start).user / 1000;
-						const times = best.get(name) ?? [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-						times[part] = Math.min(times[part], ms);
-						best.set(name, times);
-					}
+		const timeOf = (index, strict, n) => {
+			const input = inputsOf(n)[index];
+			expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
+			const start = process.cpuUsage();
+			let result = 'read';
+			try {
+				new kk_date(input, { strict });
+			} catch (error) {
+				result = error.message;
+			}
+			// (a long remark is skipped)
+			expect(result).toBe(input.includes('January 2024 10:30') ? 'read' : 'Invalid Date');
+			return process.cpuUsage(start).user / 1000;
+		};
+		const tooSlow = [];
+		for (const [index, input] of inputsOf(60).entries()) {
+			for (const strict of [false, true]) {
+				// (the best of three. What takes less than 50 ms does no harm, and is too short to compare; a second is too long for any machine)
+				const best = Math.min(...[99960, 99900, 99840].map((n) => timeOf(index, strict, n)));
+				if (best <= 50) {
+					continue;
+				}
+				const { growth, whole } = growthOf((n) => timeOf(index, strict, n), 99780, { step: 12, isEnough: (ms) => ms > 10000 });
+				if (whole > 1000 || growth > 2) {
+					tooSlow.push([input.slice(0, 20), { strict, growth, whole }]);
 				}
 			}
-		};
-		for (const n of [99960, 99900, 99840]) {
-			measure(n, () => true);
 		}
-		expect(best.size).toBe(2 * inputsOf(12).length);
-		// (what takes less than 50 ms does no harm, and is too short to compare; a second is too long for any machine)
-		const tooSlow = () => [...best].filter(([, [quarter, whole]]) => whole > 1000 || (whole > 50 && whole > 8 * quarter));
-		// The time of the processor has that of the compiler and the garbage collector in it, which on a busy machine can spoil all three.
-		// So what looks slow is measured up to ten times more: time that grows with the square of the length is in every measurement.
-		for (let n = 99780; n > 99180 && tooSlow().length > 0; n -= 60) {
-			const names = new Set(tooSlow().map(([name]) => name));
-			measure(n, (name) => names.has(name));
-		}
-		expect(tooSlow()).toEqual([]);
+		expect(tooSlow).toEqual([]);
 	});
 });
 
