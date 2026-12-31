@@ -283,7 +283,8 @@ text, check this list.**
   `is_strict`, `'359'` (`Hm`) always.
 - **Strict `isValid()` takes numbers without separators when one of all ways to divide them is a date that exists**: `'20240112401'` for
   `YYYYMMDHmm` is 12 January, 4:01, as there is no 24:01 on the 1st. What `format('YYYYMMDHmm')` prints was refused for a quarter of all minutes of
-  a year.
+  a year. The name of a month or a weekday may have a text of the template directly next to it, also a letter: `'2024111 Cumadır'` for
+  `YYYYMD dddd[dır]`, `'2024年111日金曜日'` for `YYYY年MD日dddd`.
 - Strict `isValid()` takes the name of a timezone next to that of a month or a weekday in every language: what `format('dddd zzz')` prints was
   refused in 140 languages, `h:mm zzz dddd` also in English. And `zzz` takes no part of the other name: `'bazar ertəsi Türkiya standart vaxtı'` was a
   Sunday (`bazar`), but this is Monday in Azeri. Some rare languages have such names, too.

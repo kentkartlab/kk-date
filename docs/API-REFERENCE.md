@@ -740,7 +740,10 @@ part of a name next to it: `'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunda
 
 `e`, `w` and `gg` count from the global [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start); that of an instance is not known here. `GG` and
 `gg` mean the year next to that of the date; without a date they are 1969 to 2068, like `YY`. Two names next to one another, also that
-of a timezone, need something between them: `'FridayAugust'` is not valid for `ddddMMMM`.
+of a timezone, need something between them: `'FridayAugust'` is not valid for `ddddMMMM`. A text in brackets is enough, also when it is
+a letter: `'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]` (Friday, 1 November, in Turkish). Put something between a name and `A`, `a`, `Z` or
+`ZZ`, too: with numbers that can be divided in several ways, `'2024111 FridayPM'` is not valid for `YYYYMD ddddA`, `'2024111 Friday PM'` is for
+`YYYYMD dddd A`.
 
 ```javascript
 kk_date.isValid('2024-08-23', 'YYYY-MM-DD');                // true
