@@ -144,7 +144,8 @@ to run them.
 | Luxon | ~680 bytes | 58 KB |
 <!-- /BENCH:readme-memory -->
 
-The size is that of all files Node.js loads, compressed. kk-date is published without comments, but in its own files and with its own names.
+The size is that of all files Node.js loads, compressed. kk-date is published without comments, but in its own files and with its own names. In an application for
+browsers, minified and in one piece, it has 93 KB compressed (Day.js with these plugins 6 KB, Luxon 22 KB, Moment.js with its timezones 57 KB).
 
 ## React Native
 
