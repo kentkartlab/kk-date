@@ -36,7 +36,27 @@ function boundedSet(map, key, value, limit = INTL_CACHE_LIMIT) {
 }
 
 /**
- * The same for values that are better not made when they do not stay.
+ * A function whose answers are kept in a map.
+ *
+ * @template K, V
+ * @param {Map<K, V>} map
+ * @param {(key: K) => V} calculate - never undefined
+ * @param {number} [limit]
+ * @returns {(key: K) => V}
+ */
+function remembered(map, calculate, limit) {
+	return (key) => {
+		let value = map.get(key);
+		if (value === undefined) {
+			value = calculate(key);
+			boundedSet(map, key, value, limit);
+		}
+		return value;
+	};
+}
+
+/**
+ * boundedSet() for values that are better not made when they do not stay.
  *
  * @param {Map} map
  * @param {number} limit
@@ -53,4 +73,4 @@ function makeRoom(map, limit) {
 	return true;
 }
 
-module.exports = { boundedSet, makeRoom, TIMEZONE_CACHE_LIMIT };
+module.exports = { boundedSet, remembered, makeRoom, TIMEZONE_CACHE_LIMIT };

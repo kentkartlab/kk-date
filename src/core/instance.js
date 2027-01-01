@@ -76,15 +76,13 @@ function findSettings(timezone, locale, weekStartDay) {
 }
 
 /**
- *
- * @param {KkDate.date|Date} date
- * @returns
+ * @param {Date|undefined} date - of an instance
+ * @throws {Error} 'Invalid Date' when it is none, or an invalid one
  */
-function isInvalid(date) {
+function checkDate(date) {
 	if (!date || Number.isNaN(date.getTime())) {
 		throw new Error('Invalid Date');
 	}
-	return true;
 }
 
 /**
@@ -190,7 +188,7 @@ module.exports = {
 	EMPTY_TEMP_CONFIG,
 	MAX_SETTINGS,
 	settingsOf,
-	isInvalid,
+	checkDate,
 	timeOfDate,
 	moveTo,
 	effectiveTimezone,

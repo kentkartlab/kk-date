@@ -11,8 +11,8 @@ declare class KkDate {
 	date: Date;
 
 	/**
-	 * Detected format of the input: a predefined template name (e.g. 'YYYY-MM-DD', or the forced
-	 * template), 'ISO8601' / 'RFC2822' for strings carrying their own UTC offset or zone (absolute
+	 * Detected format of the input: the template that was given, or the predefined one it has (e.g.
+	 * 'YYYY-MM-DD'), 'ISO8601' / 'RFC2822' for strings carrying their own UTC offset or zone (absolute
 	 * instants, never reinterpreted in the global timezone), 'Xx' for numeric timestamps, 'now' for
 	 * Date objects, Temporal.Instant, Temporal.ZonedDateTime, dates of other libraries and the no-argument constructor, 'kkDate'
 	 * for new kk_date(instance), or null for other texts and the other types of Temporal.
@@ -35,12 +35,13 @@ declare class KkDate {
 	 * seconds, longer ones milliseconds; fractional values follow the same rule on their integer part. Numeric
 	 * texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024'); a text that names no
 	 * full date ('5', 'Foo 2024') is invalid.
-	 * @param format - Optional predefined template the input must match; its fields then define the date. Missing
-	 * ones are those of moment: the current year and month (January when the day is missing, too), the first of the
-	 * month, midnight; a time alone is today, a weekday alone that day of the current week. Ignored for a
-	 * Date, a KkDate, an object of Temporal and a date of another library, which have no text.
+	 * @param format - Optional template the input must match, any combination of tokens ('DD/MM/YYYY HH:mm',
+	 * 'D MMMM YYYY h:mm A', 'GGGG-[W]WW-E'); its fields then define the date. Missing ones are those of moment: the
+	 * current year and month (January when the day is missing, too), the first of the month, midnight; a time alone is
+	 * today, a weekday alone that day of the current week. Fields that contradict each other are no date. Ignored
+	 * for a Date, a KkDate, an object of Temporal and a date of another library, which have no text.
 	 * @param options - How a text is read; true is short for { strict: true }
-	 * @throws Error if date is invalid, the template is unsupported, the input does not match it or an option is wrong
+	 * @throws Error if date is invalid, the template names no date, the input does not match it or an option is wrong
 	 */
 	constructor(
 		date: KkDate.DateInput,
@@ -418,8 +419,8 @@ declare namespace KkDate {
 	interface ParseOptions {
 		/**
 		 * A text that does not name an existing date throws: 30 February and the times after 24:00 are not
-		 * rolled over, a weekday has to be that of the date, and a format is matched like
-		 * isValid(text, format, true) does. Default: false.
+		 * rolled over, a weekday has to be that of the date, an offset in parentheses the one of the text,
+		 * and a format is matched like isValid(text, format, true) does. Default: false.
 		 */
 		strict?: boolean | undefined;
 		/**
@@ -450,7 +451,7 @@ declare namespace KkDate {
 	type PeriodUnit = TimeUnit | 'weeks';
 
 	/**
-	 * The formats the constructor takes
+	 * The predefined formats, which an editor suggests. The constructor takes every other combination of tokens as well
 	 */
 	type ParseFormatType =
 		| 'dddd'
@@ -514,73 +515,7 @@ declare namespace KkDate {
 	 * Supported format types
 	 */
 	type FormatType =
-		// Year formats
-		| 'YYYY'
-		| 'YYYY-MM'
-		| 'YYYY-MM-DD'
-		| 'YYYY-DD-MM'
-		| 'YYYY-MM-DD HH'
-		| 'YYYY-MM-DD HH:mm'
-		| 'YYYY-MM-DD HH:mm:ss'
-		| 'YYYY-MM-DDTHH:mm:ss'
-		| 'YYYYMMDD'
-		| 'YYYYMMDDHHmmss'
-		// Year with dot separator
-		| 'YYYY.MM.DD'
-		| 'YYYY.MM.DD HH'
-		| 'YYYY.MM.DD HH:mm'
-		| 'YYYY.MM.DD HH:mm:ss'
-		// Day first with dot separator
-		| 'DD.MM.YYYY'
-		| 'DD.MM.YYYY HH:mm'
-		| 'DD.MM.YYYY HH:mm:ss'
-		// Day first with dash separator
-		| 'DD-MM-YYYY'
-		| 'DD-MM-YYYY HH'
-		| 'DD-MM-YYYY HH:mm'
-		| 'DD-MM-YYYY HH:mm:ss'
-		// Slash formats
-		| 'DD/MM/YYYY'
-		| 'MM/DD/YYYY'
-		// Month/Day only
-		| 'MM'
-		| 'DD'
-		// Time formats
-		| 'HH'
-		| 'mm'
-		| 'ss'
-		| 'mm:ss'
-		| 'HH:mm'
-		| 'HH:mm:ss'
-		| 'HH:mm:ss.SSS'
-		| 'hh:mm'
-		| 'hh:mm:ss'
-		| 'hh:mm:ss.SSS'
-		// Named month/day formats
-		| 'dddd'
-		| 'ddd'
-		| 'MMMM'
-		| 'MMM'
-		| 'MMMM YYYY'
-		| 'MMM YYYY'
-		// Full date with named month
-		| 'DD MMMM'
-		| 'DD MMM'
-		| 'DD MMMM YYYY'
-		| 'DD MMM YYYY'
-		| 'DD MMM YYYY HH:mm'
-		| 'D MMMM YYYY'
-		| 'Do MMMM YYYY'
-		| 'Do MMM YYYY'
-		// With weekday
-		| 'DD MMMM dddd'
-		| 'DD MMMM YYYY dddd'
-		| 'DD MMMM dddd YYYY'
-		| 'DD MMMM dddd, YYYY'
-		| 'dddd, DD MMMM YYYY'
-		// Year first with named month
-		| 'YYYY MMM DD'
-		| 'YYYY MMMM DD'
+		| ParseFormatType
 		// Timestamp formats
 		| 'X'
 		| 'x'
@@ -841,7 +776,7 @@ declare namespace KkDate {
 	 * names, or of the same number twice, the last one counts), two-digit DD, no leading zero on
 	 * D/Do/M/H/h/m/s, the ordinal suffix on Do (the other ordinals can be without it), week numbers that exist
 	 * in their week-year and UTC offsets within ±14:00. Other fields that contradict each other are taken, as in
-	 * moment ('14:30 2:30 AM'). Numbers without anything between them are valid when one way to divide them is
+	 * moment ('14:30 2:30 AM'); the constructor refuses them. Numbers without anything between them are valid when one way to divide them is
 	 * such a date. Defaults to false.
 	 */
 	function isValid(date_string: string | number | null | undefined, template: FormatType | (string & {}), is_strict?: boolean): boolean;

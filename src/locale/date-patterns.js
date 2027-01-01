@@ -7,7 +7,7 @@ const { weekdayOf } = require('../calendar/fields');
 const { composed, foldName, languageTable, withFirstLetters } = require('./names');
 const { nameFormatter } = require('./printed-names');
 const { isSupported } = require('./resolve');
-const { boundedSet } = require('../core/bounded-set');
+const { remembered } = require('../core/bounded-set');
 const { mapOfAnswers } = require('../core/intl');
 
 // The parts of a pattern; what is between them is text
@@ -159,17 +159,6 @@ const knownDates = mapOfAnswers();
 const knownTimes = mapOfAnswers();
 const knownPeriods = mapOfAnswers();
 
-function keep(map, calculate) {
-	return (locale) => {
-		let value = map.get(locale);
-		if (value === undefined) {
-			value = calculate(locale);
-			boundedSet(map, locale, value);
-		}
-		return value;
-	};
-}
-
 // What an application asks Intl for. (Never for a short month with a year alone: V8 ends the process for Scottish Gaelic)
 const LONG_DATE = { day: 'numeric', month: 'long', year: 'numeric' };
 const SHORT_DATE = { day: 'numeric', month: 'short', year: 'numeric' };
@@ -195,7 +184,7 @@ const DATES = [
  * @returns {{patterns: Array<Array<number|string>>, weekdays: Map<string, number>, words: Set<string>}} weekdays: as bits (Sunday =
  * 1 << 0); words: those between the parts. Nothing for an engine without formatToParts()
  */
-const datesOf = keep(knownDates, (locale) => {
+const datesOf = remembered(knownDates, (locale) => {
 	const patterns = new Map();
 	const add = (pattern) => patterns.set(pattern.join('\u0001'), pattern);
 	const weekdays = new Map();
@@ -238,7 +227,7 @@ const TAIWAN = 'zh-Hant';
  * @returns {{names: Map<string, Map<number, number>>, isInFront: boolean}} names: the hours by the name and their number, -1 for two
  * hours of the same name; isInFront: whether the name is in front of the time
  */
-const dayPeriods = keep(knownPeriods, (locale) => {
+const dayPeriods = remembered(knownPeriods, (locale) => {
 	const names = new Map();
 	let isInFront = false;
 	// (for a language it does not have, Intl answers in that of the system: "午後 12:30" was noon in England, and no time in Japan)
@@ -275,6 +264,15 @@ const dayPeriods = keep(knownPeriods, (locale) => {
 	return { names, isInFront };
 });
 
+/**
+ * @param {string} locale
+ * @returns {boolean} whether the month of a date in numbers comes first there
+ */
+const isMonthFirst = remembered(mapOfAnswers(), (locale) => {
+	const format = nameFormatter(locale, { day: 'numeric', month: 'numeric', year: 'numeric' });
+	return format.formatToParts(SAMPLE).find(({ type }) => type !== 'literal').type === 'month';
+});
+
 const MINUTES = { hour: 'numeric', minute: 'numeric' };
 const DATES_WITH_TIME = [
 	[{ dateStyle: 'full' }, { timeStyle: 'short' }],
@@ -289,7 +287,7 @@ const DATES_WITH_TIME = [
  * @param {string} locale
  * @returns {{patterns: Array<{isFront: boolean, items: Array<number|string>}>, words: Set<string>}}
  */
-const timePatterns = keep(knownTimes, (locale) => {
+const timePatterns = remembered(knownTimes, (locale) => {
 	const times = new Map();
 	const add = (isFront, items) => {
 		for (const either of [items, inOtherHours(items, dayPeriods(locale).isInFront)]) {
@@ -316,4 +314,4 @@ const timePatterns = keep(knownTimes, (locale) => {
 	return { patterns, words: new Set(patterns.flatMap(({ items }) => items.filter(isWord))) };
 });
 
-module.exports = { DAY, MONTH, YEAR, WEEKDAY, TIME, SHORT_TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods };
+module.exports = { DAY, MONTH, YEAR, WEEKDAY, TIME, SHORT_TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods, isMonthFirst };

@@ -35,9 +35,7 @@ function duration(time, type) {
 	let rest = (amount % cycle) * length;
 	let years = Math.floor(rest / timeInMilliseconds.years);
 	rest -= years * timeInMilliseconds.years;
-	if (amount >= cycle) {
-		years += Math.floor(amount / cycle) * ((cycle * length) / timeInMilliseconds.years);
-	}
+	years += Math.floor(amount / cycle) * ((cycle * length) / timeInMilliseconds.years);
 	const months = Math.floor(rest / timeInMilliseconds.months);
 	rest -= months * timeInMilliseconds.months;
 	const weeks = Math.floor(rest / timeInMilliseconds.weeks);

@@ -39,7 +39,7 @@ function wallClockToInstant(timezone, wallMs, preferOffset = Number.NaN) {
 	if (Number.isNaN(wallMs) || isUtcZone(timezone)) {
 		return wallMs;
 	}
-	if ((timezone || system.timezone) === system.dateTimezone && Math.abs(wallMs) < MAX_DATE_MS - DAY_MS) {
+	if (timezone === system.dateTimezone && Math.abs(wallMs) < MAX_DATE_MS - DAY_MS) {
 		// The engine's own local-time resolution has exactly these semantics (ECMA-262 resolves a
 		// skipped wall time with the offset before the transition, i.e. forward, and a repeated
 		// one to the earlier instant) and costs no offset lookups. (Not on the first and the last day of the

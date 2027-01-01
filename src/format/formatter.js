@@ -86,10 +86,10 @@ let lastCompiled;
 let lastSetting = 0;
 
 /**
- *
- * @param {Date} this.date
- * @param {string} template
- * @returns {string}
+ * @param {KkDate} orjThis
+ * @param {string|null} [template] - null: ISO 8601 with the offset
+ * @returns {string|number} a number for 'x' and 'X' alone
+ * @throws {Error} for an invalid date, and for a template without a token
  */
 function formatter(orjThis, template = null) {
 	const date = orjThis.date;
@@ -130,7 +130,7 @@ function formatter(orjThis, template = null) {
 /**
  * A year below 1000 with four digits and the sign in front, like moment ('0050', '-0090').
  *
- * @param {number|string} year
+ * @param {number} year
  * @returns {string}
  */
 function padYear(year) {
@@ -152,7 +152,7 @@ function isoYear(year) {
  * The last two digits of a year, with the sign of a negative year in front, like moment
  * (2024 -> '24', 5 -> '05', -90 -> '-90').
  *
- * @param {number|string} year
+ * @param {number} year
  * @returns {string}
  */
 function twoDigitYear(year) {

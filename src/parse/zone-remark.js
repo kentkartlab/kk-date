@@ -6,12 +6,13 @@
 // one in it, is skipped like every other: "Hora de Embarque", "+10 MIN", "SGT Miller", "local time, not UTC", "End of summer time".
 
 const { presentMs } = require('../core/now');
-const { DAY_MS, MINUTE_MS } = require('../core/numbers');
+const { MINUTE_MS, HALF_YEAR_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
 const { isOwnMinWeekday, isOwnWeekday, isValidDayName, languageOfParse } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
 const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
+const { periodNamed } = require('./word-order');
 const { givenDisambiguation, timezoneOfParse, followInParse, noteTimezoneUsed } = require('./capture');
 
 // The abbreviations of the IANA database since 1990 and some others (Intl, Java, German, Russian, Turkish), in minutes from UTC. Those of
@@ -94,12 +95,13 @@ const IN_FRONT = new Set(['CET', 'CEST', 'EET', 'EEST', 'MEZ', 'MESZ']);
 // (in small letters, "est" can be an estimate, and "ast" is a word)
 const SMALL_WORDS = new Set(['est', 'ast', 'ut']);
 
-// "UTC", "GMT+3", "+03:00", "Z", and in Persian "+3 گرینویچ"
-const OFFSET_REGEX = /^(UTC|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{1,2})(?::?(\d{2}))?)?(?: گرینویچ)?$/i;
-// ("+3h" alone can be a delay)
-const UTC_AND_HOURS_REGEX = /^((?:UTC|GMT) ?[+-] ?\d{1,2}(?::?\d{2})?) ?h(?:rs|ours)?$/i;
-// "Istanbul, UTC+3", "GMT+03:00 Istanbul"
-const OFFSET_AND_PLACE_REGEX = /^(?:[^\d+-]+, ?)?((?:UTC|GMT) ?[+-] ?\d{1,2}(?::?\d{2})?)(?:[ ,][^\d+-]+)?$/i;
+// "UTC", "GMT+3", "UT+3", "+03:00", "Z", and in Persian "+3 گرینویچ"
+const OFFSET_REGEX = /^(UTC|UT(?= ?[+-])|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{1,2})(?::?(\d{2}))?)?(?: گرینویچ)?$/i;
+// Also in hours that are no whole ones, "UTC+5.5": offsetOf() has no number for them, which is another offset than any. ("GMT-04:21:40" is left out: behind
+// the offset in minutes, Date#toString() has it for the time before the timezones)
+const NAMED_OFFSET_SRC = '(?:UTC?|GMT) ?[+-] ?\\d{1,2}(?::?\\d{2}|[.,:]\\d+)?';
+// "Istanbul, UTC+3", "GMT+03:00 Istanbul", "UTC+3h" ("+3h" alone can be a delay), "UTC+3 hours"
+const OFFSET_AND_PLACE_REGEX = new RegExp(`^(?:[^\\d+-]+, ?)?(${NAMED_OFFSET_SRC})(?:h(?:rs|ours)?|[ ,.][^\\d+-]+)?$`, 'i');
 // No timezone is further from UTC than 14 hours: "+30" is something else
 const MAX_OFFSET_MINUTES = 14 * 60;
 // What can be around it: "all times UTC", "in CET", "TZ: Europe/Berlin", "Timestamp UTC", "UTC time", "CET timezone", "hora CET"
@@ -160,7 +162,6 @@ const COMMENT_REGEX = /\(((?:[^()]|\([^()]*\))*)\)?/g;
 // "Time zone: London time"
 const ZONE_FRAME_REGEX = /^(?:tz|time ?zone)(?:: ?| ?= ?| )(?=\S)/i;
 
-const HALF_YEAR_MS = 182 * DAY_MS;
 const STYLES = ['long', 'longGeneric', 'shortGeneric'];
 
 /*
@@ -173,7 +174,7 @@ const areSame = (ids, here, instant) => ids.every((id) => offsetAt(id, instant) 
 // Whether a timezone has the same time as today. (Santarém has had that of Brasilia since 2008)
 const isAsToday = (here, instant) => offsetAt(here, instant) === offsetAt(here, presentMs());
 
-// The offset of "UTC+3", in minutes. NaN when there is no such time, "+00:60" and "+15:00": that is no timezone of any place. ("+30" and "+1500" can
+// The offset of "UTC+3", "+0300" or "Z", in minutes. NaN when there is no such time, "+00:60" and "+15:00": that is no timezone of any place. ("+30" and "+1500" can
 // be anything)
 function offsetOf(text) {
 	const [match, zone, sign, hours = 0, minutes = 0] = OFFSET_REGEX.exec(text) ?? [];
@@ -207,7 +208,7 @@ function offsetsOf(text, here) {
 
 // "CET", "CET/CEST", "Europe/Berlin", "Berlin, CET", "CET (Argel)"
 function isCodeHere(name, isInFront, here, instant) {
-	const text = FRAME_REGEX.exec(name)[1].replace(UTC_AND_HOURS_REGEX, '$1');
+	const text = FRAME_REGEX.exec(name)[1];
 	const withPlace = OFFSET_AND_PLACE_REGEX.exec(text);
 	if (withPlace !== null) {
 		return hasOffset(here, instant, [offsetOf(withPlace[1])]);
@@ -275,7 +276,7 @@ function isEnglishNameHere(name, here, instant) {
 	return isNameHere('en', `${place} standard time`, here, instant) ?? (SEASON_REGEX.test(name) ? false : null);
 }
 
-// What is in front of a date: "UTC: ", "[Europe/Berlin] ", "UTC Monday, ". (Names are rather what it is the time of)
+// What is in front of a date: "UTC: ", "[Europe/Berlin] ", "UTC Monday, ", "UTC PM 3:47 ". (Names are rather what it is the time of)
 function isFrontHere(front, here, instant) {
 	const name = plainName(front);
 	const answer = name === '' ? null : isCodeHere(name, true, here, instant);
@@ -283,13 +284,17 @@ function isFrontHere(front, here, instant) {
 	if (answer !== null || words.length === 1) {
 		return answer;
 	}
-	const without = (word, rest) => {
+	const isWithout = (others, rest) => {
 		const code = plainName(rest.join(' ')); // (none in "- Friday, ")
 		const found = code === '' ? null : isCodeHere(code, true, here, instant);
-		// (asked last: the names of the weekdays are those of all languages)
-		return found !== null && isValidDayName(word.replace(/[.,:]+$/, '')) ? found : null;
+		// (asked last: the names are those of all languages)
+		const isOther = (word) => isValidDayName(word.replace(/[.,:]+$/, '')) || periodNamed(word) !== undefined;
+		return found !== null && isOther(others.join(' ')) ? found : null;
 	};
-	return without(words[words.length - 1], words.slice(0, -1)) ?? without(words[0], words.slice(1));
+	return [-1, 1].reduce(
+		(found, at) => found ?? isWithout(words.slice(at), words.slice(0, at)) ?? isWithout(words.slice(0, at), words.slice(at)),
+		null,
+	);
 }
 
 function isCommentHere(comment, here, instant) {
@@ -369,6 +374,22 @@ function namesOtherTimezone(comments, front, wall, plain) {
 	return isOther(front, isFrontHere) || [...remarks].some((comment) => isOther(comment, isRemarkHere));
 }
 
+// An offset and nothing else. "(+1)" can be a day, "(+30)" and "(+1500)" anything, and "(UTC-05:00 New York)" is the name of a timezone in summer, too
+const WHOLE_OFFSET_REGEX = new RegExp(`^(?:${NAMED_OFFSET_SRC}|[+-]\\d\\d:\\d\\d|[+-](?:0\\d|1[0-4])(?:\\d\\d)?)$`, 'i');
+
+/**
+ * Whether one of the comments is another offset than that of the text, or none that exists: "10:30 +03:00 (GMT-04:00)", "10:30 +03:00 (GMT+15)".
+ *
+ * @param {string} comments - see splitComments()
+ * @param {number} offset - in seconds
+ * @returns {boolean}
+ */
+const namesOtherOffset = (comments, offset) =>
+	[...comments.matchAll(COMMENT_REGEX)].some(([, comment]) => {
+		const name = comment.length > MAX_NAME_LENGTH ? '' : plainName(comment);
+		return WHOLE_OFFSET_REGEX.test(name) && offsetOf(name) * 60 !== offset;
+	});
+
 /**
  * Whether a timezone with this abbreviation has this offset: "+0200 CEST", as Go prints both.
  *
@@ -381,4 +402,4 @@ const isAbbreviationOf = (abbreviation, offset) =>
 	OTHER_ABBREVIATIONS[abbreviation]?.includes(offset) === true ||
 	LOCAL_ABBREVIATIONS.some(([, local]) => local[abbreviation] === offset);
 
-module.exports = { namesOtherTimezone, isAbbreviationOf };
+module.exports = { offsetOf, namesOtherOffset, namesOtherTimezone, isAbbreviationOf };

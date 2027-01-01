@@ -9,7 +9,7 @@ const { invalidUnit, invalidAmount } = require('./core/errors');
 const {
 	EMPTY_TEMP_CONFIG,
 	settingsOf,
-	isInvalid,
+	checkDate,
 	timeOfDate,
 	moveTo,
 	effectiveTimezone,
@@ -25,25 +25,23 @@ const { toWallClock, wallClockToInstant, resolveWallClock, wallClockOf } = requi
 const { system, followSystemTimezone, onSystemTimezoneChange } = require('./timezone/system');
 const { getTimezoneInfo, convertToTimezone, getAvailableTimezones, isDST, getTimezoneAbbreviation } = require('./timezone/info');
 const { ELAPSED_UNIT_MS, startOfPeriod, endOfPeriod } = require('./math/periods');
-const { monthDiff, durationMonths } = require('./math/months');
+const { monthDiff, durationMonths, calendarDistance } = require('./math/months');
 const { addCalendarUnits, withUnit, calendarSteps } = require('./math/units');
 const { duration } = require('./math/duration');
 const { isValid } = require('./validate');
 const { invalidateFormatSignatures, formatter } = require('./format/formatter');
-const { setWallCapture, resetParseCapture } = require('./parse/capture');
+const { setWallCapture, resetParseCapture, isWrongLeapSecond } = require('./parse/capture');
 const { timestampToMs } = require('./parse/numeric');
 const { parseInput } = require('./parse/input');
 const { caching, caching_status, cachingFlush } = require('./parse/cache');
-const { ABSOLUTE_FORMATS, instantOfParse, parseWithTimezone } = require('./parse/global-timezone');
+const { ABSOLUTE_FORMATS, instantOfParse } = require('./parse/global-timezone');
 const { readObject } = require('./parse/object');
 const { isGlobalSetting, isInstanceSetting, isGiven, checkSettings, checkParseOptions, readParseOptions } = require('./parse/options');
 const { createImmutable } = require('./immutable');
 const { global_config, format_types, timeInMilliseconds } = require('../constants');
 
-// True only while the global timezone differs from the system timezone — the single case where
-// the constructor's parseWithTimezone() call can change the date. Kept in sync by config(),
-// setTimezone() and a change of the system timezone, so the constructor can skip that call entirely in the
-// default configuration.
+// True only while the global timezone differs from the system timezone: else the date a parse has built is right.
+// Kept in sync by config(), setTimezone() and a change of the system timezone.
 let timezoneShiftEnabled = false;
 
 /**
@@ -72,9 +70,8 @@ class KkDate {
 	 *  - an object of Temporal, a date of another library (see readObject in parse/object.js),
 	 *  - a numeric Unix timestamp (≤10 digits treated as seconds, >10 digits as milliseconds; a minus is no digit).
 	 *
-	 * @param {string} [date_format] - Optional format hint for parsing the date string; an instant (a Date, a KkDate, …)
-	 * has none and ignores it.
-	 * Supported formats include: `"YYYY-MM-DD"`, `"DD.MM.YYYY"`, `"YYYY-MM-DD HH:mm:ss"`, etc.
+	 * @param {string} [date_format] - The template the date string has to match, any combination of tokens: `"YYYY-MM-DD"`,
+	 * `"D MMMM YYYY h:mm A"`, etc. An instant (a Date, a KkDate, …) has no text and ignores it.
 	 * @param {boolean|{timezone?: string, strict?: boolean, disambiguation?: 'compatible'|'earlier'|'later'|'reject'}} [options] -
 	 * How a text is read (also as the second argument); the defaults are those of config().
 	 * timezone: the text is read in it instead of the global one, and the instance is displayed in it.
@@ -93,28 +90,26 @@ class KkDate {
 		// whether the instant of a wall clock is chosen here, below
 		const choosesInstant = ownTimezone !== undefined || disambiguation !== 'compatible';
 		let wall = Number.NaN;
+		const template = typeof params[1] === 'string' ? params[1] : null;
 		if (params.length === 0) {
 			this.date = presentDate();
 			this.detected_format = 'now';
 		} else if (input !== null) {
-			wall = parseInput(this, input, typeof params[1] === 'string' ? params[1] : null, choosesInstant);
+			wall = parseInput(this, input, template, choosesInstant);
 		}
-		// parseWithTimezone() can only change the date while the global timezone differs from
-		// the system timezone (a fresh instance never has temp_config.timezone) — skip it otherwise.
-		if (choosesInstant) {
-			if (!ABSOLUTE_FORMATS.has(this.detected_format)) {
-				const timezone = ownTimezone ?? global_config.timezone;
-				const isCompatible = disambiguation === 'compatible';
-				this.date = new Date(isCompatible ? instantOfParse(timezone, wall) : resolveWallClock(timezone, wall, disambiguation));
-			}
-			if (ownTimezone !== undefined) {
-				this.temp_config = settingsOf(ownTimezone, undefined, undefined);
-			}
-		} else if (timezoneShiftEnabled) {
-			this.date = parseWithTimezone(this, wall);
+		// The offset is resolved at the instant itself, not at the one the system has for this wall clock, so that one next to a
+		// change of either timezone lands on the right side. An instant stays as it is.
+		// (With a template, detected_format is this one, which can be any text: an instant is what has no wall clock.)
+		if ((choosesInstant || timezoneShiftEnabled) && (template === null ? !ABSOLUTE_FORMATS.has(this.detected_format) : !Number.isNaN(wall))) {
+			const timezone = ownTimezone ?? global_config.timezone;
+			const isCompatible = disambiguation === 'compatible';
+			this.date = new Date(isCompatible ? instantOfParse(timezone, wall) : resolveWallClock(timezone, wall, disambiguation));
 		}
-		if (Number.isNaN(this.date.getTime())) {
-			// a wall clock that lies beyond the range of Date in the timezone it is read in
+		if (ownTimezone !== undefined) {
+			this.temp_config = settingsOf(ownTimezone, undefined, undefined);
+		}
+		if (Number.isNaN(this.date.getTime()) || isWrongLeapSecond(this.date)) {
+			// a wall clock that lies beyond the range of Date in the timezone it is read in, or is a leap second where there is none
 			throw new Error('Invalid Date');
 		}
 	}
@@ -122,16 +117,17 @@ class KkDate {
 	/**
 	 * returns native Date getTime value
 	 *
-	 * @returns {number|Error}
+	 * @returns {number}
 	 */
 	getTime() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date.getTime();
 	}
 
 	/**
-	 * Optimized helper to get timestamp from various input types
-	 * @param {string|Date|KkDate} date - date/datetime/time
+	 * The time of what a method compares the instance with, without making an instance of a Date and a number.
+	 *
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
 	 * @returns {number}
 	 */
 	_getTimestamp(date) {
@@ -161,8 +157,8 @@ class KkDate {
 	/**
 	 * isBefore
 	 *
-	 * @param {string|Date|KkDate} date - date/datetime/time
-	 * @returns {boolean|Error}
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @returns {boolean}
 	 */
 	isBefore(date) {
 		return this.getTime() < this._getTimestamp(date);
@@ -171,8 +167,8 @@ class KkDate {
 	/**
 	 * isSameOrBefore
 	 *
-	 * @param {string|Date|KkDate} date - date/datetime/time
-	 * @returns {boolean|Error}
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @returns {boolean}
 	 */
 	isSameOrBefore(date) {
 		return this.getTime() <= this._getTimestamp(date);
@@ -181,8 +177,8 @@ class KkDate {
 	/**
 	 * isAfter
 	 *
-	 * @param {string|Date|KkDate} date - date/datetime/time
-	 * @returns {boolean|Error}
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @returns {boolean}
 	 */
 	isAfter(date) {
 		return this.getTime() > this._getTimestamp(date);
@@ -191,8 +187,8 @@ class KkDate {
 	/**
 	 * isSameOrAfter
 	 *
-	 * @param {string|Date|KkDate} date - date/datetime/time
-	 * @returns {boolean|Error}
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @returns {boolean}
 	 */
 	isSameOrAfter(date) {
 		return this.getTime() >= this._getTimestamp(date);
@@ -201,8 +197,8 @@ class KkDate {
 	/**
 	 * isSame
 	 *
-	 * @param {string|Date|KkDate} date - date/datetime/time
-	 * @returns {boolean|Error}
+	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @returns {boolean}
 	 */
 	isSame(date) {
 		return this.getTime() === this._getTimestamp(date);
@@ -211,13 +207,13 @@ class KkDate {
 	/**
 	 * isBetween
 	 *
-	 * @param {string|Date|KkDate} start - start date/datetime/time
-	 * @param {string|Date|KkDate} end - end date/datetime/time
+	 * @param {string|number|Date|KkDate} start - start date/datetime/time
+	 * @param {string|number|Date|KkDate} end - end date/datetime/time
 	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
-	 * @returns {boolean|Error}
+	 * @returns {boolean}
 	 */
 	isBetween(start, end, unit = 'milliseconds') {
-		isInvalid(this.date);
+		checkDate(this.date);
 		const starts = isKkDate(start) ? start.getTime() : new KkDate(start).getTime();
 		const ends = isKkDate(end) ? end.getTime() : new KkDate(end).getTime();
 		const dateTime = this.date.getTime();
@@ -241,31 +237,33 @@ class KkDate {
 	/**
 	 * returns string of date
 	 *
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toString() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return freshDate(this).toString();
 	}
 
 	/**
 	 * The toDateString() method of Date instances returns a string representing the date portion of this date interpreted in the local timezone.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toDateString
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toDateString() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return freshDate(this).toDateString();
 	}
 
 	/**
-	 * The toISOString() method of Date instances returns a string representing this date in the date time string format, a simplified format based on ISO 8601, which is always 24 or 27 characters long (YYYY-MM-DDTHH:mm:ss.sssZ or ±YYYYYY-MM-DDTHH:mm:ss.sssZ, respectively). The timezone is always UTC, as denoted by the suffix Z.
+	 * The toISOString() method of Date instances returns a string representing this date in the date time string format, a simplified format based on
+	 * ISO 8601, which is always 24 or 27 characters long (YYYY-MM-DDTHH:mm:ss.sssZ or ±YYYYYY-MM-DDTHH:mm:ss.sssZ, respectively). The timezone is
+	 * always UTC, as denoted by the suffix Z.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toISOString
 	 *
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toISOString() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date.toISOString();
 	}
 
@@ -273,60 +271,64 @@ class KkDate {
 	 * The toJSON() method of Date instances returns a string representing this date in the same ISO format as toISOString().
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toJSON
 	 *
-	 * @returns {Object|Error}
+	 * @returns {string}
 	 */
 	toJSON() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date.toJSON();
 	}
 
 	/**
-	 * The toUTCString() method of Date instances returns a string representing this date in the RFC 7231 format, with negative years allowed. The timezone is always UTC. toGMTString() is an alias of this method.
+	 * The toUTCString() method of Date instances returns a string representing this date in the RFC 7231 format, with negative years allowed. The
+	 * timezone is always UTC. toGMTString() is an alias of this method.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toUTCString
 	 *
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toUTCString() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date.toUTCString();
 	}
 
 	/**
-	 * The locale and options parameters customize the behavior of the function and let applications specify the language whose formatting conventions should be used.
+	 * The locale and options parameters customize the behavior of the function and let applications specify the language whose formatting conventions
+	 * should be used.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleDateString
 	 *
 	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
 	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toLocaleDateString(locales, options) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return localeText(this, 'toLocaleDateString', locales, options);
 	}
 
 	/**
-	 * The toLocaleString() method of Date instances returns a string with a language-sensitive representation of this date in the local timezone. In implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
+	 * The toLocaleString() method of Date instances returns a string with a language-sensitive representation of this date in the local timezone. In
+	 * implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleString
 	 *
 	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
 	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toLocaleString(locales, options) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return localeText(this, 'toLocaleString', locales, options);
 	}
 
 	/**
-	 * The toLocaleTimeString() method of Date instances returns a string with a language-sensitive representation of the time portion of this date in the local timezone. In implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
+	 * The toLocaleTimeString() method of Date instances returns a string with a language-sensitive representation of the time portion of this date in
+	 * the local timezone. In implementations with Intl.DateTimeFormat API support, this method simply calls Intl.DateTimeFormat.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toLocaleTimeString
 	 *
 	 * @param {string|string[]|Intl.Locale} [locales] - without it, the language of the instance or else the global one
 	 * @param {Intl.DateTimeFormatOptions} [options] - can also be the only argument
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toLocaleTimeString(locales, options) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return localeText(this, 'toLocaleTimeString', locales, options);
 	}
 
@@ -334,21 +336,22 @@ class KkDate {
 	 * The toTimeString() method of Date instances returns a string representing the time portion of this date interpreted in the local timezone.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toTimeString
 	 *
-	 * @returns {string|Error}
+	 * @returns {string}
 	 */
 	toTimeString() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return freshDate(this).toTimeString();
 	}
 
 	/**
-	 * The valueOf() method of Date instances returns the number of milliseconds for this date since the epoch, which is defined as the midnight at the beginning of January 1, 1970, UTC.
+	 * The valueOf() method of Date instances returns the number of milliseconds for this date since the epoch, which is defined as the midnight at the
+	 * beginning of January 1, 1970, UTC.
 	 * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/valueOf
 	 *
-	 * @returns {number|Error}
+	 * @returns {number}
 	 */
 	valueOf() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date.valueOf();
 	}
 
@@ -360,7 +363,7 @@ class KkDate {
 	 */
 	valueOfLocal(check_error = true) {
 		if (check_error) {
-			isInvalid(this.date);
+			checkDate(this.date);
 		}
 		// Legacy semantics, valueOf() + (system offset - global offset): the instant whose
 		// global-timezone wall clock reads what the system clock reads at this instant. Both offsets
@@ -369,21 +372,22 @@ class KkDate {
 		const utc = this.date.getTime();
 		followSystemTimezone();
 		const globalTimezone = global_config.timezone;
-		if (!globalTimezone || globalTimezone === system.timezone || Number.isNaN(utc)) {
+		if (globalTimezone === system.timezone || Number.isNaN(utc)) {
 			return utc;
 		}
 		return wallClockToInstant(globalTimezone, toWallClock(system.timezone, utc));
 	}
 
 	/**
-	 * This is a pretty robust function for adding and subtracting time to an existing moment. To add time, specify the key of the time unit you want to add and the amount you want to add. Similarly, to subtract time, use the same key to subtract the amount of time.
+	 * This is a pretty robust function for adding and subtracting time to an existing moment. To add time, specify the key of the time unit you want to
+	 * add and the amount you want to add. Similarly, to subtract time, use the same key to subtract the amount of time.
 	 *
 	 * @param {number} amount
 	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type - The unit of time type
 	 * @returns {KkDate}
 	 */
 	add(amount, type) {
-		isInvalid(this.date);
+		checkDate(this.date);
 
 		// Duration objects (kk_date.duration()) carry an exact length in milliseconds.
 		if (typeof amount === 'object' && amount !== null && amount.$kk_date !== undefined) {
@@ -440,7 +444,7 @@ class KkDate {
 	diff_range(end, type, template = format_types['YYYY-MM-DD']) {
 		const endKk = isKkDate(end) ? end : new KkDate(end);
 		// (the list up to an instance somebody has broken would never end)
-		isInvalid(endKk.date);
+		checkDate(endKk.date);
 		const isCalendarUnit = type === 'days' || type === 'weeks' || type === 'months' || type === 'quarters' || type === 'years';
 		// (reported before a wrong template)
 		const count = isCalendarUnit ? 0 : absFloor(diffValue(this, endKk, type, 'diff_range'));
@@ -477,7 +481,7 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	set(type, value) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		if (typeof value !== 'number') {
 			// the setters of Date would take null, '', true and [] for numbers; NaN ends as 'Invalid Date' in moveTo()
 			value = numberInText(value);
@@ -492,7 +496,7 @@ class KkDate {
 	 * @returns {number}
 	 */
 	get(type) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		// (by arithmetic, like in add())
 		const wall = toWallClock(effectiveTimezone(this), this.date.getTime());
 		const day = Math.floor(wall / DAY_MS);
@@ -543,11 +547,11 @@ class KkDate {
 
 	/**
 	 * @description kk-date config for in call
-	 * @param {object} options
-	 * @param {string} options.locale BCP 47 language tag
-	 * @param {string} options.timezone timezone
-	 * @param {0|1|2|3|4|5|6} options.weekStartDay - The day of the week to start from (0 = Sunday, 1 = Monday ...)
-	 * @returns {Error|KkDate}
+	 * @param {object} [options] - null and undefined leave a setting as it is
+	 * @param {string|null} [options.locale] - BCP 47 language tag
+	 * @param {string|null} [options.timezone]
+	 * @param {0|1|2|3|4|5|6|null} [options.weekStartDay] - The day of the week to start from (0 = Sunday, 1 = Monday ...)
+	 * @returns {KkDate}
 	 */
 	config(options = {}) {
 		// Validate every option before touching the instance, so a failing call changes nothing.
@@ -576,7 +580,7 @@ class KkDate {
 	 * @returns {boolean}
 	 */
 	isValid() {
-		// Direct boolean equivalent of isInvalid(this.date) without the throw/catch round-trip,
+		// Direct boolean equivalent of checkDate(this.date) without the throw/catch round-trip,
 		// so the invalid path allocates no Error object.
 		return !!this.date && !Number.isNaN(this.date.valueOf());
 	}
@@ -584,10 +588,10 @@ class KkDate {
 	/**
 	 * returns native Date Object
 	 *
-	 * @returns {Date|Error}
+	 * @returns {Date}
 	 */
 	getDate() {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return this.date;
 	}
 
@@ -646,7 +650,7 @@ class KkDate {
 
 	/**
 	 * @description Get timezone information including DST status
-	 * @param {string} timezone - IANA timezone identifier (optional, uses current timezone if not provided)
+	 * @param {string|null} [timezone] - IANA timezone identifier; without it, the timezone of the instance
 	 * @returns {object} - Timezone information
 	 */
 	getTimezoneInfo(timezone = null) {
@@ -656,7 +660,7 @@ class KkDate {
 
 	/**
 	 * @description Check if current date is in DST
-	 * @param {string} timezone - IANA timezone identifier (optional, uses current timezone if not provided)
+	 * @param {string|null} [timezone] - IANA timezone identifier; without it, the timezone of the instance
 	 * @returns {boolean} - True if DST is active
 	 */
 	isDST(timezone = null) {
@@ -666,7 +670,7 @@ class KkDate {
 
 	/**
 	 * @description Get timezone abbreviation
-	 * @param {string} timezone - IANA timezone identifier (optional, uses current timezone if not provided)
+	 * @param {string|null} [timezone] - IANA timezone identifier; without it, the timezone of the instance
 	 * @returns {string} - Timezone abbreviation
 	 */
 	getTimezoneAbbreviation(timezone = null) {
@@ -679,7 +683,7 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	startOf(unit) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return moveTo(this, new Date(startOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this))));
 	}
 
@@ -689,17 +693,17 @@ class KkDate {
 	 * @returns {KkDate}
 	 */
 	endOf(unit) {
-		isInvalid(this.date);
+		checkDate(this.date);
 		return moveTo(this, new Date(endOfPeriod(this.date.getTime(), unit, effectiveTimezone(this), effectiveWeekStartDay(this))));
 	}
 
 	/**
 	 * @description Returns the relative time from now. A word such as "yesterday" or "next month" is only used
 	 * when it is true in the calendar of the instance's timezone, otherwise the text counts: "1 day ago".
-	 * @returns {string|Error} - "5 minutes ago"
+	 * @returns {string} - "5 minutes ago"
 	 */
 	fromNow() {
-		isInvalid(this.date);
+		checkDate(this.date);
 
 		const timezone = effectiveTimezone(this);
 		const formatter = relativeFormatter(resolveLocale(this.temp_config.locale));
@@ -756,31 +760,7 @@ class KkDate {
 }
 
 /**
- * How many days, months or years of the calendar the date of an instant is after the one of another, whatever the
- * time of day: from 31 December 23:59 to 1 January 00:00 it is one of each.
- *
- * @param {number} fromMs
- * @param {number} toMs
- * @param {'day'|'month'|'year'} unit
- * @param {string|undefined} timezone
- * @returns {number} negative when it is before
- */
-function calendarDistance(fromMs, toMs, unit, timezone) {
-	const fromDay = Math.floor(toWallClock(timezone, fromMs) / DAY_MS);
-	const toDay = Math.floor(toWallClock(timezone, toMs) / DAY_MS);
-	if (unit === 'day') {
-		return toDay - fromDay;
-	}
-	const from = civilFromDays(fromDay);
-	const to = civilFromDays(toDay);
-	const years = (to >> 9) - (from >> 9);
-	return unit === 'year' ? years : years * 12 + ((to >> 5) & 15) - ((from >> 5) & 15);
-}
-
-/**
- * isKkDate
- *
- * @param {KkDate} value
+ * @param {*} value
  * @returns {boolean}
  */
 function isKkDate(value) {
@@ -869,12 +849,12 @@ function checkLocale(locale) {
 
 /**
  * @description It configures the global config.
- * @param {Object} options
- * @param {string} options.locale
- * @param {string} options.timezone
- * @param {0|1|2|3|4|5|6} options.weekStartDay - The day of the week to start from (0 = Sunday, 1 = Monday ...)
- * @param {boolean} options.strict - see the constructor's options
- * @param {'compatible'|'earlier'|'later'|'reject'} options.disambiguation - see the constructor's options
+ * @param {Object} [options] - null and undefined leave a setting as it is
+ * @param {string|null} [options.locale]
+ * @param {string|null} [options.timezone]
+ * @param {0|1|2|3|4|5|6|null} [options.weekStartDay] - The day of the week to start from (0 = Sunday, 1 = Monday ...)
+ * @param {boolean|null} [options.strict] - see the constructor's options
+ * @param {'compatible'|'earlier'|'later'|'reject'|null} [options.disambiguation] - see the constructor's options
  * @returns {boolean}
  */
 function config(options = {}) {

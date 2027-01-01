@@ -36,15 +36,11 @@ function strictTemplateCheck(template, input) {
 		}
 	}
 	if (f.day !== -1) {
-		// (without a month, which isValid() has no such template for: only for kk-date/functions)
-		if (f.day < 1 || f.day > 31) {
-			return false;
-		}
 		// DD needs two digits, D and Do take no zero in front (moment takes "01st")
 		if (f.dayToken === 'DD' ? f.dayRaw.length !== 2 : f.dayRaw.length === 2 && f.dayRaw.charCodeAt(0) === ZERO) {
 			return false;
 		}
-		if (month !== -1 && !isRealDate(f.year !== -1 ? f.year : 2000, month, f.day)) {
+		if (!isRealDate(f.year !== -1 ? f.year : 2000, month, f.day)) {
 			return false;
 		}
 		// (the patterns with Do take tabs and several spaces. The names are left out: they can have a no-break space, see foldName())
@@ -53,7 +49,7 @@ function strictTemplateCheck(template, input) {
 		}
 	}
 	if (f.weekday !== null) {
-		const isDate = f.year !== -1 && month !== -1 && f.day !== -1;
+		const isDate = f.year !== -1 && f.day !== -1;
 		if (!isNameOfForm(f.weekday, f.weekdayToken) || (isDate && !isNameOfWeekday(f.weekday, f.weekdayToken, getDayOfWeek(f.year, month, f.day)))) {
 			return false;
 		}

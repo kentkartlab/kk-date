@@ -1,7 +1,7 @@
 // Inputs that are neither a text nor a number.
 
 const { HOUR_MS, MINUTE_MS } = require('../core/numbers');
-const { EMPTY_TEMP_CONFIG, timeOfDate } = require('../core/instance');
+const { timeOfDate } = require('../core/instance');
 const { resetParseCapture } = require('./capture');
 const { readDateText, wallClockOfText } = require('./date-text');
 const { parseStringInput } = require('./detect');
@@ -104,7 +104,7 @@ function readConvertible(value) {
  * @returns {boolean}
  */
 function namesWallClock(text, time) {
-	const named = { date: null, detected_format: null, temp_config: EMPTY_TEMP_CONFIG };
+	const named = { date: null, detected_format: null };
 	resetParseCapture(false, undefined, 'compatible');
 	parseStringInput(named, text);
 	// (the difference is NaN when the text is no date)

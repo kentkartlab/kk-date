@@ -10,10 +10,13 @@ const MINUTE_MS = 60000;
 // The calendar (leap years, weekdays) repeats after 400 years
 const CYCLE_YEARS = 400;
 const CYCLE_MS = 146097 * DAY_MS;
+const HALF_YEAR_MS = 182 * DAY_MS;
 // The last instant a Date can hold (year 275760); the first one is its negative.
 const MAX_DATE_MS = 8.64e15;
 // A longer text is no date, whatever it has in it: that of format() has 98 characters at most, with all names a language has.
 const MAX_TEXT_LENGTH = 100000;
+// No text of a date with the name of its month comes close to this length: patterns and tables of names need not look at a longer one
+const MAX_DATE_LENGTH = 128;
 
 /**
  * absFloor function
@@ -55,6 +58,19 @@ function exactProduct(amount, factor) {
 }
 
 /**
+ * Milliseconds of a number of seconds. What is behind them is cut off, as in a text: 23:59:59.9999995 is not the next day.
+ *
+ * @param {number} seconds
+ * @returns {number}
+ */
+function millisecondsOf(seconds) {
+	// The product can be on the wrong side of a whole number (1073748534.758 * 1000 is a little less than 1073748534758). So the seconds of
+	// the nearest millisecond are compared with the value: they are the same number when it was written with three digits
+	const nearest = Math.round(seconds * 1000);
+	return nearest / 1000 > seconds ? nearest - 1 : nearest;
+}
+
+/**
  * The number a text is ('5', ' 07 ', '-1.5'). Number() alone makes one of everything: '', ' ' and null are 0, true and
  * [1] are 1.
  *
@@ -76,10 +92,13 @@ module.exports = {
 	MINUTE_MS,
 	CYCLE_YEARS,
 	CYCLE_MS,
+	HALF_YEAR_MS,
 	MAX_DATE_MS,
 	MAX_TEXT_LENGTH,
+	MAX_DATE_LENGTH,
 	absFloor,
 	absRound,
 	exactProduct,
+	millisecondsOf,
 	numberInText,
 };

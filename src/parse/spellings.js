@@ -2,22 +2,14 @@
 
 const { SLASH } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
-const { daysFromCivil, isRealDate, weekdayOf } = require('../calendar/fields');
-const {
-	TIME_WORDS,
-	foldName,
-	irregularNamesIn,
-	isCommonMonth,
-	isOwnWeekday,
-	languageOfParse,
-	languageTable,
-	weekdaysOfName,
-} = require('../locale/names');
+const { getDayOfWeek, isRealDate } = require('../calendar/fields');
+const { irregularNamesIn, isCommonMonth, isOwnWeekday, isWordOfTime, weekdaysOfName } = require('../locale/names');
 const { MERIDIEM_SRC, isCompactDate } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
 const { fullYear, isDayName } = require('./text-rules');
-const { periodNamed } = require('./word-order');
+const { isOwnPeriod, periodNamed } = require('./word-order');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
 // (no timezone is further from UTC than 14 hours)
@@ -28,9 +20,6 @@ const TIME_SRC = '\\d:[0-5]?\\d(?:[:.,]\\d+){0,2}(?: ?[AaPp]\\.?[Mm]\\.?)?';
 const NUMBERS_SRC = '[\\d./-]+|\\d{4} \\d\\d? \\d\\d?';
 // A time in front of a date with a name: "3:2" is rather a score there
 const TIME_IN_FRONT_SRC = `(?:[01]?\\d|2[0-4]):[0-5]\\d(?::[0-5]\\d(?:[.,]\\d+)?)?(?: ?[AaPp]\\.? ?[Mm]\\.?)?(?: ?(?:${OFFSET_SRC}|${US_ZONE_SRC}))?`;
-
-// No text of a date comes close to this length
-const MAX_LENGTH = 128;
 
 // "5 Jan 10:00:00,2021": four digits behind the comma are the year, if there is none in front of the time
 const isYearBehindTime = (digits, front) => /^(?:19|20)\d\d$/.test(digits) && !/\d{4}/.test(front);
@@ -50,29 +39,16 @@ function isSameOffset(zone, sign, hours, minutes) {
 // not a day in the year 2408, so that neither is read when both could be meant ("200812101530Z")
 const UTC_TIME_REGEX = /^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\dZ$/;
 
-const ANY_LETTER_REGEX = /\p{L}/u;
+const LETTER_REGEX = /\p{L}/u;
 // (other than that of "20240823103000Z")
-const LETTER_REGEX = /[^\P{L}Zz]/u;
+const LETTER_BUT_Z_REGEX = /[^\P{L}Zz]/u;
 const LAST_WORD_REGEX = /[\p{L}\p{M}]+\.?$/u;
+// The words of the time that are no timezone
+const NO_ZONE_REGEX = /^(?:t|[ap]m)$/i;
 // (in other languages than the global one, such a name can be a part of the day: "SA" is "AM" in Vietnamese)
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
 // "August-23-2024": the sign behind the name of the month is none of the name
 const SIGN_BEHIND_NAME_REGEX = /([\p{L}.])[-/]$/u;
-
-/**
- * Whether a word is a timezone, or AM or PM, and no name: "EST" in all languages, though "Est" is August in Cornish. In capitals also where it is a
- * name of the global language, as "ut" in Slovak (see withOwnWords() in word-order.js).
- *
- * @param {string} word
- * @returns {boolean}
- */
-function isWordOfTime(word) {
-	if (!TIME_WORDS.has(word.toLowerCase())) {
-		return false;
-	}
-	const isOwn = isOwnWeekday(word) || languageTable(languageOfParse()).months.has(foldName(word));
-	return !isOwn || (word.length > 1 && word === word.toUpperCase());
-}
 
 // A text without a name in it, whatever its case is
 function withoutFirst(text, name) {
@@ -88,11 +64,12 @@ function withoutFirst(text, name) {
  * @returns {boolean}
  */
 function canBeDateWithName(text) {
-	if (text.length > MAX_LENGTH) {
+	if (text.length > MAX_DATE_LENGTH) {
 		return false; // (the last word is looked for at each of its letters: 100,000 of them would take minutes)
 	}
 	const isName = (word) =>
-		word === '' || (!isWordOfTime(word) && (isOwnWeekday(word) || isCommonMonth(word) || (!SHORT_WORD_REGEX.test(word) && isDayName(word))));
+		word === '' ||
+		(!isWordOfTime(word) && !isOwnPeriod(word) && (isOwnWeekday(word) || isCommonMonth(word) || (!SHORT_WORD_REGEX.test(word) && isDayName(word))));
 	// (without the names that have a number or a space in them: "tháng 8", "Thứ Sáu")
 	const rest = irregularNamesIn(text, false).reduce(withoutFirst, text);
 	const front = /^\D*/
@@ -101,8 +78,10 @@ function canBeDateWithName(text) {
 		.split(/ ?[,،] ?/);
 	const areNames = front.every((part) => isName(part) || part.split(' ').every(isName));
 	const last = LAST_WORD_REGEX.exec(text)?.[0] ?? '';
-	const isOfDate = isName(last) || (last.endsWith('.') ? periodNamed(last, true) === undefined : !SHORT_WORD_REGEX.test(last));
-	return areNames && isOfDate && /\d/.test(text) && LETTER_REGEX.test(text) && !isOnOtherDay(text);
+	// ("14:30 23 août 2024 EST")
+	const isZone = isWordOfTime(last) && !NO_ZONE_REGEX.test(last);
+	const isOfDate = isName(last) || isZone || (last.endsWith('.') ? periodNamed(last, true) === undefined : !SHORT_WORD_REGEX.test(last));
+	return areNames && isOfDate && /\d/.test(text) && LETTER_BUT_Z_REGEX.test(text) && !isOnOtherDay(text);
 }
 
 const DATE_WITH_SLASHES_REGEX = /^(\D+)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)$/;
@@ -122,7 +101,7 @@ function isOnOtherDay(text) {
 	}
 	const names = [...irregularNamesIn(front, false), ...front.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*\.?/gu)];
 	const days = names.reduce((all, name) => all | weekdaysOfName(name), 0);
-	return days !== 0 && (days & (1 << weekdayOf(daysFromCivil(year, +first - 1, +second)))) === 0;
+	return days !== 0 && (days & (1 << getDayOfWeek(year, +first, +second))) === 0;
 }
 
 // Each of them only changes a text once: the result is read like any other text, and must not come back here for ever
@@ -148,8 +127,12 @@ const SPELLINGS = [
 		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
 		(all, front, sign, hours, minutes, zone) => (isSameOffset(zone, sign, hours, minutes) ? front : all),
 	],
-	// "Di 12 Mär 07:30:45 2024", strftime("%c") in the languages of Europe, and "Cum Ağu 23 10:30:00 2024", in the order of C
-	[/^([^\d:]*\d{1,2}\.?(?: [^\d:]+)?) (\d\d:\d\d(?::\d\d)?(?: (?:UTC|GMT)(?:[+-]\d{1,2})?)?) (\d{4})$/, '$1 $3 $2'],
+	// "Di 12 Mär 07:30:45 2024", strftime("%c") in the languages of Europe, and "Cum Ağu 23 10:30:00 2024", in the order of C. (Two numbers only with
+	// a name that has one: "Tháng 5 24 05:30:15 1998")
+	[
+		/^([^\d:]*(\d\d? )?\d{1,2}\.?(?: [^\d:]+)?) (\d\d:\d\d(?::\d\d)?(?: (?:UTC|GMT)(?:[+-]\d{1,2})?)?) (\d{4})$/,
+		(all, date, number, time, year) => (number === undefined || irregularNamesIn(date, false).some(isCommonMonth) ? `${date} ${year} ${time}` : all),
+	],
 	// "Aug 23 2024 10:30AM" (SQL Server), "2024-08-23 2:30 p.m.": behind a date, like in a time alone
 	[new RegExp(`(\\d:[0-5]\\d(?::[0-5]\\d(?:[.:]\\d+)?)?)${MERIDIEM_SRC}`, 'i'), '$1 $2m'],
 	// "10:30 (UTC)", "10:30:00 (GMT+5:30)": a timezone behind the time, as Intl writes it in Uzbek
@@ -158,7 +141,7 @@ const SPELLINGS = [
 	// (without the lookahead, the PM of "5:37 pm; 23 August 2024 (UTC)" would go to the date)
 	[
 		new RegExp(`^(\\d?${TIME_SRC})[,;]? (?![AaPp]\\.? ?[Mm])([^:()]*\\d{4}|${NUMBERS_SRC}) (\\([^()]*\\))$`),
-		(all, time, date, remark) => (ANY_LETTER_REGEX.test(date) && !canBeDateWithName(date) ? all : `${date} ${time} ${remark}`),
+		(all, time, date, remark) => (LETTER_REGEX.test(date) && !canBeDateWithName(date) ? all : `${date} ${time} ${remark}`),
 	],
 	[new RegExp(`^(\\d?${TIME_SRC}), (?=[^:]*\\d{4}$)`), '$1 '],
 	// ("3:2, 2024-08-23" is rather the score of a match)
@@ -183,7 +166,7 @@ const LATE_SPELLINGS = [
 	// "23 Ağustos 2024, 10:30 Cuma": the weekday is read directly behind the date
 	[
 		new RegExp(`^([^:]*\\d),? (${TIME_IN_FRONT_SRC}),? ([^\\d\\s.,:;/(-][^\\d,:(]*)$`),
-		(all, date, time, name) => (LETTER_REGEX.test(date) && isOwnWeekday(name) && !isWordOfTime(name) ? `${date} ${name} ${time}` : all),
+		(all, date, time, name) => (LETTER_BUT_Z_REGEX.test(date) && isOwnWeekday(name) && !isWordOfTime(name) ? `${date} ${name} ${time}` : all),
 	],
 ];
 
@@ -227,8 +210,8 @@ function withIdBehind(text) {
  * @returns {string|null} the same as kk-date reads it, null when there is no other notation of it
  */
 function otherSpelling(text) {
-	if (text.indexOf(':') === -1 && !isDigitCode(text.charCodeAt(11))) {
-		return null; // (only the last one has no colon)
+	if (text.indexOf(':') === -1 && !/^\d{12}/.test(text)) {
+		return null; // (only the last two have no colon)
 	}
 	let other = text;
 	for (const spellings of [SPELLINGS, LATE_SPELLINGS]) {
@@ -253,7 +236,7 @@ const REMARK_IN_FRONT_REGEX = /^(?!\d\d?:\d\D)([^()]*?) ?(\([^()]*\)) ([^()]*)$/
  * @returns {string|null} null when there is no remark, or more than one, or nothing behind it
  */
 function withRemarkBehind(text) {
-	const match = text.length > MAX_LENGTH || !HAS_TIME_REGEX.test(text) ? null : REMARK_IN_FRONT_REGEX.exec(text);
+	const match = text.length > MAX_DATE_LENGTH || !HAS_TIME_REGEX.test(text) ? null : REMARK_IN_FRONT_REGEX.exec(text);
 	return match === null ? null : `${match[1]} ${match[3]} ${match[2]}`;
 }
 
@@ -277,7 +260,7 @@ function withoutT(text) {
 }
 
 // (with more than a year, which has to be alone: "[10:30]" is a part of a list in some programming languages)
-const ENCLOSED_REGEX = /^(?=.*\d{4})(?:"([^"]{8,})"|'([^']{8,})'|\[([^[\]]{8,})\])$/;
+const ENCLOSED_REGEX = /^(?=["'[].*\d{4})(?:"([^"]{8,})"|'([^']{8,})'|\[([^[\]]{8,})\])$/;
 
 /**
  * '"2024-08-23 10:30:00"' and "[23/Aug/2024:10:30:00 +0300]", as they stand in a CSV file or a log.
@@ -309,8 +292,9 @@ const HOUR_WORD_REGEX = /( \d{1,2}:[0-5]\d(?::[0-5]\d)?)(?: ?(?:[Uu]hr|UHR|[Uu]u
  * @returns {string} the same text when it has none, and when it has no other number than the time ("9:30 Uhr")
  */
 function withoutTimeWords(text) {
-	// (the result comes back here: the words of ten times would be taken away in ten parses, and two times are no date)
-	if (text.length > MAX_LENGTH || (text.match(TIMES_REGEX)?.length ?? 0) > 1) {
+	// (the result comes back here: the words of ten times would be taken away in ten parses, and two times are no date. Without a time, there are no
+	// words of one)
+	if (text.length > MAX_DATE_LENGTH || text.match(TIMES_REGEX)?.length !== 1) {
 		return text;
 	}
 	const behind = HOUR_WORD_REGEX.exec(text);
@@ -331,8 +315,17 @@ const YEAR_WITH_APOSTROPHE_REGEX = /^(["']?)([^\p{L}"'’‘]*\p{L}[\p{L}\p{M}. 
  * @returns {string|null} null when there is no such year behind a word at the end
  */
 function withFullYear(text) {
-	const match = text.length > MAX_LENGTH ? null : YEAR_WITH_APOSTROPHE_REGEX.exec(text);
+	const match = text.length > MAX_DATE_LENGTH ? null : YEAR_WITH_APOSTROPHE_REGEX.exec(text);
 	return match === null ? null : `${match[2]} ${fullYear(+match[3])}`;
 }
 
-module.exports = { otherSpelling, withIdBehind, withRemarkBehind, withoutT, withoutQuotes, withoutTimeWords, withFullYear, hasOffsetInComment };
+module.exports = {
+	otherSpelling,
+	withIdBehind,
+	withRemarkBehind,
+	withoutT,
+	withoutQuotes,
+	withoutTimeWords,
+	withFullYear,
+	hasOffsetInComment,
+};

@@ -2,7 +2,7 @@
 
 const { DAY_MS } = require('../core/numbers');
 const { invalidUnit } = require('../core/errors');
-const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
+const { daysFromCivil, civilFromDays, startOfWeek } = require('../calendar/fields');
 const { offsetAt, isSystemZone } = require('../timezone/offset');
 const { dayStartToInstant, hasPlainMidnights, transitionInstant } = require('../timezone/wall-clock');
 const { timeInMilliseconds } = require('../../constants');
@@ -28,7 +28,7 @@ function firstDayOfPeriod(day, unit, weekStartDay, count) {
 		return day + count;
 	}
 	if (unit === 'weeks') {
-		return day - ((weekdayOf(day) - weekStartDay + 7) % 7) + 7 * count;
+		return startOfWeek(day, weekStartDay) + 7 * count;
 	}
 	const length = MONTHS_OF_UNIT[unit];
 	if (typeof length !== 'number') {

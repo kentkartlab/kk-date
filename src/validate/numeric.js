@@ -164,7 +164,7 @@ function lacksSeconds(s) {
 	return startsWithYearAndMonth(s) && day >= 1 && day <= 31 && hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 }
 
-const format_validators = new Map();
+const formatValidators = new Map();
 {
 	const dateYmd = (sep) => (input, isStrict) => {
 		const s = asString(input);
@@ -221,19 +221,19 @@ const format_validators = new Map();
 		);
 	};
 
-	format_validators.set('YYYY-MM-DD', dateYmd(DASH));
-	format_validators.set('YYYY.MM.DD', dateYmd(DOT));
-	format_validators.set('DD.MM.YYYY', dateDmy(DOT));
-	format_validators.set('DD-MM-YYYY', dateDmy(DASH));
-	format_validators.set('YYYY-MM-DD HH:mm:ss', dateTime(DASH, false, true));
-	format_validators.set('YYYY.MM.DD HH:mm:ss', dateTime(DOT, false, true));
-	format_validators.set('YYYY-MM-DD HH:mm', dateTime(DASH, false, false));
-	format_validators.set('YYYY.MM.DD HH:mm', dateTime(DOT, false, false));
-	format_validators.set('DD.MM.YYYY HH:mm:ss', dateTime(DOT, true, true));
-	format_validators.set('DD-MM-YYYY HH:mm:ss', dateTime(DASH, true, true));
-	format_validators.set('DD.MM.YYYY HH:mm', dateTime(DOT, true, false));
-	format_validators.set('DD-MM-YYYY HH:mm', dateTime(DASH, true, false));
-	format_validators.set('MM/DD/YYYY', (input, isStrict) => {
+	formatValidators.set('YYYY-MM-DD', dateYmd(DASH));
+	formatValidators.set('YYYY.MM.DD', dateYmd(DOT));
+	formatValidators.set('DD.MM.YYYY', dateDmy(DOT));
+	formatValidators.set('DD-MM-YYYY', dateDmy(DASH));
+	formatValidators.set('YYYY-MM-DD HH:mm:ss', dateTime(DASH, false, true));
+	formatValidators.set('YYYY.MM.DD HH:mm:ss', dateTime(DOT, false, true));
+	formatValidators.set('YYYY-MM-DD HH:mm', dateTime(DASH, false, false));
+	formatValidators.set('YYYY.MM.DD HH:mm', dateTime(DOT, false, false));
+	formatValidators.set('DD.MM.YYYY HH:mm:ss', dateTime(DOT, true, true));
+	formatValidators.set('DD-MM-YYYY HH:mm:ss', dateTime(DASH, true, true));
+	formatValidators.set('DD.MM.YYYY HH:mm', dateTime(DOT, true, false));
+	formatValidators.set('DD-MM-YYYY HH:mm', dateTime(DASH, true, false));
+	formatValidators.set('MM/DD/YYYY', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 10 || s.charCodeAt(2) !== SLASH || s.charCodeAt(5) !== SLASH) {
 			return false;
@@ -246,11 +246,11 @@ const format_validators = new Map();
 		}
 		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('DD/MM/YYYY', (input, isStrict) => {
+	formatValidators.set('DD/MM/YYYY', (input, isStrict) => {
 		const s = asString(input);
 		return s.length === 10 && dmy4At(s, SLASH, isStrict);
 	});
-	format_validators.set('YYYY-DD-MM', (input, isStrict) => {
+	formatValidators.set('YYYY-DD-MM', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 10 || s.charCodeAt(4) !== DASH || s.charCodeAt(7) !== DASH) {
 			return false;
@@ -263,7 +263,7 @@ const format_validators = new Map();
 		}
 		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('YYYY-MM', (input) => {
+	formatValidators.set('YYYY-MM', (input) => {
 		const s = asString(input);
 		if (s.length !== 7 || s.charCodeAt(4) !== DASH) {
 			return false;
@@ -272,7 +272,7 @@ const format_validators = new Map();
 		const m = num2(s, 5);
 		return y >= 1700 && y <= 2199 && m >= 1 && m <= 12;
 	});
-	format_validators.set('YYYYMMDD', (input, isStrict) => {
+	formatValidators.set('YYYYMMDD', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 8) {
 			const y = num4(s, 0);
@@ -293,7 +293,7 @@ const format_validators = new Map();
 		}
 		return false;
 	});
-	format_validators.set('YYYYMMDDHHmmss', (input, isStrict) => {
+	formatValidators.set('YYYYMMDDHHmmss', (input, isStrict) => {
 		const s = asString(input);
 		let timeAt;
 		let y;
@@ -329,21 +329,21 @@ const format_validators = new Map();
 		}
 		return !isStrict || isRealDate(y, m, d);
 	});
-	format_validators.set('YYYY-MM-DDTHH:mm:ss', (input, isStrict) => {
+	formatValidators.set('YYYY-MM-DDTHH:mm:ss', (input, isStrict) => {
 		const s = asString(input);
 		// The legacy T-format regex caps hours at 23 (no day-overflow support here).
 		return s.length === 19 && s.charCodeAt(10) === UPPER_T && ymd4At(s, DASH, isStrict) && hmsAt(s, 11, isStrict, 23, false);
 	});
 
-	format_validators.set('HH:mm:ss', (input, isStrict) => {
+	formatValidators.set('HH:mm:ss', (input, isStrict) => {
 		const s = asString(input);
 		return s.length === 8 && hmsAt(s, 0, isStrict, 29, false);
 	});
-	format_validators.set('HH:mm:ss.SSS', (input, isStrict) => {
+	formatValidators.set('HH:mm:ss.SSS', (input, isStrict) => {
 		const s = asString(input);
 		return s.length === 12 && hmsAt(s, 0, isStrict, 29, true);
 	});
-	format_validators.set('HH:mm', (input, isStrict) => {
+	formatValidators.set('HH:mm', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length === 5) {
 			return hmAt(s, 0, isStrict, 29);
@@ -351,7 +351,7 @@ const format_validators = new Map();
 		// Legacy quirk: the HH:mm regex tolerates an optional :ss tail (default mode only).
 		return s.length === 8 && !isStrict && hmsAt(s, 0, false, 29, false);
 	});
-	format_validators.set('HH', (input, isStrict) => {
+	formatValidators.set('HH', (input, isStrict) => {
 		const s = asString(input);
 		if (s.length !== 2) {
 			return false;
@@ -360,7 +360,7 @@ const format_validators = new Map();
 		// strict: wall-clock hours plus a bare 24 (= 24:00, every finer field absent) like moment
 		return h >= 0 && h <= (isStrict ? 24 : 29);
 	});
-	format_validators.set('mm:ss', (input) => {
+	formatValidators.set('mm:ss', (input) => {
 		const s = asString(input);
 		if (s.length !== 5 || s.charCodeAt(2) !== COLON) {
 			return false;
@@ -369,7 +369,7 @@ const format_validators = new Map();
 		const se = num2(s, 3);
 		return mi >= 0 && mi <= 59 && se >= 0 && se <= 59;
 	});
-	format_validators.set('mm', (input) => {
+	formatValidators.set('mm', (input) => {
 		const s = asString(input);
 		if (s.length !== 2) {
 			return false;
@@ -377,8 +377,8 @@ const format_validators = new Map();
 		const v = num2(s, 0);
 		return v >= 0 && v <= 59;
 	});
-	format_validators.set('ss', format_validators.get('mm'));
-	format_validators.set('YYYY', (input) => {
+	formatValidators.set('ss', formatValidators.get('mm'));
+	formatValidators.set('YYYY', (input) => {
 		const s = asString(input);
 		if (s.length !== 4) {
 			return false;
@@ -386,7 +386,7 @@ const format_validators = new Map();
 		const y = num4(s, 0);
 		return y >= 1700 && y <= 2199;
 	});
-	format_validators.set('MM', (input) => {
+	formatValidators.set('MM', (input) => {
 		const s = asString(input);
 		if (s.length !== 2) {
 			return false;
@@ -394,7 +394,7 @@ const format_validators = new Map();
 		const m = num2(s, 0);
 		return m >= 1 && m <= 12;
 	});
-	format_validators.set('DD', (input) => {
+	formatValidators.set('DD', (input) => {
 		const s = asString(input);
 		if (s.length !== 2) {
 			return false;
@@ -404,4 +404,4 @@ const format_validators = new Map();
 	});
 }
 
-module.exports = { checkHour, format_validators };
+module.exports = { checkHour, formatValidators };

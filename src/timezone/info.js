@@ -1,6 +1,6 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
-const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { boundedSet, remembered, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { askIntl, noteIntl, dateTimeFormat, instantForIntl, mapOfAnswers } = require('../core/intl');
 const { shown } = require('../core/errors');
 const { presentDate, presentMs } = require('../core/now');
@@ -66,15 +66,14 @@ const STANDARD_OFFSETS = [
 // timezone as it is spelt -> its rows of STANDARD_OFFSETS (bounded)
 const foundRows = mapOfAnswers();
 
-function standardOffsetsOf(timezone) {
-	let rows = foundRows.get(timezone);
-	if (rows === undefined) {
+const standardOffsetsOf = remembered(
+	foundRows,
+	(timezone) => {
 		const spellings = [timezone.toLowerCase(), engineName(timezone)];
-		rows = STANDARD_OFFSETS.filter(({ names }) => spellings.some((name) => names.includes(name)));
-		boundedSet(foundRows, timezone, rows, TIMEZONE_CACHE_LIMIT);
-	}
-	return rows;
-}
+		return STANDARD_OFFSETS.filter(({ names }) => spellings.some((name) => names.includes(name)));
+	},
+	TIMEZONE_CACHE_LIMIT,
+);
 
 function offsetsInDaylightTime(timezone, date, offset) {
 	const ms = date.getTime();
@@ -252,20 +251,11 @@ function isRepeated(timezone, ms, offset, direction) {
 }
 
 /**
- * The time of a date. Who has the functions here from kk-date/functions can give its milliseconds as well, like to Intl. (A Date is not asked for
- * its valueOf(), as Intl would do: a test can have replaced that)
- *
- * @param {Date|number} date
- * @returns {number} NaN for what is no date
- */
-const msOf = (date) => (typeof date?.getTime === 'function' ? date.getTime() : Number(date));
-
-/**
  * The short English name of `timezone` in force at `date` ("EDT", "GMT+3"), the timezone itself when
  * the engine has none.
  *
  * @param {string} timezone - valid
- * @param {Date|number} date
+ * @param {Date} date
  * @returns {string}
  */
 function abbreviationAt(timezone, date) {
@@ -280,7 +270,7 @@ function abbreviationAt(timezone, date) {
 	if (formatter === null) {
 		return timezone;
 	}
-	const ms = instantForIntl(msOf(date));
+	const ms = instantForIntl(date.getTime());
 	const { format } = formatter;
 	if (typeof format === 'function') {
 		// "M, EDT": several times faster than formatToParts
@@ -363,11 +353,11 @@ function listTimezones() {
  * Check if a date is in DST for a given timezone
  *
  * @param {string} timezone - IANA timezone identifier
- * @param {Date|number} date - Date to check (defaults to current date)
+ * @param {Date} date - Date to check (defaults to current date)
  * @returns {boolean} - True if DST is active; false for what is no timezone or no date
  */
 function isDST(timezone, date = presentDate()) {
-	const ms = msOf(date);
+	const ms = date.getTime();
 	return isTimezone(timezone) && !Number.isNaN(ms) && isDaylightOffset(timezone, ms, zoneOffsetMs(timezone, ms));
 }
 
@@ -375,11 +365,11 @@ function isDST(timezone, date = presentDate()) {
  * Get timezone abbreviation
  *
  * @param {string} timezone - IANA timezone identifier
- * @param {Date|number} date - Date for abbreviation (defaults to current date)
+ * @param {Date} date - Date for abbreviation (defaults to current date)
  * @returns {string} - Timezone abbreviation; what was given when it is no timezone
  */
 function getTimezoneAbbreviation(timezone, date = presentDate()) {
-	return isTimezone(timezone) && !Number.isNaN(msOf(date)) ? abbreviationAt(timezone, date) : timezone;
+	return isTimezone(timezone) && !Number.isNaN(date.getTime()) ? abbreviationAt(timezone, date) : timezone;
 }
 
 /**
@@ -411,10 +401,10 @@ function nameInParts(formatter, ms) {
  * @param {string} timezone
  * @param {'long'|'short'|'longGeneric'|'shortGeneric'} style - timeZoneName of Intl
  * @param {number} ms
- * @returns {string|undefined} undefined on engines without this style (Hermes), and for what is no timezone or no date
+ * @returns {string|undefined} undefined on engines without this style (Hermes), and for what is no timezone: that of the system, when it has no name
  */
 function timezoneName(locale, timezone, style, ms) {
-	if (!isTimezone(timezone) || !(Math.abs(ms) <= MAX_DATE_MS)) {
+	if (!isTimezone(timezone)) {
 		return undefined;
 	}
 	noteIntl();
@@ -434,12 +424,12 @@ function timezoneName(locale, timezone, style, ms) {
  * support (Hermes-style degrade, same pattern as getTimezoneAbbreviation).
  *
  * @param {string} timezone
- * @param {Date|number} date
+ * @param {Date} date
  * @param {string} locale
  * @returns {string}
  */
-function getTimezoneLongName(timezone, date = presentDate(), locale = 'en') {
-	return timezoneName(locale, timezone, 'long', msOf(date)) || getTimezoneAbbreviation(timezone, date);
+function getTimezoneLongName(timezone, date, locale) {
+	return timezoneName(locale, timezone, 'long', date.getTime()) || getTimezoneAbbreviation(timezone, date);
 }
 
 module.exports = {

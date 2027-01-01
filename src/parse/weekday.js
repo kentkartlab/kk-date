@@ -1,6 +1,6 @@
-// The weekday in a text, for strict parsing.
+// The weekday in a text: whether it is that of the date.
 
-const { weekdayOf, daysFromCivil } = require('../calendar/fields');
+const { getDayOfWeek } = require('../calendar/fields');
 const { hasOtherDigits } = require('../core/signs');
 const {
 	REGULAR_NAME_REGEX,
@@ -57,7 +57,10 @@ const DIFFERS = 2;
  */
 const monthNamed = (word) => getMonthNumber(word) || (word.endsWith('.') ? getMonthNumber(word.slice(0, -1)) : 0);
 
-const withoutPeriod = (word) => (word.endsWith('.') ? word.slice(0, -1) : word);
+const withoutDot = (word) => (word.endsWith('.') ? word.slice(0, -1) : word);
+
+// (in an English text, "Mar" is March also in Teso, where it is May)
+const isNameOf = (month, word) => monthNamed(word) === month || languageTable('en').months.get(foldName(word)) === month;
 
 /**
  * Whether a word is a weekday name that does not stand for the weekday of a date. The name of its month ("mar"), and one that is the
@@ -69,7 +72,7 @@ const withoutPeriod = (word) => (word.endsWith('.') ? word.slice(0, -1) : word);
  * @returns {number} UNKNOWN for a word that is no name at all
  */
 function compareWeekday(word, weekday, month) {
-	const plain = withoutPeriod(word);
+	const plain = withoutDot(word);
 	// (format('dd') prints it in the global language: "жш.", "1kh.". Only looked up where it matters: nearly all words are known before)
 	const isOwnShort = () => isOwnMinWeekday(word) || (plain !== word && isOwnMinWeekday(plain));
 	if ((DIGIT_REGEX.test(word) && !isOwnShort()) || TIME_WORDS.has(word.toLowerCase())) {
@@ -84,8 +87,7 @@ function compareWeekday(word, weekday, month) {
 		return FITS;
 	}
 	// (first the month: the short names are looked up in 250 languages, which takes a fifth of a second once)
-	const named = monthNamed(word);
-	if (named === month || (named !== 0 && !differs && !isOwnShort())) {
+	if (isNameOf(month, word) || (monthNamed(word) !== 0 && !differs && !isOwnShort())) {
 		return FITS; // (but "mar" is a Tuesday next to another month)
 	}
 	if (isMinWeekday(plain, weekday) || isMinWeekday(word, weekday)) {
@@ -137,7 +139,7 @@ function withoutLabel(text, month, compare) {
 	let index = -1;
 	const isWeekday = (word, at) => {
 		index++;
-		const plain = withoutPeriod(word);
+		const plain = withoutDot(word);
 		if (isLong(word) || label[at + word.length] === ',') {
 			return true;
 		}
@@ -194,7 +196,7 @@ function withoutName(text, name) {
  * @returns {boolean}
  */
 function namesWrongWeekday(text, year, month, day) {
-	const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
+	const weekday = getDayOfWeek(year, month, day);
 	const source = withOwnWords(text);
 	if (!hasWrongWeekday(source, weekday, month)) {
 		return false;
@@ -221,7 +223,7 @@ function withoutWordsOfMonth(text, weekday) {
 		return (((weekdaySets.get(name) ?? 0) | (minWeekdaySets.get(name) ?? 0)) & (1 << weekday)) !== 0 || datesOf(language).words.has(name);
 	};
 	return text.replace(WORD_REGEX, (word) => {
-		const names = [foldName(word), foldName(withoutPeriod(word))];
+		const names = [foldName(word), foldName(withoutDot(word))];
 		return others.some((language) => names.some((name) => isOfDate(language, name))) ? ' ' : word;
 	});
 }
@@ -244,7 +246,7 @@ function hasWrongWeekday(source, weekday, month) {
 	const isWrong = (word) => compare(word) === DIFFERS;
 	if (words.every((word) => compare(word) === FITS)) {
 		// ("mar 14 mar 2024" was a Thursday: only one of them is the month)
-		const months = words.filter((word) => monthNamed(word) === month);
+		const months = words.filter((word) => isNameOf(month, word));
 		return months.length > 1 && months.some((word) => compareWeekday(word, weekday, 0) === DIFFERS);
 	}
 	const names = irregularNamesIn(source, true);
@@ -274,7 +276,7 @@ function hasWrongWeekday(source, weekday, month) {
  * @returns {boolean}
  */
 function isWeekdayInComment(name, languagesOfDate) {
-	const plain = withoutPeriod(name);
+	const plain = withoutDot(name);
 	if (NO_WEEKDAY_REGEX.test(name) || TIME_WORDS.has(plain.toLowerCase())) {
 		return false;
 	}
@@ -304,13 +306,14 @@ function isWeekdayInComment(name, languagesOfDate) {
  * @returns {boolean}
  */
 function hasWrongWeekdayInComment(comments, text, year, month, day) {
-	const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
+	const weekday = getDayOfWeek(year, month, day);
 	let languages = null;
 	const languagesOfDate = () => {
 		languages = languages ?? languagesOfMonths(text, true); // (once: a long text can have thousands of comments)
 		return languages;
 	};
-	return [...withOwnWords(comments).matchAll(COMMENT_REGEX)].some(([, comment]) => {
+	// ("10:30 (EST)" has a timezone, and no Saturday of Gusii)
+	return [...withOwnWords(comments, /\d:\d\d/.test(text)).matchAll(COMMENT_REGEX)].some(([, comment]) => {
 		const parts = comment.split(',').map((part) => part.trim());
 		const names = parts.filter((name) => isWeekdayInComment(name, languagesOfDate));
 		if (names.length !== 1) {

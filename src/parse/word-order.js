@@ -32,15 +32,16 @@ const {
 } = require('../locale/date-patterns');
 const { getOrdinal, isRealDate } = require('../calendar/fields');
 const { escapeForRegex } = require('../validate/dynamic');
-const { boundedSet } = require('../core/bounded-set');
+const { noteOwnPeriod } = require('./capture');
+const { boundedSet, remembered } = require('../core/bounded-set');
+const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { mapOfAnswers, onIntlForgotten } = require('../core/intl');
-const { iso6391_languages, other_languages } = require('../../constants');
+const { common_languages, other_languages } = require('../../constants');
 
-// No text of a date comes close to this length
-const MAX_LENGTH = 128;
 // "Set 12", "out 5": abbreviations that are everyday words in other languages
 const SHORT_NAME_REGEX = /^[a-z\d]{1,3}\.?$/;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
+const WORD_OF_DATE_REGEX = /[\p{L}\p{M}']+/gu;
 const TIME_IN_TEXT_REGEX = /\d[:.][0-5]\d(?!\d)|\d:\d(?!\d)/;
 // (all of these are used at one position of the text)
 const GAP_REGEX = / ?\.? ?[,،、፣⹁]? ?/y;
@@ -137,49 +138,45 @@ const searchedWeekdays = mapOfAnswers();
 const searchedOwnWeekdays = mapOfAnswers();
 const searchedPeriods = mapOfAnswers();
 
-function monthsOf(language) {
-	let months = searchedMonths.get(language);
-	if (months === undefined) {
-		months = searchedNames(languageTable(language).months);
-		boundedSet(searchedMonths, language, months);
-	}
-	return months;
-}
-
-function weekdaysOf(language) {
-	let weekdays = searchedWeekdays.get(language);
-	if (weekdays === undefined) {
-		weekdays = searchedNames(new Map([...languageTable(language).weekdaySets, ...datesOf(language).weekdays]));
-		boundedSet(searchedWeekdays, language, weekdays);
-	}
-	return weekdays;
-}
+const monthsOf = remembered(searchedMonths, (language) => searchedNames(languageTable(language).months));
+const weekdaysOf = remembered(searchedWeekdays, (language) =>
+	searchedNames(new Map([...languageTable(language).weekdaySets, ...datesOf(language).weekdays])),
+);
 
 // Those of the global language and of English, with the shortest ones, which format('dd') prints. (In other languages, these are everyday words)
-function ownWeekdaysOf(language) {
-	let weekdays = searchedOwnWeekdays.get(language);
-	if (weekdays === undefined) {
-		weekdays = [...weekdaysOf(language), ...searchedNames(languageTable(language).minWeekdaySets)].sort((a, b) => b.text.length - a.text.length);
-		boundedSet(searchedOwnWeekdays, language, weekdays);
-	}
-	return weekdays;
-}
+const ownWeekdaysOf = remembered(searchedOwnWeekdays, (language) =>
+	[...weekdaysOf(language), ...searchedNames(languageTable(language).minWeekdaySets)].sort((a, b) => b.text.length - a.text.length),
+);
 
 // The names of the parts of the day, "am" and "pm" in every spelling: "p.m." in Mexico, "p. m." in Colombia
-function periodsOf(language) {
-	let periods = searchedPeriods.get(language);
-	if (periods === undefined) {
-		const names = new Map();
-		for (const [name, hours] of dayPeriods(language).names) {
-			const letters = /^([ap])\.? ?m\.?$/.exec(name)?.[1];
-			for (const spelling of letters === undefined ? [name] : [`${letters}m`, `${letters}.m.`, `${letters}. m.`]) {
-				names.set(spelling, hours);
-			}
+const periodsOf = remembered(searchedPeriods, (language) => {
+	const names = new Map();
+	for (const [name, hours] of dayPeriods(language).names) {
+		const letters = /^([ap])\.? ?m\.?$/.exec(name)?.[1];
+		for (const spelling of letters === undefined ? [name] : [`${letters}m`, `${letters}.m.`, `${letters}. m.`]) {
+			names.set(spelling, hours);
 		}
-		periods = searchedNames(names, false);
-		boundedSet(searchedPeriods, language, periods);
 	}
-	return periods;
+	return searchedNames(names, false);
+});
+
+// language, with its shortest names or without them -> its names of months and weekdays in one piece (bounded)
+const joinedNames = mapOfAnswers();
+
+/**
+ * @param {string} language
+ * @param {boolean} isKnown - see readIn()
+ * @returns {{regex: RegExp, text: string}} regex: finds any of the names in a word; text: all of them, to find a word in one
+ */
+function namesOf(language, isKnown) {
+	const key = `${language} ${isKnown}`;
+	let names = joinedNames.get(key);
+	if (names === undefined) {
+		const texts = [...monthsOf(language), ...(isKnown ? ownWeekdaysOf : weekdaysOf)(language)].map(({ text }) => text);
+		names = { regex: new RegExp(texts.map(escapeForRegex).join('|')), text: texts.join('\n') };
+		boundedSet(joinedNames, key, names);
+	}
+	return names;
 }
 
 const ASCII_REGEX = /^[ -~]*$/;
@@ -188,7 +185,7 @@ const ASCII_REGEX = /^[ -~]*$/;
 let commonPeriods = null;
 let otherPeriods = null;
 // The last words, as a list often has the same in every line
-const last = { words: '', language: '', hours: undefined };
+const last = { words: '', language: '', period: undefined };
 
 // "Du." is Thursday in Swiss German and in Colognian. Hungarian has "du." for the afternoon, and writes it small
 const DAY_OR_AFTERNOON = 'du.';
@@ -217,7 +214,8 @@ function isWordOf(text, name) {
  * @param {string} language - the global one
  * @param {function(string, string): boolean} isIn - whether the name of a part of the day is in the text (both in their plain form)
  * @param {boolean} [isCommonOnly] - none of the rare languages, whose names take a tenth of a second once
- * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day
+ * @returns {{text: string, value: Map<number, number>, isPlain: boolean|undefined}|undefined} the part of the day; isPlain: whether it is of another
+ * language, which has one in plain letters (see withoutPeriod())
  */
 function findPeriod(words, language, isIn, isCommonOnly = false) {
 	const text = plainText(words);
@@ -225,12 +223,13 @@ function findPeriod(words, language, isIn, isCommonOnly = false) {
 	const isWeekday = (name) => isOwnWeekday(name.replace(/\.$/, '')) || (name === DAY_OR_AFTERNOON && THURSDAY_REGEX.test(words));
 	const isPeriod = ({ text: name }) => isIn(text, name) && !isWeekday(name);
 	let period = [language, 'en'].flatMap(periodsOf).find(({ text: name }) => isIn(text, name));
-	if (period === undefined && (!isAscii || text.includes('.'))) {
+	if (period === undefined && (!isAscii || text.includes('.')) && !isWeekday(text)) {
 		commonPeriods =
 			commonPeriods ??
-			Object.keys(iso6391_languages)
-				.flatMap(periodsOf)
-				.filter((other) => !ASCII_REGEX.test(other.text) || other.text.includes('.'));
+			common_languages.map(periodsOf).flatMap((names) => {
+				const isPlain = names.some((other) => ASCII_REGEX.test(other.text) && !/^[ap]\.? ?m/.test(other.text));
+				return names.filter((other) => !ASCII_REGEX.test(other.text) || other.text.includes('.')).map((other) => ({ ...other, isPlain }));
+			});
 		period = commonPeriods.find(isPeriod);
 	}
 	if (period === undefined && !isAscii && !isCommonOnly) {
@@ -243,9 +242,9 @@ function findPeriod(words, language, isIn, isCommonOnly = false) {
 /**
  * @param {string} words
  * @param {string} language - the global one
- * @returns {Map<number, number>|undefined} the hours of the part of the day that is one of the words, by the number they have with it
+ * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day that is one of the words
  */
-function hoursOfPeriod(words, language) {
+function periodIn(words, language) {
 	const text = plainText(words);
 	const verb = VERB_REGEX.exec(words);
 	// ("AM/PM: 10:30" has a label. Kangri has a name with a slash)
@@ -253,13 +252,21 @@ function hoursOfPeriod(words, language) {
 	if (isChoice || (verb !== null && !isValidDayName(verb[1]))) {
 		return undefined;
 	}
-	return findPeriod(words, language, isWordOf)?.value;
+	return findPeriod(words, language, isWordOf);
+}
+
+// Notes that a text with this part of the day is in the global language. (AM and PM can be in a text of every language)
+function noteLanguage(period) {
+	if (!/^[ap]\.? ?m/.test(period.text) && periodsOf(languageOfParse()).some(({ text }) => text === period.text)) {
+		noteOwnPeriod();
+	}
 }
 
 /**
  * @param {string} words
  * @param {boolean} [isCommonOnly] - see findPeriod()
- * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day that is written there, and nothing else
+ * @returns {{text: string, value: Map<number, number>, isPlain: boolean|undefined}|undefined} the part of the day that is written there, and nothing
+ * else
  */
 const periodNamed = (words, isCommonOnly) => findPeriod(words, languageOfParse(), (text, name) => text === name, isCommonOnly);
 
@@ -283,8 +290,6 @@ const hourWith = (hours, hour) => hours.get(hour) ?? (hour === 0 && hours.get(12
 // Wednesday in Lingala, "Est" Saturday in Gusii and "T" Tuesday in Estonian. And "UT" is PM in Embu.
 const ZONE_WORDS = new Set(['ut', 'est', 'mst', 't']);
 const ZONE_WORD_REGEX = /(?:^|[^a-z])(?:ut|est|mst|t)(?![a-z])/i;
-const MAX_TIME_LENGTH = 24;
-const BEHIND_TIME_REGEX = /\d:\d\d(?::\d\d(?:[.,]\d+)?)?(?: ?[ap]\.? ?m\.?)? ?\(?$/i;
 const IN_FRONT_OF_TIME_REGEX = /^ ?\d\d?:/;
 // ("Thứ 3, 06/08/2024" is 6 August, and would be 8 June)
 const IN_FRONT_OF_NUMBER_REGEX = /^[.,]* \d(?!\d?\/\d)/;
@@ -298,19 +303,14 @@ const numberedDays = mapOfAnswers();
  * @param {string} language
  * @returns {Array<[string, string]>} name and whole name, folded, the longest first; none in nearly all languages
  */
-function numberedDaysOf(language) {
-	let names = numberedDays.get(language);
-	if (names === undefined) {
-		const { weekdaySets, minWeekdaySets } = languageTable(language);
-		names = [...weekdaySets, ...minWeekdaySets]
-			.filter(([name]) => /\d/.test(name))
-			.map(([name, days]) => [name, wholeDayName(language, days)])
-			.filter(([, whole]) => whole !== undefined && !/\d/.test(whole))
-			.sort(([a], [b]) => b.length - a.length);
-		boundedSet(numberedDays, language, names);
-	}
-	return names;
-}
+const numberedDaysOf = remembered(numberedDays, (language) => {
+	const { weekdaySets, minWeekdaySets } = languageTable(language);
+	return [...weekdaySets, ...minWeekdaySets]
+		.filter(([name]) => /\d/.test(name))
+		.map(([name, days]) => [name, wholeDayName(language, days)])
+		.filter(([, whole]) => whole !== undefined && !/\d/.test(whole))
+		.sort(([a], [b]) => b.length - a.length);
+});
 
 // The whole name of a weekday, which is given as bits
 function wholeDayName(language, days) {
@@ -320,12 +320,13 @@ function wholeDayName(language, days) {
 
 /**
  * A text with the whole names of the weekdays in the global language instead of those a date cannot be read with: these words, and names with a number
- * in front of a date. And with PM. In capitals behind a time, "UT" stays a timezone where it is a weekday, as that is written small.
+ * in front of a date. And with PM. In capitals and with a time, "UT" stays a timezone where it is a weekday, as that is written small.
  *
  * @param {string} text
+ * @param {boolean} [hasTime] - whether there is a time, for a part of a longer text
  * @returns {string} the same text in nearly all languages
  */
-function withOwnWords(text) {
+function withOwnWords(text, hasTime = /\d:\d\d/.test(text)) {
 	const own = configuredLanguage();
 	const isInFront = ([name]) => IN_FRONT_OF_NUMBER_REGEX.test(text.slice(name.length)) && foldName(text.slice(0, name.length)) === name;
 	const numbered = own === 'en' ? undefined : numberedDaysOf(own).find(isInFront);
@@ -350,11 +351,9 @@ function withOwnWords(text) {
 		if (days === undefined) {
 			return dayPeriods(language).names.has(name) && !isEnglish() ? 'PM' : word;
 		}
-		// (only what is next to it: a long text can have thousands of them)
-		const end = at + word.length;
-		const [front, behind] = [text.slice(Math.max(at - MAX_TIME_LENGTH, 0), at), text.slice(end, end + MAX_TIME_LENGTH)];
-		// ("2024-08-20T10:30", "2024-08-20 T 10:30")
-		const isTime = name === 't' ? /\d$/.test(front) || IN_FRONT_OF_TIME_REGEX.test(behind) : BEHIND_TIME_REGEX.test(front);
+		// ("2024-08-20T10:30", "2024-08-20 T 10:30". Only what is next to it: a long text can have thousands of them)
+		const isT = () => /\d/.test(text.charAt(at - 1)) || IN_FRONT_OF_TIME_REGEX.test(text.slice(at + 1, at + 5));
+		const isTime = name === 't' ? isT() : hasTime;
 		return isTime && word === word.toUpperCase() ? word : wholeDayName(language, days);
 	});
 }
@@ -379,28 +378,48 @@ function withoutDayPeriod(text) {
 }
 
 // "2024. 8. 23. 오후 2:30:05", as toLocaleString() writes it, and "오후 2:30"
-const PERIOD_AND_TIME_REGEX = /^((?:\d[\d./ -]*\d\.?,? ?)?)([^\d\s:,][^\d:]*?) ?(\d{1,2})(:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
+const PERIOD_AND_TIME_REGEX =
+	/^(?<front>(?:\d[\d./ -]*\d\.?,? ?)?)(?<words>[^\d\s:,][^\d:]*?) ?(?<hour>\d{1,2})(?<minutes>:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
+// "23 Ağustos 2024 2:30 ÖS": many write it behind the time, also where Intl has it in front. (Up to three words: "к. у." is the morning in Chuvash. Not AM
+// or PM, which are read there without this: what withoutPeriod() returns has one, and comes back here when it cannot be read)
+const TIME_AND_PERIOD_REGEX =
+	/^(?<front>[^:]*?)(?<hour>\d{1,2})(?<minutes>:\d\d(?::\d\d(?:[.,]\d+)?)?) ?(?![ap]\.?m)(?<words>\p{L}[^\s\d:,،()−]*(?: [^\s\d:,،()−]+){0,2})(?<rest>.*)$/iu;
+const AGAIN_REGEX = /^[ ,]*[ap]\.?m/i;
 
 /**
- * A time that has nothing else than a part of the day in front of it, alone or behind a date in numbers.
+ * A text with a part of the day next to its time: in front of it with nothing else than a date in numbers, or behind it.
  *
  * @param {string} text
- * @returns {string|null} the same with the hour of 24; null when it is another text, or the hour does not go with the part of the day
+ * @returns {string|null} the same with the hour of 24, or with AM or PM behind the time; null when it is another text, or the hour does not go with the
+ * part of the day
  */
 function withoutPeriod(text) {
-	const match = text.length > MAX_LENGTH ? null : PERIOD_AND_TIME_REGEX.exec(text);
+	const match = text.length > MAX_DATE_LENGTH ? null : (PERIOD_AND_TIME_REGEX.exec(text) ?? TIME_AND_PERIOD_REGEX.exec(text));
 	if (match === null) {
 		return null;
 	}
-	const [, date, words, hour, rest] = match;
-	// ("24. 8. 23." is a day of 2024 in Korean and one of 2023 in German, and "5/8/2024" of August in Amharic)
-	const isClear = date === '' || /^\d{4}\D/.test(date) || (/\D\d{4}\D*$/.test(date) && (!date.includes('/') || ASCII_REGEX.test(words)));
-	if (!isClear) {
+	const { front, words, hour, minutes, rest } = match.groups;
+	const isBehind = rest !== undefined;
+	const names = isBehind ? [3, 2, 1].map((count) => words.split(' ', count).join(' ')) : [words];
+	const name = names.find((some) => periodNamed(some, isBehind) !== undefined);
+	if (name === undefined) {
 		return null;
 	}
-	const hours = periodNamed(words)?.value;
-	const found = hours && hourWith(hours, +hour);
-	return found === undefined ? null : `${date}${String(found).padStart(2, '0')}${rest}`;
+	const period = periodNamed(name, isBehind);
+	const behind = isBehind ? words.slice(name.length) + rest : '';
+	const date = `${front}${behind}`.trim();
+	// ("24. 8. 23." is a day of 2024 in Korean and one of 2023 in German, and nobody writes "5/1/24 AM 12:30" in English)
+	const hasWholeYear = /(?:^|[. /]|\d-)\d{4}(?!\d)/.test(date) || (isBehind && date.includes('/'));
+	const isClear = hasWholeYear || !/\d[. /-]+\d/.test(date);
+	const found = hourWith(period.value, +hour);
+	// (behind a time, "ip." is PM in Finnish and AM in Inari Sami, and "popiet" a word as any other, though not in Lithuanian)
+	if (!isClear || found === undefined || (isBehind && (period.isPlain || AGAIN_REGEX.test(behind)))) {
+		return null;
+	}
+	noteLanguage(period);
+	return isBehind
+		? `${front}${found % 12 || 12}${minutes} ${found < 12 ? 'AM' : 'PM'}${behind}`
+		: `${front}${String(found).padStart(2, '0')}${minutes}`;
 }
 
 /**
@@ -414,15 +433,16 @@ function withoutPeriod(text) {
 function hourOfPeriod(words, hour, isOneOf24) {
 	const language = languageOfParse();
 	if (last.words !== words || last.language !== language) {
-		last.hours = hoursOfPeriod(words, language);
+		last.period = periodIn(words, language);
 		last.words = words;
 		last.language = language;
 	}
 	// (with such an hour, a small "am" is only a word: "am 10:30 PM", in German)
-	if (last.hours === undefined || (isOneOf24 && /(?:^|\s)am\s*$/.test(words))) {
+	if (last.period === undefined || (isOneOf24 && /(?:^|\s)am\s*$/.test(words))) {
 		return hour;
 	}
-	const found = hourWith(last.hours, isOneOf24 ? hour % 12 || 12 : hour) ?? -1;
+	noteLanguage(last.period);
+	const found = hourWith(last.period.value, isOneOf24 ? hour % 12 || 12 : hour) ?? -1;
 	return isOneOf24 && found !== hour ? -1 : found;
 }
 
@@ -554,24 +574,29 @@ function isDateOf(reading, pattern, times) {
  */
 function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 	const isInText = (name) => text.includes(name.text);
-	const months = monthsOf(language).filter(isInText);
-	if (months.length === 0) {
+	if (isKnown && !monthsOf(language).some(isInText)) {
 		return null;
 	}
-	const weekdays = (isKnown ? ownWeekdaysOf : weekdaysOf)(language).filter(isInText);
 	const hasTime = TIME_IN_TEXT_REGEX.test(text);
 	const { patterns: times, words: timeWords } = hasTime ? timePatterns(language) : NO_TIMES;
 	const periods = hasTime ? periodsOf(language).filter(isInText) : [];
 	const { patterns: ownOrders, words: dateWords } = datesOf(language);
-	// Most texts that are no dates have a word that is none of these: "19 Mayıs Mahallesi"
-	const names = [...months, ...weekdays, ...periods];
-	const isOfDate = (word) =>
+	const isOfDate = (word, names) =>
 		dateWords.has(word) ||
 		timeWords.has(word) ||
 		OTHER_WORDS.has(word) ||
 		isUnspaced(word.charCodeAt(0)) ||
 		names.some((name) => name.text.includes(word) || word.includes(name.text));
-	if (!words.every(isOfDate)) {
+	// Most texts that are no dates have a word that is none of these: "19 Mayıs Mahallesi". (Compared with all names of the language at once first, as
+	// "Jan" alone is a month in more than twenty of them)
+	const { regex, text: allNames } = namesOf(language, isKnown);
+	if (!words.every((word) => regex.test(word) || allNames.includes(word) || isOfDate(word, periods))) {
+		return null;
+	}
+	const months = monthsOf(language).filter(isInText);
+	const weekdays = (isKnown ? ownWeekdaysOf : weekdaysOf)(language).filter(isInText);
+	const names = [...months, ...weekdays, ...periods];
+	if (!words.every((word) => isOfDate(word, names))) {
 		return null;
 	}
 	const found = [];
@@ -647,22 +672,42 @@ function areDayAndYear(text) {
  * behind them. Everything else is refused here at once ("21.5 Mai", "Marseille 1 - 9 Mar"), as to try the orders of all languages with this
  * month takes half a millisecond.
  *
- * @param {string} source
  * @param {string} text - in its plain form
- * @param {boolean} everyLanguage - false: only the common ones and the global one
- * @returns {boolean} true also when a name has a number itself, "8月" or "tháng 8"
+ * @returns {boolean} (when a name has a number itself, "8月" or "tháng 8", they can be others)
  */
-function canBeDate(source, text, everyLanguage) {
-	if (text.match(/\d+/g).length > MAX_NUMBERS || HYPHEN_AT_END_REGEX.test(text)) {
-		return false; // ("Mar 5, 2024 10:30 -", of a range of times)
-	}
+function hasNumbersOfDate(text) {
 	const front = text.replace(TIME_BEHIND_REGEX, '$1');
+	const behind = text.replace(TIME_IN_FRONT_REGEX, '');
 	return (
 		areDayAndYear(text) ||
-		(areDayAndYear(front) && /\p{L}/u.test(front)) || // (not "21.5.20 December")
-		areDayAndYear(text.replace(TIME_IN_FRONT_REGEX, '')) ||
-		irregularNamesIn(source, everyLanguage).some((name) => /\p{Nd}/u.test(name))
+		(front !== text && areDayAndYear(front) && /\p{L}/u.test(front)) || // (not "21.5.20 December")
+		(behind !== text && areDayAndYear(behind))
 	);
+}
+
+// The last text, which comes back for other languages
+const lastPlain = { source: '', plain: null };
+
+/**
+ * @param {string} source
+ * @returns {{text: string, words: string[], hasNumbers: boolean}|null} the text in its plain form, its words, and hasNumbersOfDate(); null when it
+ * is no date in any language
+ */
+function plainOf(source) {
+	if (source.length > MAX_DATE_LENGTH) {
+		return null;
+	}
+	if (lastPlain.source !== source) {
+		// ("12 Mai 2012 AM 12:46 EST": "am" is "at" in Welsh, which nobody writes in capitals)
+		const text = /\p{L}/u.test(source) ? plainText(source.replace(/ AM (?=\d)/, ' A.M. ')) : '';
+		const count = text.match(/\d+/g)?.length ?? 0;
+		const words = (text.match(WORD_OF_DATE_REGEX) ?? []).filter((word) => !ORDINALS.has(word));
+		// ("Mar 5, 2024 10:30 -", of a range of times)
+		const isNone = count === 0 || count > MAX_NUMBERS || words.length > MAX_WORDS || HYPHEN_AT_END_REGEX.test(text);
+		lastPlain.plain = isNone ? null : { text, words, hasNumbers: hasNumbersOfDate(text) };
+		lastPlain.source = source; // (at last: what throws for want of memory has no answer)
+	}
+	return lastPlain.plain;
 }
 
 const KNOWN = { isKnown: true, isRare: false, isExact: false };
@@ -730,24 +775,18 @@ onIntlForgotten(() => {
  * @returns {Object|null} see readIn(); null for a text that is anything else
  */
 function readWords(source, languages) {
-	if (source.length > MAX_LENGTH || !/\p{L}/u.test(source)) {
-		return null;
-	}
-	const text = plainText(source);
-	if (!/\d/.test(text)) {
-		return null;
-	}
-	const words = [...text.matchAll(/[\p{L}\p{M}']+/gu)].map(([word]) => word);
-	const plain = { text, words: words.filter((word) => !ORDINALS.has(word)) };
-	if (plain.words.length > MAX_WORDS || !canBeDate(source, text, languages === 'all')) {
+	const plain = plainOf(source);
+	if (plain === null || !(plain.hasNumbers || irregularNamesIn(source, languages === 'all').some((name) => /\p{Nd}/u.test(name)))) {
 		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
 	}
 	const language = languageOfParse();
-	const key = `${languages} ${language} ${source}`;
+	const rest = `${language} ${source}`;
+	const key = `${languages} ${rest}`;
 	if (refused.has(key)) {
 		return null;
 	}
-	const read = readPlainWords(source, plain, languages, language);
+	const areOthersLeft = languages === 'all' && refused.has(`common ${rest}`);
+	const read = areOthersLeft ? readInOthers(source, plain, false) : readPlainWords(source, plain, languages, language);
 	if (read === null) {
 		if (refused.size >= MAX_REFUSED) {
 			refused.clear();
@@ -784,4 +823,4 @@ function readPlainWords(source, plain, languages, language) {
 	);
 }
 
-module.exports = { readWords, hourOfPeriod, isOwnPeriod, periodNamed, withoutPeriod, withOwnWords, withoutDayPeriod };
+module.exports = { readWords, hourOfPeriod, periodIn, isOwnPeriod, periodNamed, withoutPeriod, withOwnWords, withoutDayPeriod };

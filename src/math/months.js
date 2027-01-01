@@ -1,4 +1,4 @@
-// Month and year arithmetic: adding with a clamped month end, differences like moment.
+// Month and year arithmetic: adding with a clamped month end, differences like moment and in the calendar.
 
 const { DAY_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil, civilFromDays } = require('../calendar/fields');
@@ -58,9 +58,7 @@ function setYearMonthClamped(wall, year, month) {
 	const day = wall.getUTCDate();
 	wall.setUTCDate(1);
 	wall.setUTCFullYear(year, month);
-	if (!Number.isNaN(wall.getTime())) {
-		wall.setUTCDate(Math.min(day, daysInMonth(wall.getUTCFullYear(), wall.getUTCMonth())));
-	}
+	wall.setUTCDate(Math.min(day, daysInMonth(wall.getUTCFullYear(), wall.getUTCMonth()))); // (an Invalid Date stays one)
 }
 
 /**
@@ -164,4 +162,25 @@ function durationMonths(aMs, bMs, timezone) {
 	return months + ((later - anchor) / DAY_MS) * (4800 / 146097);
 }
 
-module.exports = { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths };
+/**
+ * How many days, months or years of the calendar the date of an instant is after the one of another, whatever the
+ * time of day: from 31 December 23:59 to 1 January 00:00 it is one of each.
+ *
+ * @param {number} fromMs
+ * @param {number} toMs
+ * @param {'day'|'month'|'year'} unit
+ * @param {string|undefined} timezone
+ * @returns {number} negative when it is before
+ */
+function calendarDistance(fromMs, toMs, unit, timezone) {
+	const fromDay = Math.floor(toWallClock(timezone, fromMs) / DAY_MS);
+	const toDay = Math.floor(toWallClock(timezone, toMs) / DAY_MS);
+	if (unit === 'day') {
+		return toDay - fromDay;
+	}
+	const from = civilFromDays(fromDay);
+	const to = civilFromDays(toDay);
+	return unit === 'year' ? (to >> 9) - (from >> 9) : monthsBetween(from, to);
+}
+
+module.exports = { addMonthsLocal, addMonthsToWall, setYearMonthClamped, monthInQuarter, monthDiff, durationMonths, calendarDistance };

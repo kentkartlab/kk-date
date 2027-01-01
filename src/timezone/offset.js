@@ -407,10 +407,10 @@ function isTimezone(timezone) {
 }
 
 /**
- * UTC offset (ms) of `timezone` at instant `ms`. The system zone (and an unset zone) use the
+ * UTC offset (ms) of `timezone` at instant `ms`. The system zone uses the
  * native Date offset — identical to Intl there, without a call of it — and UTC is 0.
  *
- * @param {string|undefined} timezone
+ * @param {string|undefined} timezone - undefined only when the system has no name for its own
  * @param {number} ms
  * @returns {number}
  */
@@ -419,18 +419,17 @@ function offsetAt(timezone, ms) {
 		return 0;
 	}
 	// Internal callers only pass zones validated by tz()/config()/setTimezone().
-	const zone = timezone || system.timezone;
-	return zone === system.dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(zone, ms);
+	return timezone === system.dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(timezone, ms);
 }
 
 /**
- * Whether `timezone` (undefined = system) has a constant zero offset, so wall clock = UTC.
+ * Whether `timezone` has a constant zero offset, so wall clock = UTC.
  *
  * @param {string|undefined} timezone
  * @returns {boolean}
  */
 function isUtcZone(timezone) {
-	return !timezone || timezone === system.timezone ? system.isUtc : UTC_ZONE_NAMES.has(timezone);
+	return timezone === system.timezone ? system.isUtc : UTC_ZONE_NAMES.has(timezone);
 }
 
 /**
@@ -466,7 +465,7 @@ function systemOffsetAt(ms) {
 function isSystemZone(timezone) {
 	// A UTC system zone takes the generic path instead: its conversions are the identity there,
 	// cheaper than the engine's local-time resolution.
-	return (timezone || system.timezone) === system.dateTimezone && !system.isUtc;
+	return timezone === system.dateTimezone && !system.isUtc;
 }
 
 module.exports = {

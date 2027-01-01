@@ -2,6 +2,7 @@
 
 const { num2, num4, cc2, cc4 } = require('../core/digits');
 const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('../core/characters');
+const { millisecondsOf } = require('../core/numbers');
 const { isRealDate } = require('../calendar/fields');
 const { isValid } = require('../validate');
 const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
@@ -98,8 +99,8 @@ function claimTime(kk, hours, minutes, seconds, milliseconds, isTwelveHour) {
 	}
 }
 
-// AM or PM as English and Spanish write it: "2:30 pm", "2:30PM", "2:30 p.m.", "2:30 p. m."
-const MERIDIEM_SRC = '\\s?([ap])(?:m|\\.\\s?m\\.)';
+// AM or PM as English and Spanish write it: "2:30 pm", "2:30PM", "2:30 p.m.", "2:30 p.m", "2:30 p. m."
+const MERIDIEM_SRC = '\\s?([ap])(?:m|\\.\\s?m\\.?)';
 // A time alone: the hour can have one digit, and the fraction of a second any number of them (Python and PostgreSQL write
 // six). With the T of ISO 8601 it has two, and no AM or PM.
 const TIME_REGEX = new RegExp(`^(?:t(?=(?:[01]\\d|2[0-3]):[^m]*$))?(\\d\\d?):([0-5]\\d)(?::([0-5]\\d)(?:[.,](\\d+))?)?(?:${MERIDIEM_SRC})?$`, 'i');
@@ -365,20 +366,14 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 /**
  * Milliseconds of a numeric input. A number whose integer part has up to 10 digits (-9999999999 to 9999999999: the years 1653 to
  * 2286, on both sides of 1970 the same) is Unix seconds (1700000000.5 is 1700000000500 ms), any other
- * milliseconds. What is behind the milliseconds is cut off, as in a text: 23:59:59.9999995 is not the next day.
+ * milliseconds.
  *
  * @param {number} value - a finite number
  * @returns {number}
  */
 function timestampToMs(value) {
 	const whole = Math.trunc(value);
-	if (whole >= 1e10 || whole <= -1e10) {
-		return value;
-	}
-	// The product can be on the wrong side of a whole number (1073748534.758 * 1000 is a little less than 1073748534758). So the seconds of
-	// the nearest millisecond are compared with the value: they are the same number when it was written with three digits
-	const nearest = Math.round(value * 1000);
-	return nearest / 1000 > value ? nearest - 1 : nearest;
+	return whole >= 1e10 || whole <= -1e10 ? value : millisecondsOf(value);
 }
 
 /**

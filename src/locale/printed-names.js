@@ -59,7 +59,7 @@ function printedBy(formatter, date) {
  * @returns {string[]} January first
  */
 function monthNames(locale, token) {
-	const formatter = nameFormatter(locale, { month: NAME_STYLES[token], timeZone: 'UTC' });
+	const formatter = nameFormatter(locale, { month: NAME_STYLES[token] });
 	const names = MONTHS.map((date) => printedBy(formatter, date));
 	if (token === 'MMMM') {
 		return GREEK_REGEX.test(names[0]) ? standAlone(locale, names) : names;
@@ -96,7 +96,7 @@ function longMonths(locale) {
  * @returns {string[]}
  */
 function standAlone(locale, names) {
-	const formatter = nameFormatter(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+	const formatter = nameFormatter(locale, { month: 'long', year: 'numeric' });
 	return typeof formatter.formatToParts === 'function' ? monthsAmong(formatter).map(({ name }) => name) : names;
 }
 
@@ -126,7 +126,7 @@ function monthsAmong(formatter) {
  * @returns {string[]} Sunday first
  */
 function weekdayNames(locale, token) {
-	const formatter = nameFormatter(locale, { weekday: NAME_STYLES[token], timeZone: 'UTC' });
+	const formatter = nameFormatter(locale, { weekday: NAME_STYLES[token] });
 	const names = WEEKDAYS.map((date) => printedBy(formatter, date));
 	return token === 'dd' ? minWeekdayNames(formatter.resolvedOptions().locale, names) : names;
 }

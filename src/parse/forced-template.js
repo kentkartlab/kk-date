@@ -1,13 +1,13 @@
 // Parsing with the constructor's format argument.
 
 const { cc2, cc4 } = require('../core/digits');
-const { shown } = require('../core/errors');
-const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
-const { getWeekdayIndex, getMonthNumber, monthOfDate, isMinWeekday, weekdaysOfName } = require('../locale/names');
+const { getDayOfWeek } = require('../calendar/fields');
+const { getWeekdayIndex, isCommonName, isMinWeekday, weekdaysInTemplate, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
 const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { MERIDIEM_SRC } = require('./numeric');
-const { format_types, global_config, format_types_regex_cache } = require('../../constants');
+const { monthOfTemplate, completeDate, onlyWeekdayOf, dayOfThisWeek, dateOf, parseTemplate } = require('./template-date');
+const { format_types, format_types_regex_cache } = require('../../constants');
 
 // Forced templates whose weekday word is validated (see parseForcedTemplate).
 const WEEKDAY_CHECKED_TEMPLATES = new Set(['ddd', 'dddd', 'DD MMMM YYYY dddd', 'DD MMMM dddd YYYY']);
@@ -32,9 +32,6 @@ function matchingTime(template, text) {
 	return matchingInput(template, `${first.padStart(2, '0')}${rest}${half === undefined ? '' : ` ${half.toUpperCase()}M`}`);
 }
 
-// A field, or what stands for one the template does not have (-1)
-const given = (field, missing) => (field !== -1 ? field : missing);
-
 /**
  * The date of the fields of a template, with what is missing, see parseForcedTemplate().
  *
@@ -45,37 +42,21 @@ function fullDate(fields) {
 	const { year, day, monthName, weekday } = fields;
 	let { month } = fields;
 	if (monthName !== null) {
-		const isYearless = year === -1 && weekday !== null;
-		month = monthOfDate(getMonthNumber(monthName, true), monthName, weekday, isYearless ? parseToday().year : year, day);
+		month = monthOfTemplate(monthName, weekday, year, day, parseToday);
 		if (month === 0) {
 			throw new Error('Invalid Date');
 		}
 	}
-	if (year !== -1 && month !== -1 && day !== -1) {
-		return { year, month, day };
+	if (weekday !== null && year === -1 && month === -1 && day === -1) {
+		const only = onlyWeekdayOf(weekdaysInTemplate(weekday, fields.weekdayToken));
+		// ("so" is Sunday in German and Saturday in Czech: up to 5.2.0 it was the second one. Between rare languages, nothing is guessed)
+		const index = only !== -1 || !isCommonName(weekday) ? only : getWeekdayIndex(weekday);
+		if (index === -1) {
+			throw new Error('Invalid Date'); // ("Pz" was Monday up to 5.2.0 in Turkish, and is Sunday)
+		}
+		return dateOf(dayOfThisWeek(parseToday(), index));
 	}
-	const today = parseToday();
-	if (year === -1 && month === -1 && day === -1) {
-		return weekday === null ? { year: today.year, month: today.month + 1, day: today.day } : dayOfThisWeek(today, weekday);
-	}
-	return { year: given(year, today.year), month: given(month, day !== -1 ? today.month + 1 : 1), day: given(day, 1) };
-}
-
-/**
- * That day of the current week (moment), the week starting on the global weekStartDay.
- *
- * @param {{year: number, month: number, day: number}} today - month is 0-based
- * @param {string} weekday - its name
- * @returns {{year: number, month: number, day: number}} month is 1-12
- */
-function dayOfThisWeek(today, weekday) {
-	const weekStart = global_config.weekStartDay;
-	const days = daysFromCivil(today.year, today.month, today.day);
-	const known = getWeekdayIndex(weekday);
-	// ("ut" is a word of a time elsewhere, but Tuesday in Slovak: here it can only be a weekday)
-	const index = known !== -1 ? known : 31 - Math.clz32(weekdaysOfName(weekday, true));
-	const date = civilFromDays(days + ((index - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
-	return { year: date >> 9, month: (date >> 5) & 15, day: date & 31 };
+	return completeDate(year, month, day, parseToday);
 }
 
 /**
@@ -85,18 +66,20 @@ function dayOfThisWeek(today, weekday) {
  * current one (month: only when a day is given, else January) and a missing day to the 1st;
  * missing time fields are 0. "Today" is the global timezone's date. A 2-digit year in a YYYY field
  * reads like moment (00-68 -> 2000-2068, 69-99 -> 1969-1999). Hours 24-29 and day overflow roll
- * over like the auto-detected inputs. Weekday names are not cross-checked against the date.
+ * over like the auto-detected inputs. Weekday names are not cross-checked against the date. All this is about the predefined
+ * templates; for every other one see parseTemplate().
  *
  * @param {KkDate} kk
  * @param {string|number} date
  * @param {string} template
  * @param {(year: number) => number} [withCentury] - the year two digits stand for, moment's way without it
+ * @returns {boolean} whether the parse may be cached
  */
 function parseForcedTemplate(kk, date, template, withCentury = (year) => year + (year > 68 ? 1900 : 2000)) {
-	if (!format_types_regex_cache.has(template)) {
-		throw new Error(`Unsupported Format! ${shown(template)} !`);
-	}
 	const text = String(date);
+	if (!format_types_regex_cache.has(template)) {
+		return parseTemplate(kk, text, template);
+	}
 	const input = matchingInput(template, text) ?? (isStrictParse() ? null : matchingTime(template, text));
 	if (input === null) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
@@ -105,12 +88,12 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	if (input.length === 10 && template === 'YYYY-MM-DD') {
 		kk.date = localFromDay(cc4(input, 0), cc2(input, 5) - 1, cc2(input, 8));
 		kk.detected_format = 'YYYY-MM-DD';
-		return;
+		return true;
 	}
 	if (template === 'YYYY-DD-MM') {
 		kk.date = localFromDay(cc4(input, 0), cc2(input, 8) - 1, cc2(input, 5));
 		kk.detected_format = 'YYYY-DD-MM';
-		return;
+		return true;
 	}
 	const fields = parseTemplateFields(template, input);
 	if (fields.yearDigits === 2) {
@@ -118,23 +101,25 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	}
 	// Templates no parser ever accepted before must carry a real weekday name (junk words keep
 	// failing); the legacy text templates keep their unchecked weekday word.
-	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && weekdaysOfName(fields.weekday, true) === 0) {
+	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && weekdaysInTemplate(fields.weekday, fields.weekdayToken) === 0) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}
 	const { year, month, day } = fullDate(fields);
 	if (fields.weekday !== null && isStrictParse()) {
-		const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
+		const weekday = getDayOfWeek(year, month, day);
 		// ("to" is Tuesday for format('dd') in Slovenian, and Thursday in Finnish. A template that is given is checked by isValid() as well)
 		if ((weekdaysOfName(fields.weekday, true) & (1 << weekday)) === 0 && !isMinWeekday(fields.weekday, weekday)) {
 			noteMismatch();
 		}
 	}
-	const hour = fields.hour12 === -1 ? given(fields.hour, 0) : (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
+	// (-1: a field the template does not have)
+	const hour = fields.hour12 === -1 ? Math.max(fields.hour, 0) : (fields.hour12 % 12) + (fields.meridiem === 'PM' ? 12 : 0);
 	const hasTime = fields.hour !== -1 || fields.minute !== -1 || fields.second !== -1; // (with "hh", a template always has the minutes)
 	kk.date = hasTime
-		? localFromFields(year, month - 1, day, hour, given(fields.minute, 0), given(fields.second, 0), given(fields.ms, 0))
+		? localFromFields(year, month - 1, day, hour, Math.max(fields.minute, 0), Math.max(fields.second, 0), Math.max(fields.ms, 0))
 		: localFromDay(year, month - 1, day);
 	kk.detected_format = format_types[template];
+	return true;
 }
 
 module.exports = { parseForcedTemplate };

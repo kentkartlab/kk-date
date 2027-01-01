@@ -19,7 +19,7 @@ function variableTokens() {
 			[NAME_TOKEN_REGEX, anyOf('.'), 8],
 			[/^zzz$/, anyOf(ZONE_NAME_SIGNS), 8],
 			[/^zz?$/, anyOf('+\\-:\\d'), 8],
-			[/^[Xx]$/, /[+\-.\d]/, 4],
+			[/^[Xx]$/, /[+\-.\d]/, 5],
 			[/o$/, anyOf('\\d.ºª\\-'), 3],
 			[/^ZZ?$/, /[+\-:\dZ]/, 2],
 			[/^[Aa]$/, /[APMapm.]/, 2],
@@ -170,9 +170,10 @@ const MAX_WORK = 3000000;
  * @param {(part: number, group: string, end: number) => boolean} isPossible - whether a token can have a text at all, whatever the others have.
  * end: the place behind it
  * @param {(match: Array<string|undefined>) => boolean} isRight - is given each division as matchParts() returns it (always the same array)
- * @returns {boolean} false also when there are too many divisions to look at all of them
+ * @param {() => boolean} [giveUp] - is asked for the answer when there are too many divisions to look at all of them
+ * @returns {boolean}
  */
-function hasDivision(patterns, text, fields, isPossible, isRight) {
+function hasDivision(patterns, text, fields, isPossible, isRight, giveUp = () => false) {
 	let work = MAX_WORK;
 	// by part and place: what the part can take from there on, when the rest of the text matches behind it
 	const known = patterns.map(() => []);
@@ -202,7 +203,7 @@ function hasDivision(patterns, text, fields, isPossible, isRight) {
 			return work > 0 && walk(part + 1, to);
 		});
 	};
-	return walk(0, 0);
+	return walk(0, 0) || (work <= 0 && giveUp());
 }
 
 module.exports = { sharingOf, matchParts, hasDivision, ZONE_NAME_SRC };

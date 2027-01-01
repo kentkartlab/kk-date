@@ -107,7 +107,6 @@ const LATE_MS = 20;
 // Those the module was loaded with, also when a test replaces them later
 const startTimer = globalThis.setTimeout;
 const { DateTimeFormat } = Intl;
-let prepared = false;
 
 /**
  * Whether this is Node.js itself. Cloudflare Workers have a process.versions.node, too, but no version of libuv and
@@ -156,11 +155,8 @@ function prepareInBackground() {
 			if (start - due > LATE_MS) {
 				// The process is busy, or was asleep until a request came (AWS Lambda)
 				later(START_MS);
-			} else if (Intl.DateTimeFormat === DateTimeFormat) {
-				prepared = work.next().done;
-				if (!prepared) {
-					later(Math.max(PAUSE_MS, PAUSE_FACTOR * (performance.now() - start)));
-				}
+			} else if (Intl.DateTimeFormat === DateTimeFormat && !work.next().done) {
+				later(Math.max(PAUSE_MS, PAUSE_FACTOR * (performance.now() - start)));
 			}
 		} catch {
 			// (the call that needs it gets the error)
@@ -175,9 +171,4 @@ function prepareInBackground() {
 	}
 }
 
-/**
- * @returns {boolean} whether prepareInBackground() has finished
- */
-const isPrepared = () => prepared;
-
-module.exports = { prepare, prepareSteps, prepareInBackground, isPrepared };
+module.exports = { prepare, prepareSteps, prepareInBackground };

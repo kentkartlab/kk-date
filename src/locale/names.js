@@ -1,16 +1,18 @@
 // Month and weekday names in every language Intl has, for parsing and strict validation.
 
-const { boundedSet } = require('../core/bounded-set');
+const { boundedSet, remembered } = require('../core/bounded-set');
 const { UPPER_A } = require('../core/characters');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
 const { intl, noteIntl, mapOfAnswers, onIntlForgotten, forgetIntl } = require('../core/intl');
 const { NO_NAME, nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { otherNames } = require('./other-names');
 const { isSupported, configuredLanguage } = require('./resolve');
-const { iso6391_languages, other_languages, day_numbers } = require('../../constants');
+const { common_languages, other_languages, day_numbers } = require('../../constants');
 
 const REGULAR_NAME_REGEX = /^[\p{L}\p{M}.]+$/u;
 const LETTER_REGEX = /\p{L}/u;
+// The days of a week as bits
+const EVERY_DAY = 0b1111111;
 const ARABIC_REGEX = /[\u0600-\u06ff]/;
 // Words that go with a time. In some languages one is a month as well ("PM", "Est"): it only counts as a name
 // when that language is the global one.
@@ -133,14 +135,14 @@ function foldName(name) {
  * name, so nothing is asked for before a text needs it.
  *
  * @returns {{months: Map<string, number>, weekdays: Map<string, number>, weekdaySets: Map<string, number>,
- * minWeekdaySets: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<string, Map<string, string>>,
+ * minWeekdaySets: Map<string, number>, printedMin: Map<string, number>, forms: Object<string, Set<string>>, irregular: Map<number, Map<string, string>>,
  * languages: Map<string, string>, disputed: Set<string>, longer: Object<string, Map<string, string[]>>}} months:
  * 1-12, or 0 for a name that is a different month in two languages; weekdays: 1 (Monday) - 7 (Sunday); weekdaySets:
  * the days a name stands for in any of the languages, as bits (Sunday = 1 << 0): "so" is Sunday in German and Saturday in
- * Czech; minWeekdaySets: the same for the names of dd, which only a template with dd reads; forms: the names format()
+ * Czech; minWeekdaySets: the same for the names of dd, which only a template with dd reads; printedMin: those of them format('dd') prints; forms: the names format()
  * prints for a token, for strict validation (like moment: MMMM and dddd long, MMM and ddd short); irregular: names of
- * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), with their folded form, by the first two
- * characters of that; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
+ * more than one word of letters, as printed ("tháng 1", "segunda-feira", "1月"), with their folded form, by startAt() of
+ * that; languages: those that have the name of a month, separated by spaces ("agosto": "it pt es"); disputed: the names
  * that are different months in them ("listopada" is October in Croatian and November in Polish); longer: the answers of longerNames()
  */
 function emptyTable() {
@@ -149,6 +151,7 @@ function emptyTable() {
 		weekdays: new Map(),
 		weekdaySets: new Map(),
 		minWeekdaySets: new Map(),
+		printedMin: new Map(),
 		forms: { MMMM: new Set(), MMM: new Set(), dddd: new Set(), ddd: new Set() },
 		irregular: new Map(),
 		languages: new Map(),
@@ -229,6 +232,9 @@ function eachMonthNameInDate(language, add) {
 // asked for it, which would take as long as for all their names. Ukrainian has it only in older data of Intl: "неділю, 18 серпня")
 const LANGUAGES_WITH_WEEKDAY_IN_DATE = new Set(['brx', 'cy', 'fi', 'km', 'nn', 'shn', 'uk', 'xh', 'yo']);
 
+// In the place of a token: a name that is read like those of dd, and not printed
+const NOT_PRINTED_DD = 'dd not printed';
+
 /**
  * Hands every weekday name of a language to `add`, alone and as in a date.
  *
@@ -259,14 +265,14 @@ function eachWeekdayName(language, add) {
 			}
 		}
 	}
-	// Up to 5.2.0, dd was the first two letters in every language. They are still read ("Pz", Monday in Turkish), unless
+	// Up to 5.2.0, dd was the first two letters in every language. They are still read ("qu", Wednesday and Thursday in Portuguese), unless
 	// they are another day now ("B." is Sunday in Azeri, "B.E." Monday).
 	const minNames = minWeekdayNames(short.resolvedOptions().locale, shortNames);
 	shortNames.forEach((name, i) => {
 		const letters = name.slice(0, 2);
 		add(minNames[i], i || 7, 'dd', name);
 		if (!minNames.includes(letters)) {
-			add(letters, i || 7, 'dd', name);
+			add(letters, i || 7, NOT_PRINTED_DD, name);
 		}
 	});
 }
@@ -291,6 +297,16 @@ function spellingsOf(name) {
 }
 
 /**
+ * Two characters of a text as a number: to look at every place of a text that way takes a fifth of the time of texts of two characters. (Two places
+ * can have the same one)
+ *
+ * @param {string} text
+ * @param {number} at
+ * @returns {number}
+ */
+const startAt = (text, at) => (text.charCodeAt(at) << 14) ^ text.charCodeAt(at + 1);
+
+/**
  * Notes that a table has a name.
  *
  * @param {Object} table
@@ -302,18 +318,22 @@ function addForm(table, name, folded, token) {
 	table.forms[token].add(folded);
 	// (the apostrophe of "пʼятниця" is a letter for Unicode, and the others are none)
 	if (!(REGULAR_NAME_REGEX.test(name) && REGULAR_NAME_REGEX.test(folded)) && LETTER_REGEX.test(name)) {
-		const start = folded.slice(0, 2);
+		const start = startAt(folded, 0);
 		table.irregular.set(start, (table.irregular.get(start) ?? new Map()).set(name, folded));
 	}
 }
 
 function addWeekday(table, printed, weekday, token) {
-	const sets = token === 'dd' ? table.minWeekdaySets : table.weekdaySets;
+	const { weekdays, weekdaySets, minWeekdaySets, printedMin } = table;
+	const isShortest = token === 'dd' || token === NOT_PRINTED_DD;
+	const sets = isShortest ? minWeekdaySets : weekdaySets;
 	for (const name of spellingsOf(printed)) {
 		const folded = foldName(name);
 		sets.set(folded, (sets.get(folded) ?? 0) | (1 << (weekday % 7)));
-		if (token !== 'dd') {
-			table.weekdays.set(folded, weekday);
+		if (token === 'dd') {
+			printedMin.set(folded, sets.get(folded));
+		} else if (!isShortest) {
+			weekdays.set(folded, weekday);
 			addForm(table, name, folded, token);
 		}
 	}
@@ -451,13 +471,14 @@ function inSteps(calculate) {
 // The names of the common languages, and those of them the engine did not have
 let missingLanguages = [];
 const commonTable = inSteps(() => {
-	const languages = Object.keys(iso6391_languages);
-	missingLanguages = languages.filter((language) => !isSupported(language));
-	return tableOf(languages.filter((language) => !missingLanguages.includes(language)));
+	missingLanguages = common_languages.filter((language) => !isSupported(language));
+	return tableOf(common_languages.filter((language) => !missingLanguages.includes(language)));
 });
 onIntlForgotten(commonTable.forget);
 
 const TWO_PERIODS_REGEX = /\.\.$/;
+// The last answer of otherSpelling(): a word is looked for in several tables, each of them by the same text (whose hash is calculated once)
+const lastSpelling = { folded: '', other: '.' };
 
 /**
  * The other spelling of an abbreviation: "janv" for "janv.", and "janv." for "janv". People write both, whichever a language prints.
@@ -465,7 +486,13 @@ const TWO_PERIODS_REGEX = /\.\.$/;
  * @param {string} folded
  * @returns {string} itself with more than one period at its end
  */
-const otherSpelling = (folded) => (!folded.endsWith('.') ? `${folded}.` : TWO_PERIODS_REGEX.test(folded) ? folded : folded.slice(0, -1));
+function otherSpelling(folded) {
+	if (lastSpelling.folded !== folded) {
+		lastSpelling.other = !folded.endsWith('.') ? `${folded}.` : TWO_PERIODS_REGEX.test(folded) ? folded : folded.slice(0, -1);
+		lastSpelling.folded = folded;
+	}
+	return lastSpelling.other;
+}
 
 /**
  * What a table has for a name.
@@ -602,7 +629,7 @@ function addOtherNames(table, language) {
 			if (token[0] === 'M') {
 				addMonth(table, name, +number, token, language);
 			} else {
-				addWeekday(table, name, +number, token);
+				addWeekday(table, name, +number, token === 'dd' ? NOT_PRINTED_DD : token);
 			}
 		}
 	}
@@ -617,18 +644,14 @@ const languageTables = mapOfAnswers();
  * @param {string} locale
  * @returns {Object} see emptyTable()
  */
-function languageTable(locale) {
-	let table = languageTables.get(locale);
-	if (table === undefined) {
-		const [language] = locale.split('-');
-		const regions = regionalNames[language]?.split(' ').map((region) => `${language}-${region}`) ?? [];
-		// (its own names win, see tableOf())
-		table = inSteps(() => tableOf([...regions.filter(isSupported), locale])).get();
-		addOtherNames(table, language);
-		boundedSet(languageTables, locale, table);
-	}
+const languageTable = remembered(languageTables, (locale) => {
+	const [language] = locale.split('-');
+	const regions = regionalNames[language]?.split(' ').map((region) => `${language}-${region}`) ?? [];
+	// (its own names win, see tableOf())
+	const table = inSteps(() => tableOf([...regions.filter(isSupported), locale])).get();
+	addOtherNames(table, language);
 	return table;
-}
+});
 
 /**
  * Asks for the names of the languages, which otherwise happens when a text needs them.
@@ -738,38 +761,16 @@ function getMonthNumber(monthName, isInTemplate) {
 	return numberOfName(monthName, 'months', isInTemplate);
 }
 
-const ENGLISH_ABBREVIATIONS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-// For each language those of them that are another month in it, null for nearly all languages
-const swappedMonths = mapOfAnswers();
-
 /**
- * The month of a text that has the English abbreviation of one, when it is another month in the global language: "Jan" is June in Sesotho. The
- * text has to be in this language, though: "Monday, 13 Jan 2025" is not.
+ * The month an English abbreviation is in the global language when that is another one: "Jan" is June in Sesotho.
  *
- * @param {string} text
- * @param {string} month - the abbreviation in it
- * @returns {number} 1-12; 0 when it is the one English calls so
+ * @param {string} name
+ * @param {number} month - what it is in English
+ * @returns {number} 1-12; 0 in nearly all languages
  */
-function monthUnlikeEnglish(text, month) {
-	const language = languageOfParse();
-	if (language === 'en') {
-		return 0;
-	}
-	let swapped = swappedMonths.get(language);
-	if (swapped === undefined) {
-		const { months } = languageTable(language);
-		const own = ENGLISH_ABBREVIATIONS.map((name) => [name, months.get(name)]);
-		const others = own.filter(([, number], index) => number !== undefined && number !== index + 1);
-		swapped = others.length === 0 ? null : new Map(others);
-		boundedSet(swappedMonths, language, swapped);
-	}
-	const own = swapped?.get(month.toLowerCase());
-	if (own === undefined) {
-		return 0;
-	}
-	const weekdays = [...languageTable(language).weekdays.keys()];
-	const isOwn = (word) => word === month || /^[ap]m$/i.test(word) || weekdays.some((name) => name.includes(foldName(word)));
-	return text.match(/[\p{L}\p{M}]+/gu).every(isOwn) ? own : 0;
+function monthUnlikeEnglish(name, month) {
+	const own = languageTable(languageOfParse()).months.get(name.toLowerCase()) ?? month;
+	return own === month ? 0 : own;
 }
 
 /**
@@ -878,6 +879,15 @@ function monthOfDate(month, monthName, dayName, year, day) {
 }
 
 /**
+ * Whether a word is a timezone, or AM or PM, and no weekday of the global language: "EST" in all languages. In capitals also where it is one, as "ut" in
+ * Slovak. It is never a month, as "Est" of Cornish: see withPlainMonth() in parse/text-rules.js.
+ *
+ * @param {string} word
+ * @returns {boolean}
+ */
+const isWordOfTime = (word) => TIME_WORDS.has(word.toLowerCase()) && (!isOwnWeekday(word) || (word.length > 1 && word === word.toUpperCase()));
+
+/**
  * monthOfDate() for a text that can have its weekday anywhere: "3. lip 2024 (ponedjeljak)", "środa, 2024-lip-03".
  *
  * @param {number} month - 1-12, what getMonthNumber() says
@@ -888,7 +898,9 @@ function monthOfDate(month, monthName, dayName, year, day) {
  */
 function monthOfText(month, text, year, day) {
 	// (with a digit in front of it, a word is the suffix of an ordinal, "31st", or the month, "31lip2024")
-	const words = text.match(/\d?[\p{L}\p{M}]+\.?/gu);
+	// (next to a time, "UT" is a timezone, and not the Tuesday of Croatian: "5 lis 2008 07:14 UT")
+	const hasTime = /\d:\d\d/.test(text);
+	const words = text.match(/\d?[\p{L}\p{M}]+\.?/gu).filter((word) => !(hasTime && isWordOfTime(word)));
 	const monthName = words.map((word) => word.replace(/^\d/, '')).find((word) => DISPUTED_REGEX.test(word));
 	if (monthName === undefined) {
 		return month;
@@ -912,7 +924,7 @@ function languagesOfMonths(text, areCommon) {
 	const common = commonTable.get();
 	const { languages, months } = areCommon ? common : otherTable.get();
 	const isOnlyCommon = (form) => common.languages.has(form) && !(OTHER_LETTERS_REGEX.test(form) && common.months.get(form) === months.get(form));
-	const words = [...text.matchAll(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu)].map(([word]) => word); // ("ม.ค.")
+	const words = text.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu) ?? []; // ("ม.ค.")
 	const names = [...words, ...irregularNamesIn(text, !areCommon)].map(foldName);
 	const found = new Set();
 	for (const name of names) {
@@ -939,7 +951,9 @@ function isDisputedMonth(folded, areCommon) {
 }
 
 /**
- * Whether a month or weekday name has the form a token formats (any language). An abbreviation has it with and without its period.
+ * Whether a month or weekday name has the form a token formats (any language). An abbreviation has it with and without its period. A name the global
+ * language has in another form only when it means the same: "May" is the full name in English and the short one in Turkish, but "Pt" is Monday for
+ * format('dd') in Turkish, and Friday for "ddd" in Polish.
  *
  * @param {string} name
  * @param {string} token - MMMM, MMM, dddd, ddd or dd
@@ -947,20 +961,26 @@ function isDisputedMonth(folded, areCommon) {
  */
 function isNameOfForm(name, token) {
 	const folded = foldName(name);
-	if (token === 'dd') {
-		return minWeekdays(folded) !== 0;
-	}
-	const own = ownTable().forms[token];
+	const isShortest = token === 'dd';
 	const isAbbreviation = token.length === 3;
-	if (own.has(folded) || (isAbbreviation && own.has(otherSpelling(folded)))) {
+	const own = ownTable();
+	const hasForm = ({ forms, minWeekdaySets }, isEither) =>
+		isShortest
+			? inEither(minWeekdaySets, folded) !== undefined
+			: forms[token].has(folded) || (isAbbreviation && isEither && forms[token].has(otherSpelling(folded)));
+	if (hasForm(own, true)) {
 		return true;
 	}
-	if (token[0] === 'M' && TIME_WORDS.has(folded)) {
+	const isMonth = token[0] === 'M';
+	if (isMonth && TIME_WORDS.has(folded)) {
 		return false; // ("Est" is August in Cornish)
 	}
-	return findShared(folded, true, ({ forms }, isEither) => {
-		return forms[token].has(folded) || (isAbbreviation && isEither && forms[token].has(otherSpelling(folded)));
-	});
+	const meaning = isMonth ? inEither(own.months, folded) : (inEither(own.weekdaySets, folded) ?? inEither(own.minWeekdaySets, folded));
+	if (isShortest) {
+		return (minWeekdays(folded) & (meaning ?? EVERY_DAY)) !== 0;
+	}
+	const isSame = (table) => (isMonth ? inEither(table.months, folded) === meaning : (inEither(table.weekdaySets, folded) & meaning) !== 0);
+	return findShared(folded, true, (table, isEither) => hasForm(table, isEither) && (meaning === undefined || isSame(table)));
 }
 
 /**
@@ -1023,7 +1043,7 @@ function isPartOfName(name, token, gap, next, isInFront) {
 
 // The names are looked for at every place of a text. None of the texts that can have one is longer (see
 // MAX_VALIDATION_INPUT_LENGTH in validate/dynamic.js).
-const MAX_TEXT_LENGTH = 256;
+const MAX_LENGTH_WITH_NAMES = 256;
 // The last answers of irregularNamesIn(): a text is matched against several templates in a row
 const lastIrregular = { text: null, locale: null, common: null, all: null };
 onIntlForgotten(() => {
@@ -1038,7 +1058,7 @@ onIntlForgotten(() => {
  * @returns {string[]} as format() prints them; none for a text that is too long to be a date
  */
 function irregularNamesIn(text, everyLanguage) {
-	if (text.length > MAX_TEXT_LENGTH) {
+	if (text.length > MAX_LENGTH_WITH_NAMES) {
 		return [];
 	}
 	const locale = configuredLanguage();
@@ -1053,7 +1073,9 @@ function irregularNamesIn(text, everyLanguage) {
 		return lastIrregular.common;
 	}
 	if (lastIrregular.all === null) {
-		lastIrregular.all = findIrregularNames(text, [commonTable.get(), languageTable(locale), otherTable.get()]);
+		// (nearly always none)
+		const hasOthers = findIrregularNames(text, [otherTable.get()]).length > 0;
+		lastIrregular.all = hasOthers ? findIrregularNames(text, [commonTable.get(), languageTable(locale), otherTable.get()]) : lastIrregular.common;
 	}
 	return lastIrregular.all;
 }
@@ -1062,7 +1084,7 @@ function findIrregularNames(text, tables) {
 	const folded = foldName(text);
 	const names = new Set();
 	for (let i = 0; i < folded.length - 1; i++) {
-		const start = folded.slice(i, i + 2);
+		const start = startAt(folded, i);
 		for (const table of tables) {
 			const candidates = table.irregular.get(start);
 			if (candidates !== undefined) {
@@ -1094,25 +1116,32 @@ function weekdaysOfName(name, isInTemplate = false) {
 }
 
 /**
- * Whether a weekday name can be that of a date: in the global language when it has the name, else in English, else in
- * any other.
+ * The days a name stands for where a template has that of a weekday: in the global language, when it has the name in any form, else in English, else in any
+ * other. "Pt" is Monday for format('dd') in Turkish, and not the Polish Friday of "ddd".
  *
  * @param {string} name
- * @param {number} weekday - 0-6, Sunday = 0
- * @returns {boolean}
+ * @param {string} token - dddd, ddd or dd: what has this form comes first
+ * @returns {number} as bits (Sunday = 1 << 0), 0 for a word that is no weekday name
  */
-function canBeWeekday(name, weekday) {
+function weekdaysInTemplate(name, token) {
 	const folded = foldName(name);
-	const days = inEither(ownTable().weekdaySets, folded) ?? languageTable('en').weekdaySets.get(folded) ?? weekdaysOfName(name, true);
-	return (days & (1 << weekday)) !== 0;
+	const { weekdaySets, minWeekdaySets, printedMin } = ownTable();
+	// ("ကြာ" is Friday for dd in Burmese, and Thursday for Moment.js)
+	for (const names of token === 'dd' ? [printedMin, minWeekdaySets, weekdaySets] : [weekdaySets, printedMin, minWeekdaySets]) {
+		const own = inEither(names, folded);
+		if (own !== undefined) {
+			return own;
+		}
+	}
+	return token === 'dd' ? minWeekdays(folded) : (languageTable('en').weekdaySets.get(folded) ?? weekdaysOfName(name, true));
 }
 
 /**
- * if valid will be turn english day name
+ * The English name of a weekday in any language.
  *
  * @param {string} dayname
  * @param {boolean} [isInTemplate] - see hasTwoSpellings()
- * @returns {string|Boolean}
+ * @returns {string|false} false for a word that is no weekday
  */
 function isValidDayName(dayname, isInTemplate) {
 	const number = numberOfName(dayname, 'weekdays', isInTemplate);
@@ -1161,7 +1190,8 @@ function isOwnMinWeekday(word) {
 }
 
 /**
- * Whether a word is the short name of a weekday in the global language or in English, with or without its period.
+ * Whether a word is the long or the short name of a weekday in the global language or in English, with or without its period. (For those of dd see
+ * isOwnMinWeekday())
  *
  * @param {string} word
  * @returns {boolean}
@@ -1198,6 +1228,7 @@ function isMinWeekday(name, weekday) {
 
 module.exports = {
 	REGULAR_NAME_REGEX,
+	EVERY_DAY,
 	TIME_WORDS,
 	nameFormatter,
 	composed,
@@ -1209,6 +1240,7 @@ module.exports = {
 	languagesOfMonths,
 	isDisputedMonth,
 	monthOfDate,
+	isWordOfTime,
 	monthOfText,
 	isCommonMonth,
 	isCommonName,
@@ -1224,7 +1256,7 @@ module.exports = {
 	monthUnlikeEnglish,
 	isValidDayName,
 	weekdaysOfName,
-	canBeWeekday,
+	weekdaysInTemplate,
 	takeLocaleNamesUsed,
 	isMinWeekday,
 	isOwnMinWeekday,

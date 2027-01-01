@@ -5,11 +5,11 @@
 const { isDigitCode } = require('../core/digits');
 const { SPACE, PLUS, COMMA, DASH, DOT, ZERO, COLON, UPPER_T, UPPER_W, UPPER_Z, OPENING_BRACKET } = require('../core/characters');
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
-const { civilFromDays, daysFromCivil, isRealDate, isoWeeksInYear, weekdayOf } = require('../calendar/fields');
-const { checkTimezone, offsetAt } = require('../timezone/offset');
+const { civilFromDays, daysFromCivil, isRealDate, isBeforeNewMonth, isoWeeksInYear, startOfWeek } = require('../calendar/fields');
+const { isTimezone, offsetAt } = require('../timezone/offset');
 const { wallClockToInstant, resolveWallClock, dayToInstant } = require('../timezone/wall-clock');
 const { followSystemTimezone } = require('../timezone/system');
-const { localFromFields, localFromDay, isStrictParse, noteMismatch, disambiguationOfParse } = require('./capture');
+const { localFromFields, localFromDay, isStrictParse, noteMismatch, noteLeapSecond, disambiguationOfParse } = require('./capture');
 const { isNoOffset } = require('./text-rules');
 
 const isLetter = (code, upper) => code === upper || code === upper + 32;
@@ -137,9 +137,7 @@ function readWeekDate(text, at, year, hasDashes) {
 		return -1; // a time needs a day
 	}
 	// 4 January is always in the first week
-	const january4 = daysFromCivil(year, 0, 4);
-	const monday = january4 - ((weekdayOf(january4) + 6) % 7);
-	setDay(monday + (week - 1) * 7 + weekday - 1, isUsualYear(year));
+	setDay(startOfWeek(daysFromCivil(year, 0, 4), 1) + (week - 1) * 7 + weekday - 1, isUsualYear(year));
 	return end;
 }
 
@@ -272,14 +270,6 @@ function readSuffix(suffix) {
 
 const isOffset = (zone) => zone.charCodeAt(0) === PLUS || zone.charCodeAt(0) === DASH;
 
-function isTimezone(name) {
-	try {
-		return checkTimezone(name);
-	} catch {
-		return false;
-	}
-}
-
 /**
  * The instant of a wall clock whose timezone is in the text, like Temporal.ZonedDateTime.from() reads it.
  *
@@ -321,17 +311,6 @@ function instantInZone(wall, zone, hasTime) {
 		}
 	}
 	return Number.NaN;
-}
-
-/**
- * Whether a second with the number 60 can be a leap second: they are only inserted at the end of a month in UTC (RFC 3339, section 5.7).
- *
- * @param {number} ms - an instant in the second before, or a wall clock
- * @returns {boolean}
- */
-function isBeforeNewMonth(ms) {
-	const next = new Date(ms + 1000);
-	return next.getUTCDate() === 1 && next.getUTCHours() === 0 && next.getUTCMinutes() === 0 && next.getUTCSeconds() === 0;
 }
 
 /**
@@ -401,8 +380,8 @@ function parseIso(kk, text) {
 	const isLeapSecond = read.second === 60;
 	const second = isLeapSecond ? 59 : read.second;
 	if (offset === null && zone === null) {
-		if (isLeapSecond && !(hour === 23 && minute === 59 && !isRealDate(year, month, day + 1))) {
-			return false;
+		if (isLeapSecond) {
+			noteLeapSecond();
 		}
 		kk.date = hasTime ? localFromFields(year, month - 1, day, hour, minute, second, ms) : localFromDay(year, month - 1, day);
 		return true;

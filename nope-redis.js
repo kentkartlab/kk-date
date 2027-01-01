@@ -1,4 +1,3 @@
-/* eslint-disable no-inner-declarations */
 /**
  * nope-redis v1.3.5 editted
  * https://www.npmjs.com/package/nope-redis
@@ -20,8 +19,6 @@ const memory = {
 		nextKiller: 0,
 		totalHits: 0,
 		totalMisses: 0,
-		nextMemoryStatsTime: 0,
-		memoryStats: {},
 	},
 	// key -> { value, hit, expires_at (ms), used (see uses) }
 	store: new Map(),
@@ -248,9 +245,7 @@ function defaultMemory(withConfig) {
 			nextKiller: 0,
 			totalHits: 0,
 			totalMisses: 0,
-			nextMemoryStatsTime: 0,
 			status: false,
-			memoryStats: {},
 		};
 	}
 }

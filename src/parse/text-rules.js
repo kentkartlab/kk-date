@@ -4,7 +4,7 @@
 const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, DOT, COLON, UPPER_A } = require('../core/characters');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
-const { daysFromCivil, isRealDate, weekdayOf } = require('../calendar/fields');
+const { getDayOfWeek, isRealDate } = require('../calendar/fields');
 const {
 	TIME_WORDS,
 	foldName,
@@ -14,16 +14,22 @@ const {
 	isValidDayName,
 	isOwnMinWeekday,
 	isOwnWeekday,
+	ownWeekdays,
 	weekdaysOfName,
 	getMonthNumber,
 	isCommonMonth,
 	isCommonName,
+	irregularNamesIn,
+	monthUnlikeEnglish,
+	weekdaysInTemplate,
 } = require('../locale/names');
 const { isOfToday, isAfterChrist, isOtherEra } = require('../locale/eras');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
 const { namesWrongWeekday, hasWrongWeekdayInComment } = require('./weekday');
-const { namesOtherTimezone } = require('./zone-remark');
-const { periodNamed } = require('./word-order');
+const { namesOtherOffset, namesOtherTimezone } = require('./zone-remark');
+const { periodIn, periodNamed } = require('./word-order');
+const { hasOwnPeriod } = require('./capture');
+const { dayPeriods, isMonthFirst } = require('../locale/date-patterns');
 const { month_numbers } = require('../../constants');
 
 // A numeric date with dots, dashes or spaces: after words and at most one time, which has to be complete ("14:30:15.5 23 August 2024" has no
@@ -79,7 +85,7 @@ const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCa
 const ENGLISH_MONTH_REGEX = new RegExp(ENGLISH_MONTHS.map((name) => name.slice(0, 3)).join('|'), 'i');
 // No name of a weekday is longer than this
 const MAX_DAY_NAME_LENGTH = 64;
-// 14 hours, in seconds (see isValidUtcOffset in validate/dynamic.js)
+// 14 hours, in seconds: no timezone is further ahead of UTC (see STRICT_OFFSET_SRC in validate/dynamic.js)
 const MAX_OFFSET = 14 * 3600;
 // No timezone is further behind UTC, except for the local mean time of Alaska and Manila in the 19th century
 const MIN_OFFSET = -12 * 3600;
@@ -229,7 +235,7 @@ function withoutDaysLikeMonths(front, weekday = -1) {
  * @returns {boolean} whether it is the weekday of the date in any language, with or without the period of an abbreviation
  */
 function namesDayOf(word, { year, month, day }) {
-	const bit = 1 << weekdayOf(daysFromCivil(year, month - 1, day));
+	const bit = 1 << getDayOfWeek(year, month, day);
 	return ((weekdaysOfName(word) | weekdaysOfName(`${word}.`)) & bit) !== 0;
 }
 
@@ -261,6 +267,39 @@ const isWeekdayOfPart = (word, hasSlashes) =>
 		: isOwnWeekday(word) || isOwnMinWeekday(word);
 
 const isMonthName = (word) => monthNamesOf(word).some((name) => getMonthNumber(name) !== 0);
+
+/**
+ * The month of a text whose name of it is another one in the global language: "Jan" is June in Sesotho. A weekday that is right in only one of them
+ * decides. Else it is this language when all words are in it, or the text had one of its parts of the day, and English in a text with a timezone, as
+ * programs print it everywhere ("06 Jan 2024 13:25:00 +0000"), or with any other word. For a strict parse, that is not enough (see hasTwoMonths).
+ *
+ * @param {string} text
+ * @param {DateText} read - with the English month
+ * @returns {number} 1-12
+ */
+function monthOfTwo(text, read) {
+	const { year, month, day, monthStart } = read;
+	const name = text.slice(monthStart, monthStart + 3);
+	const own = monthUnlikeEnglish(name, month);
+	if (own === 0) {
+		return month;
+	}
+	const { weekdaySets } = languageTable(languageOfParse());
+	const words = [...text.match(WORD_REGEX), ...irregularNamesIn(text, false)].filter((word) => word !== name);
+	const weekdayIn = (number) => getDayOfWeek(year, number, day);
+	if (words.some((word) => (weekdaySets.get(foldName(word)) & (1 << weekdayIn(own))) !== 0)) {
+		return own;
+	}
+	if (words.some((word) => !TIME_WORDS.has(word.toLowerCase()) && (weekdaysInTemplate(word, 'dddd') & (1 << weekdayIn(month))) !== 0)) {
+		return month;
+	}
+	const isOwn = (word) => /^[ap]m$/i.test(word) || [...weekdaySets.keys()].some((day) => day.includes(foldName(word)));
+	if (hasOwnPeriod() || (read.offset === null && words.every(isOwn))) {
+		return own;
+	}
+	read.hasTwoMonths = true;
+	return month;
+}
 
 const HALF_DAY_WITH_PERIODS_REGEX = /(\d ?[ap])\. ?m\./gi;
 
@@ -357,6 +396,36 @@ const haveTwoSigns = (first, second) => first.trim() !== second.trim() && (secon
 const hasOtherWordsOrMonth = (front, hasSlashes) =>
 	hasOtherWords(front, hasSlashes || front.includes('/')) || (front.match(WORD_REGEX)?.some(isMonthName) ?? false);
 
+// What stands where a month does, with a word in front of it ("mis Est"): between two numbers that are no time, "3 Ut 2024", "2024-Ut-03", and in front
+// of a day and a year, "Ut 3, 2024"
+const MONTH_BETWEEN_REGEX = /(?:^|\s)(?:\d\d?(?:st|nd|rd|th)?|\d{4})[.,]?[ /-]((?:[a-z]{2,9} )?[a-z]{2,3})(?=[.,]*[ /-]'?\d{1,4}(?![\d:]))/iu;
+const MONTH_IN_FRONT_REGEX = /(?:^|[^\p{L}\p{M}])((?:[a-z]{2,9} )?[a-z]{2,3})(?=\.?[ /-]\d\d?(?:st|nd|rd|th)?,?[ /-]\d{4}(?!\d))/iu;
+
+/**
+ * A text with the English name of its month when it is a timezone everywhere else: "Ut" is August in Wolof, "Est" in Cornish. The place tells them
+ * apart: "3 Ut 2024 01:25 PM", but "23 août 2024 10:30 EST" and "Aug 23 EST 2024".
+ *
+ * @param {string} text
+ * @returns {string|null} null when there is no such name
+ */
+function withPlainMonth(text) {
+	const match = MONTH_BETWEEN_REGEX.exec(text) ?? MONTH_IN_FRONT_REGEX.exec(text);
+	const word = match?.[1].slice(match[1].lastIndexOf(' ') + 1);
+	// (PM belongs to its time)
+	if (match === null || !TIME_WORDS.has(word.toLowerCase()) || /m$/i.test(word)) {
+		return null;
+	}
+	const name = [match[1], word].find(getMonthNumber); // (only the global language can have "Est")
+	if (name === undefined) {
+		return null;
+	}
+	const front = `${text.slice(0, match.index)} ${match[1].slice(0, -name.length)}`;
+	const end = match.index + match[0].length;
+	// (what a time in front has behind it is for the parser of the whole text)
+	const isOther = hasOtherWords(front.replace(/^\d.*?,/, '')) || hasMonth(front);
+	return isOther ? null : text.slice(0, end - name.length) + month_numbers[getMonthNumber(name)] + text.slice(end);
+}
+
 /**
  * The signs between the three numbers readDateText() has read.
  *
@@ -445,7 +514,7 @@ function dayFirstText(text) {
 			return null;
 		}
 		// (with slashes, the month is the first number. The languages with this Tuesday have the day there: "mar 06/08/2024" was no 8 June)
-		const weekday = month === undefined ? -1 : weekdayOf(daysFromCivil(year, month - 1, +day));
+		const weekday = month === undefined ? -1 : getDayOfWeek(year, +month, +day);
 		const plain = front === '' ? front : withoutDaysLikeMonths(front, weekday);
 		return plain === null || plain === front ? text : `${plain}${source.slice(front.length)}`;
 	}
@@ -551,6 +620,7 @@ const ORDINARY_WORD_REGEX = /^(?![Uu]tc|[Gg]mt)[A-Z]?[a-z]+\W*$/;
 const SHORT_COMMENT_REGEX = /\(([^()]{1,24})(?:\)|$)/g;
 // "(PM)" behind a time, and the same in Chinese, Japanese and Korean
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\u5348[\u524d\u5f8c]|\uc624[\uc804\ud6c4])\s*(?:\)|$)/i;
+
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
  *
@@ -710,118 +780,178 @@ const HOUR_REGEX = /(?:^|\D)\d{1,2}:/;
 const isTimeAtDay = (front, hasNumber) => (hasNumber ? HOUR_REGEX : SPACED_MINUTE_REGEX).test(front);
 
 /**
+ * Whether a text has a number readDateText() does not see as one: "٢٣ August 2024" has digits that are a word for it, which it skips (but "۲ش
+ * 17.08.2026" has a weekday of Persian), and "Jan--1999" is before Christ (but "10:30 23.08.2024. -0500" has an offset).
+ *
+ * @param {string} text
+ * @param {DateText} read
+ * @returns {boolean}
+ */
+function hasOtherNumber(text, { positions }) {
+	if (hasOtherDigits(text) && hasOtherDigits(text.replace(DIGIT_AND_WORD_REGEX, (word) => (isNameOfForm(word, 'dd') ? '' : word)))) {
+		return true;
+	}
+	const minus = text.includes('-') ? MINUS_AND_YEAR_REGEX.exec(text) : null;
+	return minus !== null && positions.includes(minus.index + minus[0].length - 4);
+}
+
+/**
+ * Whether the numbers and the names of months are no parts of one date: there are too many, or something else is between them.
+ *
+ * @param {string} text
+ * @param {DateText} read - with a month, or with three numbers
+ * @returns {boolean}
+ */
+function areNoParts(text, read) {
+	const { start, numbers, lengths, positions, months, monthIndex, monthStart, monthLength } = read;
+	if (months > 1 || (months === 1 && numbers.length > 2) || read.hasWrongTime || text.includes('%')) {
+		return true; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90", "5 Jan 2024 12::30", "5% May 2024", "1 1 20%"
+	}
+	if (months === 0) {
+		return (numbers[0] === 0 && lengths[0] < 3) || isSpacedTime(text) || !haveDateSigns(text, read); // "00, 4, 6", "10 : 30 : 45", "10,20,30"
+	}
+	if (isTimeAtDay(text.slice(monthIndex === 0 ? 0 : positions[monthIndex - 1], monthStart), monthIndex > 0)) {
+		return true; // "Version 5.2: 23 August 2024", "10:30: 23 Aug 24"
+	}
+	if (monthIndex === 0) {
+		const end = monthStart + monthLength;
+		const isNext = text.charCodeAt(end) === SPACE && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
+		return !isNext && !MONTH_AND_NUMBER_REGEX.test(text.slice(end)); // "You may pay 20", "Marion, IN 46952"
+	}
+	// "Version 2, June 1991"
+	return (
+		monthIndex === 1 && numbers.length === 2 && start > 0 && text.slice(positions[0], monthStart).includes(',') && hasOtherWords(text.slice(0, start))
+	);
+}
+
+/**
+ * Which of the numbers is the year. The order is that of setDate() in date-text.js.
+ *
+ * @param {DateText} read
+ * @returns {number} -1 for a single number of up to two digits, which is a day
+ */
+function yearIndexOf({ numbers, lengths }) {
+	if (numbers.length === 1) {
+		return lengths[0] > 2 ? 0 : -1;
+	}
+	return numbers[0] >= 1 && numbers[0] <= 31 ? numbers.length - 1 : 0;
+}
+
+/**
+ * Whether the numbers are not in an order somebody writes, or have not the digits of a date: days and months have one or two, years two or four
+ * ("0023" would be 2023).
+ *
+ * @param {string} text
+ * @param {DateText} read
+ * @param {number} yearIndex - see yearIndexOf()
+ * @returns {boolean}
+ */
+function isOutOfOrder(text, { start, numbers, lengths, positions, months, monthIndex }, yearIndex) {
+	if (yearIndex === 0 && start > 0 && MINUS_IN_FRONT_REGEX.test(text.slice(0, start))) {
+		return true; // "-2020-01-01" is before Christ: java.time, SQLite and format() write it like that
+	}
+	for (let i = 0; i < numbers.length; i++) {
+		const length = lengths[i];
+		if (i === yearIndex ? length !== 2 && (length !== 4 || numbers[i] < 100) && !DATE_OUTPUT_REGEX.test(text) : length > 2) {
+			return true;
+		}
+	}
+	if (months === 0) {
+		// Without slashes, a day and a month that could have been swapped are left only when
+		// dayFirstText() did not recognize the spelling ("11Z10.2023").
+		return numbers[0] >= 1 && numbers[0] <= 12 && numbers[1] <= 12 && !text.includes('/', positions[0]);
+	}
+	// the year is between the month and the day ("Mart 1250.10") or the day and the month ("5-10 May")
+	return numbers.length > 1 && monthIndex === 2 * yearIndex;
+}
+
+/**
+ * Whether the two digits in the place of the year are none: two days ("May 5-10"), a time ("August 10 : 30"), and an apostrophe in front of another
+ * number ("'24 Aug 23").
+ *
+ * @param {string} text
+ * @param {DateText} read
+ * @param {number} year - these digits
+ * @returns {boolean}
+ */
+function isNoShortYear(text, read, year) {
+	const { start, positions, months, monthIndex, monthStart, monthLength } = read;
+	if (months === 1) {
+		const areTwoDays =
+			monthIndex === 0 &&
+			TWO_DAYS_REGEX.test(text.slice(positions[0])) &&
+			GAP_BEHIND_MONTH_REGEX.test(text.slice(monthStart + monthLength, positions[0]));
+		if (areTwoDays || !haveNameSigns(text, read)) {
+			return true;
+		}
+	}
+	const marked = text.includes("'") ? APOSTROPHE_REGEX.exec(text) : null;
+	// (behind a time, two digits can be anything: "5 January 09:05 07")
+	if (marked === null ? read.isYearBehindTime : +marked[1] !== year) {
+		return true;
+	}
+	const front = text.slice(0, start);
+	return start > 0 && (hasOtherWords(front, text.includes('/')) || isBehindOtherEra(front, year));
+}
+
+/**
+ * Whether what is in front of a whole date makes something else of it.
+ *
+ * @param {string} text
+ * @param {DateText} read - with a year of four digits
+ * @returns {boolean}
+ */
+function isBehindOther(text, read) {
+	if (read.start === 0) {
+		return false;
+	}
+	const front = text.slice(0, read.start);
+	if (isBehindOtherEra(front, read.year)) {
+		return true;
+	}
+	if (read.months === 0) {
+		// (numbers between spaces need no other word to be something else: "Room 2024 5 6")
+		return THREE_NUMBERS_REGEX.test(text.slice(read.start))
+			? hasOtherWords(front)
+			: haveTwoSigns(...signsBetween(text, read)) && hasOtherWordsOrMonth(front, text.includes('/'));
+	}
+	// "mar" is also Tuesday in Spanish and other languages: "ene 2 mar 2024" is in January. (But "Date: Sen 2 Mar 2015" was a Monday in Indonesian, and
+	// "sen" is September in Azeri)
+	const canBeTuesday = read.month === 3 && read.monthLength === 3 && read.monthIndex === 1 && WORD_AT_END_REGEX.test(front);
+	return canBeTuesday && front.match(WORD_REGEX).some((word) => isMonthName(word) && !namesDayOf(word, read));
+}
+
+/**
  * What the date of a text lacks. readDateText() completes whatever is missing, like `Date`: a lone "5" is
  * May 1, 2001, "Jan 15" is in 2001, "12:60" is 1960, and it skips what it does not know ("Agustos 2024" and
  * "$ 2024" are January 1, 2024, "May contain 5%" is May 5).
  *
  * @param {string} text - after dayFirstText(), with spaces instead of comments
  * @param {DateText} read - of this text, with monthOfWord()
- * @returns {string|null} null when the text names a date (at least a year); 'year' for the name of a month and a
+ * @returns {'year'|'day'|'date'|null} null when the text names a date (at least a year); 'year' for the name of a month and a
  * day, 'day' for one and a year with an apostrophe; 'date' when it names none, or none that can be trusted
  */
 function missingInText(text, read) {
-	const { month, start, numbers, lengths, positions, months, monthIndex, monthStart, monthLength } = read;
-	const count = numbers.length;
+	const { start, numbers, lengths, months } = read;
 	if (read.iso) {
-		return count === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
+		return numbers.length === 1 && lengths[0] === 6 ? 'date' : null; // "-150000" is an amount
 	}
-	if (hasOtherDigits(text) && hasOtherDigits(text.replace(DIGIT_AND_WORD_REGEX, (word) => (isNameOfForm(word, 'dd') ? '' : word)))) {
-		return 'date'; // "٢٣ August 2024": they are a word for readDateText(), which it skips. (But "۲ش 17.08.2026" has a weekday of Persian)
-	}
-	const minus = text.includes('-') ? MINUS_AND_YEAR_REGEX.exec(text) : null;
-	if (minus !== null && positions.includes(minus.index + minus[0].length - 4)) {
-		return 'date'; // "Jan--1999" (but "10:30 23.08.2024. -0500" is an offset)
-	}
-	const first = numbers[0];
-	if (months === 0 && count < 3) {
-		return isYearOrMonth(text, read) ? null : 'date';
-	}
-	if (months > 1 || (months === 1 && count > 2) || read.hasWrongTime) {
-		return 'date'; // "Jan - Mar 2024", "Jan 15 2024 12", "5 Jan 12:30:90", "5 Jan 2024 12::30"
-	}
-	if (text.includes('%')) {
-		return 'date'; // "5% May 2024", "1 1 20%"
-	}
-	if (months === 1 && isTimeAtDay(text.slice(monthIndex === 0 ? 0 : positions[monthIndex - 1], monthStart), monthIndex > 0)) {
-		return 'date'; // "Version 5.2: 23 August 2024", "10:30: 23 Aug 24"
-	}
-	if (months === 0 && ((first === 0 && lengths[0] < 3) || isSpacedTime(text) || !haveDateSigns(text, read))) {
-		return 'date'; // "00, 4, 6", "10 : 30 : 45", "10,20,30"
-	}
-	if (months === 1 && monthIndex === 0) {
-		const end = monthStart + monthLength;
-		const isNext = text.charCodeAt(end) === SPACE && isDigitCode(text.charCodeAt(end + 1)); // "Aug 23", no need to look closer
-		if (!isNext && !MONTH_AND_NUMBER_REGEX.test(text.slice(end))) {
-			return 'date'; // "You may pay 20", "Marion, IN 46952"
-		}
-	}
-	const isBehindNumber = months === 1 && monthIndex === 1 && count === 2 && start > 0;
-	if (isBehindNumber && text.slice(positions[0], monthStart).includes(',') && hasOtherWords(text.slice(0, start))) {
-		return 'date'; // "Version 2, June 1991"
-	}
-	// Days and months have one or two digits, years two or four ("0023" would be 2023). The order is that of setDate()
-	// in date-text.js; a single number of up to two digits is a day.
-	const isDay = first >= 1 && first <= 31;
-	const isPart = count === 1;
-	const yearIndex = isPart ? (lengths[0] > 2 ? 0 : -1) : isDay ? count - 1 : 0;
-	if (yearIndex === 0 && start > 0 && MINUS_IN_FRONT_REGEX.test(text.slice(0, start))) {
-		return 'date'; // "-2020-01-01" is before Christ: java.time, SQLite and format() write it like that
-	}
-	for (let i = 0; i < count; i++) {
-		const length = lengths[i];
-		if (i === yearIndex ? length !== 2 && (length !== 4 || numbers[i] < 100) && !DATE_OUTPUT_REGEX.test(text) : length > 2) {
-			return 'date';
-		}
-	}
-	if (months === 0 && isDay && first <= 12 && numbers[1] <= 12 && !text.includes('/', positions[0])) {
-		// Without slashes, a day and a month that could have been swapped are left only when
-		// dayFirstText() did not recognize the spelling ("11Z10.2023").
+	if (hasOtherNumber(text, read)) {
 		return 'date';
 	}
-	if (months === 1 && !isPart && monthIndex === 2 * yearIndex) {
-		return 'date'; // the year is between the month and the day ("Mart 1250.10") or the day and the month ("5-10 May")
+	if (months === 0 && numbers.length < 3) {
+		return isYearOrMonth(text, read) ? null : 'date';
 	}
-	if (isPart) {
+	const yearIndex = yearIndexOf(read);
+	if (areNoParts(text, read) || isOutOfOrder(text, read, yearIndex)) {
+		return 'date';
+	}
+	if (numbers.length === 1) {
 		const front = text.slice(0, start);
 		return start > 0 && (NUMBER_IN_FRONT_REGEX.test(front) || hasOtherWords(front)) ? 'date' : missingInPart(text, read);
 	}
-	if (lengths[yearIndex] === 2) {
-		// Not a date: two days ("May 5-10"), a time ("August 10 : 30"), and an apostrophe in front of another number ("'24 Aug 23")
-		const areTwoDays =
-			monthIndex === 0 &&
-			TWO_DAYS_REGEX.test(text.slice(positions[0])) &&
-			GAP_BEHIND_MONTH_REGEX.test(text.slice(monthStart + monthLength, positions[0]));
-		const isMistaken = months === 1 && (areTwoDays || !haveNameSigns(text, read));
-		const marked = isMistaken || !text.includes("'") ? null : APOSTROPHE_REGEX.exec(text);
-		// (behind a time, two digits can be anything: "5 January 09:05 07")
-		const isOther = isMistaken || (marked === null ? read.isYearBehindTime : +marked[1] !== numbers[yearIndex]);
-		const front = text.slice(0, start);
-		return isOther || (start > 0 && (hasOtherWords(front, text.includes('/')) || isBehindOtherEra(front, numbers[yearIndex]))) ? 'date' : null;
-	}
-	if (start === 0) {
-		return null;
-	}
-	if (isBehindOtherEra(text.slice(0, start), read.year)) {
-		return 'date';
-	}
-	if (months === 0) {
-		const front = text.slice(0, start);
-		// (numbers between spaces need no other word to be something else: "Room 2024 5 6")
-		const isOther = THREE_NUMBERS_REGEX.test(text.slice(start))
-			? hasOtherWords(front)
-			: haveTwoSigns(...signsBetween(text, read)) && hasOtherWordsOrMonth(front, text.includes('/'));
-		return isOther ? 'date' : null;
-	}
-	// "mar" is also Tuesday in Spanish and other languages: "ene 2 mar 2024" is in January. (But "Date: Sen 2 Mar 2015" was a Monday in Indonesian, and
-	// "sen" is September in Azeri)
-	const isTuesday = month === 3 && monthLength === 3 && monthIndex === 1 && WORD_AT_END_REGEX.test(text.slice(0, start));
-	return isTuesday &&
-		text
-			.slice(0, start)
-			.match(WORD_REGEX)
-			.some((word) => isMonthName(word) && !namesDayOf(word, read))
-		? 'date'
-		: null;
+	const isOther = lengths[yearIndex] === 2 ? isNoShortYear(text, read, numbers[yearIndex]) : isBehindOther(text, read);
+	return isOther ? 'date' : null;
 }
 
 /**
@@ -829,7 +959,7 @@ function missingInText(text, read) {
  *
  * @param {string} text
  * @param {DateText} read
- * @returns {string|null}
+ * @returns {'year'|'day'|'date'|null}
  */
 function missingInPart(text, { month, monthIndex, numbers, lengths, positions, monthStart, monthLength, offset }) {
 	const behind = text.slice(monthStart + monthLength);
@@ -860,14 +990,14 @@ function missingInPart(text, { month, monthIndex, numbers, lengths, positions, m
 
 /**
  * Whether the date a text names exists (30 February does not), is on the weekday it names, and has an offset a
- * timezone can have: at most 14 hours, like in isValid().
+ * timezone can have, at most 14 hours like in isValid(), and no other one in parentheses. And whether its month is certain.
  *
  * @param {string} text - as it was written
  * @param {DateText} read
  * @returns {boolean}
  */
-function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes }) {
-	if (offset !== null && (Math.abs(offset) > MAX_OFFSET || offsetMinutes > 59)) {
+function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes, hasTwoMonths }) {
+	if (hasTwoMonths || (offset !== null && (Math.abs(offset) > MAX_OFFSET || offsetMinutes > 59))) {
 		return false;
 	}
 	// (a 0 in front is neither a day nor a month, and nobody writes the year 2000 like that, except in "Aug '00")
@@ -875,12 +1005,80 @@ function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMin
 		return false;
 	}
 	const { plain, comments } = text.indexOf('(') === -1 ? { plain: text, comments: '' } : splitComments(text);
+	if (offset !== null && namesOtherOffset(comments, offset)) {
+		return false;
+	}
 	return !namesWrongWeekday(plain, year, month, day) && !(comments !== '' && hasWrongWeekdayInComment(comments, plain, year, month, day));
+}
+
+// A date with slashes whose first two numbers can both be the month. (Not "1/01/2024", which is the same day in both orders)
+const MONTH_OR_DAY_REGEX = /(?:^|\D)0?([1-9]|1[0-2]) ?\/ ?(?!0?\1 ?\/)(0?[1-9]|1[0-2]) ?\/ ?(\d{4}|\d\d)(?!\d)/;
+// Words, the quotation marks of French and Russian, and the signs of Chinese and Japanese keyboards
+const WORD_OR_SIGN_REGEX = /\p{L}(?:[.'’-]?[\p{L}\p{M}\u200c])*\.?|[«»\u3000-\u303f\uff01-\uff5e]/gu;
+const AMERICAN_WORD_REGEX = /^(?:at|(?:mon|tues?|wed(?:s|nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?)$/;
+const PERIODS_REGEX = /[ap]\. ?m/i;
+
+/**
+ * A text without the words Americans write next to a date and a time. "p.m." is none of these where the global language writes it itself and has the day
+ * first ("3/1/2024, 2:05 p.m." in Mexico), and "p. m." only where it has the month first (Puerto Rico).
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function withoutAmericanWords(text) {
+	let periods = /([ap])\.m\.?/gi;
+	if (PERIODS_REGEX.test(text)) {
+		const language = languageOfParse();
+		if (!/^en\b/.test(language) && [...dayPeriods(language).names.keys()].some((name) => PERIODS_REGEX.test(name))) {
+			periods = isMonthFirst(language) ? /([ap])\. ?m\.?/gi : /(?!)/;
+		}
+	}
+	return text.replace(periods, '$1m').replace(WORD_OR_SIGN_REGEX, (spelling) => {
+		const word = spelling.replace(/\.$/, '').toLowerCase();
+		return TIME_WORDS.has(word) || AMERICAN_WORD_REGEX.test(word) ? '' : spelling;
+	});
+}
+
+/**
+ * Whether nobody can know the month of a date with slashes: both numbers can be it, and there is something in the text that is not American, as in
+ * "05/08/2024 saat 14:30", "2/12/24, 2:05 p. m." and "3/1/2024（週三）". Without it, slashes are month first. What is in front of the first number
+ * says nothing ("Tarih: 05/08/2024"), except for a part of the day, and a weekday can tell which one it is.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isMonthUnclear(text) {
+	const match = MONTH_OR_DAY_REGEX.exec(withPlainSigns(text));
+	const wordsOf = (part) => withoutAmericanWords(part).match(WORD_OR_SIGN_REGEX);
+	if (match === null || (!text.includes('(') && wordsOf(text) === null)) {
+		return false;
+	}
+	const [month, day, digits] = match.slice(1).map(Number);
+	const year = match[3].length === 2 ? fullYear(digits) : digits;
+	const isOn = (days, ofMonth, ofDay) => (days & (1 << getDayOfWeek(year, ofMonth, ofDay))) !== 0;
+	const start = text.search(/[\d\uff10-\uff19]/);
+	const { plain, comments } = splitComments(text);
+	// (and the sign in front of it: "（注）05/08/2024")
+	const words = wordsOf(plain.slice(Math.max(start - 1, 0)));
+	if (words !== null) {
+		// ("14:30 h" has no Monday, though "H" is one in Hungarian)
+		const days = /^[a-z]$/i.test(words[0]) ? 0 : ownWeekdays(words.join(' '), false);
+		return !isOn(days, month, day) || isOn(days, day, month);
+	}
+	const front = withoutAmericanWords(plain.slice(0, start));
+	if (/\p{L}/u.test(front) && /^\d\d?:/.test(text.slice(start)) && periodIn(front, languageOfParse()) !== undefined) {
+		return true;
+	}
+	// (a short word in plain letters is a day only in the global language and in English: "(so)". The rare ones are not asked for theirs)
+	const daysOf = (name) => ownWeekdays(name, false) || (/[^ -~]|.{5}/.test(name) && isCommonName(name) ? weekdaysOfName(name) : 0);
+	const days = comments.split(/[(),]/).reduce((all, name) => all | daysOf(name.trim()), 0);
+	return isOn(days, day, month) && !isOn(days, month, day);
 }
 
 module.exports = {
 	fullYear,
 	isDayName,
+	isDayNameInFront,
 	isEnglishMonth,
 	dayFirstText,
 	monthOfWord,
@@ -888,6 +1086,10 @@ module.exports = {
 	isNoOffset,
 	withoutWeekday,
 	withoutDaysLikeMonths,
+	monthOfTwo,
+	namesDayOf,
+	withPlainMonth,
+	isMonthUnclear,
 	missingDatePart,
 	hasYearInComment,
 	withoutComments,

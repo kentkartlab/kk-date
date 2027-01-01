@@ -1,5 +1,6 @@
 // Pure calendar arithmetic on year/month/day fields (no timezone, no Intl).
 
+const { DAY_MS } = require('../core/numbers');
 const { ordinal_suffix } = require('../../constants');
 
 /**
@@ -67,11 +68,10 @@ function getIsoWeekInfo(y, m, d) {
  */
 function getLocaleWeekInfo(y, m, d, weekStartDay) {
 	const day = daysFromCivil(y, m - 1, d);
-	const weekStart = day - ((weekdayOf(day) - weekStartDay + 7) % 7);
+	const weekStart = startOfWeek(day, weekStartDay);
 	const weekYear = civilFromDays(weekStart + 6) >> 9;
 	const jan1 = daysFromCivil(weekYear, 0, 1);
-	const week1Start = jan1 - ((weekdayOf(jan1) - weekStartDay + 7) % 7);
-	return { week: (weekStart - week1Start) / 7 + 1, year: weekYear };
+	return { week: (weekStart - startOfWeek(jan1, weekStartDay)) / 7 + 1, year: weekYear };
 }
 
 /**
@@ -186,6 +186,27 @@ function weekdayOf(days) {
 	return weekday < 0 ? weekday + 7 : weekday;
 }
 
+/**
+ * @param {number} day - from 1970-01-01, like the result
+ * @param {number} weekStartDay - 0 = Sunday .. 6 = Saturday
+ * @returns {number} the first day of its week
+ */
+function startOfWeek(day, weekStartDay) {
+	return day - ((weekdayOf(day) - weekStartDay + 7) % 7);
+}
+
+/**
+ * Whether a month of UTC begins with the second after an instant. A second with the number 60 can only be there: leap seconds are inserted
+ * at the end of a month in UTC (RFC 3339, section 5.7).
+ *
+ * @param {number} ms
+ * @returns {boolean}
+ */
+function isBeforeNewMonth(ms) {
+	const next = (Math.floor(ms / 1000) + 1) * 1000;
+	return next % DAY_MS === 0 && (civilFromDays(next / DAY_MS) & 31) === 1;
+}
+
 module.exports = {
 	getOrdinal,
 	getDayOfWeek,
@@ -199,4 +220,6 @@ module.exports = {
 	daysFromCivil,
 	civilFromDays,
 	weekdayOf,
+	startOfWeek,
+	isBeforeNewMonth,
 };

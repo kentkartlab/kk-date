@@ -2,8 +2,8 @@
 
 const { intl } = require('../core/intl');
 const { presentMs } = require('../core/now');
-const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
-const { daysInMonth, civilFromDays, daysFromCivil } = require('../calendar/fields');
+const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, MAX_DATE_MS } = require('../core/numbers');
+const { daysInMonth, civilFromDays, daysFromCivil, isBeforeNewMonth } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { LAST_YEAR_WITH_SPLIT_GAP, toWallClock, wallClockToInstant, dayToInstant } = require('../timezone/wall-clock');
 const { system, followSystemTimezone, onSystemTimezoneChange } = require('../timezone/system');
@@ -147,6 +147,46 @@ function hasMismatch() {
 	return parseMismatch;
 }
 
+// Whether the text of the current parse has a part of the day of the global language (see noteOwnPeriod).
+let ownPeriod = false;
+
+/**
+ * Records that the time of the current parse had a part of the day with a name of the global language, and not AM or PM: the text is in this language,
+ * also when nothing else in it says so (see monthOfTwo() in text-rules.js). The word itself is replaced before the date is read.
+ */
+function noteOwnPeriod() {
+	ownPeriod = true;
+}
+
+/**
+ * @returns {boolean} see noteOwnPeriod()
+ */
+function hasOwnPeriod() {
+	return ownPeriod;
+}
+
+// Whether the local time of the current parse is a leap second (see noteLeapSecond).
+let leapSecond = false;
+
+/**
+ * Records that the text of the current parse names a leap second in a local time. Only the instant says whether there can be one, and the
+ * constructor chooses it (see isWrongLeapSecond). In another timezone it is another one, so that the parse is not cached.
+ */
+function noteLeapSecond() {
+	leapSecond = true;
+	noteTimezoneUsed();
+}
+
+/**
+ * Whether the last parse has recorded a leap second (see noteLeapSecond), and there can be none at its instant.
+ *
+ * @param {Date} date - of the parse, in the timezone its text is read in
+ * @returns {boolean}
+ */
+function isWrongLeapSecond(date) {
+	return leapSecond && !isBeforeNewMonth(date.getTime());
+}
+
 /**
  * Whether Date moves these fields to another date: a day the month does not have, or an hour above 23
  * other than 24:00.
@@ -190,22 +230,18 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 	parsedDay.year = y;
 	parsedDay.month = mo;
 	parsedDay.day = d;
+	if (captureWall) {
+		// (not by Date.UTC(): it can lie beyond the range of Date and the instant in it, as Tokyo reaches the last one at 09:00)
+		parsedWall = daysFromCivil(y, mo, d) * DAY_MS + h * HOUR_MS + mi * MINUTE_MS + s * 1000 + ms;
+	}
 	if (y >= 0 && y < 100) {
 		const local = new Date(y + CYCLE_YEARS, mo, d, h, mi, s, ms);
 		local.setFullYear(local.getFullYear() - CYCLE_YEARS);
-		if (captureWall) {
-			parsedWall = Date.UTC(y + CYCLE_YEARS, mo, d, h, mi, s, ms) - CYCLE_MS;
-		}
 		return local;
 	}
 	const local = new Date(y, mo, d, h, mi, s, ms);
 	if (captureWall) {
 		parsedLocal = local;
-		parsedWall = Date.UTC(y, mo, d, h, mi, s, ms);
-		if (Number.isNaN(parsedWall)) {
-			// beyond the range of Date, where the instant can still lie in it: Tokyo reaches the last one at 09:00
-			parsedWall = daysFromCivil(y, mo, d) * DAY_MS + h * HOUR_MS + mi * MINUTE_MS + s * 1000 + ms;
-		}
 	}
 	return local;
 }
@@ -292,7 +328,7 @@ function takeParsedToday() {
 
 /**
  * Starts a parse: clears what a previous (possibly throwing) parse recorded — its wall clock, name
- * resolution, mismatch and current date — and restores the default wall-clock capture.
+ * resolution, mismatch, part of the day, leap second and current date — and restores the default wall-clock capture.
  *
  * @param {boolean} strict - see isStrictParse
  * @param {string|undefined} timezone - the timezone the text is read in, when it is not the global one
@@ -307,6 +343,8 @@ function resetParseCapture(strict, timezone, disambiguation) {
 	parseDisambiguation = disambiguation;
 	disambiguationUsed = false;
 	timezoneUsed = false;
+	leapSecond = false;
+	ownPeriod = false;
 	parseMismatch = false;
 	parsedWall = Number.NaN;
 	isDayOnly = false;
@@ -389,6 +427,10 @@ module.exports = {
 	noteMismatch,
 	forgetMismatch,
 	hasMismatch,
+	noteOwnPeriod,
+	hasOwnPeriod,
+	noteLeapSecond,
+	isWrongLeapSecond,
 	localFromFields,
 	localFromDay,
 	hasNoTime,

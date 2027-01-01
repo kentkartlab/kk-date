@@ -65,7 +65,7 @@ function isCachedParseCurrent(cached, template) {
 /**
  * Whether a string input may use the constructor's parse cache. Bare times and weekday names are
  * never cached (see UNCACHED_FORMATS), and auto-detected "YYYY-MM-DD" never was (parsing it is
- * cheaper than a lookup; "YYYY-DD-MM" with a day above 12 is not), nor are very long texts; skipping
+ * cheaper than a lookup; "YYYY-DD-MM" with a day above 12 is not), nor are very long texts and templates; skipping
  * their lookup also keeps the cache's miss statistics meaningful.
  *
  * @param {string} date
@@ -77,7 +77,7 @@ function isCacheableInput(date, template) {
 		return false;
 	}
 	if (template !== null) {
-		return !UNCACHED_FORMATS.has(template);
+		return !UNCACHED_FORMATS.has(template) && template.length <= MAX_CACHED_TEXT_LENGTH;
 	}
 	// (":" behind "14", "9" and "T14")
 	if (date.charCodeAt(2) === COLON || ((date.charCodeAt(1) === COLON || date.charCodeAt(3) === COLON) && isTimeText(date))) {

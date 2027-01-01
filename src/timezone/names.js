@@ -1,14 +1,12 @@
 // The timezones by their names, for texts like "09:05 (London time)" and "09:05 (hora de Europa central)".
 
-const { boundedSet } = require('../core/bounded-set');
+const { remembered } = require('../core/bounded-set');
 const { askIntl, dateTimeFormat, mapOfAnswers, onIntlForgotten } = require('../core/intl');
 const { presentMs, presentDate } = require('../core/now');
-const { DAY_MS } = require('../core/numbers');
+const { HALF_YEAR_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { isTimezone } = require('./offset');
 const { getAvailableTimezones, printedName } = require('./info');
-
-const HALF_YEAR_MS = 182 * DAY_MS;
 
 const ID_SRC =
 	'(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)/[\\w+/-]+(?: [\\w+/-]+){0,3}';
@@ -63,26 +61,19 @@ const plainName = (name) =>
 		.replace(/^\((.*)\)$/, '$1')
 		.replace(/^[^\p{L}\p{N}+-]+|[^\p{L}\p{N})]+$/gu, '');
 
-// What timezoneOfId() has found, null for none: Intl takes as long to say no as for ten texts (bounded)
+// What findId() has found, null for none: Intl takes as long to say no as for ten texts (bounded)
 const foundIds = mapOfAnswers();
+const findId = remembered(foundIds, (text) => {
+	// "America/New York", "America/New-York", "America/Port au Prince", "Etc/GMT + 3"
+	const spellings = [text, text.replace(/[ -]/g, '_'), text.replace(/ /g, '-'), text.replace(/ ?([+-]) ?/g, '$1')];
+	return [...new Set(spellings)].find(isTimezone) ?? null;
+});
 
 /**
  * @param {string} text - "Europe/Berlin", "europe/berlin" or "America/New York"
  * @returns {string|undefined} the id of a timezone that exists
  */
-function timezoneOfId(text) {
-	if (!ID_REGEX.test(text)) {
-		return undefined;
-	}
-	// "America/New York", "America/New-York", "America/Port au Prince", "Etc/GMT + 3"
-	let id = foundIds.get(text);
-	if (id === undefined) {
-		const spellings = [text, text.replace(/[ -]/g, '_'), text.replace(/ /g, '-'), text.replace(/ ?([+-]) ?/g, '$1')];
-		id = [...new Set(spellings)].find(isTimezone) ?? null;
-		boundedSet(foundIds, text, id);
-	}
-	return id ?? undefined;
-}
+const timezoneOfId = (text) => (ID_REGEX.test(text) ? (findId(text) ?? undefined) : undefined);
 
 /**
  * @param {string} text

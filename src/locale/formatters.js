@@ -77,7 +77,7 @@ function displayedNames(locale, token) {
  * @returns {string[]}
  */
 function monthsInDate(locale, token) {
-	const formatter = nameFormatter(locale, { ...nameTokenOptions[token], day: 'numeric', timeZone: 'UTC' });
+	const formatter = nameFormatter(locale, { ...nameTokenOptions[token], day: 'numeric' });
 	const names = displayedNames(locale, token);
 	if (typeof formatter.formatToParts !== 'function') {
 		return names;
@@ -125,7 +125,7 @@ function weekdaysInDate(locale) {
  * @returns {boolean}
  */
 function isInflectedBeforeDay(locale) {
-	const date = nameFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+	const date = nameFormatter(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 	if (typeof date.formatToParts !== 'function') {
 		return false;
 	}

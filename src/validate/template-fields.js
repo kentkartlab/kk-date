@@ -3,7 +3,7 @@
 const { ORDINAL_SUFFIX_ALTS, NAME_TOKEN_SRC, escapeForRegex, knownNameSources } = require('./dynamic');
 const { composed, getMonthNumber, isValidDayName } = require('../locale/names');
 const { boundedSet } = require('../core/bounded-set');
-const { MAX_TEXT_LENGTH } = require('../core/numbers');
+const { MAX_TEXT_LENGTH, MAX_DATE_LENGTH } = require('../core/numbers');
 const { tokensOf } = require('../format/compile');
 const { format_types_regex_cache } = require('../../constants');
 
@@ -42,7 +42,7 @@ const forcedParseTokens = {
  *
  * @param {string} template
  * @param {string} nameSrc - pattern of the name tokens
- * @returns {{regex: RegExp, slots: Slot[]}} see dynamic.js
+ * @returns {{regex: RegExp, slots: Array<{g: number, kind: string, token: string}>}} see Slot in dynamic.js
  */
 function compileFieldParser(template, nameSrc) {
 	let src = '';
@@ -74,17 +74,13 @@ function compileFieldParser(template, nameSrc) {
 const compiledFieldParsers = new Map();
 // the same templates with a pattern of knownNameSources(), by both (bounded)
 const compiledNameParsers = new Map();
-// No text date comes close to this length (bounds the regular expressions with free-form names).
-const MAX_TEXT_DATE_LENGTH = 128;
 
 /**
  * Splits an input that matches a predefined template into its fields.
  *
  * @param {string} template - a key of format_types
  * @param {string} input
- * @returns {{year: number, yearDigits: number, month: number, monthName: string|null, day: number,
- * ordinal: boolean, weekday: string|null, hour: number, hour12: number, meridiem: string|null,
- * minute: number, second: number, ms: number}|null} null when the input does not fit the template
+ * @returns {ReturnType<typeof emptyFields>|null} null when the input does not fit the template
  */
 function parseTemplateFields(template, input) {
 	let parser = compiledFieldParsers.get(template);
@@ -145,10 +141,10 @@ function matchesWithKnownNames(template, input, isCommonOnly) {
  * @param {string} input
  * @param {boolean} [isCommonOnly] - see knownNameSources()
  * @param {boolean} [isInTemplate] - false: the template is only tried (see hasTwoSpellings() in locale/names.js)
- * @returns {Object|null} see parseTemplateFields()
+ * @returns {ReturnType<typeof emptyFields>|null}
  */
 function fieldsWithKnownNames(template, input, isCommonOnly, isInTemplate = true) {
-	if (!hasNames(template) || input.length > MAX_TEXT_DATE_LENGTH) {
+	if (!hasNames(template) || input.length > MAX_DATE_LENGTH) {
 		return null;
 	}
 	for (const names of knownNameSources(input, isCommonOnly)) {
@@ -175,6 +171,7 @@ function hasNames(template) {
 	return template.includes('MMM') || template.includes('ddd');
 }
 
+// What the template does not have is -1, or null or '' for a text
 const emptyFields = () => ({
 	year: -1,
 	yearDigits: 0,
@@ -182,8 +179,10 @@ const emptyFields = () => ({
 	monthName: null,
 	monthToken: '',
 	day: -1,
+	// its digits, as they are written
 	dayRaw: '',
 	dayToken: '',
+	// whether the day has its suffix ("1st")
 	ordinal: false,
 	weekday: null,
 	weekdayToken: '',

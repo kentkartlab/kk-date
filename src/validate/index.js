@@ -5,7 +5,7 @@ const { intl } = require('../core/intl');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { isNameOfForm } = require('../locale/names');
 const { followSystemTimezone } = require('../timezone/system');
-const { format_validators } = require('./numeric');
+const { formatValidators } = require('./numeric');
 const { validateDynamicTemplate } = require('./dynamic');
 const { strictTemplateCheck } = require('./strict');
 const { matchingInput } = require('./template-fields');
@@ -46,7 +46,7 @@ function isValid(dateString, template, isStrict = false) {
 	// Default mode replicates the legacy regexes bit-for-bit; isStrict layers wall-clock
 	// hours (24 only as exactly 24:00[:00]), 4-digit years (1700-2199) and real-calendar
 	// day checks on top (moment strict parity).
-	const validator = format_validators.get(template);
+	const validator = formatValidators.get(template);
 	if (validator !== undefined) {
 		return validator(dateString, isStrict);
 	}

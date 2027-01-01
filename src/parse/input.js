@@ -8,6 +8,7 @@ const { parseTimestampNumber } = require('./numeric');
 const { parseStringInput } = require('./detect');
 const { parseForcedTemplate } = require('./forced-template');
 const { parseTemporalFields } = require('./temporal');
+const { format_types_regex_cache } = require('../../constants');
 
 /**
  * Gives an instance the date of an input, and its detected_format.
@@ -21,7 +22,7 @@ function parse(kk, input, template) {
 	if (typeof input === 'object') {
 		parseTemporalFields(kk, input);
 	} else if (template !== null) {
-		parseForcedTemplate(kk, input, template);
+		return parseForcedTemplate(kk, input, template);
 	} else if (typeof input === 'string') {
 		return parseStringInput(kk, input);
 	} else {
@@ -56,7 +57,9 @@ function parseInput(kk, input, template, needsWall) {
 		captureWallForParse();
 	}
 	const isCacheable = parse(kk, input, template);
-	if (isStrictParse() && (hasMismatch() || (template !== null && typeof input !== 'object' && !isValid(input, template, true)))) {
+	// (a template that is not predefined has asked isValid() itself)
+	const isToCheck = template !== null && typeof input !== 'object' && format_types_regex_cache.has(template);
+	if (isStrictParse() && (hasMismatch() || (isToCheck && !isValid(input, template, true)))) {
 		throw new Error('Invalid Date');
 	}
 	const wall = takeParsedWall();

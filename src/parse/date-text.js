@@ -219,6 +219,7 @@ function milliseconds(text, start, length) {
  * @property {number} monthIndex - how many of the numbers are in front of it
  * @property {number} monthStart - where it is; -1 when the month is a number
  * @property {number} monthLength - the length of the word the month was read from; 0 when it is a number
+ * @property {boolean} hasTwoMonths - whether nothing says which of two months its name is (see monthOfTwo() in text-rules.js)
  * @property {number[]} numbers - those the date was made of, in their order. Missing ones are filled in: a
  * lone "5" is May 1, 2001
  * @property {number[]} lengths - how many digits they have
@@ -248,6 +249,7 @@ function emptyRead() {
 		monthIndex: 0,
 		monthStart: -1,
 		monthLength: 0,
+		hasTwoMonths: false,
 		numbers: [],
 		lengths: [],
 		positions: [],

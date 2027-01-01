@@ -1,5 +1,5 @@
 const { mapOfAnswers } = require('./src/core/intl');
-const { system, zonesWithShortPeriods, onSystemTimezoneChange } = require('./src/timezone/system');
+const { system, onSystemTimezoneChange } = require('./src/timezone/system');
 const { ORDINAL_SUFFIX_ALTS } = require('./src/core/ordinals');
 
 // Every unit there is, longest first: a method that takes a unit takes all of them (set() and get() all but weeks).
@@ -18,65 +18,6 @@ const timeInMilliseconds = {
 };
 
 const ordinal_suffix = ['th', 'st', 'nd', 'rd'];
-
-const format_types = {
-	dddd: 'dddd',
-	YYYY: 'YYYY',
-	DD: 'DD',
-	MM: 'MM',
-	'YYYY-MM-DD': 'YYYY-MM-DD',
-	'YYYY-MM-DD HH:mm:ss': 'YYYY-MM-DD HH:mm:ss',
-	'YYYY-MM-DD HH:mm': 'YYYY-MM-DD HH:mm',
-	'YYYY.MM.DD': 'YYYY.MM.DD',
-	'MM/DD/YYYY': 'MM/DD/YYYY',
-	'DD/MM/YYYY': 'DD/MM/YYYY',
-	'YYYY-MM-DD HH': 'YYYY-MM-DD HH',
-	'DD-MM-YYYY HH': 'DD-MM-YYYY HH',
-	'YYYY.MM.DD HH': 'YYYY.MM.DD HH',
-	YYYYMMDD: 'YYYYMMDD',
-	YYYYMMDDHHmmss: 'YYYYMMDDHHmmss',
-	'YYYY.MM.DD HH:mm:ss': 'YYYY.MM.DD HH:mm:ss',
-	'YYYY.MM.DD HH:mm': 'YYYY.MM.DD HH:mm',
-	'DD.MM.YYYY': 'DD.MM.YYYY',
-	'DD.MM.YYYY HH:mm:ss': 'DD.MM.YYYY HH:mm:ss',
-	'DD.MM.YYYY HH:mm': 'DD.MM.YYYY HH:mm',
-	'DD-MM-YYYY': 'DD-MM-YYYY',
-	'DD-MM-YYYY HH:mm:ss': 'DD-MM-YYYY HH:mm:ss',
-	'DD-MM-YYYY HH:mm': 'DD-MM-YYYY HH:mm',
-	'DD MMMM YYYY': 'DD MMMM YYYY',
-	'Do MMMM YYYY': 'Do MMMM YYYY',
-	'Do MMM YYYY': 'Do MMM YYYY',
-	'DD MMMM YYYY dddd': 'DD MMMM YYYY dddd',
-	'dddd, DD MMMM YYYY': 'dddd, DD MMMM YYYY',
-	'DD MMMM dddd YYYY': 'DD MMMM dddd YYYY',
-	'MMMM YYYY': 'MMMM YYYY',
-	'HH:mm:ss': 'HH:mm:ss',
-	'HH:mm:ss.SSS': 'HH:mm:ss.SSS',
-	'HH:mm': 'HH:mm',
-	'mm:ss': 'mm:ss',
-	'hh:mm': 'hh:mm',
-	'hh:mm:ss': 'hh:mm:ss',
-	'hh:mm:ss.SSS': 'hh:mm:ss.SSS',
-	HH: 'HH',
-	mm: 'mm',
-	ss: 'ss',
-	MMM: 'MMM', // Short month name (Jan, Feb, etc.)
-	MMMM: 'MMMM', // Full month name (January, February, etc.)
-	ddd: 'ddd', // Short weekday name (Mon, Tue, etc.)
-	'DD MMM YYYY': 'DD MMM YYYY',
-	'DD MMMM dddd, YYYY': 'DD MMMM dddd, YYYY',
-	'DD MMM': 'DD MMM', // 01 Jan
-	'MMM YYYY': 'MMM YYYY', // Jan 2024
-	'DD MMM YYYY HH:mm': 'DD MMM YYYY HH:mm', // 01 Jan 2024 13:45
-	'YYYY-MM-DDTHH:mm:ss': 'YYYY-MM-DDTHH:mm:ss',
-	'YYYY-MM': 'YYYY-MM',
-	'YYYY MMM DD': 'YYYY MMM DD',
-	'YYYY MMMM DD': 'YYYY MMMM DD',
-	'DD MMMM dddd': 'DD MMMM dddd',
-	'YYYY-DD-MM': 'YYYY-DD-MM',
-	'D MMMM YYYY': 'D MMMM YYYY',
-	'DD MMMM': 'DD MMMM', // 19 August
-};
 
 const format_types_regex = {
 	YYYY: /^(17|18|19|20|21)\d\d$/,
@@ -144,8 +85,11 @@ const format_types_regex = {
 
 format_types_regex.dddd = format_types_regex.ddd;
 
+// The predefined templates: the name of each is its own value
+const format_types = {};
 const format_types_regex_cache = new Map();
 for (const key in format_types_regex) {
+	format_types[key] = key;
 	format_types_regex_cache.set(key, format_types_regex[key]);
 }
 
@@ -174,98 +118,14 @@ const day_numbers = {
 	7: 'Sunday',
 };
 
-const iso6391_languages = {
-	ab: 'Abkhazian',
-	aa: 'Afar',
-	af: 'Afrikaans',
-	sq: 'Albanian',
-	am: 'Amharic',
-	ar: 'Arabic',
-	hy: 'Armenian',
-	as: 'Assamese',
-	ay: 'Aymara',
-	az: 'Azerbaijani',
-	bm: 'Bambara',
-	ba: 'Bashkir',
-	eu: 'Basque',
-	be: 'Belarusian',
-	bn: 'Bengali',
-	bh: 'Bihari',
-	bi: 'Bislama',
-	bs: 'Bosnian',
-	br: 'Breton',
-	bg: 'Bulgarian',
-	my: 'Burmese',
-	ca: 'Catalan',
-	ch: 'Chamorro',
-	ce: 'Chechen',
-	ny: 'Chichewa',
-	zh: 'Chinese',
-	cv: 'Chuvash',
-	kw: 'Cornish',
-	co: 'Corsican',
-	hr: 'Croatian',
-	cs: 'Czech',
-	da: 'Danish',
-	dv: 'Divehi',
-	nl: 'Dutch',
-	en: 'English',
-	eo: 'Esperanto',
-	et: 'Estonian',
-	fil: 'Filipino',
-	fi: 'Finnish',
-	fo: 'Faroese',
-	fr: 'French',
-	de: 'German',
-	el: 'Greek',
-	gu: 'Gujarati',
-	hi: 'Hindi',
-	hu: 'Hungarian',
-	is: 'Icelandic',
-	id: 'Indonesian',
-	it: 'Italian',
-	ja: 'Japanese',
-	jv: 'Javanese',
-	ka: 'Georgian',
-	kn: 'Kannada',
-	km: 'Khmer',
-	ko: 'Korean',
-	la: 'Latin',
-	lv: 'Latvian',
-	lt: 'Lithuanian',
-	mk: 'Macedonian',
-	ml: 'Malayalam',
-	mr: 'Marathi',
-	ms: 'Malay',
-	ne: 'Nepali',
-	no: 'Norwegian',
-	fa: 'Persian',
-	pl: 'Polish',
-	pt: 'Portuguese',
-	pa: 'Punjabi',
-	qu: 'Quechua',
-	ro: 'Romanian',
-	ru: 'Russian',
-	sr: 'Serbian',
-	si: 'Sinhalese',
-	sk: 'Slovak',
-	sl: 'Slovenian',
-	es: 'Spanish',
-	su: 'Sundanese',
-	sw: 'Swahili',
-	sv: 'Swedish',
-	ta: 'Tamil',
-	te: 'Telugu',
-	th: 'Thai',
-	tr: 'Turkish',
-	uk: 'Ukrainian',
-	ur: 'Urdu',
-	vi: 'Vietnamese',
-	cy: 'Welsh',
-	xh: 'Xhosa',
-	yi: 'Yiddish',
-	zu: 'Zulu',
-};
+// The languages a name is looked for in first (ISO 639-1, and Filipino)
+const common_languages = [
+	'ab aa af sq am ar hy as ay az bm ba eu be bn bh bi bs br bg my ca ch ce ny zh cv kw co hr cs da dv nl en eo et fil',
+	'fi fo fr de el gu hi hu is id it ja jv ka kn km ko la lv lt mk ml mr ms ne no fa pl pt pa qu ro ru sr si sk sl es su',
+	'sw sv ta te th tr uk ur vi cy xh yi zu',
+]
+	.join(' ')
+	.split(' ');
 
 // The other languages Intl has names in (CLDR 48). A name is only looked for in them when none of the
 // languages above has it.
@@ -408,7 +268,7 @@ module.exports.format_types = format_types;
 module.exports.format_types_regex_cache = format_types_regex_cache;
 module.exports.month_numbers = month_numbers;
 module.exports.day_numbers = day_numbers;
-module.exports.iso6391_languages = iso6391_languages;
+module.exports.common_languages = common_languages;
 module.exports.other_languages = other_languages;
 module.exports.format_types_regex = format_types_regex;
 module.exports.timezone_cache = timezone_cache;
@@ -417,21 +277,6 @@ module.exports.timezone_abbreviation_cache = timezone_abbreviation_cache;
 module.exports.timezone_long_name_cache = timezone_long_name_cache;
 module.exports.long_timezone_cache = long_timezone_cache;
 module.exports.global_config = global_config;
-// Read when they are asked for: a copy in a variable keeps the timezone of that moment. (In this spelling Node.js also finds
-// them as named exports.)
-Object.defineProperty(module.exports, 'systemTimezone', {
-	enumerable: true,
-	get() {
-		return system.timezone;
-	},
-});
-Object.defineProperty(module.exports, 'dateTimezone', {
-	enumerable: true,
-	get() {
-		return system.dateTimezone;
-	},
-});
-module.exports.zonesWithShortPeriods = zonesWithShortPeriods;
 module.exports.fallback_formatters = fallback_formatters;
 module.exports.displayed_names = displayed_names;
 module.exports.COMMON_TIMEZONES = COMMON_TIMEZONES;

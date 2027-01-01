@@ -2,8 +2,9 @@
 
 const { COMMA } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
-const { daysFromCivil, weekdayOf } = require('../calendar/fields');
+const { getDayOfWeek } = require('../calendar/fields');
 const {
 	TIME_WORDS,
 	foldName,
@@ -13,7 +14,6 @@ const {
 	isNameOfForm,
 	haveCommonLanguage,
 	irregularNamesIn,
-	isOwnMinWeekday,
 	isOwnWeekday,
 	languageOfParse,
 	languageTable,
@@ -23,7 +23,7 @@ const {
 } = require('../locale/names');
 const { localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { namesWrongWeekday } = require('./weekday');
-const { fullYear, isDayName, isEnglishMonth, withoutComments } = require('./text-rules');
+const { fullYear, isDayName, isDayNameInFront, isEnglishMonth, withoutComments } = require('./text-rules');
 const { format_types, format_types_regex, month_numbers } = require('../../constants');
 
 // Ordinal day tokens accepted by the 'Do MMM YYYY' template ("1st", "3.", "1er", "3-й", ...).
@@ -63,7 +63,7 @@ const isMarchOrTuesday = (month, word) =>
  */
 function isDayNameBehind(word, month, year = -1, day = 0) {
 	const other = word.endsWith('.') ? word.slice(0, -1) : `${word}.`;
-	const isShort = word.length < 5 && SHORT_WORD_REGEX.test(word);
+	const isShort = SHORT_WORD_REGEX.test(word);
 	if (year === -1 && isMarchOrTuesday(month, word)) {
 		return false;
 	}
@@ -74,7 +74,7 @@ function isDayNameBehind(word, month, year = -1, day = 0) {
 	if (year === -1 || monthNumber === 0 || (word.length < 3 && isEnglishMonth(month, monthNumber))) {
 		return false;
 	}
-	const weekday = weekdayOf(daysFromCivil(year, monthNumber - 1, day));
+	const weekday = getDayOfWeek(year, monthNumber, day);
 	return ((weekdaysOfName(word) | weekdaysOfName(other)) & (1 << weekday)) !== 0;
 }
 
@@ -146,10 +146,8 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 	if (isDayNumber(first)) {
 		switch (lastDigits) {
 			case 4:
-				// "15 January 2024" — the zero-padded single-digit day belongs to D MMMM YYYY
-				return (
-					claimTextDate(kkDate, input, 'DD MMMM YYYY', +third, second, +first) || claimTextDate(kkDate, input, 'D MMMM YYYY', +third, second, +first)
-				);
+				// "15 January 2024"
+				return claimTextDate(kkDate, input, 'DD MMMM YYYY', +third, second, +first);
 			case 2:
 				// "15 Jan 24"
 				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+third), second, +first);
@@ -268,8 +266,6 @@ const MONTH_BEHIND_REGEX = /^\s*[-/]\s*(?:0?[1-9]|1[0-2])(?!\d)/;
 const YEAR_IN_FRONT_REGEX = /\d{4}[-/]$/;
 const LETTER_OR_DIGIT_REGEX = /[\p{L}\p{M}\d]/u;
 const MAY = 5;
-// No text of a date comes close to this length
-const MAX_LENGTH = 128;
 
 /**
  * The month a word names where a text with the English name would be read: one of the global language or of English, with or without its period, or
@@ -326,7 +322,7 @@ function irregularMonthIn(text, isRight) {
  * @param {string} behind
  * @returns {boolean}
  */
-const isRangeOfMonths = (front, name, behind) =>
+const hasMonthBeside = (front, name, behind) =>
 	(DIGIT_AT_START_REGEX.test(name) && MONTH_IN_FRONT_REGEX.test(front)) ||
 	(DIGIT_AT_END_REGEX.test(name) && MONTH_BEHIND_REGEX.test(behind) && !YEAR_IN_FRONT_REGEX.test(front));
 
@@ -340,7 +336,7 @@ const isRangeOfMonths = (front, name, behind) =>
  * @returns {string|null} null for any other text
  */
 function withEnglishMonth(text) {
-	if (text.length > MAX_LENGTH) {
+	if (text.length > MAX_DATE_LENGTH || !/\p{L}/u.test(text)) {
 		return null;
 	}
 	const plain = withoutComments(text);
@@ -358,9 +354,10 @@ function withEnglishMonth(text) {
 	// "Ara-Oca 2024" is December and January in Turkish, though "ara" is Wednesday in Bambara. "Maw 5-Ion-2024" has a weekday, and "Maw-Ion 2024" two
 	// months: "maw" is both in Welsh
 	const isSecondMonth = (word, month) => isCommonMonth(word) && !(year !== null && TWO_NUMBERS_REGEX.test(date) && haveCommonLanguage(month, word));
-	const isDay = (word) => isDayName(word) || isDayName(`${word}.`) || isOwnMinWeekday(word);
 	const areOfDate = (others, month) =>
-		others.every(([word]) => TIME_WORDS.has(word.toLowerCase()) || ORDINAL_REGEX.test(word) || (isDay(word) && !isSecondMonth(word, month)));
+		others.every(
+			([word]) => TIME_WORDS.has(word.toLowerCase()) || ORDINAL_REGEX.test(word) || (isDayNameInFront(word) && !isSecondMonth(word, month)),
+		);
 	const weekdays = irregularNamesIn(plain, false).filter((spelling) => isDayName(spelling));
 	// (not in a word: "17 Mawrth 2026" has no "Th 2" in it, which is Monday in Vietnamese in older data of Intl)
 	const folded = foldName(plain);
@@ -386,7 +383,7 @@ function withEnglishMonth(text) {
 		return null;
 	}
 	const [front, behind] = [rest.slice(0, name.index), rest.slice(name.index + name[0].length)];
-	if (isRangeOfMonths(front, name[0], behind)) {
+	if (hasMonthBeside(front, name[0], behind)) {
 		return null;
 	}
 	// ("août-24" is what Excel makes of August 2024. These languages have the day in front: "24-août")
