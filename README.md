@@ -8,15 +8,17 @@
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A fast date library for JavaScript: it reads, formats, compares and calculates with dates, in every timezone. No
-dependencies, no plugins, no timezone files to load.
+A fast and exact date library for JavaScript: it reads, formats, compares and calculates with dates, in every timezone, and
+is right also on the days when the clocks change. No dependencies, no plugins, no timezone files to load.
 
+- **🎯 Right when the clocks change** - No wrong answer around 1,042 changes of the clocks in all timezones, where Moment.js, Day.js and Luxon have
+  some: [see the examples](#when-the-clocks-change)
 <!-- BENCH:readme-why -->
 - **⚡ Fast** - The fastest library, or within 5% of it, in 31 of 32 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
-- **🛡️ No guessing** - A text that is no date throws, also where `Date` would make one up, and none is another date in
-  another engine
-- **🕐 Timezones and daylight saving time built in** - From the engine, for parsing, display and calculations
+- **🛡️ No guessing** - A text that is no date throws: `'Marketing 2024'` and `'May 5-10'` are dates for `Date`, Moment.js and Day.js. And
+  none is another date in another engine
+- **🕐 Timezones built in** - With their daylight saving time from the engine, for parsing, display and calculations
 - **🧩 Ready for Temporal** - Takes its objects and their texts wherever a date is expected, and gives a `Temporal.Instant`
 
 ## Installation
@@ -77,6 +79,31 @@ const date = new kk_date('2026-12-22');
 date.add(3, 'days').format('YYYY-MM-DD'); // '2026-12-25'
 date.format('YYYY-MM-DD');                // '2026-12-22'
 ```
+
+## When the Clocks Change
+
+A day then has 23 or 25 hours, and some times do not exist or occur twice. In 2026:
+
+| On the clocks there | Right | kk-date | Luxon | Moment.js | Day.js |
+|---|---|---|---|---|---|
+| Berlin: a meeting on 15 January at 09:00, six months later | 15 July, 09:00 | ✅ | ✅ | ✅ | ❌ 10:00 |
+| Cairo: 23 April at 00:00, a day later (this midnight is skipped) | 24 April, 01:00 | ✅ | ✅ | ❌ 23 April, 23:00 | ❌ prints 00:00 |
+| Cairo: 23 April at 23:30, an hour later | 24 April, 01:30 | ✅ | ✅ | ✅ | ❌ prints 00:30 |
+| Santiago: the start of 6 September | 01:00 | ✅ | ✅ | ❌ prints 00:00 | ❌ prints 00:00 |
+
+("prints": the instant is right, but the library prints a time that was never on the clocks there.)
+
+And these are the wrong answers around every change of the clocks from 2024 to 2027, in all timezones, of 59,394 for each calculation:
+
+| | kk-date | Luxon | Moment.js | Day.js |
+|---|---|---|---|---|
+| An hour later | **0** | 0 | 0 | 2,084 |
+| A day later | **0** | 0 | 1,044 | 50,016 |
+| The start of the day | **0** | 56 | 210 | 1,617 |
+
+What is right says `Temporal`, the new standard of JavaScript. Counted by [a script](benchmarks/clock-changes.js) with Luxon 3.7, Moment.js 2.31 with
+Moment Timezone 0.6 and Day.js 1.11 in Node.js 26, in the system timezone UTC (Day.js has other numbers in others). The rules are in the
+[Timezone Guide](docs/TIMEZONE-GUIDE.md).
 
 ## Documentation
 
