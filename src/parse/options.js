@@ -73,6 +73,9 @@ function checkParseOptions(strict, disambiguation) {
 	}
 }
 
+// (2024, 7) is August for Date, and would be the 2,024th second of 1970
+const isNoFormatOrOptions = (value) => isGiven(value) && !['string', 'boolean', 'object'].includes(typeof value);
+
 /**
  * Whether three or more arguments of the constructor are not (date, format, options) or (date, options). In the
  * order of moment, (text, format, language, strict), `strict` would be lost without a word.
@@ -103,7 +106,7 @@ function areWrongArguments(params) {
  */
 function readParseOptions(params) {
 	const given = params.length > 2 ? (params[2] ?? params[1]) : params[1];
-	if (Array.isArray(given) || (params.length > 2 && areWrongArguments(params))) {
+	if (Array.isArray(given) || isNoFormatOrOptions(params[1]) || (params.length > 2 && areWrongArguments(params))) {
 		throw new Error(
 			'Invalid arguments: the order is new kk_date(date, format, options), with one format, no language, and options like { strict: true } or true',
 		);

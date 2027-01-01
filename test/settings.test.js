@@ -243,6 +243,29 @@ describe('the arguments of the constructor', () => {
 		'Invalid arguments: the order is new kk_date(date, format, options), with one format, no language, and options like { strict: true } or true';
 	const [text, format] = ['2021-02-30', 'YYYY-MM-DD'];
 
+	// (Date takes its fields one by one: this was the 2,024th second of 1970, without a word)
+	test('a number, or anything else that is neither a format nor options, is an error in the second place', () => {
+		expect(new Date(2024, 7).getMonth()).toBe(7);
+		for (const second of [7, 0, Number.NaN, 7n, Symbol('x'), () => 'DD.MM.YYYY']) {
+			for (const args of [
+				[2024, second],
+				['2024-08-23', second],
+				['2024-08-23', second, undefined],
+				['2024-08-23', second, true],
+				['2024-08-23', second, { strict: true }],
+			]) {
+				for (const make of [kk_date, kk_date.immutable]) {
+					expect(`${String(second)} ${args.length} ${errorOf(() => new make(...args))}`).toBe(`${String(second)} ${args.length} ${MESSAGE}`);
+				}
+			}
+		}
+		// none of these says anything
+		for (const second of [null, undefined, false, {}]) {
+			expect(new kk_date('2024-08-23', second).format('YYYY-MM-DD')).toBe('2024-08-23');
+		}
+		expect(new kk_date(2024, 'YYYY').format('YYYY-MM-DD')).toBe('2024-01-01');
+	});
+
 	test('those of moment, with a language, are an error: strict would be lost', () => {
 		expect(moment(text, format, 'tr', true).isValid()).toBe(false);
 		for (const args of [
