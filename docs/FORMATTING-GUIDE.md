@@ -100,7 +100,8 @@ The examples are those of Friday, 23 August 2024, 09:05:07.045 in New York.
 
 - **Weeks**: `w`, `gg` and `e` follow [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start) (default: Sunday), and week 1 is
   the one with 1 January. ISO weeks (`W`, `GG`, `E`) start on Monday, and week 1 is the one with the first Thursday.
-  Around New Year the year of the week can be another one than that of the date.
+  Around New Year the year of the week can be another one than that of the date: write `GGGG` next to `W` and `E`, not `YYYY`. With `YYYY-[W]WW-E`,
+  1 January 2021 is `2021-W53-5`, a week that year does not have, and strict `isValid()` refuses it.
 - **Years** before 1000 are filled up to four digits (`0050`), those before the year 0 have a sign (`-0090`).
 - **Ordinals** are English in every language.
 - **Names of timezones** come from the engine, which has none for many of them: `z` is `GMT+3` for Istanbul.
@@ -115,7 +116,8 @@ new kk_date('2024-08-23 00:15').format('k:mm'); // '24:15'
 
 ## Predefined Formats
 
-`format()` and `isValid()` take every template. The second argument of the constructor has to be one of these:
+`format()`, `isValid()` and the constructor take every template. These ones are predefined: where a text without a format has one of them,
+`detected_format` says which. They take a little more than the same tokens in another template, as they always did:
 
 | Kind | Formats |
 |------|---------|
@@ -125,8 +127,10 @@ new kk_date('2024-08-23 00:15').format('k:mm'); // '24:15'
 | Time | `HH:mm:ss.SSS` · `HH:mm:ss` · `HH:mm` · `mm:ss` · `hh:mm:ss.SSS` · `hh:mm:ss` · `hh:mm` |
 | Part of a date | `YYYY-MM` · `MMMM YYYY` · `MMM YYYY` · `DD MMMM` · `DD MMM` · `DD MMMM dddd` · `YYYY` · `MMMM` · `MMM` · `MM` · `DD` · `dddd` · `ddd` · `HH` · `mm` · `ss` |
 
-Texts with `hh` end with ` AM` or ` PM`. How missing parts are filled in, and that a time can be written shorter (`2:30 pm`), is
-described in the [API Reference](API-REFERENCE.md#with-a-format). Without a format, more notations are read than these:
+- Most take the years 1700 to 2199 only, others any four digits. Many take two digits for `YYYY` (`'24-08-23'`).
+- Those with the name of a month take one digit for `DD`, and `HH:mm` takes seconds: [which ones](API-REFERENCE.md#isvalidtext-format-is_strict).
+
+How missing parts are filled in is described in the [API Reference](API-REFERENCE.md#with-a-format). Without a format, more notations are read than these:
 those of [ISO 8601 and other systems](API-REFERENCE.md#iso-8601-and-other-notations), names in another order, `9:30`.
 
 ```javascript
@@ -154,7 +158,7 @@ In some languages a name depends on its place:
 - **A preposition is part of the template**: `D [de] MMMM` for `15 de gener` in Catalan.
 - **`dd`** is the first two letters of the short name (`ddd`). Where two days would be the same, a letter would be cut
   apart, or nobody would write the day that way, it is the shortest name [CLDR](https://cldr.unicode.org) has: `Pt` for
-  Monday in Turkish (`Pz` is Sunday to many), `T2` in Vietnamese, `seg.` in Portuguese.
+  Monday in Turkish (`Pz` is Sunday to many, and both for strict parsing, as it was Monday up to 5.2.0), `T2` in Vietnamese, `seg.` in Portuguese.
 - **`MMM` in Bulgarian and Lithuanian** is the abbreviation of CLDR (`авг`, `rugp.`): `Intl` only has the number of the month.
 
 ```javascript
@@ -237,6 +241,12 @@ The years are always those of the Gregorian calendar, after Christ. A date with 
 `'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for
 `{ calendar: 'gregory', dateStyle: 'long' }`: with the calendar alone, `'5/2/2024'` is 5 February in Thai, and 2 May for kk-date.
 
+Dates in numbers alone are not read in the order of a language. With slashes the month comes first everywhere: `'06/01/2024'` is 1 June, also where
+`Intl` writes it for 6 January, as in British English, French, Brazilian Portuguese and Friulian. Give the format, `DD/MM/YYYY`.
+
+A date in the words of a language is for people. The words come from the engine and change with its version, and some mean another month in a second
+language. What a program reads again should be ISO 8601 with an offset, as `toISOString()` and `format()` without a template write it.
+
 What is not read:
 
 - hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`);
@@ -252,7 +262,9 @@ What is not read:
 - two months: `'Kasım-Aralık 2024'`, `'Ara-Oca 2024'`, `'7-8月 2024'`, `'tháng 7-8/2024'`;
 - an abbreviation of up to three letters from A to Z in another order than that of its language (`'out. 5, 2024'` in Portuguese) or between
   hyphens and slashes, unless it is the global one: `'SET-2024'` and `'2024-KAS-05'` can be the number of an order;
-- a month that is another one in a second language, when the order and the signs do not tell which is meant.
+- a month that is another one in a second language, when the order and the signs do not tell which is meant;
+- a name with a colon at its end behind a date in numbers, in Sanskrit (`'2024-01-11 गुरुवासर:'`), and the time with seconds that `Intl` writes behind
+  the styles `'full'` and `'long'` in Upper Sorbian (`'11. januara 2024 w 17:25:09'`), Bodo and Dzongkha.
 
 ```javascript
 new kk_date('viernes, 23 de agosto de 2024').format('YYYY-MM-DD'); // '2024-08-23'

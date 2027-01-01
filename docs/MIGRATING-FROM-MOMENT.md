@@ -13,7 +13,7 @@ in both libraries and give another result: they are [listed below](#same-call-ot
 - [One File at a Time](#one-file-at-a-time)
 - [Checklist](#checklist)
 
-This guide compares kk-date 5.3 with Moment.js 2.31 and Moment Timezone 0.6. Its examples and tables are run with all of them
+This guide compares kk-date 6.0 with Moment.js 2.31 and Moment Timezone 0.6. Its examples and tables are run with all of them
 by the [tests](TESTING-GUIDE.md) of kk-date.
 
 ## Before You Start
@@ -107,12 +107,17 @@ What an input is can differ as well. This is `moment(input)` and `new kk_date(in
 
 - **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
   can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
-- **A day that does not exist rolls over**, unless `strict` is on. A month above 12 is taken for the day, with `strict` as
+- **A day that does not exist rolls over** without a format and with a [predefined one](FORMATTING-GUIDE.md#predefined-formats), unless `strict` is on. A month above 12 is taken for the day, with `strict` as
   well.
 - **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the
   month first. Dates with slashes are month first in both.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. Where only one form is right, give a
   format.
+
+With the same format, a few texts are another date, all of them without a complete one or with a part too many: `'5'` for `E` is a day of this week, and
+in Moment.js of the first week of the year; `'2024'` for `gggg` is the start of its first week, and there that of the week with the number of the present one; a time
+alone with an offset (`'10:30 +14:00'` for `HH:mm Z`) is today at that offset, and there today in UTC; and `'September 2024 3'` for `MMMM YYYY Q` is September, and
+there the first month of the quarter.
 
 And some things that do not fit into a table:
 
@@ -137,17 +142,18 @@ These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Moment.js gives an object whose `isValid()` is `false`. That includes `null`,
   `undefined` (now, in Moment.js), and arrays and objects of fields. A text that does not match its format throws
-  `'Invalid format ! … !'`. (Without `strict`, `YYYY` also takes two digits, as in Moment.js, and `HH:mm` takes seconds, which are kept.)
+  `'Invalid format ! … !'`. (Without `strict`, many [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`, as in Moment.js, and `HH:mm` alone takes
+  seconds, which are kept. Other formats, such as `YYYY/MM/DD`, do not.)
 - **Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format, or with a time behind them
   (`'2026-363T00:00'`).
-- **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
-  **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
-  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
+- **A text that says two different things**, where Moment.js takes one of them: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for `HH:mm A`; and
+  `'2:30'` for `h:mm`, which is in the night for Moment.js. `'Invalid Date'`.
+- **A format that names no date**: `'Unsupported Format!'`. Most likely is `YYYY-[W]WW`, for `GGGG-[W]WW`. All others are read: see
+  [With a format](API-REFERENCE.md#with-a-format). The few that are another date are [above](#same-call-other-result).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **Amounts that are no number**: `add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
-- **Years outside of 1700 to 2199, with a format**: `9999-12-31` as "no end" is only read without one.
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read without one.
 - **A template without a token**: `format('[Closed]')` and `format('')` throw `'template is not right'`.
 
 ```javascript
@@ -165,9 +171,8 @@ readDate('31.02.2026'); // null
 readDate('29.12.2026')?.format('YYYY-MM-DD'); // '2026-12-29'
 
 // was: moment('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')
-new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
-new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March'
-new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March' (do not leave the format out)
 ```
 
 ## What to Write Instead
@@ -407,7 +412,7 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 - [ ] `isSame()`, `isBefore()`, `isAfter()`, `isSameOrBefore()` and `isSameOrAfter()` have no unit any more.
 - [ ] Every `isBetween()` may include its ends, or is written with `isAfter()` and `isBefore()`.
 - [ ] Small and negative numbers are given as a `Date`.
-- [ ] Every format of the constructor is a predefined one.
+- [ ] Every format of the constructor [names a date](API-REFERENCE.md#with-a-format), and none was left out.
 - [ ] Units are in the plural, `subtract()` is `add()` with a minus, and `'days'` is meant as the day of the month.
 - [ ] Code that asked `isValid()` asks `kk_date.isValid()`, or catches the error.
 - [ ] Templates have no `L`, `LT`, `w`, `gggg` or `Do` that prints something else, and no `h` without `A`.

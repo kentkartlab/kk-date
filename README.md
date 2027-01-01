@@ -87,19 +87,20 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 - [Advanced Usage](docs/ADVANCED-USAGE.md): recipes
 - Migrating from [Moment.js](docs/MIGRATING-FROM-MOMENT.md), [Day.js](docs/MIGRATING-FROM-DAYJS.md) or
   [Luxon](docs/MIGRATING-FROM-LUXON.md), and [kk-date and Temporal](docs/KK-DATE-VS-TEMPORAL.md)
-- [Changelog](CHANGELOG.md)
+- [Upgrading to 6](docs/UPGRADING-TO-6.md) from 5.2, and the [changelog](CHANGELOG.md)
 
 ## Upgrading
 
-**To 5.3:** some more texts that are no dates throw, and so do options that were ignored. Check these:
+**To 6:** some calls give another result without an error, and some more texts and options throw.
+[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom it concerns, and what to do. Check these first:
 
 | Code | Before | Now |
 |------|--------|-----|
+| `new kk_date(-1262304000)`, seconds of ten digits with a minus | milliseconds: 17 December 1969 | 1 January 1930 |
 | `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |
 | `'23.08.2024 19:00-21:00'`, `'2024-08-23 09:00-17:30'` | 19:00 with the offset -21:00, on the next day | `Invalid Date` |
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
 | `format('dd')` in Turkish, Arabic, Portuguese and others | the first two letters, `Pz` for Monday | a name for each day, `Pt` |
-| `new kk_date(-1262304000)`, seconds of ten digits with a minus | milliseconds: 17 December 1969 | 1 January 1930 |
 | `fromNow()` 35 hours ago, when that was the day before yesterday | "yesterday" | "1 day ago" |
 | `error.message` of a wrong unit or amount, as in `add(1, 'day')` | `type is wrong` | `Invalid unit for add: day. Must be one of: …` |
 
@@ -143,7 +144,7 @@ to run them.
 | Luxon | ~680 bytes | 58 KB |
 <!-- /BENCH:readme-memory -->
 
-The size is that of all files Node.js loads, compressed. kk-date is published as readable source, not minified.
+The size is that of all files Node.js loads, compressed. kk-date is published without comments, but in its own files and with its own names.
 
 ## React Native
 

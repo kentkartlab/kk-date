@@ -233,28 +233,28 @@ parseBirthday('30.02.1990'); // null
 
 To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.
 
-### A Format the Constructor Does Not Take
+### Give the Format
 
-`isValid()` takes every template, the constructor only the [predefined ones](FORMATTING-GUIDE.md#predefined-formats). When it throws
-`'Unsupported Format!'`, **do not leave the format out**: the text is then read by the rules for texts without one, often as another date and
-without an error. With dots and dashes the day comes first, with slashes the month, and two digits next to the name of a month are the day.
+Without a format, the constructor follows rules: with dots and dashes the day comes first, with slashes the month, and two digits next to the name
+of a month are the day. Where they do not fit your texts, the result is **another date, without an error**. So whenever you know how a text is
+written, say it. Every template works that [names a date](API-REFERENCE.md#with-a-format):
 
 ```javascript
-kk_date.isValid('03-08-2024', 'MM-DD-YYYY', true); // true
-new kk_date('03-08-2024', 'MM-DD-YYYY');           // throws 'Unsupported Format! MM-DD-YYYY !'
-new kk_date('03-08-2024').format('D MMMM YYYY');   // '3 August 2024' (not 8 March)
-new kk_date('24-08-03').format('D MMMM YYYY');     // '24 August 2003' (not 3 August 2024, as YY-MM-DD)
-new kk_date('Aug-24').format('D MMMM');            // '24 August' (of the current year, not August 2024, as MMM-YY)
+new kk_date('03-08-2024').format('D MMMM YYYY');               // '3 August 2024'
+new kk_date('03-08-2024', 'MM-DD-YYYY').format('D MMMM YYYY'); // '8 March 2024'
+new kk_date('24-08-03').format('D MMMM YYYY');                 // '24 August 2003'
+new kk_date('24-08-03', 'YY-MM-DD').format('D MMMM YYYY');     // '3 August 2024'
+new kk_date('Aug-24').format('D MMMM');                        // '24 August' (of the current year)
+new kk_date('Aug-24', 'MMM-YY').format('D MMMM YYYY');         // '1 August 2024'
 ```
 
-Bring the text into a format there is, and give that one:
+It also helps where a word can be something else, or has another meaning in a second language. In a template, a name of the global language is always that one:
 
 ```javascript
-function readAmerican(text) { // MM-DD-YYYY
-	return new kk_date(text.replace(/^(\d\d)-(\d\d)-(\d{4})$/, '$3-$1-$2'), 'YYYY-MM-DD', { strict: true });
-}
-readAmerican('03-08-2024').format('D MMMM YYYY'); // '8 March 2024'
-readAmerican('24-08-03');                         // throws 'Invalid Date'
+kk_date.config({ locale: 'wo' }); // in Wolof, "Ut" is August, and not Universal Time
+new kk_date('3 Ut 2024 01:25 PM', 'D MMM YYYY hh:mm A').format('YYYY-MM-DD HH:mm');  // '2024-08-03 13:25'
+new kk_date('3 Ut 2024 13:25 +02:00', 'D MMM YYYY HH:mm Z').format('YYYY-MM-DD HH:mm'); // '2024-08-03 11:25'
+kk_date.config({ locale: 'en' });
 ```
 
 ## Counting Working Days

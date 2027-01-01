@@ -9,7 +9,8 @@ How the tests of kk-date are run and written. (For tests of your own application
 npm test                                   # everything
 npx jest test/timezone.test.js             # one file
 npx jest -t "strict"                       # tests with this in their name
-npm run test:coverage                      # with coverage, in three timezones of the system (scripts/coverage.js)
+npm run test:coverage                      # with coverage, in three timezones of the system; all of the code has to run
+npm run test:package                       # with the code of the package instead of the source (scripts/test-package.js)
 TZ=America/New_York npm test               # with another timezone of the system
 LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system (Windows has a setting for it instead)
 npx jest --randomize                       # the tests of each file in random order
@@ -19,8 +20,8 @@ npx jest --randomize                       # the tests of each file in random or
 
 Every test has to pass in every timezone and language of the system, on every day of the year, in any order and alone (`-t`). (`TZ` has to be
 the id of a timezone, `Asia/Tokyo`: with `JST`, `Date` is in UTC, and `Intl`, from which the tests take the name, says otherwise.) Pull
-requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26 and on Windows (`.github/workflows/pr-checks.yml`), and the
-tests of the fallback for Hermes in jobs of their own.
+requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26, on Windows, and with the code of the package
+(`.github/workflows/pr-checks.yml`).
 
 A new test most often fails there for one of three reasons: the clocks of a timezone change between its dates (Chile in September), Node.js 22.0.0
 has other names and signs for some languages, or a text has the name of a timezone in the language of the system (`toString()`). Run the
@@ -102,6 +103,12 @@ Some files hold behavior in place that must not change by accident:
 - `test/timezone-database.test.js` with `test/fixtures/iana-periods.json`: offset, `isDST`, `standardOffset` and `daylightOffset` of every
   timezone at every change from 1900 to 2027. The fixture is made from the source of the IANA database, never with kk-date; its version
   is in the file. An engine with other data is compared with its own offsets, and the test names or counts what is different.
+  `test/daylight-saving-time.test.js` asks for the days between the changes, too (both read the file with `test/helpers/iana-periods.js`).
+- `test/versions-of-the-timezone-data.test.js`: is kk-date wrong, or has the engine other data? Every change of the clocks from 1900 to 2037, with the
+  offsets of the engine (`Intl`, Temporal), where no difference is allowed, and with those of moment-timezone, where an answer may only differ when
+  its offsets do. The name of the test and the message of a failure have both versions in them.
+- `test/limits-of-all-tables.test.js`: every variable of `src/` that holds something, while no call is ever repeated. A new table that grows is
+  found without being named in the test; with its limit it belongs in the list there, and the limit itself in `test/helpers/limits-of-the-tables.js`.
 - `test/second-implementation.test.js` and `test/calculation-laws.test.js`: every method that calculates, with every unit, next to the changes of the
   clocks, for the instance, the option, the global timezone and that of the system, in all the years a `Date` can hold. A new unit or method belongs
   in `compareWithModel()`. An intended change of a rule is made in the second implementation as well, from its definition.
@@ -115,6 +122,8 @@ Some files hold behavior in place that must not change by accident:
   same for every reason. A new rule that refuses something gets such a pair.
 - `test/ten-applications.test.js`: small programs with the whole way of a date through them, from a text that comes in to one that goes out and is read
   back, in several timezones and languages, with and without the cache.
+- `test/upgrading-to-6.test.js` with `test/helpers/changes-since-5.2.js`: the tables of [Upgrading to 6](UPGRADING-TO-6.md). What 5.2.0 gave was
+  copied from a run of it. A new row is run with the published version first.
 - `test/package-contents.test.js`: the files that are published are those the library loads.
 - `test/docs.test.js`: the documentation. Every ` ```javascript ` block in `README.md` and `docs/` is run, and a line that ends
   with a comment such as `// '2024-08-23'`, `// 2 (remark)` or `// throws 'Invalid Date'` has to give this value. Links, the

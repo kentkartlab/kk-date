@@ -9,7 +9,7 @@ use both: they are no opponents, and kk-date takes and gives the objects of Temp
 - [Where Results Differ](#where-results-differ)
 - [Using Both](#using-both)
 
-This page compares kk-date 5.3 with the standard as Node.js 26 has it. Its examples are run by the [tests](TESTING-GUIDE.md)
+This page compares kk-date 6.0 with the standard as Node.js 26 has it. Its examples are run by the [tests](TESTING-GUIDE.md)
 of kk-date.
 
 ## Which One?
@@ -82,7 +82,7 @@ new kk_date(skipped, { timezone: zone, disambiguation: 'earlier' }).toISOString(
 ## Where Results Differ
 
 **Texts of days and times that do not exist** are an error for Temporal. kk-date lets days and the hours 24 to 29 roll over
-unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
+(days only without a format or with a predefined one) unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
 
 ```javascript
 Temporal.PlainDate.from('2026-02-30');                         // throws

@@ -14,7 +14,7 @@ names are different, so nearly every line changes. Many mistakes show at once, b
 - [One File at a Time](#one-file-at-a-time)
 - [Checklist](#checklist)
 
-This guide compares kk-date 5.3 with Luxon 3.7. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md) of
+This guide compares kk-date 6.0 with Luxon 3.7. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md) of
 kk-date.
 
 ## Before You Start
@@ -138,13 +138,12 @@ or `'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, t
 
 - **What is no date**: `'Invalid Date'`, where Luxon gives an object whose `isValid` is `false` (unless
   `Settings.throwOnInvalid` is set).
-- **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
-  **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
-  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
+- **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, in the [tokens of kk-date](FORMATTING-GUIDE.md#tokens).
+  A text that contradicts itself is `'Invalid Date'`: see [With a format](API-REFERENCE.md#with-a-format).
 - **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`. **Units in the singular**: `'day'` is `'days'`.
 - **Timezones** called `'local'`, `'system'` or `'UTC+3'`. (`'+03:00'` is one.)
-- **Years outside of 1700 to 2199, with a format**, and a day of the year without a time (`'2024-236'`).
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**, and a day of the year with neither a time nor a
+  format (`'2024-236'`).
 
 ```javascript
 const { DateTime } = require('luxon');
@@ -155,9 +154,8 @@ kk_date.isValid('no date', 'YYYY-MM-DD', true); // false
 new kk_date('no date');                         // throws 'Invalid Date'
 
 // was: DateTime.fromFormat('03/08/2024 10:30', 'dd/MM/yyyy HH:mm')
-new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
-new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March'
-new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March' (do not leave the format out)
 ```
 
 ## What to Write Instead
@@ -285,6 +283,8 @@ both and print something else:
 - `EEEE` and `MMMM` are `dddd` and `MMMM`, and so are `cccc` and `LLLL`: the form some languages have inside of a date (`1 января`) comes from the
   [place in the template](FORMATTING-GUIDE.md#languages).
 - `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
+- `YY` reads 00 to 68 as 2000 to 2068, as in Moment.js, and `yy` of Luxon only 00 to 60: `'23.08.65'` is 2065 here and 1965 there, unless
+  `Settings.twoDigitCutoffYear` is another one.
 - The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` with the
   options of `Intl`.
 
@@ -377,7 +377,7 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 - [ ] Every getter is a `get()`, `format()` or method, and months are counted from 0.
 - [ ] Every `diff()` has the right sign, with `true` where parts matter.
 - [ ] All tokens are changed, above all `dd`, `d`, `ZZ` and text in quotes.
-- [ ] Every format of the constructor is a predefined one.
+- [ ] Every format of the constructor [names a date](API-REFERENCE.md#with-a-format), and none was left out.
 - [ ] Every place that asked `isValid` asks `kk_date.isValid()`, or catches the error.
 - [ ] Nothing prints `${date}`, databases get `getDate()`, or `format('YYYY-MM-DD')` for a column that has only a day, and whoever reads the JSON
   accepts `Z` instead of an offset.

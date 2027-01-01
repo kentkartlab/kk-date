@@ -17,9 +17,14 @@ npm test
 | `npm run lint` | lint (Biome) |
 | `npm run format` | check the formatting |
 | `npm run lint:fix` | fix both |
-| `npm run benchmark`, `npm run benchmark:days` | [benchmarks](PERFORMANCE.md#benchmarks) |
+| `npm run build` | makes the package for npm, in `build/package` |
+| `npm run test:package` | all tests with the code of the package |
+| `npm run benchmark`, `npm run benchmark:days` | [benchmarks](PERFORMANCE.md#benchmarks), of the package |
 
-There is no build: the source is published as it is.
+The package has the files of the source under the same names, without the comments (nearly half of the size) and with what `package.json` has for
+applications. Nothing else is changed: every name stays, and every piece of code stays in its line, so that an error in an application names
+the line of the source. A file is in the package when `files` in `package.json` names it. How big the package may be is a limit in
+`test/package-build.test.js`.
 
 ## Making a Change
 
@@ -41,14 +46,13 @@ What kk-date promises, so a change must not break it:
   it is invalid, never another date, and what is displayed is in the global language or in English
   (`src/locale/resolve.js`).
 - There are no dependencies.
-- `require('kk-date/functions')`, `/constants` and `/nope-redis` keep working. `test/package-contents.test.js` has the list of their names: one
-  that goes is named in the changelog, and what a function answers for a text `isValid()` never gives it counts, too.
+- What the [API Reference](API-REFERENCE.md) and `index.d.ts` describe stays as it is, and `require('kk-date')` is the only way to it. The other files of
+  the package are parts of the library: what the library does not use itself is removed, also when somebody could reach it.
 
 ## Source
 
 ```
 index.js              entry point
-functions.js          re-exports internal functions for require('kk-date/functions')
 constants.js          formats, global settings, shared caches
 nope-redis.js         the optional cache of texts
 index.d.ts            types
@@ -65,7 +69,7 @@ src/
   format/             templates, formatting, cache of formatted texts
   parse/              texts, Temporal, objects of other libraries, options
 benchmarks/           comparisons with the other libraries, Date, Intl and Temporal
-scripts/              coverage, the numbers in the documentation, generated tables
+scripts/              the package, coverage, the numbers in the documentation, generated tables
 test/                 see the Testing Guide
 ```
 
@@ -107,7 +111,7 @@ test/                 see the Testing Guide
   other call has to look for a change there. Offsets are calculated with numbers, not with a `Date`.
 - A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`, and constants `LIKE_THIS`; names `like_this` are
-  only those of `constants.js` and of what other programs can reach (`temp_config`, `is_strict`, `format_validators`). Character codes and lengths
+  only those of `constants.js` and of what other programs can reach (`temp_config`, `is_strict`). Character codes and lengths
   of time have names, too: `src/core/characters.js` and `src/core/numbers.js`.
 - Functions are short, unless a benchmark says otherwise: `_formatterCore()` is one long `switch`, because it is slower
   in parts.

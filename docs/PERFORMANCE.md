@@ -16,6 +16,8 @@ npm run benchmark        # single operations
 npm run benchmark:days   # 1000 consecutive days
 ```
 
+(They make the package that npm gets, and measure it, not the source.)
+
 Unless a test says otherwise, no date is formatted again while kk-date still has its text, so that no library is measured
 on repeating answers. The offsets of a timezone are another matter: kk-date keeps them, and except for the 1000 consecutive
 days and the [new days](#new-days), the tests go over the same days several times. That is what an application does that shows
@@ -135,7 +137,7 @@ Some answers of `Intl` are needed only once, by the first call that depends on t
 |-----------|-------------|------------|
 | offset, or name of a month in English or the global language | a few ms | – |
 | name of a month in one of 80 other common languages | 0.1 s | 20 MB |
-| word that is a name in none of them (170 more languages are asked) | 0.2 s | 20 MB |
+| word that is a name in none of them, in a text with a number (170 more languages are asked) | 0.2 s | 20 MB |
 | date with the words or in the order of a language (`23 de agosto de 2024`) | 5 to 20 ms more | – |
 | remark behind a time that ends like the name of a timezone, but is not that of its own (`10:30 (lunch time)`) | 0.3 s, in a browser up to 1 s | 20 MB |
 | word next to a date before 1800 or after 2199, which could be an era (`Born: 23.08.1750`) | 0.1 to 0.3 s | 40 to 60 MB |

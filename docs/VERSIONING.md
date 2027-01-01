@@ -2,17 +2,25 @@
 
 kk-date uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`) and publishes to npm as [`kk-date`](https://www.npmjs.com/package/kk-date).
 
-Releases are **developer-driven**: you bump the version in your PR, and CI publishes when it is merged to `main`. You never run `npm publish` by hand, and nothing is published from `dev`.
+Releases are **developer-driven**: you bump the version in your PR, and CI publishes when it is merged to `main`. You never run `npm publish` by hand (in the repository it fails: what is published is made by `npm run build`), and nothing is published from `dev`.
 
 ## Bump the version
 
 Pick one and run it on your PR branch:
 
 ```bash
-npm version patch --no-git-tag-version   # bug fix          4.2.0 -> 4.2.1
-npm version minor --no-git-tag-version   # new feature      4.2.0 -> 4.3.0
-npm version major --no-git-tag-version   # breaking change  4.2.0 -> 5.0.0
+npm version patch --no-git-tag-version   # bug fix          6.0.0 -> 6.0.1
+npm version minor --no-git-tag-version   # new feature      6.0.0 -> 6.1.0
+npm version major --no-git-tag-version   # breaking change  6.0.0 -> 7.0.0
 ```
+
+What counts is what an application that works today has to change:
+
+- **major**: a call that somebody can rely on gives another result, throws or is gone, or the code no longer compiles with the types. A correction
+  can be one, too: since 6.0.0, negative numbers of ten digits are seconds, and `'Marketing 2024'` is no date. It needs a guide like
+  [Upgrading to 6](UPGRADING-TO-6.md).
+- **minor**: something new, and all that worked before gives the same.
+- **patch**: what was wrong for everybody is right now.
 
 Then commit and push:
 
@@ -25,13 +33,13 @@ git commit -am "chore: bump version" && git push
 
 ## Prereleases
 
-A version with a hyphen (`5.3.0-beta.0`) is published for those who ask for it, in the same way: bump it in a PR and merge
+A version with a hyphen (`6.1.0-beta.0`) is published for those who ask for it, in the same way: bump it in a PR and merge
 that to `main`.
 
 ```bash
-npm version preminor --preid beta --no-git-tag-version     # the first one     5.2.0 -> 5.3.0-beta.0
-npm version prerelease --preid beta --no-git-tag-version   # the next one      5.3.0-beta.0 -> 5.3.0-beta.1
-npm version minor --no-git-tag-version                     # the release       5.3.0-beta.1 -> 5.3.0
+npm version preminor --preid beta --no-git-tag-version     # the first one     6.0.0 -> 6.1.0-beta.0
+npm version prerelease --preid beta --no-git-tag-version   # the next one      6.1.0-beta.0 -> 6.1.0-beta.1
+npm version minor --no-git-tag-version                     # the release       6.1.0-beta.1 -> 6.1.0
 ```
 
 (`prepatch` and `patch`, or `premajor` and `major`, for the other kinds of releases.)
@@ -60,7 +68,8 @@ Add a `## Release Notes` section to the **PR description**; everything under it 
    merge puts every commit message of the PR into the commit on `main`; if one of them contains a
    CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. If it happens:
    merge `main` into `dev`, open a new PR and merge it with a merge commit.
-5. `publish.yml` runs the tests again and then, in a job of its own, publishes to npm (trusted publishing
+5. `publish.yml` makes the package, runs the tests again, on the source and on the package, and then, in a job of its own, publishes the
+   package to npm (trusted publishing
    with provenance — the npm configuration is bound to the file name `publish.yml`, don't rename it),
    tags `vX.Y.Z` and creates the GitHub Release. Check with `npm view kk-date version`
    (`npm view kk-date@next version` for a prerelease). Only that job has the right to publish, so it must

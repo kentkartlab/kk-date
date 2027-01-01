@@ -14,7 +14,7 @@ and give another result: they are [listed below](#same-call-other-result), and s
 - [One File at a Time](#one-file-at-a-time)
 - [Checklist](#checklist)
 
-This guide compares kk-date 5.3 with Day.js 1.11. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md)
+This guide compares kk-date 6.0 with Day.js 1.11. Its examples and tables are run with both by the [tests](TESTING-GUIDE.md)
 of kk-date.
 
 ## Before You Start
@@ -139,16 +139,16 @@ These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Day.js gives an object that prints `Invalid Date`. That includes `null`, and
   `undefined` (now, in Day.js), also in the comparisons.
-- **A text that does not match its format**, or has something behind it: `'Invalid format ! … !'`. (Without `strict`, `YYYY` also takes two digits:
-  `'24-08-23'`, and `HH:mm` takes seconds, which are kept.)
-- **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
-  **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
-  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
+- **A text that does not match its format**, or has something behind it: `'Invalid format ! … !'`. (Without `strict`, many
+  [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`: `'24-08-23'`, and `HH:mm` alone takes seconds, which are kept.)
+- **A text that says two different things**: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for `HH:mm A`; and `'2:30'` for `h:mm`, which is in
+  the night for Day.js. `'Invalid Date'`.
+- **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, also with quarters, weeks and
+  days of the year, which `customParseFormat` does not know: see [With a format](API-REFERENCE.md#with-a-format).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
-- **Years outside of 1700 to 2199, with a format**: `9999-12-31` as "no end" is only read without one.
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read without one.
 - **A template without a token**: `format('[Closed]')` throws `'template is not right'`.
 
 ```javascript
@@ -167,9 +167,8 @@ readDate('31.02.2026'); // null
 readDate('29.12.2026')?.format('YYYY-MM-DD'); // '2026-12-29'
 
 // was: dayjs('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')
-new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
-new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March'
-new kk_date('03/08/2024 10:30'.replaceAll('/', '.'), 'DD.MM.YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm').format('D MMMM'); // '3 August'
+new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 March' (do not leave the format out)
 ```
 
 ## What to Write Instead
@@ -240,9 +239,8 @@ Months count from 0 in both.
 ## Plugins You No Longer Need
 
 These are built in: `utc`, `timezone`, `isBetween`, `isSameOrBefore`, `isSameOrAfter`, `isoWeek`, `weekOfYear`, `weekYear`,
-`dayOfYear`, `quarterOfYear`, `relativeTime` (`fromNow()`), `advancedFormat`, `customParseFormat` for the
-[predefined formats](FORMATTING-GUIDE.md#predefined-formats), and what is most used of `duration`. No language has to be
-loaded either (`require('dayjs/locale/tr')`).
+`dayOfYear`, `quarterOfYear`, `relativeTime` (`fromNow()`), `advancedFormat`, `customParseFormat`, and what is most used of `duration`. No language
+has to be loaded either (`require('dayjs/locale/tr')`).
 
 With `badMutable`, take `kk_date` instead of the immutable class.
 
@@ -399,7 +397,7 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`).
 - [ ] Every `isBetween()` may include its ends and has the earlier one first, or is written with `isAfter()` and
   `isBefore()`.
 - [ ] Small and negative numbers are given as a `Date`.
-- [ ] Every format of the constructor is a predefined one.
+- [ ] Every format of the constructor [names a date](API-REFERENCE.md#with-a-format), and none was left out.
 - [ ] Units are in the plural, `subtract()` is `add()` with a minus, and `'days'` is meant as the day of the month.
 - [ ] Code that asked `isValid()` asks `kk_date.isValid()`, or catches the error.
 - [ ] Templates have no `L`, `LT`, `w` or `Do` that prints something else, no `h` without `A`, and text in them is in
