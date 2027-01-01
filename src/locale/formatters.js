@@ -1,9 +1,12 @@
 // The names format() prints (dddd, MMMM, ...) and the locale/options of the toLocale*() methods.
 
-const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { boundedSet, makeRoom, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { dateTimeFormat, instantForIntl, mapOfAnswers } = require('../core/intl');
 const { effectiveTimezone } = require('../core/instance');
-const { firstSpelling } = require('../timezone/offset');
-const { GREEK_REGEX, nameFormatter, monthNames, monthsAmong, weekdayNames } = require('./printed-names');
+const { MAX_DATE_MS } = require('../core/numbers');
+const { firstSpelling, isTimezone } = require('../timezone/offset');
+const { toWallClock } = require('../timezone/wall-clock');
+const { GREEK_REGEX, WEEKDAYS, nameFormatter, monthNames, monthsAmong, weekdayNames } = require('./printed-names');
 const { resolveLocale } = require('./resolve');
 const { displayed_names, global_config } = require('../../constants');
 
@@ -17,8 +20,8 @@ const nameTokenOptions = {
 	MMM: { month: 'short' },
 };
 const LETTER_REGEX = /\p{L}/u;
-// A month next to a day, see compileFormat()
-const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM' };
+// A month next to a day and a weekday next to anything, see compileFormat()
+const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM', 'dddd in date': 'dddd' };
 const BEFORE_DAY = { 'MMMM before day': 'MMMM', 'MMM before day': 'MMM' };
 const displayedTokens = [...Object.keys(nameTokenOptions), ...Object.keys(IN_DATE), ...Object.keys(BEFORE_DAY)];
 
@@ -50,7 +53,7 @@ function displayedNames(locale, token) {
 	let names = tables[token];
 	if (names === undefined) {
 		if (IN_DATE[token] !== undefined) {
-			names = monthsInDate(locale, IN_DATE[token]);
+			names = token === 'dddd in date' ? weekdaysInDate(locale) : monthsInDate(locale, IN_DATE[token]);
 		} else if (BEFORE_DAY[token] !== undefined) {
 			tables.isInflected = tables.isInflected ?? isInflectedBeforeDay(locale);
 			names = displayedNames(locale, tables.isInflected ? `${BEFORE_DAY[token]} in date` : BEFORE_DAY[token]);
@@ -93,6 +96,26 @@ function monthsInDate(locale, token) {
 }
 
 /**
+ * The full names of the weekdays as they are written in a date: the same words, but in small letters in Latvian, Mongolian, Turkmen and
+ * Ossetian. Where Intl has another word or spelling there ("Ọjọ́ Ajé" for "Ajé" in Yoruba, "maanantaina" for "maanantai" in Finnish), it is the
+ * name alone, which is right in both places.
+ *
+ * @param {string} locale
+ * @returns {string[]} Sunday first
+ */
+function weekdaysInDate(locale) {
+	const names = displayedNames(locale, 'dddd');
+	const formatter = nameFormatter(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+	if (typeof formatter.formatToParts !== 'function') {
+		return names;
+	}
+	return WEEKDAYS.map((date, i) => {
+		const name = formatter.formatToParts(date).find(({ type }) => type === 'weekday')?.value;
+		return name?.toLowerCase() === names[i].toLowerCase() ? name : names[i];
+	});
+}
+
+/**
  * Whether a month has the form of a date in front of a day as well. It has in the languages whose own dates are
  * written that way ("2024 m. sausio 15 d." in Lithuanian), and in Greek, where Intl has that form everywhere but in
  * front of a year. In all others "январь 15" is no date of the language, and the month is printed as it stands
@@ -111,7 +134,7 @@ function isInflectedBeforeDay(locale) {
 }
 
 // locale tag -> what relativeFormatter() returns: the tags Intl accepts (bounded)
-const relativeFormatters = new Map();
+const relativeFormatters = mapOfAnswers();
 const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 5 };
 
 /**
@@ -120,26 +143,27 @@ const RELATIVE_UNITS = { second: 0, minute: 1, hour: 2, day: 3, month: 4, year: 
  * once for each tag.
  *
  * @param {string} locale
- * @returns {{locale: string, words: Intl.RelativeTimeFormat, numbers: Intl.RelativeTimeFormat|null, texts: Map<number, string>}|null}
+ * @returns {{RelativeTimeFormat: Function, print: Function|undefined, locale: string, words: Intl.RelativeTimeFormat,
+ * numbers: Intl.RelativeTimeFormat|null, texts: Map<number, string>}|null} the first two say who answers (for all others, intl.js knows it);
  * null in engines without Intl.RelativeTimeFormat
  * @throws {Error} the one of Intl for a tag it rejects
  */
 function relativeFormatter(locale) {
+	const RelativeTimeFormat = globalThis.Intl?.RelativeTimeFormat;
+	const print = RelativeTimeFormat?.prototype?.format;
 	let formatter = relativeFormatters.get(locale);
-	// (null is asked for again: an app can load a polyfill later)
-	if (formatter === undefined || (formatter === null && typeof Intl.RelativeTimeFormat === 'function')) {
+	// (an app can load a polyfill later, and a test takes a mock away again)
+	if (formatter === undefined || formatter.RelativeTimeFormat !== RelativeTimeFormat || formatter.print !== print) {
 		// (used, as Rollup takes a `new Intl.Locale()` on its own for one without an effect, and removes it)
 		const tag = typeof Intl.Locale === 'function' ? String(new Intl.Locale(locale)) : locale;
 		nameFormatter(tag, { month: 'long' });
-		formatter =
-			typeof Intl.RelativeTimeFormat === 'function'
-				? { locale, words: new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }), numbers: null, texts: new Map() }
-				: null;
+		const words = typeof RelativeTimeFormat === 'function' ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }) : null;
+		formatter = { RelativeTimeFormat, print, locale, words, numbers: null, texts: new Map() };
 		if (typeof locale === 'string') {
 			boundedSet(relativeFormatters, locale, formatter);
 		}
 	}
-	return formatter;
+	return formatter.words && formatter;
 }
 
 /**
@@ -210,10 +234,11 @@ const INTL_OPTIONS = [
 	'dateStyle',
 	'timeStyle',
 ];
-const TIMEZONE = INTL_OPTIONS.indexOf('timeZone');
+const [TIMEZONE, TIMEZONE_NAME, TIME_STYLE] = ['timeZone', 'timeZoneName', 'timeStyle'].map((name) => INTL_OPTIONS.indexOf(name));
+const STYLES_WITHOUT_TIMEZONE = new Set([undefined, 'short', 'medium']);
 const NO_OPTIONS = {};
 // method, locale and options -> formatter (bounded)
-const localeFormatters = new Map();
+const localeFormatters = mapOfAnswers();
 
 /**
  * Whether the only argument of a toLocale*() method is the language: options are neither a text nor a list, nor an Intl.Locale. (That one by its
@@ -274,6 +299,7 @@ function intlOptionValues(options) {
  * @returns {string}
  */
 function localeText(kk, method, locales, options = null) {
+	const ownTimezone = effectiveTimezone(kk); // (notices that Intl is another one)
 	const isOnlyOptions = options === null && !isLanguage(locales);
 	let locale = isOnlyOptions ? null : (locales ?? null);
 	if (locale !== null && typeof locale !== 'string') {
@@ -282,8 +308,18 @@ function localeText(kk, method, locales, options = null) {
 	}
 	locale = locale ?? displayLocale(kk);
 	const values = intlOptionValues((isOnlyOptions ? locales : options) ?? NO_OPTIONS);
-	const timezone = values[TIMEZONE] ?? effectiveTimezone(kk);
+	const timezone = values[TIMEZONE] ?? ownTimezone;
 	values[TIMEZONE] = typeof timezone === 'string' ? firstSpelling(timezone) : timezone;
+	let ms = kk.date.getTime();
+	if (typeof timezone === 'string' && values[TIMEZONE_NAME] === undefined && STYLES_WITHOUT_TIMEZONE.has(values[TIME_STYLE])) {
+		// The text does not name the timezone: one formatter prints the clocks of all of them. (Each one needs 25 to 50 KB, and takes as long to
+		// make as twenty texts. Not next to the ends of the range of Date, where the clock can show a time beyond it)
+		const wall = isTimezone(timezone) ? toWallClock(timezone, ms) : Number.NaN;
+		if (Math.abs(wall) <= MAX_DATE_MS) {
+			values[TIMEZONE] = 'UTC';
+			ms = wall;
+		}
+	}
 
 	// Texts are written with their length, so that no other language and options have the same key
 	let key = typeof locale === 'string' ? `${method} ${locale.length} ${locale}` : `${method} [${locale}]`;
@@ -310,18 +346,19 @@ function localeText(kk, method, locales, options = null) {
 		const { fields, defaults, not } = LOCALE_METHODS[method];
 		const isComplete = given.dateStyle !== undefined || given.timeStyle !== undefined || fields.some((name) => given[name] !== undefined);
 		try {
-			formatter = given[not] === undefined ? new Intl.DateTimeFormat(locale, isComplete ? given : { ...given, ...defaults }) : null;
+			if (isKept && given[not] === undefined && makeRoom(localeFormatters, TIMEZONE_CACHE_LIMIT)) {
+				formatter = dateTimeFormat(locale, isComplete ? given : { ...given, ...defaults });
+				localeFormatters.set(key, formatter);
+			}
 		} catch {
-			formatter = null;
+			// (Date throws the same)
 		}
-		if (formatter === null) {
-			return kk.date[method](locale, given); // throws the error of Date
-		}
-		if (isKept) {
-			boundedSet(localeFormatters, key, formatter, TIMEZONE_CACHE_LIMIT);
+		if (formatter === undefined) {
+			// (not a formatter of our own: V8 keeps one that was asked for its format() until it looks for all garbage)
+			return kk.date[method](locale, { ...given, timeZone: timezone });
 		}
 	}
-	return formatter.format(kk.date);
+	return formatter.format(instantForIntl(ms));
 }
 
 module.exports = { displayedTokens, displayedName, relativeFormatter, relativeText, localeText };

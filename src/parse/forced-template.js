@@ -3,7 +3,7 @@
 const { cc2, cc4 } = require('../core/digits');
 const { shown } = require('../core/errors');
 const { daysFromCivil, civilFromDays, weekdayOf } = require('../calendar/fields');
-const { getWeekdayIndex, getMonthNumber, weekdaysOfName } = require('../locale/names');
+const { getWeekdayIndex, getMonthNumber, monthOfDate, isMinWeekday, weekdaysOfName } = require('../locale/names');
 const { parseTemplateFields, matchingInput } = require('../validate/template-fields');
 const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { MERIDIEM_SRC } = require('./numeric');
@@ -43,9 +43,13 @@ const given = (field, missing) => (field !== -1 ? field : missing);
  */
 function fullDate(fields) {
 	const { year, day, monthName, weekday } = fields;
-	const month = monthName === null ? fields.month : getMonthNumber(monthName);
-	if (monthName !== null && month === 0) {
-		throw new Error('Invalid Date');
+	let { month } = fields;
+	if (monthName !== null) {
+		const isYearless = year === -1 && weekday !== null;
+		month = monthOfDate(getMonthNumber(monthName, true), monthName, weekday, isYearless ? parseToday().year : year, day);
+		if (month === 0) {
+			throw new Error('Invalid Date');
+		}
 	}
 	if (year !== -1 && month !== -1 && day !== -1) {
 		return { year, month, day };
@@ -69,7 +73,7 @@ function dayOfThisWeek(today, weekday) {
 	const days = daysFromCivil(today.year, today.month, today.day);
 	const known = getWeekdayIndex(weekday);
 	// ("ut" is a word of a time elsewhere, but Tuesday in Slovak: here it can only be a weekday)
-	const index = known !== -1 ? known : 31 - Math.clz32(weekdaysOfName(weekday));
+	const index = known !== -1 ? known : 31 - Math.clz32(weekdaysOfName(weekday, true));
 	const date = civilFromDays(days + ((index - weekStart + 7) % 7) - ((weekdayOf(days) - weekStart + 7) % 7));
 	return { year: date >> 9, month: (date >> 5) & 15, day: date & 31 };
 }
@@ -114,13 +118,14 @@ function parseForcedTemplate(kk, date, template, withCentury = (year) => year + 
 	}
 	// Templates no parser ever accepted before must carry a real weekday name (junk words keep
 	// failing); the legacy text templates keep their unchecked weekday word.
-	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && weekdaysOfName(fields.weekday) === 0) {
+	if (fields.weekday !== null && WEEKDAY_CHECKED_TEMPLATES.has(template) && weekdaysOfName(fields.weekday, true) === 0) {
 		throw new Error(`Invalid format ! ${format_types[template]} !`);
 	}
 	const { year, month, day } = fullDate(fields);
 	if (fields.weekday !== null && isStrictParse()) {
 		const weekday = weekdayOf(daysFromCivil(year, month - 1, day));
-		if ((weekdaysOfName(fields.weekday) & (1 << weekday)) === 0) {
+		// ("to" is Tuesday for format('dd') in Slovenian, and Thursday in Finnish. A template that is given is checked by isValid() as well)
+		if ((weekdaysOfName(fields.weekday, true) & (1 << weekday)) === 0 && !isMinWeekday(fields.weekday, weekday)) {
 			noteMismatch();
 		}
 	}

@@ -94,8 +94,9 @@ function readDate(text) {
 	read.day = numberAt(text, dayAt, dayAt + 2);
 	read.isCalendarDate = true;
 	read.isComplete = false; // (they have been read before, those with digits only from 1700 to 2199)
-	// "53240811 10:30" is rather a number and a time, and "0023-10-11 12:13" is in 2023 for Date, but in the year 23 for Temporal
-	read.takesSpace = isExpanded || (hasDashes ? year >= 100 : isUsualYear(year));
+	// "53240811 10:30" is rather a number and a time, and "0023-10-11 12:13" is in 2023 for Date, but in the year 23 for Temporal. (The first day of
+	// the year 1 is what Go, .NET and SQL Server print for a time that was never set)
+	read.takesSpace = isExpanded || (hasDashes ? year >= 100 || text.startsWith('0001-01-01') : isUsualYear(year));
 	return isRealDate(year, read.month, read.day) ? dayAt + 2 : -1;
 }
 

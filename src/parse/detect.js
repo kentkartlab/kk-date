@@ -13,13 +13,17 @@ const { withPlainSigns } = require('../core/signs');
 const { EMPTY_TEMP_CONFIG } = require('../core/instance');
 const { civilFromDays, daysFromCivil, weekdayOf } = require('../calendar/fields');
 const {
+	TIME_WORDS,
 	composed,
 	configuredLanguage,
 	endsWithCommonName,
 	irregularNamesIn,
 	isCommonMonth,
+	isOwnWeekday,
 	isValidDayName,
+	monthOfText,
 	monthUnlikeEnglish,
+	ownWeekdays,
 	weekdaysOfName,
 } = require('../locale/names');
 const { isValid } = require('../validate');
@@ -32,7 +36,9 @@ const {
 	isRangeOfMonths,
 	isNoOffset,
 	withoutWeekday,
+	withoutDaysLikeMonths,
 	missingDatePart,
+	hasYearInComment,
 	hasOtherTimezone,
 	namesRealDate,
 	withoutPadding,
@@ -41,10 +47,19 @@ const {
 const { localFromFields, localFromDay, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
-const { otherSpelling, withIdBehind, withoutT, withoutQuotes, withoutTimeWords, withFullYear, hasOffsetInComment } = require('./spellings');
-const { isDayNameBehind, tryParseTextDate } = require('./text-date');
+const {
+	otherSpelling,
+	withIdBehind,
+	withRemarkBehind,
+	withoutT,
+	withoutQuotes,
+	withoutTimeWords,
+	withFullYear,
+	hasOffsetInComment,
+} = require('./spellings');
+const { isDayNameBehind, tryParseTextDate, withEnglishMonth } = require('./text-date');
 const { parseForcedTemplate } = require('./forced-template');
-const { readWords, hourOfPeriod, withoutPeriod } = require('./word-order');
+const { readWords, hourOfPeriod, isOwnPeriod, withoutPeriod, withOwnWords } = require('./word-order');
 const { DAY, MONTH, YEAR, WEEKDAY, isGap } = require('../locale/date-patterns');
 const { format_types, format_types_regex_cache, month_numbers } = require('../../constants');
 
@@ -65,11 +80,14 @@ const TEXT_TEMPLATES = [
 const CAN_HIDE_MONTH = new Set(['D MMMM YYYY', 'DD MMMM dddd']);
 // "Saturday, 06 …": a weekday name, a comma and a zero-padded day
 const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
+// "23 नवंबर 27": in front of a year of two digits, tryParseTextDate only knows names without combining marks
+const TWO_DIGIT_DAY_REGEX = /^(?:0[1-9]|[12]\d|3[01]) /;
 // "15 January GMT" has no weekday
 const ZONE_AT_END_REGEX = / (?:GMT|UTC?|Z|[ECMP][SD]T)$/i;
-// "ven. 23 août 2024,", from a list. (One: the text comes back for each of them)
-const COMMA_AT_END_REGEX = /[^\s,],$/;
-const withoutComma = (text) => (COMMA_AT_END_REGEX.test(text) ? text.slice(0, -1) : text);
+// "ven. 23 août 2024,", from a list. (One: the text comes back for each of them.) And the period of a sentence behind a date with a
+// time: "23.08.2024 10:30." (behind the seconds, it can be a fraction that was cut off)
+const SIGN_AT_END_REGEX = /(?:[^\s,],|\S \d{1,2}:[0-5]\d\.)$/;
+const withoutLastSign = (text) => (SIGN_AT_END_REGEX.test(text) ? text.slice(0, -1) : text);
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
 
@@ -85,7 +103,7 @@ const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
  * @returns {boolean} always true (kk.date is always assigned, possibly an Invalid Date)
  */
 function parseOtherText(kk, date, hasSpace) {
-	const text = composed(date);
+	const text = withOwnWords(composed(date));
 	if (text !== date) {
 		return parseStringInput(kk, text);
 	}
@@ -94,10 +112,15 @@ function parseOtherText(kk, date, hasSpace) {
 	const isLoose =
 		template === undefined ||
 		(template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date)) ||
+		(template === 'YYYY MMM DD' && TWO_DIGIT_DAY_REGEX.test(date)) ||
 		(template === 'DD MMMM dddd' && ZONE_AT_END_REGEX.test(date));
 	if (isLoose) {
 		parseLooseText(kk, date);
 	} else {
+		const english = withEnglishMonth(date);
+		if (english !== null) {
+			return parseStringInput(kk, english); // ("5 Octo 2024")
+		}
 		kk.date = new Date(Number.NaN);
 		if (CAN_HIDE_MONTH.has(template) && irregularNamesIn(date, false).some(isCommonMonth)) {
 			parseIrregularNames(kk, date);
@@ -112,7 +135,7 @@ function parseOtherText(kk, date, hasSpace) {
 			assignDate(kk, english, read);
 			return true;
 		}
-		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(withoutComma(date))));
+		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(withoutLastSign(date))));
 		return plain === date || parseStringInput(kk, plain);
 	}
 	return true;
@@ -212,9 +235,9 @@ const ISO_DATE_PREFIX_REGEX = /^\d{4}-\d{2}-\d{2}/;
 // templates know those of every language but no time. The suffix pattern is matched in linear time, on
 // inputs of bounded length.
 const TEXT_TIME_SUFFIX_REGEX = /,?\s([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
-// Everything readDateText() can read behind a date: a time and what follows it ("2:30 PM", "14:30 +03:00"), or
-// the name of a zone
-const TIME_AND_ZONE_REGEX = /^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*)$/iu;
+// Everything readDateText() can read behind a date: a time and what follows it ("2:30 PM", "14:30 +03:00"), the name
+// of a zone, or a remark in parentheses
+const TIME_AND_ZONE_REGEX = /^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*|\(.*)$/iu;
 const FRONT_REGEX = /^\D*/;
 const MAX_TEXT_DATE_TIME_LENGTH = 128;
 // "19 Ağustos", "23 août 2024 à"
@@ -222,6 +245,10 @@ const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
 const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
 const TIME_WITH_MERIDIEM_REGEX = /^\d{1,2}:\d\d(?:[:.,]\d+)* ?[ap]\.? ?m(?![a-z])/i;
+// Can only be read in one way
+const USUAL_DATE_REGEX = /^(?:\d{4}([.-])\d{1,2}\1\d{1,2}|\d{1,2}([.-])\d{1,2}\2\d{4})\.?$/;
+// (a weekday can have a single character in Chinese, Japanese and Korean)
+const FIRST_IDEOGRAPH = 0x2e80;
 // The typographic apostrophes of "Aug ’24" and "Aug ‘24"
 const APOSTROPHE_REGEX = /[’‘](?=\d\d(?!\d))/;
 // detected_format values of a date-only text parse that may take a trailing time
@@ -289,11 +316,17 @@ function parseLooseText(kk, text) {
 		lastWords = null; // (parseWords() can have read the date alone on the way)
 		return;
 	}
-	if (parseOtherSpelling(kk, text)) {
+	if (parseOtherSpelling(kk, text) || parseWeekdayBehind(kk, text)) {
 		return;
 	}
 	if (!isOneName && (first === null || !ONE_NAME_REGEX.test(text)) && parseWords(kk, text, 'common')) {
 		return; // (before the rare ones are)
+	}
+	const english = withEnglishMonth(text);
+	if (english !== null) {
+		forgetMismatch();
+		parseStringInput(kk, english);
+		return;
 	}
 	const weekday = WEEKDAY_WITHOUT_COMMA_REGEX.exec(text);
 	if (weekday !== null && !isRangeOfMonths(text) && (isValidDayName(weekday[1]) || isValidDayName(`${weekday[1]}.`))) {
@@ -316,12 +349,52 @@ function parseLooseText(kk, text) {
  * @returns {boolean} whether there is another notation of the text (see spellings.js), which was read then
  */
 function parseOtherSpelling(kk, text) {
-	const other = otherSpelling(text) ?? withoutPeriod(text) ?? withFullYear(text);
+	const other = otherSpelling(text) ?? withoutPeriod(text) ?? withFullYear(text) ?? withRemarkBehind(text);
 	if (other === null) {
 		return false;
 	}
 	forgetMismatch(); // ("Di 12. Mär 07:30 UTC 2024" is no Tuesday in this year)
 	parseStringInput(kk, other);
+	return true;
+}
+
+// "23.08.2024 Cuma", "2024-08-23 Fri 10:30", "23.08.2024, 10:30 Cuma": the date, a time, a name, and a time or a remark
+const WEEKDAY_BEHIND_REGEX =
+	/^(\d{1,4}[./ -]+\d{1,2}[./ -]+\d{1,4}\.?)(,? \d{1,2}:[\d:.]*\d(?: ?[ap]\.?m\.?)?)?,? ([^\d\s.,:;/(-][^,:(]*?)(,? \d{1,2}:.*| \(.*)?$/i;
+
+/**
+ * A date in numbers with its weekday behind it, or behind its time. Only names of the global language and of English are taken for one, as the short
+ * ones are everyday words in others, those of dd only without a time ("SA" is "AM" in Vietnamese), and none of a single letter ("10:30 R").
+ *
+ * @param {KkDate} kk
+ * @param {string} text
+ * @returns {boolean} false when it is no such text
+ */
+function parseWeekdayBehind(kk, text) {
+	const match = text.length > MAX_TEXT_DATE_TIME_LENGTH ? null : WEEKDAY_BEHIND_REGEX.exec(text);
+	if (match === null) {
+		return false;
+	}
+	const [, date, front = '', name, behind = ''] = match;
+	const isLetter = name.length === 1 && name.charCodeAt(0) < FIRST_IDEOGRAPH;
+	const days = isLetter ? 0 : ownWeekdays(name, front === '' && !behind.includes(':'));
+	if (days === 0) {
+		return false;
+	}
+	forgetMismatch();
+	parseStringInput(kk, date); // (alone first: with an offset, the day of the text is not kept)
+	const { year, month, day } = lastParsedDay();
+	const isWrong = (days & (1 << weekdayOf(daysFromCivil(year, month, day)))) === 0;
+	if (isWrong && !USUAL_DATE_REGEX.test(date)) {
+		// "05/08/2024 Pazartesi" is a Monday in August, and would be read month first. "23.08. 1730 Friday" has a time
+		kk.date = new Date(Number.NaN);
+	} else if (!Number.isNaN(kk.date.getTime()) && front + behind !== '') {
+		kk.detected_format = null;
+		parseStringInput(kk, `${date}${front}${behind}`);
+	}
+	if (isStrictParse() && isWrong) {
+		noteMismatch();
+	}
 	return true;
 }
 
@@ -336,6 +409,24 @@ function namesWeekdayOf(text, { year, month, day }) {
 	const bit = 1 << weekdayOf(daysFromCivil(year, month - 1, day));
 	const words = [...text.matchAll(/[\p{L}\p{M}]+/gu)];
 	return words.some(([word]) => ((weekdaysOfName(word) | weekdaysOfName(`${word}.`)) & bit) !== 0);
+}
+
+// "Date: mar. ", but not "Meeting Mar - "
+const WORD_AND_SPACE_REGEX = /[\p{L}\p{M}][.,]{0,2}\s$/u;
+
+/**
+ * A text without the weekday between a label and its date, for one that has two names of months: "Date: mar. 5 nov. 2024" and "Reçu le mar. 5 nov.
+ * 2024" were a Tuesday in French. It has to be the day of the date, as "mar" is March as well.
+ *
+ * @param {string} text
+ * @param {DateText} read - of two months, the last one counts
+ * @returns {string} the same text when there is none
+ */
+function withoutWeekdayBehindLabel(text, { year, month, day, monthStart, positions }) {
+	const start = Math.min(monthStart, positions[0]);
+	const front = text.slice(0, start);
+	const label = WORD_AND_SPACE_REGEX.test(front) ? withoutDaysLikeMonths(front, weekdayOf(daysFromCivil(year, month - 1, day))) : null;
+	return label === null ? text : `${label}${text.slice(start)}`;
 }
 
 /**
@@ -360,7 +451,8 @@ function readLooseText(text, source, first) {
 	}
 	if (read !== null && read.months === 2 && (read.numbers.length === 2 || (read.lengths[0] <= 2 && !named.includes("'")))) {
 		// "mar, 2 jul 2024 10:30 GMT", "mar, 2 jul" (but neither "Mar, Jul 2024" nor "Mar, Jul '24")
-		const rest = withoutWeekday(named);
+		const plain = withoutWeekday(named);
+		const rest = plain === named ? withoutWeekdayBehindLabel(named, read) : plain;
 		if (rest === named) {
 			// or between them: "6 marzo mar 1990 4:16 AM" (a Tuesday, but 6 January 1990 was none: "6 Jan Mar 1990 4:16 AM")
 			named = withEnglishDate(text) ?? text;
@@ -374,8 +466,9 @@ function readLooseText(text, source, first) {
 		}
 	}
 	let missing = read === null ? 'date' : missingDatePart(named, read, text);
-	if (missing === 'date' && read !== null && read.months === 0 && irregularNamesIn(text, false).length > 0) {
-		// "Tháng 8 23, 2024 10:30 AM": the first of the three numbers belongs to the name of the month
+	if (missing === 'date' && read !== null && read.months === 0 && (read.numbers.length === 1 || irregularNamesIn(text, false).length > 0)) {
+		// "Kasım 5 9:05 AM": the name was skipped, and 5 taken for the month. (It is none in "Kasım 23 9:05 AM".) "Tháng 8 23, 2024 10:30 AM": the
+		// first of the three numbers belongs to the name of the month
 		named = withEnglishDate(text) ?? text;
 		read = named === text ? null : readDateText(named, monthOfWord);
 		missing = read === null ? 'date' : missingDatePart(named, read, text);
@@ -495,6 +588,9 @@ function hasDayNameBehind(template, date) {
 	return isDayNameBehind(weekday, monthName, year, day);
 }
 
+// "23 August 2024 UT 14:30" is in Universal Time, though "ut" is Tuesday in Slovak: unless that is the global language, where a word counts first
+const isTimezoneThere = (word) => TIME_WORDS.has(word.toLowerCase()) && !isOwnWeekday(word);
+
 /**
  * "<text date> HH:mm[:ss]" where the date is one of kk-date's text templates (any supported
  * language): the date fields of that parse plus the time.
@@ -512,9 +608,17 @@ function parseTextDateTime(kk, date) {
 	if (match === null || (date.endsWith(' at', match.index) && configuredLanguage() === 'en')) {
 		return false; // ("August 23, 2024 at 10:30" is read in one piece)
 	}
-	const front = date.slice(0, match.index).trimEnd();
+	const whole = date.slice(0, match.index).trimEnd();
+	// ("23 tebax 2024 PN 2:30": the word is no weekday, but PM in Kurdish. "23 Awst 2026 am 12:30": a small "am" is "at" in Welsh)
+	const word = WORD_AT_END_REGEX.exec(whole);
+	const isPeriod = word !== null && word[0] !== ' am' && isOwnPeriod(word[0]);
+	const front = isPeriod ? whole.slice(0, word.index) : whole;
+	const hour = isPeriod ? hourOfPeriod(word[0], +match[1], +match[1] > 12) : +match[1];
+	if (hour === -1 || (!isPeriod && word !== null && isTimezoneThere(word[0].trim()))) {
+		return false;
+	}
 	let read = null;
-	if (WORD_AT_END_REGEX.test(front)) {
+	if (word !== null && !isPeriod) {
 		// "1 января 2026 г. в 10:30" is read in one piece, too, before all languages are asked for a weekday of the name "в" (or "v", which is
 		// Sunday in Hungarian)
 		const isBehindYear = WORD_BEHIND_YEAR_REGEX.test(front);
@@ -528,7 +632,7 @@ function parseTextDateTime(kk, date) {
 	if (read === null) {
 		return false;
 	}
-	const [hour, minute, second] = [+match[1], +match[2], match[3] === undefined ? 0 : +match[3]];
+	const [minute, second] = [+match[2], match[3] === undefined ? 0 : +match[3]];
 	if (!isDigitCode(date.charCodeAt(0))) {
 		// "UTC, 5 July 2024 09:05": what is in front of the comma need not be a weekday
 		const fields = { ...read, month: read.month + 1, hour, minute, second, ms: 0, offset: null };
@@ -567,8 +671,15 @@ function withEnglishDate(text) {
 	if (read === null) {
 		return withEnglishWords(text, 'common');
 	}
+	if (!read.hasYear && hasYearInComment(text)) {
+		return null; // ("10 Ağustos (1955)", "10 Ağustos 10:30 (1955)")
+	}
+	const month = monthOfText(read.month + 1, text, read.year, read.day);
+	if (month === 0) {
+		return null;
+	}
 	// (31 February is 2 March, like without a time)
-	const civil = civilFromDays(daysFromCivil(read.year, read.month, read.day));
+	const civil = civilFromDays(daysFromCivil(read.year, month - 1, read.day));
 	const english = `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${plainZone(match[2])}`;
 	if (lastWords !== null) {
 		lastEnglish = english;
@@ -630,10 +741,14 @@ function readTextDate(text, isQuick = false) {
 	lastWords = null;
 	parseStringInput(day, text);
 	const isDay = lastWords === null ? TEXT_DATE_FORMATS.has(day.detected_format) : lastWords.day !== 0 && lastWords.time === null;
-	return isDay && !Number.isNaN(day.date.getTime()) ? lastParsedDay() : null;
+	if (!isDay || Number.isNaN(day.date.getTime())) {
+		return null;
+	}
+	return { ...lastParsedDay(), hasYear: lastWords === null ? day.detected_format.includes('YYYY') : lastWords.year !== 0 };
 }
 
 const IRREGULAR_SPACE_REGEX = /[^\S ]|\s\s/;
+const withSingleSpaces = (text) => text.replace(/\s+/g, ' ');
 
 /**
  * UTC ISO strings, nearly always of one of two lengths. Other texts with a T and a Z ("Tue 1.4.2024 10:00Z") are not claimed.
@@ -675,7 +790,7 @@ function parseLocalIso(kk, text) {
 		assignDate(kk, text, read);
 		return;
 	}
-	const other = withoutT(text) ?? withPlainSigns(text);
+	const other = withoutT(text) ?? withSingleSpaces(withPlainSigns(withoutLastSign(text)));
 	if (other === text) {
 		kk.date = new Date(Number.NaN);
 	} else {
@@ -714,8 +829,8 @@ function parseStringInput(kk, date) {
 	if (last === UPPER_Z && date.indexOf('T') !== -1 && parseUtcIso(kk, date)) {
 		return true;
 	}
-	if (probe4 === DASH && date.charCodeAt(7) === DASH && date.charCodeAt(10) === UPPER_T) {
-		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" is not caught
+	if (probe4 === DASH && date.charCodeAt(7) === DASH && date.charCodeAt(10) === UPPER_T && isDigitCode(date.charCodeAt(9))) {
+		// "____-__-__T…" (dashes at index 4 & 7, 'T' at 10), so that "Tuesday, …" and "2024-11-5 Tuesday" are not caught
 		parseLocalIso(kk, date);
 		return true;
 	}
@@ -732,7 +847,7 @@ function parseStringInput(kk, date) {
 	}
 	if (IRREGULAR_SPACE_REGEX.test(date)) {
 		// tabs, no-break spaces, more than one space: none of the templates has them
-		return parseStringInput(kk, date.replace(/\s+/g, ' '));
+		return parseStringInput(kk, withSingleSpaces(date));
 	}
 	const hasSpace = date.indexOf(' ') !== -1;
 	if (hasSpace && tryParseTextDate(kk, date)) {

@@ -1,11 +1,12 @@
 // Timezone information for display: DST, abbreviations, names, the list of timezones.
 
 const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { askIntl, noteIntl, dateTimeFormat, instantForIntl, mapOfAnswers } = require('../core/intl');
 const { shown } = require('../core/errors');
 const { presentDate, presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MAX_DATE_MS, MINUTE_MS } = require('../core/numbers');
 const { daysInMonth, daysFromCivil } = require('../calendar/fields');
-const { getTimezoneOffset, zoneOffsetMs, checkTimezone, firstSpelling, engineName } = require('./offset');
+const { getTimezoneOffset, zoneOffsetMs, checkTimezone, isTimezone, firstSpelling, engineName } = require('./offset');
 const { wallClockToInstant } = require('./wall-clock');
 const { daylightException } = require('./daylight-exceptions');
 const { timezone_abbreviation_cache, global_config, COMMON_TIMEZONES, timezone_long_name_cache } = require('../../constants');
@@ -63,7 +64,7 @@ const STANDARD_OFFSETS = [
 ].map(([names, from, until, offset]) => ({ names: names.split(' '), from: Date.UTC(...from), until: Date.UTC(...until), offset }));
 
 // timezone as it is spelt -> its rows of STANDARD_OFFSETS (bounded)
-const foundRows = new Map();
+const foundRows = mapOfAnswers();
 
 function standardOffsetsOf(timezone) {
 	let rows = foundRows.get(timezone);
@@ -251,31 +252,45 @@ function isRepeated(timezone, ms, offset, direction) {
 }
 
 /**
+ * The time of a date. Who has the functions here from kk-date/functions can give its milliseconds as well, like to Intl. (A Date is not asked for
+ * its valueOf(), as Intl would do: a test can have replaced that)
+ *
+ * @param {Date|number} date
+ * @returns {number} NaN for what is no date
+ */
+const msOf = (date) => (typeof date?.getTime === 'function' ? date.getTime() : Number(date));
+
+/**
  * The short English name of `timezone` in force at `date` ("EDT", "GMT+3"), the timezone itself when
  * the engine has none.
  *
  * @param {string} timezone - valid
- * @param {Date} date
+ * @param {Date|number} date
  * @returns {string}
  */
 function abbreviationAt(timezone, date) {
+	noteIntl(); // (format() keeps the text)
 	const first = firstSpelling(timezone);
 	let formatter = timezone_abbreviation_cache.get(first);
 	if (formatter === undefined) {
 		// the narrow weekday instead of the date Intl would add: the shortest text is the fastest
-		formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'short', weekday: 'narrow' });
+		formatter = askIntl((timeZoneName) => dateTimeFormat('en-US', { timeZone: timezone, timeZoneName, weekday: 'narrow' }), 'short', undefined);
 		boundedSet(timezone_abbreviation_cache, first, formatter, TIMEZONE_CACHE_LIMIT);
 	}
+	if (formatter === null) {
+		return timezone;
+	}
+	const ms = instantForIntl(msOf(date));
 	const { format } = formatter;
 	if (typeof format === 'function') {
 		// "M, EDT": several times faster than formatToParts
-		const text = format(date);
+		const text = format(ms);
 		const name = text.slice(text.indexOf(', ') + 2);
 		if (name.length < text.length - 1 && name !== '') {
 			return name;
 		}
 	}
-	return printedName(formatter, date) || timezone;
+	return nameInParts(formatter, ms) || timezone;
 }
 
 /**
@@ -326,17 +341,11 @@ function getAvailableTimezones() {
 	return availableTimezones.names.slice();
 }
 
-// The list of the engine, undefined when it has none. (Asked a second time after an error, which can have passed)
+// The list of the engine, null when it has none
 function supportedTimezones() {
-	try {
-		return Intl.supportedValuesOf('timeZone');
-	} catch {
-		try {
-			return Intl.supportedValuesOf('timeZone');
-		} catch {
-			return undefined;
-		}
-	}
+	const list = (key) => (key === undefined ? dateTimeFormat('en').format(0) : Intl.supportedValuesOf(key));
+	noteIntl();
+	return askIntl(list, 'timeZone', undefined);
 }
 
 function listTimezones() {
@@ -347,56 +356,52 @@ function listTimezones() {
 	if (zones?.length > 0) {
 		return zones.includes('UTC') ? zones.slice() : ['UTC', ...zones];
 	}
-	return COMMON_TIMEZONES.filter((tz) => {
-		try {
-			return checkTimezone(tz);
-		} catch {
-			return false;
-		}
-	});
+	return COMMON_TIMEZONES.filter(isTimezone);
 }
 
 /**
  * Check if a date is in DST for a given timezone
  *
  * @param {string} timezone - IANA timezone identifier
- * @param {Date} date - Date to check (defaults to current date)
- * @returns {boolean} - True if DST is active
+ * @param {Date|number} date - Date to check (defaults to current date)
+ * @returns {boolean} - True if DST is active; false for what is no timezone or no date
  */
 function isDST(timezone, date = presentDate()) {
-	try {
-		const offset = getTimezoneOffset(timezone, date);
-		return isDaylightOffset(timezone, date.getTime(), offset);
-	} catch {
-		return false;
-	}
+	const ms = msOf(date);
+	return isTimezone(timezone) && !Number.isNaN(ms) && isDaylightOffset(timezone, ms, zoneOffsetMs(timezone, ms));
 }
 
 /**
  * Get timezone abbreviation
  *
  * @param {string} timezone - IANA timezone identifier
- * @param {Date} date - Date for abbreviation (defaults to current date)
- * @returns {string} - Timezone abbreviation
+ * @param {Date|number} date - Date for abbreviation (defaults to current date)
+ * @returns {string} - Timezone abbreviation; what was given when it is no timezone
  */
 function getTimezoneAbbreviation(timezone, date = presentDate()) {
-	try {
-		checkTimezone(timezone);
-		return abbreviationAt(timezone, date);
-	} catch {
-		return timezone;
-	}
+	return isTimezone(timezone) && !Number.isNaN(msOf(date)) ? abbreviationAt(timezone, date) : timezone;
 }
 
 /**
  * The name of the timezone in what a formatter prints.
  *
  * @param {Intl.DateTimeFormat} formatter - with timeZoneName
- * @param {Date} date
+ * @param {number} ms
  * @returns {string|undefined} undefined when it prints none
  */
-function printedName(formatter, date) {
-	return formatter.formatToParts(date).find((part) => part.type === 'timeZoneName')?.value;
+function printedName(formatter, ms) {
+	return formatter.formatToParts(ms).find((part) => part.type === 'timeZoneName')?.value;
+}
+
+/**
+ * printedName() for an engine that may have no parts (Hermes).
+ *
+ * @param {Intl.DateTimeFormat} formatter
+ * @param {number} ms
+ * @returns {string} '' when it prints none
+ */
+function nameInParts(formatter, ms) {
+	return askIntl((hasParts) => (hasParts ? printedName(formatter, ms) : formatter.format(ms)), true, false) ?? '';
 }
 
 /**
@@ -405,23 +410,22 @@ function printedName(formatter, date) {
  * @param {string} locale
  * @param {string} timezone
  * @param {'long'|'short'|'longGeneric'|'shortGeneric'} style - timeZoneName of Intl
- * @param {Date} date
- * @returns {string|undefined} undefined on engines without this style (Hermes)
+ * @param {number} ms
+ * @returns {string|undefined} undefined on engines without this style (Hermes), and for what is no timezone or no date
  */
-function timezoneName(locale, timezone, style, date) {
-	try {
-		checkTimezone(timezone);
-		const cacheKey = `${locale}_${firstSpelling(timezone)}_${style}`;
-		let formatter = timezone_long_name_cache.get(cacheKey);
-		if (formatter === undefined) {
-			// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
-			formatter = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeZoneName: style, calendar: 'gregory' });
-			boundedSet(timezone_long_name_cache, cacheKey, formatter, TIMEZONE_CACHE_LIMIT);
-		}
-		return printedName(formatter, date);
-	} catch {
+function timezoneName(locale, timezone, style, ms) {
+	if (!isTimezone(timezone) || !(Math.abs(ms) <= MAX_DATE_MS)) {
 		return undefined;
 	}
+	noteIntl();
+	const cacheKey = `${locale}_${firstSpelling(timezone)}_${style}`;
+	let formatter = timezone_long_name_cache.get(cacheKey);
+	if (formatter === undefined) {
+		// (gregory: with another calendar in the locale, "my-u-ca-buddhist", V8 ends the process in formatToParts())
+		formatter = askIntl((timeZoneName) => dateTimeFormat(locale, { timeZone: timezone, timeZoneName, calendar: 'gregory' }), style, undefined);
+		boundedSet(timezone_long_name_cache, cacheKey, formatter, TIMEZONE_CACHE_LIMIT);
+	}
+	return formatter === null ? undefined : nameInParts(formatter, instantForIntl(ms));
 }
 
 /**
@@ -430,12 +434,12 @@ function timezoneName(locale, timezone, style, date) {
  * support (Hermes-style degrade, same pattern as getTimezoneAbbreviation).
  *
  * @param {string} timezone
- * @param {Date} date
+ * @param {Date|number} date
  * @param {string} locale
  * @returns {string}
  */
 function getTimezoneLongName(timezone, date = presentDate(), locale = 'en') {
-	return timezoneName(locale, timezone, 'long', date) || getTimezoneAbbreviation(timezone, date);
+	return timezoneName(locale, timezone, 'long', msOf(date)) || getTimezoneAbbreviation(timezone, date);
 }
 
 module.exports = {

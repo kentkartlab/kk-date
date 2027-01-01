@@ -147,6 +147,8 @@ In some languages a name depends on its place:
   Lithuanian: `январь 2024`, but `15 января 2024`. `MMMM` has it directly behind a day (`D MMMM`, whatever text is between
   them). In front of a day (`MMMM D`) it has it in the languages that write their own dates in this order
   (`2024 m. sausio 15 d.` in Lithuanian) and in Greek. Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.
+- **The full name of a weekday has small letters next to other tokens** in Latvian, Mongolian, Ossetian and Turkmen: `Pirmdiena` alone,
+  but `pirmdiena, 1. janvāris 2024`. Where `Intl` has another word in a date, as in Yoruba, `dddd` still is the name as it stands alone.
 - **An abbreviation is the same everywhere**: `15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`. `MMM` only has the form
   of a date when the short name is the full one (`май 2024`, but `15 мая 2024`).
 - **A preposition is part of the template**: `D [de] MMMM` for `15 de gener` in Catalan.
@@ -162,6 +164,8 @@ date.config({ locale: 'fr' }).format('dddd, DD MMMM YYYY'); // 'vendredi, 23 ao�
 date.config({ locale: 'el' }).format('MMMM YYYY');          // 'Αύγουστος 2024'
 date.config({ locale: 'el' }).format('D MMMM YYYY');        // '23 Αυγούστου 2024'
 date.config({ locale: 'lt' }).format('YYYY [m.] MMMM D [d.]'); // '2024 m. rugpjūčio 23 d.'
+date.config({ locale: 'lv' }).format('dddd');               // 'Piektdiena'
+date.config({ locale: 'lv' }).format('dddd, D. MMMM');      // 'piektdiena, 23. augusts'
 date.config({ locale: 'de' }).format('dd, DD MMM YYYY');    // 'Fr, 23 Aug 2024'
 ```
 
@@ -172,21 +176,39 @@ For the order and the punctuation a language uses, take
 
 Names are read in every language the engine knows (about 250 in Node.js), whatever language is set: as `format()` prints
 them, in the form they have in a date (`15 января 2024`, `15 בינואר 2024`), in capitals, and with accents that are
-characters of their own (Unicode NFD, as in the names of files in macOS). A word that is a month in one language and
-another month in a second one is read in the global language, if it is one of them. If not, the more common languages
-come first; between two rare ones kk-date does not guess, and the text is invalid.
+characters of their own (Unicode NFD, as in the names of files in macOS). A text without a format, one with a format and
+[`isValid()`](API-REFERENCE.md#validation) take the same spellings:
 
-In the about 170 rarer languages many short names are everyday words elsewhere: `PM` is July in Nheengatu. Their names of up
-to three Latin letters, and most dates without a year, are therefore only read when the language is the global one.
+- **An abbreviation with and without its period**: `15 janv. 2024`, `15 janv 2024`. In strict mode only an abbreviation can have one:
+  `15 janvier. 2024` is not valid for `DD MMMM YYYY`.
+- **Letters a keyboard has another character for**: the apostrophe of a word (`п'ятниця`, `п’ятниця`), the geresh of Hebrew (`אוג'`, or left
+  out), the comma or the cedilla in Romanian (`marți`, `marţi`), yeh, kaf and heh of Arabic and Persian, alef with or without hamza (`أغسطس`,
+  `اغسطس`), and U+200C, which can be missing (in the weekdays of Persian it can also be a space: `سه شنبه`). An accent that is missing makes
+  another letter: `Agustos` is no month in Turkish.
+- **The names a language has in other regions**, when it is the global one: `Jänner` in German, `تموز` and `غشت` in Arabic, `juill.` in French.
+  The same for names Moment.js and Day.js write and `Intl` does not, such as `Cts` in Turkish, and for the German `Mrz` of Windows and Excel.
+
+A word that is a month in one language and another month in a second one is read in the global language, if it is one of them. If not, the more
+common languages come first; between two rare ones kk-date does not guess, and the text is invalid. `listopad`, `listopada`, `lis`, `lip`
+and `srp` are different months in Croatian and in Polish or Czech: with a weekday, the month is that of its language, or the one in which the
+date is on this day.
+
+In the about 170 rarer languages, many short names are everyday words elsewhere: `PM` is July in Nheengatu. Their names of up to three letters
+from A to Z, and most dates without a year, are therefore only read when the language is the global one. Those of a more common language are read
+as `Intl` prints them: `'16 out. 2024'` is October in Portuguese. Without the period, `'16 out 2024'` is only read when this is the global
+language, or with the format `DD MMM YYYY`.
 
 ```javascript
 new kk_date('15 KASIM 2024').format('YYYY-MM-DD');    // '2024-11-15'
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-11-15' (Polish)
+new kk_date('ponedjeljak, 21 listopada 2024').format('YYYY-MM-DD'); // '2024-10-21' (the weekday is Croatian)
+new kk_date('15 avr 2024', 'DD MMM YYYY').format('YYYY-MM-DD'); // '2024-04-15' (French)
 new kk_date('segunda-feira', 'dddd').format('dddd');  // 'Monday' (Portuguese)
 kk_date.config({ locale: 'hr' });
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-10-15' (Croatian)
-kk_date.config({ locale: 'de-AT' });
-new kk_date('15 Jänner 2024').format('YYYY-MM-DD');   // '2024-01-15' (only in Austria)
+kk_date.config({ locale: 'de' });
+new kk_date('15 Jänner 2024').format('YYYY-MM-DD');   // '2024-01-15' (Austrian)
+new kk_date('17. Mrz 2026').format('YYYY-MM-DD');     // '2026-03-17'
 ```
 
 Dates are read in the order and with the words of a language: of the more common ones whatever language is set, of the rarer ones best when
@@ -204,24 +226,32 @@ it is the global one. They come from the engine, too, so there is no list of the
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
   `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`. Ordinals are read as `Do` writes them
   (`'August 23rd, 2024'`), and as `1er` and `1º`.
+- **A weekday in front of a date in numbers**, as `format()` prints it, also with a number of its own in the global language:
+  `'Cuma 23.08.2024'`, `'mar. 2024-08-20'`, `'Thứ 6, 2024-08-23'` and `'T6 23.08.2024'` (Vietnamese), `'۲ش 19.08.2024'` (Persian).
+- **Hyphens, slashes or nothing between day, month and year**, as they are read with an English month: `'2024-Ağu-23'`, `'März-2026'`,
+  `'2024/août/23'`, `'23Ağu2024'`, and `'17-Dez-26'` when the global language is German. In all languages there can also be a time in front
+  (`'14:30, 23 Ağustos 2024'`) and a remark in parentheses behind the date (`'23 de agosto de 2024 (viernes)'`).
 
-The years are always those of the Gregorian calendar. `Intl` prints others in some languages: `new Date().toLocaleDateString('th')` is
+The years are always those of the Gregorian calendar, after Christ. A date with the name of another one or before Christ is invalid
+(`'Hicri 01.09.1447'` and `'MÖ 23.08.1200'` when the global language is Turkish). `Intl` prints others in some languages: `new Date().toLocaleDateString('th')` is
 `'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for
 `{ calendar: 'gregory', dateStyle: 'long' }`: with the calendar alone, `'5/2/2024'` is 5 February in Thai, and 2 May for kk-date.
 
 What is not read:
 
-- hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`), and the parts of the
-  day of `zh-TW` (`'8月23日 上午1:30'`) in some hours;
+- hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`);
 - a timezone behind the time in the letters of a language (`Гринуич+3`, `غرينتش+3`), or with other words or signs around it, as in Persian,
   Bengali, Thai, Vietnamese and Basque;
 - a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
-- a year outside 1700-2199 or with two digits in one of these spellings;
+- a year outside 1700-2199 in one of these spellings, and one with two digits, except in a date like `'17-Dez-26'` or `'17 Dez 26'`;
 - a month in front of the day without a year, when the language does not write it that way and is not the global one:
   `'here 12'` has the Breton word for October;
-- an abbreviation of up to three Latin letters in another order than that of its language (`'out. 5, 2024'` in Portuguese),
-  unless it is the global one;
-- an abbreviation without its period: `'16 out 2024'`. Only longer ones, such as `'janv'`, are read, in the global language;
+- a day and a month with a hyphen (`'17-Ocak'`), unless its language is the global one;
+- a month in front of two digits with a hyphen or a slash, or nothing between them: `'août-24'` and `'Kasım/23'` are August 2024 and November 2023
+  for Excel, and would be the 24th and the 23rd. (`'Aug-24'` is 24 August, as for `Date`);
+- two months: `'Kasım-Aralık 2024'`, `'Ara-Oca 2024'`, `'7-8月 2024'`, `'tháng 7-8/2024'`;
+- an abbreviation of up to three letters from A to Z in another order than that of its language (`'out. 5, 2024'` in Portuguese) or between
+  hyphens and slashes, unless it is the global one: `'SET-2024'` and `'2024-KAS-05'` can be the number of an order;
 - a month that is another one in a second language, when the order and the signs do not tell which is meant.
 
 ```javascript
@@ -230,8 +260,12 @@ new kk_date('23 août 2024 à 14:30').format('YYYY-MM-DD HH:mm');    // '2024-08
 new kk_date('15. listopada 2026.').format('YYYY-MM-DD');           // '2026-10-15' (the periods are Croatian, not Polish)
 new kk_date('9 de Julio 1200');                                    // throws 'Invalid Date' (an address)
 new kk_date('Nisan 12');                                           // throws 'Invalid Date'
+new kk_date('10:30, 17 März 2026').format('YYYY-MM-DD HH:mm');     // '2026-03-17 10:30'
+new kk_date('2026-KAS-17');                                        // throws 'Invalid Date'
 kk_date.config({ locale: 'tr' });
 new kk_date('Nisan 12').format('MM-DD');                           // '04-12'
+new kk_date('2026-KAS-17').format('YYYY-MM-DD');                   // '2026-11-17'
+new kk_date('17.11.2026 Salı').format('YYYY-MM-DD');               // '2026-11-17'
 ```
 
 ## Upgrading from Version 4

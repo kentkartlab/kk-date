@@ -1,8 +1,9 @@
 // What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
 
+const { intl } = require('../core/intl');
 const { presentMs } = require('../core/now');
-const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS } = require('../core/numbers');
-const { daysInMonth, daysFromCivil } = require('../calendar/fields');
+const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
+const { daysInMonth, civilFromDays, daysFromCivil } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { LAST_YEAR_WITH_SPLIT_GAP, toWallClock, wallClockToInstant, dayToInstant } = require('../timezone/wall-clock');
 const { system, followSystemTimezone, onSystemTimezoneChange } = require('../timezone/system');
@@ -17,6 +18,8 @@ let parsedToday = Number.NaN;
 // reinterprets that wall clock in the global zone, and reading it back from the local Date would
 // be wrong whenever the reading falls in a system-zone DST gap (the local Date shifts forward).
 let parsedWall = Number.NaN;
+// The Date that was made of it (see isDateOfParsedWall)
+let parsedLocal = null;
 // Whether it was asked for a date without a time (see hasNoTime)
 let isDayOnly = false;
 // The day (month 0-based) the most recent local construction was asked for, whatever the timezone of the system made of it
@@ -27,13 +30,14 @@ let captureDefault = false;
 let captureWall = false;
 
 /**
- * Sets whether parses record their wall clock by default (see takeParsedWall).
+ * Sets whether parses record their wall clock by default (see takeParsedWall). The present one does it as before: a change of the timezone can be
+ * noticed in the middle of it.
  *
  * @param {boolean} enabled
  */
 function setWallCapture(enabled) {
 	captureDefault = enabled;
-	captureWall = enabled;
+	captureWall = captureWall || enabled;
 }
 
 /**
@@ -160,11 +164,7 @@ function rollsOver(y, mo, d, h, mi, s, ms) {
  */
 function followInParse(always = false) {
 	if (always || global_config.timezone === system.timezone || parseTimezone === system.timezone) {
-		// (a change sets the default of the wall-clock capture again, which must not end that of the current parse)
-		const capturing = captureWall;
-		if (followSystemTimezone() && capturing) {
-			captureWall = true;
-		}
+		followSystemTimezone();
 	}
 }
 
@@ -198,14 +198,16 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 		}
 		return local;
 	}
+	const local = new Date(y, mo, d, h, mi, s, ms);
 	if (captureWall) {
+		parsedLocal = local;
 		parsedWall = Date.UTC(y, mo, d, h, mi, s, ms);
 		if (Number.isNaN(parsedWall)) {
 			// beyond the range of Date, where the instant can still lie in it: Tokyo reaches the last one at 09:00
 			parsedWall = daysFromCivil(y, mo, d) * DAY_MS + h * HOUR_MS + mi * MINUTE_MS + s * 1000 + ms;
 		}
 	}
-	return new Date(y, mo, d, h, mi, s, ms);
+	return local;
 }
 
 /**
@@ -224,7 +226,8 @@ function localFromDay(y, mo, d) {
 		return local;
 	}
 	followInParse(true);
-	return new Date(dayToInstant(system.timezone, daysFromCivil(y, mo, d) * DAY_MS));
+	parsedLocal = new Date(dayToInstant(system.timezone, daysFromCivil(y, mo, d) * DAY_MS));
+	return parsedLocal;
 }
 
 /**
@@ -266,6 +269,17 @@ function takeParsedWall() {
 }
 
 /**
+ * Whether a date without a time value is the one localFromFields() made of the wall clock of the parse, which lies beyond the range of Date in the
+ * timezone of the system. Another one says that the text is no date: a reading that has noted its wall clock was given up.
+ *
+ * @param {Date} date - of the parse
+ * @returns {boolean}
+ */
+function isDateOfParsedWall(date) {
+	return date === parsedLocal;
+}
+
+/**
  * Returns and clears the date the last parse took as "today" (NaN when it used no current date).
  *
  * @returns {number}
@@ -285,6 +299,9 @@ function takeParsedToday() {
  * @param {'compatible'|'earlier'|'later'|'reject'} disambiguation - see disambiguationOfParse
  */
 function resetParseCapture(strict, timezone, disambiguation) {
+	if (intl.isReplaced) {
+		followSystemTimezone();
+	}
 	strictParse = strict;
 	parseTimezone = timezone;
 	parseDisambiguation = disambiguation;
@@ -311,13 +328,17 @@ onSystemTimezoneChange(() => {
 });
 
 function refreshToday(nowMs, zone) {
-	const wall = new Date(toWallClock(zone, nowMs));
-	today.year = wall.getUTCFullYear();
-	today.month = wall.getUTCMonth();
-	today.day = wall.getUTCDate();
-	today.stamp = Date.UTC(today.year, today.month, today.day);
+	if (!(Math.abs(nowMs) <= MAX_DATE_MS)) {
+		throw new Error('Invalid Date'); // (a test can have replaced the clock by one that says nothing)
+	}
+	const days = Math.floor(toWallClock(zone, nowMs) / DAY_MS);
+	const civil = civilFromDays(days);
+	today.year = civil >> 9;
+	today.month = ((civil >> 5) & 15) - 1;
+	today.day = civil & 31;
+	today.stamp = days * DAY_MS;
 	const from = wallClockToInstant(zone, today.stamp);
-	const until = wallClockToInstant(zone, Date.UTC(today.year, today.month, today.day + 1));
+	const until = wallClockToInstant(zone, today.stamp + DAY_MS);
 	// (a day with a change of the clocks is looked at again every second: in St. John's, they went from one minute after midnight back to the
 	// evening before until 2010)
 	const isUsual = until - from === DAY_MS && nowMs >= from && nowMs < until;
@@ -335,7 +356,7 @@ function refreshToday(nowMs, zone) {
 function ensureToday() {
 	const nowMs = presentMs();
 	const zone = timezoneOfParse();
-	if (nowMs < today.from || nowMs >= today.until || today.zone !== zone) {
+	if (!(nowMs >= today.from && nowMs < today.until) || today.zone !== zone) {
 		refreshToday(nowMs, zone);
 	}
 	return today;
@@ -374,6 +395,7 @@ module.exports = {
 	setNoTime,
 	lastParsedDay,
 	takeParsedWall,
+	isDateOfParsedWall,
 	takeParsedToday,
 	resetParseCapture,
 	ensureToday,

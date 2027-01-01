@@ -2,7 +2,7 @@
 
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, MAX_DATE_MS } = require('../core/numbers');
 const { offsetAt, isUtcZone, systemOffsetAt, isSystemZone } = require('./offset');
-const { system, onSystemTimezoneChange } = require('./system');
+const { system, noteDate, onSystemTimezoneChange } = require('./system');
 
 /**
  * Wall-clock reading of instant `ms` in `timezone`, encoded as UTC milliseconds (read it back
@@ -273,6 +273,7 @@ function systemWallClockToInstant(wallMs) {
 function wallClockOf(timezone, date) {
 	const ms = date.getTime();
 	if (isSystemZone(timezone) && ms >= WHOLE_MINUTE_OFFSETS_FROM) {
+		noteDate();
 		return ms - date.getTimezoneOffset() * MINUTE_MS;
 	}
 	return toWallClock(timezone, ms);

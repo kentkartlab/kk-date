@@ -1,10 +1,11 @@
 // The timezones by their names, for texts like "09:05 (London time)" and "09:05 (hora de Europa central)".
 
 const { boundedSet } = require('../core/bounded-set');
+const { askIntl, dateTimeFormat, mapOfAnswers, onIntlForgotten } = require('../core/intl');
 const { presentMs, presentDate } = require('../core/now');
 const { DAY_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
-const { timezoneError } = require('./offset');
+const { isTimezone } = require('./offset');
 const { getAvailableTimezones, printedName } = require('./info');
 
 const HALF_YEAR_MS = 182 * DAY_MS;
@@ -17,6 +18,9 @@ const ID_IN_TEXT_REGEX = new RegExp(ID_SRC, 'gi');
 // The cities in the ids of the IANA database: "sao paulo" -> America/Sao_Paulo. Made when the first one is needed. Engines list the
 // old ids of some
 let cities = null;
+onIntlForgotten(() => {
+	cities = null;
+});
 const OTHER_CITIES = [
 	['beijing', 'Asia/Shanghai'],
 	['ho chi minh city', 'Asia/Saigon'],
@@ -29,7 +33,7 @@ const OTHER_CITIES = [
 // For each language `known`: the names Intl has in it -> the timezones with this name all year: "nepal time" -> ["Asia/Kathmandu"], and
 // none for "central european summer time"; `since`: how many of YEARS back it was found; `read`: the timezones whose names these are; and
 // `year`: when Intl was asked, as the names of today count first
-const tables = new Map();
+const tables = mapOfAnswers();
 const MAX_TIMEZONES = 1000;
 // (Intl writes Türkiye and South Korea)
 const OTHER_NAMES = [
@@ -60,7 +64,7 @@ const plainName = (name) =>
 		.replace(/^[^\p{L}\p{N}+-]+|[^\p{L}\p{N})]+$/gu, '');
 
 // What timezoneOfId() has found, null for none: Intl takes as long to say no as for ten texts (bounded)
-const foundIds = new Map();
+const foundIds = mapOfAnswers();
 
 /**
  * @param {string} text - "Europe/Berlin", "europe/berlin" or "America/New York"
@@ -78,15 +82,6 @@ function timezoneOfId(text) {
 		boundedSet(foundIds, text, id);
 	}
 	return id ?? undefined;
-}
-
-function isTimezone(id) {
-	const error = timezoneError(id);
-	// (V8 has "Internal error. Icu error." without memory, which does not say that there is no such timezone)
-	if (error !== null && (error.name !== 'RangeError' || /internal/i.test(error.message))) {
-		throw error;
-	}
-	return error === null;
 }
 
 /**
@@ -124,33 +119,21 @@ function timezoneOfCity(name) {
 }
 
 /**
- * Whether the engine knows a style of the names (an older Hermes only has 'long' and 'short'). Any other error of Intl, for example without
- * memory, is one of the call: kept as "no names", it would make remarks of all timezones until the process ends.
+ * Whether the engine knows a style of the names (an older Hermes only has 'long' and 'short').
  *
  * @param {string} style
  * @returns {boolean}
  */
-function hasStyle(style) {
-	const make = (options) => typeof new Intl.DateTimeFormat('en', options).formatToParts === 'function';
-	try {
-		return make({ timeZoneName: style });
-	} catch {
-		try {
-			return make({ timeZoneName: style });
-		} catch {
-			make({}); // (throws when it is not the style)
-			return false;
-		}
-	}
-}
+const hasStyle = (style) =>
+	askIntl((timeZoneName) => typeof dateTimeFormat('en', { timeZoneName }).formatToParts === 'function', style, undefined) === true;
 
-// The names of timezones at some dates. (For all of them, these are about 1,000 formatters that nobody needs again: 0.3 s)
+// The names of timezones at some dates. (For all of them, these are about 1,300 formatters that nobody needs again: 0.4 s)
 function namesAt(language, dates, timezones) {
 	const found = [];
-	// (people write "Egypt Time", which Intl calls the time of Eastern Europe)
-	for (const timeZoneName of ['long', 'longGeneric', ...(language === 'en' ? ['shortGeneric'] : [])].filter(hasStyle)) {
+	// (the last one is "Egypt Time", "hora de Egipto": the others call it the time of Eastern Europe)
+	for (const timeZoneName of ['long', 'longGeneric', 'shortGeneric'].filter(hasStyle)) {
 		for (const timeZone of timezones) {
-			const formatter = new Intl.DateTimeFormat(language, { timeZone, timeZoneName, calendar: 'gregory' });
+			const formatter = dateTimeFormat(language, { timeZone, timeZoneName, calendar: 'gregory' });
 			dates.forEach((date, index) => {
 				const name = plainName(printedName(formatter, date) ?? '').toLowerCase();
 				found.push([index, name, timeZoneName === 'long' ? null : timeZone]);

@@ -1,10 +1,22 @@
 // Validators compiled from any display-token template.
 
 const { asString } = require('../core/digits');
+const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
 const { MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
-const { composed, foldName, irregularNamesIn, isNameOfForm, isPartOfName, canBeWeekday, getMonthNumber, isMinWeekday } = require('../locale/names');
+const {
+	composed,
+	lettersLike,
+	foldName,
+	irregularNamesIn,
+	isNameOfForm,
+	isPartOfName,
+	canBeWeekday,
+	getMonthNumber,
+	monthOfDate,
+	isMinWeekday,
+} = require('../locale/names');
 const { irregularMinWeekdays } = require('../locale/printed-names');
 const { sharingOf, matchParts, hasDivision, ZONE_NAME_SRC } = require('./ambiguous');
 const { tokensOf } = require('../format/compile');
@@ -21,7 +33,6 @@ const { global_config } = require('../../constants');
  * ---------------------------------------------------------------------------
  */
 
-const ORDINAL_SUFFIX_ALTS = 'st|nd|rd|th|\\.|er|ème|te|º|ª|-й|वां|日|일|z|день';
 const ORDINAL_SUFFIX_SRC = `(?:${ORDINAL_SUFFIX_ALTS})?`;
 const NAME_TOKEN_SRC = '([\\p{L}\\p{M}.]+)';
 const DAY_OF_YEAR_SRC = '([1-9]\\d?|[12]\\d{2}|3[0-5]\\d|36[0-6])';
@@ -102,10 +113,25 @@ function escapeForRegex(text) {
 }
 
 const WHITE_SPACE_REGEX = /^\s$/;
+const JOINER_REGEX = /^[\u200c\u200d]$/;
+
+// name -> its pattern: a text asks for those of its names once for every template it is compared with. (As many as Intl has: about 1,200 names are
+// not a single word of letters, in all languages together)
+const namePatterns = new Map();
+const MAX_NAME_PATTERNS = 2000;
+
+function patternOfName(name) {
+	let src = namePatterns.get(name);
+	if (src === undefined) {
+		src = anyCase(name);
+		boundedSet(namePatterns, name, src, MAX_NAME_PATTERNS);
+	}
+	return src;
+}
 
 /**
- * A pattern for a name in any case, with any white space between its words. (The i flag would also ignore the case of the
- * literal text and of the other tokens of a template.)
+ * A pattern for a name in any case and with any of the characters a letter is written with (see lettersLike), with any white space between
+ * its words. (The i flag would also ignore the case of the literal text and of the other tokens of a template.)
  *
  * @param {string} name
  * @returns {string}
@@ -113,14 +139,16 @@ const WHITE_SPACE_REGEX = /^\s$/;
 function anyCase(name) {
 	let src = '';
 	for (const character of name) {
-		const lower = character.toLowerCase();
-		const upper = character.toUpperCase();
 		if (WHITE_SPACE_REGEX.test(character)) {
 			src += '\\s';
+		} else if (JOINER_REGEX.test(character)) {
+			src += `${character}?`;
 		} else if (foldName(character) === 'i') {
 			src += '[iıIİ]\u0307?'; // (see foldName: "BAZAR ERTƏSİ" is Azeri for "bazar ertəsi")
 		} else {
-			src += lower === upper ? escapeForRegex(character) : `(?:${lower}|${upper})`;
+			const lower = character.toLowerCase();
+			const letters = new Set([...(lettersLike.get(lower) ?? [lower])].flatMap((letter) => [letter, letter.toUpperCase()]));
+			src += letters.size === 1 ? escapeForRegex(character) : `(?:${[...letters].map(escapeForRegex).join('|')})`;
 		}
 	}
 	return src;
@@ -155,9 +183,9 @@ function* knownNameSources(text, isCommonOnly = false) {
 	}
 }
 
-const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(anyCase).join('|')}|[\\p{L}\\p{M}.]+)`);
+const nameSource = (names) => (names.length === 0 ? NAME_TOKEN_SRC : `(${names.map(patternOfName).join('|')}|[\\p{L}\\p{M}.]+)`);
 // the same for dd, with its own names of other characters ("T2")
-const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(anyCase).join('|')}|${nameSrc.slice(1)}`;
+const minNameSource = (nameSrc) => `(${irregularMinWeekdays().map(patternOfName).join('|')}|${nameSrc.slice(1)}`;
 
 /**
  * Which group of a pattern holds the field of a token.
@@ -536,9 +564,9 @@ function yearOf(year, shortYear, other) {
  * @returns {boolean}
  */
 function isInCalendar(fields) {
-	const { day, monthName } = fields;
+	const { day, monthName, weekdayName } = fields;
 	const year = yearOf(fields.year, fields.shortYear, -1);
-	const month = monthName !== null ? getMonthNumber(monthName) : fields.month;
+	const month = monthName !== null ? monthOfDate(getMonthNumber(monthName, true), monthName, weekdayName, year, day) : fields.month;
 	if (month === 0) {
 		return false; // ("Nyakanga" is July in Kinyarwanda and September in Rundi)
 	}
@@ -607,6 +635,7 @@ function canBeNewYear({ quarter, day, doy }, month) {
 }
 
 const STARTS_WITH_LETTER = /^[\p{L}\p{M}]/u;
+const ORDINAL_TOKEN = /o$/; // (Mo, Qo, Do, DDDo, do, wo and Wo: they end in the letters of their suffix)
 // To look at a name takes as long as this many numbers
 const NAME_WORK = 40;
 
@@ -614,7 +643,8 @@ const NAME_WORK = 40;
  * Whether a text names a date that exists in any of its divisions among the tokens: "20240112401" with YYYYMMDHmm is 12 January, 4:01, as there is
  * no 24:01 on the 1st. (The pattern of a template only gives the first one.) A name has to be a word of its own in them: with 170 languages, some
  * name is in nearly every word. Where the template has a text next to it, the name ends there, also at a letter: "Cumadır" with dddd[dır]; and it
- * begins behind the day of Do: "1stFriday". (Not next to AM, PM and Z: "KamAMUTC", Thursday in Indonesian, would be "K", Tuesday in Hungarian)
+ * begins behind an ordinal: "1stFriday", "44thFriday". (Not next to AM, PM and Z: "KamAMUTC", Thursday in Indonesian, would be "K", Tuesday in
+ * Hungarian)
  *
  * @param {Object} validator - see compileValidator()
  * @param {string} text
@@ -629,7 +659,7 @@ function isDateInDivisions(validator, text) {
 		}
 		const start = end - group.length;
 		// (what is in front of the name has matched already)
-		const isBeginning = gaps[part] !== '' || sequence[part - 1] === 'Do';
+		const isBeginning = gaps[part] !== '' || ORDINAL_TOKEN.test(sequence[part - 1]);
 		// (not with a pattern for the end: that of V8 14 does not find a letter of two units there)
 		if (!isBeginning && STARTS_WITH_LETTER.test([...text.slice(Math.max(0, start - 2), start)].pop() ?? '')) {
 			return false;

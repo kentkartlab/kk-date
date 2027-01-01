@@ -31,7 +31,7 @@ declare class KkDate {
 	/**
 	 * Creates a new KkDate instance
 	 * @param date - Date input (string, Date, KkDate, Temporal object, date of another library, or timestamp). For
-	 * now, leave it out: undefined and null throw. Numbers with up to 10 digits (sign included) are Unix
+	 * now, leave it out: undefined and null throw. Numbers with up to 10 digits, the minus not counted, are Unix
 	 * seconds, longer ones milliseconds; fractional values follow the same rule on their integer part. Numeric
 	 * texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024'); a text that names no
 	 * full date ('5', 'Foo 2024') is invalid.
@@ -691,8 +691,8 @@ declare namespace KkDate {
 		 */
 		status?: boolean | undefined;
 		/**
-		 * Time to live in whole seconds, above 0 (Infinity: entries never expire). Left out (or null), it
-		 * stays as it is
+		 * Time to live in seconds, above 0: whole ones, at least 1 (Infinity: entries never expire). Left out
+		 * (or null), it stays as it is
 		 */
 		defaultTtl?: number | null | undefined;
 	}
@@ -839,9 +839,10 @@ declare namespace KkDate {
 	 * on HH:mm, month/weekday names of the token's form (any supported language), a weekday that matches the
 	 * date, as a name and as a number (d or do, E, and e, which counts from the global weekStartDay; of two
 	 * names, or of the same number twice, the last one counts), two-digit DD, no leading zero on
-	 * D/Do/M/H/h/m/s, the ordinal suffix on Do, week numbers that exist in their week-year and UTC offsets
-	 * within ±14:00. Numbers without anything between them are valid when one way to divide them is such a
-	 * date. Defaults to false.
+	 * D/Do/M/H/h/m/s, the ordinal suffix on Do (the other ordinals can be without it), week numbers that exist
+	 * in their week-year and UTC offsets within ±14:00. Other fields that contradict each other are taken, as in
+	 * moment ('14:30 2:30 AM'). Numbers without anything between them are valid when one way to divide them is
+	 * such a date. Defaults to false.
 	 */
 	function isValid(date_string: string | number | null | undefined, template: FormatType | (string & {}), is_strict?: boolean): boolean;
 

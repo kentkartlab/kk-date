@@ -1,6 +1,9 @@
 # Advanced Usage
 
 - [Dates without a Time: Ages, Passes, Loops](#dates-without-a-time-ages-passes-loops)
+- [Times without a Date: Hours of Work, Night Shifts](#times-without-a-date-hours-of-work-night-shifts)
+- [What Repeats: Payments, Appointments](#what-repeats-payments-appointments)
+- [Reports by Day, Week or Month](#reports-by-day-week-or-month)
 - [Service Days of a Timetable](#service-days-of-a-timetable)
 - [Timezone of the User in a Server](#timezone-of-the-user-in-a-server)
 - [Checking Input](#checking-input)
@@ -68,6 +71,82 @@ businessDay('2026-10-25T03:30:00Z'); // '2026-10-24' (03:30 in London)
 businessDay('2026-10-25T04:00:00Z'); // '2026-10-25'
 ```
 
+## Times without a Date: Hours of Work, Night Shifts
+
+A time alone is one of today, in the global timezone, and two of them are as far apart as they are today. On the day the clocks go forward it is two
+hours from `'01:00'` to `'04:00'` in Berlin, and four when they go back. And the end of a night lies before its start:
+
+```javascript
+new kk_date('22:00').diff('06:00', 'hours');         // -16 (both are today)
+new kk_date('23:30').isBetween('22:00', '06:00');    // false
+```
+
+For hours that do not belong to a certain day, read the times in UTC, where every day has 24 hours, and let the end be on the next day when it is
+the earlier time:
+
+```javascript
+function hoursBetween(start, end) {
+	const [from, to] = [start, end].map((time) => new kk_date(time, { timezone: 'UTC' }));
+	return from.diff(to.isBefore(from) ? to.add(1, 'days') : to, 'hours', true);
+}
+hoursBetween('01:00', '04:00'); // 3 (on every day of the year)
+hoursBetween('08:45', '17:15'); // 8.5
+hoursBetween('22:00', '06:00'); // 8
+
+// whether it is a time between two others: as texts, without any date
+const isBetweenTimes = (time, start, end) => (start < end ? start <= time && time < end : start <= time || time < end);
+isBetweenTimes(new kk_date('2026-03-28 23:30').format('HH:mm'), '22:00', '06:00'); // true
+```
+
+For the hours somebody has really worked, the day counts. Read both times with their dates, in the timezone of the place:
+
+```javascript
+const shift = (start, end) => new kk_date(start).diff(end, 'hours', true);
+kk_date.setTimezone('Europe/Berlin');
+shift('2026-03-21 22:00', '2026-03-22 06:00'); // 8
+shift('2026-03-28 22:00', '2026-03-29 06:00'); // 7 (the clocks went forward that night)
+shift('2026-10-24 22:00', '2026-10-25 06:00'); // 9
+```
+
+A time that occurs twice in such a night is the first one, unless [`disambiguation`](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never) says
+otherwise.
+
+## What Repeats: Payments, Appointments
+
+Count from the first date, not from the last one. A month that is too short, and an hour that is skipped, otherwise change all dates behind it,
+without an error:
+
+```javascript
+new kk_date('2026-01-31').add(1, 'months').add(1, 'months').format('YYYY-MM-DD'); // '2026-03-28'
+new kk_date('2026-01-31').add(2, 'months').format('YYYY-MM-DD');                  // '2026-03-31'
+new kk_date('2026-01-31').diff_range('2026-04-30', 'months');                     // ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']
+
+kk_date.setTimezone('Europe/Berlin'); // on 29 March 2026, 02:00 was followed by 03:00
+const night = () => new kk_date('2026-03-28 02:30');
+night().add(1, 'days').add(1, 'days').format('DD.MM. HH:mm'); // '30.03. 03:30'
+night().add(2, 'days').format('DD.MM. HH:mm');                // '30.03. 02:30'
+```
+
+The last day of a month stays the last one with `endOf('months')` behind the step: `add(1, 'months')` on 28 February is 28 March.
+
+## Reports by Day, Week or Month
+
+`diff_range()` counts from the date it is called on. For the weeks or months a report has a row for, begin with `startOf()`: otherwise the last one is
+missing whenever the end lies earlier in its month than the start.
+
+```javascript
+new kk_date('2026-01-15').diff_range('2026-03-10', 'months', 'YYYY-MM');                   // ['2026-01', '2026-02'] (15 March is after the end)
+new kk_date('2026-01-15').startOf('months').diff_range('2026-03-10', 'months', 'YYYY-MM'); // ['2026-01', '2026-02', '2026-03']
+
+function rowsOf(start, end, unit, template) {
+	return new kk_date(start).config({ weekStartDay: 1 }).startOf(unit).diff_range(end, unit, template);
+}
+rowsOf('2025-12-31', '2026-01-12', 'weeks', 'GGGG-[W]WW'); // ['2026-W01', '2026-W02', '2026-W03']
+```
+
+The row of a date is what the same template prints for it: `'GGGG-[W]WW'` for weeks from Monday on, `'YYYY-MM'` for months, `'YYYY-[Q]Q'` for
+quarters. The dates have to be in the timezone of the report: with `tz()`, or as the global one.
+
 ## Service Days of a Timetable
 
 Timetables (GTFS) write the trips after midnight with the hours 24-29 of the day before. kk-date reads them:
@@ -122,6 +201,17 @@ const [text, timezone] = ['2024-08-23T14:00', 'America/New_York']; // e.g. of <i
 new kk_date(text, { timezone }).toISOString(); // '2024-08-23T18:00:00.000Z'
 ```
 
+Give the option to every text, also to those `diff()`, `diff_range()` and the comparisons get. Such a text is read in the global timezone,
+whatever that of the date is:
+
+```javascript
+const timezone = 'America/New_York';
+const arrival = new kk_date('2024-08-20', { timezone });
+// (the 23rd of UTC begins at 20:00 on the 22nd in New York)
+arrival.diff_range('2024-08-23', 'days');                            // ['2024-08-20', '2024-08-21', '2024-08-22']
+arrival.diff_range(new kk_date('2024-08-23', { timezone }), 'days'); // ['2024-08-20', '2024-08-21', '2024-08-22', '2024-08-23']
+```
+
 ## Checking Input
 
 The constructor throws for everything that is no date. For the input of a form, take a format and `strict`, so that
@@ -143,6 +233,30 @@ parseBirthday('30.02.1990'); // null
 
 To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.
 
+### A Format the Constructor Does Not Take
+
+`isValid()` takes every template, the constructor only the [predefined ones](FORMATTING-GUIDE.md#predefined-formats). When it throws
+`'Unsupported Format!'`, **do not leave the format out**: the text is then read by the rules for texts without one, often as another date and
+without an error. With dots and dashes the day comes first, with slashes the month, and two digits next to the name of a month are the day.
+
+```javascript
+kk_date.isValid('03-08-2024', 'MM-DD-YYYY', true); // true
+new kk_date('03-08-2024', 'MM-DD-YYYY');           // throws 'Unsupported Format! MM-DD-YYYY !'
+new kk_date('03-08-2024').format('D MMMM YYYY');   // '3 August 2024' (not 8 March)
+new kk_date('24-08-03').format('D MMMM YYYY');     // '24 August 2003' (not 3 August 2024, as YY-MM-DD)
+new kk_date('Aug-24').format('D MMMM');            // '24 August' (of the current year, not August 2024, as MMM-YY)
+```
+
+Bring the text into a format there is, and give that one:
+
+```javascript
+function readAmerican(text) { // MM-DD-YYYY
+	return new kk_date(text.replace(/^(\d\d)-(\d\d)-(\d{4})$/, '$3-$1-$2'), 'YYYY-MM-DD', { strict: true });
+}
+readAmerican('03-08-2024').format('D MMMM YYYY'); // '8 March 2024'
+readAmerican('24-08-03');                         // throws 'Invalid Date'
+```
+
 ## Counting Working Days
 
 ```javascript
@@ -159,9 +273,12 @@ workingDays('2024-08-23', '2024-08-30'); // 6 (Friday to Friday)
 - `new kk_date()` is the time of `Date`, so fake timers work: `jest.useFakeTimers({ now })`. So does `jest.spyOn(Date, 'now')`, and a class
   in the place of `Date` whose constructor has a fixed time.
 - Another timezone of the system is `process.env.TZ`, which kk-date follows, or `vi.stubEnv('TZ', …)`. In Jest it has to be set before the tests
-  start (`TZ=America/New_York npx jest`): a test only has a copy of `process.env`, which changes nothing. A package that replaces the class
-  `Date`, such as `timezone-mock`, is not noticed: load kk-date after it, and again for the next timezone. Do not replace
+  start (`TZ=America/New_York npx jest`): a test only has a copy of `process.env`, which changes nothing. The timezone of a package that replaces
+  the class `Date`, such as `timezone-mock`, is not noticed: load kk-date after it, and again for the next timezone. Do not replace
   `Date.prototype.getTimezoneOffset()` alone: the other methods of `Date` stay in the real timezone, and the dates are a mixture.
+- **Mocks of the clock, `Date` and `Intl` leave nothing behind.** When a test puts them back, everything kk-date has calculated with them is
+  forgotten. After one of `Intl`, that takes the time of the [first calls](PERFORMANCE.md#the-first-call) again. (Not after fake timers: their `Intl`
+  answers like that of the engine.)
 - The global settings stay from one test to the next.
 
 ```js

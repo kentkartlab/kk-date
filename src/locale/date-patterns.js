@@ -3,10 +3,12 @@
 
 const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { latinDigits, withoutInvisible } = require('../core/signs');
-const { foldName, languageTable } = require('./names');
+const { weekdayOf } = require('../calendar/fields');
+const { composed, foldName, languageTable, withFirstLetters } = require('./names');
 const { nameFormatter } = require('./printed-names');
 const { isSupported } = require('./resolve');
 const { boundedSet } = require('../core/bounded-set');
+const { mapOfAnswers } = require('../core/intl');
 
 // The parts of a pattern; what is between them is text
 const DAY = 1;
@@ -33,7 +35,7 @@ const isWord = (item) => typeof item === 'string' && /^\p{L}/u.test(item);
 const ASCII_REGEX = /^(?:[!-~]| (?! ))*$/;
 
 /**
- * The form texts and patterns are compared in: folded words (see foldName), one kind of space, of apostrophe and of digits,
+ * The form texts and patterns are compared in: folded words (see foldName), one kind of space, of apostrophe, of period and of digits,
  * and no invisible marks of direction.
  *
  * @param {string} text
@@ -43,8 +45,7 @@ function plainText(text) {
 	if (ASCII_REGEX.test(text)) {
 		return text.toLowerCase();
 	}
-	return latinDigits(withoutInvisible(text))
-		.replace(/[\u02bc\u2019]/g, "'")
+	return withFirstLetters(latinDigits(composed(withoutInvisible(text))))
 		.replace(/\s+/g, ' ')
 		.replace(/[\p{L}\p{M}]+/gu, foldName);
 }
@@ -154,9 +155,9 @@ function inOtherHours(items, isInFront) {
 }
 
 // locale -> what is known of it (bounded)
-const knownDates = new Map();
-const knownTimes = new Map();
-const knownPeriods = new Map();
+const knownDates = mapOfAnswers();
+const knownTimes = mapOfAnswers();
+const knownPeriods = mapOfAnswers();
 
 function keep(map, calculate) {
 	return (locale) => {
@@ -210,7 +211,7 @@ const datesOf = keep(knownDates, (locale) => {
 			for (let day = 0; day < 7 && pattern.includes(WEEKDAY); day++) {
 				const date = SAMPLE + day * DAY_MS;
 				const { value } = format.formatToParts(date).find(({ type }) => type === 'weekday');
-				weekdays.set(foldName(value), 1 << new Date(date).getUTCDay());
+				weekdays.set(foldName(value), 1 << weekdayOf(Math.floor(date / DAY_MS)));
 			}
 		}
 	}
@@ -226,7 +227,9 @@ const datesOf = keep(knownDates, (locale) => {
 // Morning and afternoon in front of a time, in the languages that do not have them in every version of Intl: Node.js 22.22 writes "PM 2:30" in Korean,
 // and all but the oldest "2:30 PM" in Tamil. (Names behind a time are no problem: a text with one that is not known is invalid)
 // Japanese counts from 0: "午後0:30" is half past twelve.
-const HALF_DAYS = { ko: ['오전', '오후'], ta: ['முற்பகல்', 'பிற்பகல்'], ja: ['午前', '午後'] };
+// Taiwan has two sets of names: "上午1:30" is what toLocaleString() prints, and "凌晨1:30" the same time with { timeStyle: 'short' }.
+const HALF_DAYS = { ko: ['오전', '오후'], ta: ['முற்பகல்', 'பிற்பகல்'], ja: ['午前', '午後'], zh: ['上午', '下午'] };
+const TAIWAN = 'zh-Hant';
 
 /**
  * The hours a language names with a part of the day: "3 م" is 15 in Arabic.
@@ -263,6 +266,11 @@ const dayPeriods = keep(knownPeriods, (locale) => {
 			hours.set(hour % 12, hour);
 		}
 		names.set(name, hours);
+	}
+	if (language === 'zh' && locale !== TAIWAN) {
+		for (const [name, hours] of dayPeriods(TAIWAN).names) {
+			names.set(name, names.get(name) ?? hours);
+		}
 	}
 	return { names, isInFront };
 });

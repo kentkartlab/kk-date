@@ -2,15 +2,32 @@
 
 const { COMMA } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
 const { daysFromCivil, weekdayOf } = require('../calendar/fields');
-const { getMonthNumber, isCommonMonth, haveCommonLanguage, isOwnWeekday, weekdaysOfName } = require('../locale/names');
+const {
+	TIME_WORDS,
+	foldName,
+	getMonthNumber,
+	isCommonMonth,
+	isDisputedMonth,
+	isNameOfForm,
+	haveCommonLanguage,
+	irregularNamesIn,
+	isOwnMinWeekday,
+	isOwnWeekday,
+	languageOfParse,
+	languageTable,
+	monthOfDate,
+	monthOfText,
+	weekdaysOfName,
+} = require('../locale/names');
 const { localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
 const { namesWrongWeekday } = require('./weekday');
-const { fullYear, isDayName, isEnglishMonth } = require('./text-rules');
-const { format_types, format_types_regex } = require('../../constants');
+const { fullYear, isDayName, isEnglishMonth, withoutComments } = require('./text-rules');
+const { format_types, format_types_regex, month_numbers } = require('../../constants');
 
 // Ordinal day tokens accepted by the 'Do MMM YYYY' template ("1st", "3.", "1er", "3-й", ...).
-const ORDINAL_DAY_TOKEN = /^\d{1,2}(st|nd|rd|th|\.|er|ème|te|º|ª|-й|वां|日|일|z|день)$/u;
+const ORDINAL_DAY_TOKEN = new RegExp(`^\\d{1,2}(?:${ORDINAL_SUFFIX_ALTS})$`, 'u');
 
 // Length of an all-ASCII-digit token, or 0 when any character is not a digit.
 function digitCount(token) {
@@ -73,13 +90,14 @@ function isDayNameBehind(word, month, year = -1, day = 0) {
  * @param {number} year
  * @param {string} monthToken - month name token, any supported language
  * @param {number} day
+ * @param {string|null} [dayToken] - weekday name token
  * @returns {boolean} true when claimed (kkDate.date and kkDate.detected_format are set)
  */
-function claimTextDate(kkDate, input, template, year, monthToken, day) {
+function claimTextDate(kkDate, input, template, year, monthToken, day, dayToken = null) {
 	if (day < 1 || day > 31 || !format_types_regex[template].test(input)) {
 		return false;
 	}
-	const monthNumber = getMonthNumber(monthToken);
+	const monthNumber = monthOfDate(getMonthNumber(monthToken), monthToken, dayToken, year, day);
 	if (!monthNumber) {
 		return false;
 	}
@@ -140,7 +158,7 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 				return (
 					isCommonMonth(second) &&
 					isDayNameBehind(third, second) &&
-					claimTextDate(kkDate, first.length === 1 ? `0${input}` : input, 'DD MMMM dddd', parseToday().year, second, +first)
+					claimTextDate(kkDate, first.length === 1 ? `0${input}` : input, 'DD MMMM dddd', parseToday().year, second, +first, third)
 				);
 			default:
 				return false;
@@ -177,24 +195,23 @@ function claimFourWords(kkDate, input, [first, second, third, fourth]) {
 			digitCount(third) === 4 &&
 			!YEAR_WORDS.has(fourth) &&
 			isDayNameBehind(fourth, second, +third, +first) &&
-			claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +third, second, +first)
+			claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +third, second, +first, fourth)
 		);
 	}
 	if (endsWithComma(first)) {
 		// "Monday, 15 January 2024"
-		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, +second);
+		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, +second, first.slice(0, -1));
 	}
 	if (endsWithComma(third)) {
 		// "15 January Monday, 2024"
-		return (
-			isDayNameBehind(third.slice(0, -1), second, +fourth, +first) && claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +fourth, second, +first)
-		);
+		const weekday = third.slice(0, -1);
+		return isDayNameBehind(weekday, second, +fourth, +first) && claimTextDate(kkDate, input, 'DD MMMM dddd, YYYY', +fourth, second, +first, weekday);
 	}
 	// "15 January Monday 2024"
 	return (
 		isDayNumber(first) &&
 		isDayNameBehind(third, second, +fourth, +first) &&
-		claimTextDate(kkDate, input, 'DD MMMM dddd YYYY', +fourth, second, +first)
+		claimTextDate(kkDate, input, 'DD MMMM dddd YYYY', +fourth, second, +first, third)
 	);
 }
 
@@ -226,4 +243,166 @@ function tryParseTextDate(kkDate, input) {
 	}
 }
 
-module.exports = { isDayNameBehind, tryParseTextDate };
+// A word with its periods ("ม.ค."), unless the last one separates it from a number ("23.Ağu.2024")
+const WORD_REGEX = /[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*(?:\.(?!\d))?/gu;
+const TIME_AT_END_REGEX = /\d{1,2}:.*$/;
+const YEAR_REGEX = /(?:^|\D)(\d{4})(?!\d)/;
+const BEGINNING_REGEX = /^[a-z]{4,}$/i;
+const MONTH_NUMBERS = Object.keys(month_numbers).map(Number);
+const ORDINAL_REGEX = /^(?:st|nd|rd|th)$/i;
+// Those of the texts with a name (see YEAR_REGEX in word-order.js)
+const USUAL_YEAR_REGEX = /^(?:1[7-9]|2[01])/;
+const TWO_NUMBERS_REGEX = /\d\D+\d/;
+const TWO_DIGITS_REGEX = /^\d\d$/;
+// Between a month in numbers and anything else than a year, "12月" is the 12th and a Monday: 月 is the sign of the month and of this day in Japanese,
+// and so is 월 in Korean
+const NUMBER_OF_MONTH_REGEX = /(?:^|\D)(?:0?[1-9]|1[0-2])\D+$/;
+const YEAR_BEHIND_REGEX = /^[\s./-]*(?:\d{4}|\d\d)(?![\d:])/;
+// What is next to the name of a month when the number there is no day: "août-24", "Eki/24", "GEN5", and "5" in front of it
+const NUMBER_BEHIND_REGEX = /^(?:\s*[-/.]\s*)?\d/;
+const DIGIT_AT_END_REGEX = /\d$/;
+const DIGIT_AT_START_REGEX = /^\d/;
+// A number that can be a month, next to a name that has one ("7-8月", "tháng 7-8")
+const MONTH_IN_FRONT_REGEX = /(?:^|\D)(?:0?[1-9]|1[0-2])\s*[-/]\s*$/;
+const MONTH_BEHIND_REGEX = /^\s*[-/]\s*(?:0?[1-9]|1[0-2])(?!\d)/;
+const YEAR_IN_FRONT_REGEX = /\d{4}[-/]$/;
+const LETTER_OR_DIGIT_REGEX = /[\p{L}\p{M}\d]/u;
+const MAY = 5;
+// No text of a date comes close to this length
+const MAX_LENGTH = 128;
+
+/**
+ * The month a word names where a text with the English name would be read: one of the global language or of English, with or without its period, or
+ * one of a common language, when it is no everyday word elsewhere, there is a year, and all these languages have the same month.
+ *
+ * @param {string} word
+ * @param {boolean} hasYear
+ * @returns {number} 1-12, or 0
+ */
+function monthInAnyNotation(word, hasYear) {
+	const plain = word.endsWith('.') ? word.slice(0, -1) : word;
+	const names = [word, plain, `${plain}.`];
+	const known = [languageOfParse(), 'en'].flatMap((language) => names.filter((name) => languageTable(language).months.has(foldName(name))));
+	if (known.length > 0) {
+		return getMonthNumber(known[0]);
+	}
+	const month = hasYear && isCommonMonth(word) && !isDisputedMonth(foldName(word), true) ? getMonthNumber(word) : 0;
+	// ("mai", "maj" and "mei" are whole names)
+	return SHORT_WORD_REGEX.test(word) && !(month === MAY && isNameOfForm(word, 'MMMM')) ? 0 : month;
+}
+
+// "Octo", but not "Oct", which every table has: the beginning of an English name. (Only next to a year: "5 nove" are five new ones in Croatian, and
+// "3 dece" three children in Serbian)
+const monthOfBeginning = (word) => (BEGINNING_REGEX.test(word) ? MONTH_NUMBERS.find((month) => isEnglishMonth(word, month)) : undefined) ?? 0;
+
+/**
+ * The name of a month in a text that is not a single word of letters: "tháng 8", "8월", "अग॰". None when a digit of it is next to one of the text:
+ * "112月2025" is the 11th of February or the 1st of December. Nor when its number is that of the day: "2024-08-12 月" and "8/12 月" are a
+ * Monday in August.
+ *
+ * @param {string} text
+ * @param {(word: {0: string, index: number}) => boolean} isRight
+ * @returns {{0: string, index: number}|undefined} like a match of WORD_REGEX
+ */
+function irregularMonthIn(text, isRight) {
+	const name = irregularNamesIn(text, false).find((spelling) => getMonthNumber(spelling) !== 0 && text.includes(spelling));
+	if (name === undefined) {
+		return undefined;
+	}
+	const index = text.indexOf(name);
+	const end = index + name.length;
+	const isClear = !TWO_DIGITS_REGEX.test(text.slice(index - 1, index + 1)) && !TWO_DIGITS_REGEX.test(text.slice(end - 1, end + 1));
+	const isDay = isDigitCode(name.charCodeAt(0)) && NUMBER_OF_MONTH_REGEX.test(text.slice(0, index)) && !YEAR_BEHIND_REGEX.test(text.slice(end));
+	const word = { 0: name, index };
+	return isClear && !isDay && isRight(word) ? word : undefined;
+}
+
+/**
+ * Whether the number next to a name with a number in it is a month as well: "7-8月 2024" and "tháng 7-8" are July and August, and "1-3월" is the
+ * first quarter. ("17-8월-2026" and "2024-tháng 10-05" have a day there)
+ *
+ * @param {string} front - what is in front of the name
+ * @param {string} name
+ * @param {string} behind
+ * @returns {boolean}
+ */
+const isRangeOfMonths = (front, name, behind) =>
+	(DIGIT_AT_START_REGEX.test(name) && MONTH_IN_FRONT_REGEX.test(front)) ||
+	(DIGIT_AT_END_REGEX.test(name) && MONTH_BEHIND_REGEX.test(behind) && !YEAR_IN_FRONT_REGEX.test(front));
+
+/**
+ * A text with the English name of its month, for the notations that word-order.js does not know: a name with a dash, a slash or a digit next to
+ * it ("2024-Ağu-23", "17-Dez-26", "Ağu/2024", "23Ağu2024"), a remark in a text without a time ("(Cuma) 23 Ağustos 2024", "Ağustos 2024 (x)"),
+ * and an English name that is cut off ("5 Octo 2024"). They are read like in English then. Every other word outside of parentheses has to be a
+ * weekday or one of the time.
+ *
+ * @param {string} text
+ * @returns {string|null} null for any other text
+ */
+function withEnglishMonth(text) {
+	if (text.length > MAX_LENGTH) {
+		return null;
+	}
+	const plain = withoutComments(text);
+	const date = plain.replace(TIME_AT_END_REGEX, '');
+	const year = YEAR_REGEX.exec(date);
+	if (year !== null && !USUAL_YEAR_REGEX.test(year[1])) {
+		return null;
+	}
+	const hasYear = year !== null || TWO_NUMBERS_REGEX.test(date);
+	const own = languageTable(languageOfParse()).months;
+	// (in a text with a time, the name of the month can say what a remark means: "2024, утӑ, 18, 17:15:16 (IST Indian)" is Chuvash)
+	const hasRemark = plain !== text && date === plain;
+	const isIn = (word) => hasRemark || /[\d/-]/.test(plain.charAt(word.index - 1) + plain.charAt(word.index + word[0].length));
+	const monthOf = (word) => (hasYear ? monthOfBeginning(word[0]) : 0) || (isIn(word) ? monthInAnyNotation(word[0], hasYear) : 0);
+	// "Ara-Oca 2024" is December and January in Turkish, though "ara" is Wednesday in Bambara. "Maw 5-Ion-2024" has a weekday, and "Maw-Ion 2024" two
+	// months: "maw" is both in Welsh
+	const isSecondMonth = (word, month) => isCommonMonth(word) && !(year !== null && TWO_NUMBERS_REGEX.test(date) && haveCommonLanguage(month, word));
+	const isDay = (word) => isDayName(word) || isDayName(`${word}.`) || isOwnMinWeekday(word);
+	const areOfDate = (others, month) =>
+		others.every(([word]) => TIME_WORDS.has(word.toLowerCase()) || ORDINAL_REGEX.test(word) || (isDay(word) && !isSecondMonth(word, month)));
+	const weekdays = irregularNamesIn(plain, false).filter((spelling) => isDayName(spelling));
+	// (not in a word: "17 Mawrth 2026" has no "Th 2" in it, which is Monday in Vietnamese in older data of Intl)
+	const folded = foldName(plain);
+	const isWord = (spelling) => !LETTER_OR_DIGIT_REGEX.test(folded.charAt(folded.indexOf(foldName(spelling)) - 1));
+	if (weekdays.some((spelling) => /\d/.test(spelling) && isWord(spelling))) {
+		return null; // ("Thứ 6 tháng 8-2024": this is a Friday, and not the 6th)
+	}
+	// (without the weekdays of several words, "sexta-feira" and "Thứ Sáu")
+	const rest = weekdays.reduce((others, spelling) => others.replace(spelling, ' '.repeat(spelling.length)), plain);
+	const words = [...rest.matchAll(WORD_REGEX)];
+	// ("Calle 2-Abril-2024" and "A-5-Mayıs-2024" have a word that is none of a date. Names of more than letters first, as they can have others in them)
+	const name =
+		irregularMonthIn(rest, (word) => {
+			// (a digit of the name is none of the date)
+			const isClear = year !== null || TWO_NUMBERS_REGEX.test(date.replace(word[0], ' ')) || own.has(foldName(word[0]));
+			return isClear && isIn(word) && areOfDate([...rest.replace(word[0], ' ').matchAll(WORD_REGEX)], word[0]);
+		}) ??
+		words.find((word) => {
+			const others = words.filter((other) => other !== word);
+			return monthOf(word) !== 0 && areOfDate(others, word[0]);
+		});
+	if (name === undefined) {
+		return null;
+	}
+	const [front, behind] = [rest.slice(0, name.index), rest.slice(name.index + name[0].length)];
+	if (isRangeOfMonths(front, name[0], behind)) {
+		return null;
+	}
+	// ("août-24" is what Excel makes of August 2024. These languages have the day in front: "24-août")
+	const isDayAlone = year === null && !TWO_NUMBERS_REGEX.test(date.replace(name[0], ' '));
+	if (isDayAlone && (DIGIT_AT_END_REGEX.test(front) || NUMBER_BEHIND_REGEX.test(behind))) {
+		return null;
+	}
+	const numbers = date.match(/\d+/g) ?? [];
+	const yearOfText = year !== null ? +year[1] : numbers.length > 1 ? fullYear(+numbers[numbers.length - 1]) : -1;
+	const month = monthOfText(monthOf(name), text, yearOfText, +(numbers.find((number) => number.length < 3) ?? -1));
+	const english = month_numbers[month];
+	if (month === 0 || (own.get(foldName(english)) ?? month) !== month) {
+		return null; // ("May" is November in Basaa)
+	}
+	const other = text.slice(0, name.index) + english + text.slice(name.index + name[0].length);
+	return other === text ? null : other;
+}
+
+module.exports = { isDayNameBehind, tryParseTextDate, withEnglishMonth };

@@ -1,6 +1,7 @@
 // The language of names, fromNow() and the toLocale…String() methods when the engine does not have the one that is set.
 
 const { boundedSet } = require('../core/bounded-set');
+const { intl, noteIntl, dateTimeFormat, mapOfAnswers, onIntlForgotten, forgetIntl } = require('../core/intl');
 const { NO_NAME, longMonths } = require('./printed-names');
 const { global_config } = require('../../constants');
 
@@ -29,14 +30,41 @@ function findLocale(locale) {
 	}
 	// Hermes on Android only finds the exact tags of its list, not the language of "de-XX". A phone set to the same
 	// language is still the better answer: "zh" is not how Chinese is written in Taiwan.
-	const [answer] = new Intl.DateTimeFormat(locale).resolvedOptions().locale.split('-');
+	const [answer] = dateTimeFormat(locale).resolvedOptions().locale.split('-');
 	return answer === language.toLowerCase() ? locale : language;
 }
 
 // locale -> findLocale() of it: the tags Intl accepts (bounded)
-const foundLocales = new Map();
+const foundLocales = mapOfAnswers();
 // The last one that was asked for: a template asks for every name, and mostly for the same language as the one before
 const last = { locale: '', found: null };
+onIntlForgotten(() => {
+	last.locale = '';
+	global_config.language = null;
+});
+
+/**
+ * findLocale(), which is asked once. Only what was put in the place of the Intl of the engine can have a language later that it did not have at
+ * first: a polyfill that loads its data one by one.
+ *
+ * @param {string} tag - one Intl accepts
+ * @returns {string|null}
+ */
+function foundLocale(tag) {
+	let found = foundLocales.get(tag);
+	if (found === null) {
+		noteIntl();
+		if (intl.isReplaced && findLocale(tag) !== null) {
+			forgetIntl();
+			found = undefined;
+		}
+	}
+	if (found === undefined) {
+		found = findLocale(tag);
+		boundedSet(foundLocales, tag, found);
+	}
+	return found;
+}
 
 /**
  * The locale to ask Intl for. Without the data of a language ("xx", "jp" for Japanese, Turkish in a Node.js that only
@@ -51,16 +79,14 @@ function resolveLocale(locale) {
 		return configuredLanguage();
 	}
 	if (last.locale !== locale) {
-		const tag = String(locale); // (it can be an Intl.Locale)
-		let found = foundLocales.get(tag);
-		if (found === undefined) {
-			found = findLocale(tag);
-			boundedSet(foundLocales, tag, found);
+		const found = foundLocale(String(locale)); // (it can be an Intl.Locale)
+		if (found === null) {
+			return configuredLanguage();
 		}
 		last.locale = locale;
 		last.found = found;
 	}
-	return last.found ?? configuredLanguage();
+	return last.found;
 }
 
 /**
@@ -74,8 +100,16 @@ function configuredLanguage() {
 
 // (apart from configuredLanguage(), which reading a name calls several times: V8 only inlines what is short)
 function findConfiguredLanguage() {
-	global_config.language = findLocale(String(global_config.locale)) ?? 'en';
-	return global_config.language;
+	global_config.language = foundLocale(String(global_config.locale));
+	return global_config.language ?? 'en';
 }
 
-module.exports = { isSupported, resolveLocale, configuredLanguage };
+/**
+ * Whether the engine does not have a language (as far as resolveLocale() has asked for it). It can have it later.
+ *
+ * @param {string|Intl.Locale|undefined} locale - see resolveLocale()
+ * @returns {boolean}
+ */
+const isMissing = (locale) => foundLocales.get(String(locale || global_config.locale)) === null;
+
+module.exports = { isSupported, resolveLocale, configuredLanguage, isMissing };

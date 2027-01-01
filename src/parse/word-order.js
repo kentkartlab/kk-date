@@ -6,8 +6,11 @@
 
 const {
 	TIME_WORDS,
+	configuredLanguage,
+	foldName,
 	irregularNamesIn,
 	isDisputedMonth,
+	isOwnWeekday,
 	isValidDayName,
 	languageOfParse,
 	languagesOfMonths,
@@ -28,13 +31,16 @@ const {
 	dayPeriods,
 } = require('../locale/date-patterns');
 const { getOrdinal, isRealDate } = require('../calendar/fields');
+const { escapeForRegex } = require('../validate/dynamic');
 const { boundedSet } = require('../core/bounded-set');
+const { mapOfAnswers, onIntlForgotten } = require('../core/intl');
 const { iso6391_languages, other_languages } = require('../../constants');
 
 // No text of a date comes close to this length
 const MAX_LENGTH = 128;
 // "Set 12", "out 5": abbreviations that are everyday words in other languages
 const SHORT_NAME_REGEX = /^[a-z\d]{1,3}\.?$/;
+const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const TIME_IN_TEXT_REGEX = /\d[:.][0-5]\d(?!\d)|\d:\d(?!\d)/;
 // (all of these are used at one position of the text)
 const GAP_REGEX = / ?\.? ?[,،、፣⹁]? ?/y;
@@ -104,13 +110,13 @@ const MAX_WORDS = 24;
 const isUnspaced = (code) => (code >= 0xe00 && code < 0x10a0) || (code >= 0x1780 && code < 0x1800) || (code >= 0x2e80 && code < 0xe000);
 
 /**
- * The names of a table as they are looked for: longest first, and those with a period without it, too ("janv", but not "out"), for the
- * global language and English.
+ * The names of a table as they are looked for: longest first, and those with a period without it, too ("janv"), for the global language.
  *
  * @param {Map<string, number>} names - by their folded form
+ * @param {boolean} [isEveryName] - also those of up to three letters ("out"): not the parts of the day, which are looked for in all languages
  * @returns {Array<{text: string, value: number, name: string, isCut: boolean}>}
  */
-function searchedNames(names) {
+function searchedNames(names, isEveryName = true) {
 	const searched = [];
 	for (const [name, value] of names) {
 		const text = plainText(name);
@@ -118,7 +124,7 @@ function searchedNames(names) {
 		if (/^\d\D/.test(text)) {
 			searched.push({ text: `0${text}`, value, name, isCut: false }); // "2026年01月01日"
 		}
-		if (text.endsWith('.') && !SHORT_NAME_REGEX.test(name)) {
+		if (text.endsWith('.') && (isEveryName || !SHORT_NAME_REGEX.test(name))) {
 			searched.push({ text: text.slice(0, -1), value, name, isCut: true });
 		}
 	}
@@ -126,10 +132,10 @@ function searchedNames(names) {
 }
 
 // language -> its names (bounded)
-const searchedMonths = new Map();
-const searchedWeekdays = new Map();
-const searchedOwnWeekdays = new Map();
-const searchedPeriods = new Map();
+const searchedMonths = mapOfAnswers();
+const searchedWeekdays = mapOfAnswers();
+const searchedOwnWeekdays = mapOfAnswers();
+const searchedPeriods = mapOfAnswers();
 
 function monthsOf(language) {
 	let months = searchedMonths.get(language);
@@ -170,7 +176,7 @@ function periodsOf(language) {
 				names.set(spelling, hours);
 			}
 		}
-		periods = searchedNames(names);
+		periods = searchedNames(names, false);
 		boundedSet(searchedPeriods, language, periods);
 	}
 	return periods;
@@ -183,6 +189,10 @@ let commonPeriods = null;
 let otherPeriods = null;
 // The last words, as a list often has the same in every line
 const last = { words: '', language: '', hours: undefined };
+
+// "Du." is Thursday in Swiss German and in Colognian. Hungarian has "du." for the afternoon, and writes it small
+const DAY_OR_AFTERNOON = 'du.';
+const THURSDAY_REGEX = /(?:^|[^\p{L}\p{M}])D[Uu]\./u;
 
 // "I am 12:15", but not "Fri am 12:15". (Only looked for where a word starts, as the time would grow with the square of its length)
 const VERB_REGEX = /(?:^|[^\p{L}\p{M}])([\p{L}\p{M}]+)[.,:]?\s+am\s*$/u;
@@ -201,16 +211,20 @@ function isWordOf(text, name) {
 }
 
 /**
- * @param {string} text - in its plain form
+ * The part of the day some words name. What is a weekday in the global language is none of another one.
+ *
+ * @param {string} words
  * @param {string} language - the global one
- * @param {function(string, string): boolean} isIn - whether the name of a part of the day is in the text
+ * @param {function(string, string): boolean} isIn - whether the name of a part of the day is in the text (both in their plain form)
  * @param {boolean} [isCommonOnly] - none of the rare languages, whose names take a tenth of a second once
  * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day
  */
-function findPeriod(text, language, isIn, isCommonOnly = false) {
-	const isPeriod = (period) => isIn(text, period.text);
+function findPeriod(words, language, isIn, isCommonOnly = false) {
+	const text = plainText(words);
 	const isAscii = ASCII_REGEX.test(text);
-	let period = [language, 'en'].flatMap(periodsOf).find(isPeriod);
+	const isWeekday = (name) => isOwnWeekday(name.replace(/\.$/, '')) || (name === DAY_OR_AFTERNOON && THURSDAY_REGEX.test(words));
+	const isPeriod = ({ text: name }) => isIn(text, name) && !isWeekday(name);
+	let period = [language, 'en'].flatMap(periodsOf).find(({ text: name }) => isIn(text, name));
 	if (period === undefined && (!isAscii || text.includes('.'))) {
 		commonPeriods =
 			commonPeriods ??
@@ -234,10 +248,12 @@ function findPeriod(text, language, isIn, isCommonOnly = false) {
 function hoursOfPeriod(words, language) {
 	const text = plainText(words);
 	const verb = VERB_REGEX.exec(words);
-	if (/[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) || (verb !== null && !isValidDayName(verb[1]))) {
-		return undefined; // ("AM/PM: 10:30", a label)
+	// ("AM/PM: 10:30" has a label. Kangri has a name with a slash)
+	const isChoice = /[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) && !periodsOf(language).some(({ text: name }) => name.includes('/') && text.includes(name));
+	if (isChoice || (verb !== null && !isValidDayName(verb[1]))) {
+		return undefined;
 	}
-	return findPeriod(text, language, isWordOf)?.value;
+	return findPeriod(words, language, isWordOf)?.value;
 }
 
 /**
@@ -245,7 +261,16 @@ function hoursOfPeriod(words, language) {
  * @param {boolean} [isCommonOnly] - see findPeriod()
  * @returns {{text: string, value: Map<number, number>}|undefined} the part of the day that is written there, and nothing else
  */
-const periodNamed = (words, isCommonOnly) => findPeriod(plainText(words), languageOfParse(), (text, name) => text === name, isCommonOnly);
+const periodNamed = (words, isCommonOnly) => findPeriod(words, languageOfParse(), (text, name) => text === name, isCommonOnly);
+
+/**
+ * @param {string} word
+ * @returns {boolean} whether it is a part of the day in the global language or in English
+ */
+function isOwnPeriod(word) {
+	const plain = plainText(word.trim());
+	return [languageOfParse(), 'en'].some((language) => periodsOf(language).some(({ text }) => text === plain));
+}
 
 /**
  * @param {Map<number, number>} hours - of a part of the day
@@ -253,6 +278,105 @@ const periodNamed = (words, isCommonOnly) => findPeriod(plainText(words), langua
  * @returns {number|undefined} the hour of 24. "오전 00:30" is midnight as well, but "PM 0:30" could be that or noon
  */
 const hourWith = (hours, hour) => hours.get(hour) ?? (hour === 0 && hours.get(12) === 0 ? 0 : undefined);
+
+// The words some languages have for a weekday that are a timezone or a sign of ISO 8601 for all others: "ut" is Tuesday in Slovak and Croatian, "mst"
+// Wednesday in Lingala, "Est" Saturday in Gusii and "T" Tuesday in Estonian. And "UT" is PM in Embu.
+const ZONE_WORDS = new Set(['ut', 'est', 'mst', 't']);
+const ZONE_WORD_REGEX = /(?:^|[^a-z])(?:ut|est|mst|t)(?![a-z])/i;
+const MAX_TIME_LENGTH = 24;
+const BEHIND_TIME_REGEX = /\d:\d\d(?::\d\d(?:[.,]\d+)?)?(?: ?[ap]\.? ?m\.?)? ?\(?$/i;
+const IN_FRONT_OF_TIME_REGEX = /^ ?\d\d?:/;
+// ("Thứ 3, 06/08/2024" is 6 August, and would be 8 June)
+const IN_FRONT_OF_NUMBER_REGEX = /^[.,]* \d(?!\d?\/\d)/;
+
+// language -> its short names of weekdays with a number, by the whole name (bounded)
+const numberedDays = mapOfAnswers();
+
+/**
+ * "Thứ 2" and "T2" are Monday in Vietnamese, where a number in front of a date in numbers would be one of the date.
+ *
+ * @param {string} language
+ * @returns {Array<[string, string]>} name and whole name, folded, the longest first; none in nearly all languages
+ */
+function numberedDaysOf(language) {
+	let names = numberedDays.get(language);
+	if (names === undefined) {
+		const { weekdaySets, minWeekdaySets } = languageTable(language);
+		names = [...weekdaySets, ...minWeekdaySets]
+			.filter(([name]) => /\d/.test(name))
+			.map(([name, days]) => [name, wholeDayName(language, days)])
+			.filter(([, whole]) => whole !== undefined && !/\d/.test(whole))
+			.sort(([a], [b]) => b.length - a.length);
+		boundedSet(numberedDays, language, names);
+	}
+	return names;
+}
+
+// The whole name of a weekday, which is given as bits
+function wholeDayName(language, days) {
+	const { weekdays, forms } = languageTable(language);
+	return [...forms.dddd].find((day) => 1 << (weekdays.get(day) % 7) === days);
+}
+
+/**
+ * A text with the whole names of the weekdays in the global language instead of those a date cannot be read with: these words, and names with a number
+ * in front of a date. And with PM. In capitals behind a time, "UT" stays a timezone where it is a weekday, as that is written small.
+ *
+ * @param {string} text
+ * @returns {string} the same text in nearly all languages
+ */
+function withOwnWords(text) {
+	const own = configuredLanguage();
+	const isInFront = ([name]) => IN_FRONT_OF_NUMBER_REGEX.test(text.slice(name.length)) && foldName(text.slice(0, name.length)) === name;
+	const numbered = own === 'en' ? undefined : numberedDaysOf(own).find(isInFront);
+	if (numbered === undefined && !ZONE_WORD_REGEX.test(text)) {
+		return text;
+	}
+	const language = languageOfParse(); // (what the text says depends on it)
+	if (numbered !== undefined) {
+		return `${numbered[1]}${text.slice(numbered[0].length)}`;
+	}
+	if (language === 'en') {
+		return text;
+	}
+	const { weekdaySets, minWeekdaySets, months } = languageTable(language);
+	const isEnglish = () => text.match(WORD_REGEX).some((word) => languageTable('en').months.has(foldName(word)) && !months.has(foldName(word)));
+	return text.replace(WORD_REGEX, (word, at) => {
+		const name = word.toLowerCase();
+		if (!ZONE_WORDS.has(name)) {
+			return word;
+		}
+		const days = weekdaySets.get(name) ?? minWeekdaySets.get(name);
+		if (days === undefined) {
+			return dayPeriods(language).names.has(name) && !isEnglish() ? 'PM' : word;
+		}
+		// (only what is next to it: a long text can have thousands of them)
+		const end = at + word.length;
+		const [front, behind] = [text.slice(Math.max(at - MAX_TIME_LENGTH, 0), at), text.slice(end, end + MAX_TIME_LENGTH)];
+		// ("2024-08-20T10:30", "2024-08-20 T 10:30")
+		const isTime = name === 't' ? /\d$/.test(front) || IN_FRONT_OF_TIME_REGEX.test(behind) : BEHIND_TIME_REGEX.test(front);
+		return isTime && word === word.toUpperCase() ? word : wholeDayName(language, days);
+	});
+}
+
+/**
+ * A text without the part of the day next to its time: that of the global language or of English, or what hourOfPeriod() finds in front of the time.
+ *
+ * @param {string} text
+ * @returns {string} the same text when there is none
+ */
+function withoutDayPeriod(text) {
+	if (!text.includes(':')) {
+		return text;
+	}
+	const language = languageOfParse();
+	const other = findPeriod(/^\D*/.exec(text)[0], language, isWordOf);
+	const periods = [language, 'en'].flatMap(periodsOf).concat(other ?? []);
+	const name = `(?:${periods.map((period) => escapeForRegex(period.text)).join('|')})`;
+	const plain = plainText(text);
+	const rest = plain.replace(new RegExp(`(^|[^\\p{L}\\p{M}])${name} ?(?=\\d{1,2}:\\d\\d)|(:\\d\\d) ?${name}(?![\\p{L}\\p{M}])`, 'gu'), '$1$2 ');
+	return rest === plain ? text : rest;
+}
 
 // "2024. 8. 23. 오후 2:30:05", as toLocaleString() writes it, and "오후 2:30"
 const PERIOD_AND_TIME_REGEX = /^((?:\d[\d./ -]*\d\.?,? ?)?)([^\d\s:,][^\d:]*?) ?(\d{1,2})(:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
@@ -589,6 +713,13 @@ let notEnglish = '';
 // The last texts that are no dates, as an invalid text and its parts come back several times on the way through detect.js
 const refused = new Set();
 const MAX_REFUSED = 32;
+onIntlForgotten(() => {
+	commonPeriods = null;
+	otherPeriods = null;
+	last.words = '';
+	notEnglish = '';
+	refused.clear();
+});
 
 /**
  * Reads a date in the order and with the words of its language: the global one first, then English, then all others.
@@ -653,4 +784,4 @@ function readPlainWords(source, plain, languages, language) {
 	);
 }
 
-module.exports = { readWords, hourOfPeriod, periodNamed, withoutPeriod };
+module.exports = { readWords, hourOfPeriod, isOwnPeriod, periodNamed, withoutPeriod, withOwnWords, withoutDayPeriod };

@@ -3,6 +3,7 @@
 
 // Helpers around a KkDate instance: its config, validity and effective timezone.
 
+const { intl } = require('./intl');
 const { system, followSystemTimezone } = require('../timezone/system');
 const { global_config } = require('../../constants');
 
@@ -25,6 +26,8 @@ const MAX_SETTINGS = 1024;
 const sharedSettings = new Map(); // timezone -> locale -> [one for each week start, and one without]
 const WITHOUT_WEEK_START = 7;
 let settingsCount = 0;
+// How many have found no room there
+let unshared = 0;
 let lastSettings = EMPTY_TEMP_CONFIG;
 
 /**
@@ -57,9 +60,14 @@ function findSettings(timezone, locale, weekStartDay) {
 	const index = weekStartDay ?? WITHOUT_WEEK_START;
 	if (ofLocale[index] === undefined) {
 		if (settingsCount === MAX_SETTINGS) {
-			// (the instances keep theirs: two equal ones are only a little more work)
+			// (two equal ones are only a little more work. A table that needs some more would make all of them anew on every pass, and they would live
+			// just long enough to be garbage that is collected late)
+			if (++unshared < 16 * MAX_SETTINGS) {
+				return createSettings(timezone, locale, weekStartDay);
+			}
 			sharedSettings.clear();
 			settingsCount = 0;
+			unshared = 0;
 		}
 		settingsCount++;
 		ofLocale[index] = createSettings(timezone, locale, weekStartDay);
@@ -136,7 +144,7 @@ function moveTo(kk, date) {
  */
 function effectiveTimezone(kk) {
 	const timezone = kk.temp_config.timezone || global_config.timezone;
-	if (timezone === system.timezone && followSystemTimezone()) {
+	if ((timezone === system.timezone || intl.isReplaced) && followSystemTimezone()) {
 		return kk.temp_config.timezone || global_config.timezone;
 	}
 	return timezone;

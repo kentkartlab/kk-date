@@ -115,12 +115,14 @@ all dates; `–`: there is none.
 - **Formatting** calculates all fields from the instant and the offset with integers.
 - **Offsets** come from `Intl`, which is slow. It is asked for the ends of blocks of four days. No two changes of an offset
   are that close in any timezone, so the offset in between is known, or there is one change to look for.
-- **Names**, the texts of `fromNow()` and formatters are asked for once and kept.
+- **Names**, the texts of `fromNow()` and formatters are asked for once and kept. `toLocaleString()` needs one formatter for a language and a set
+  of options, whatever the timezone is; only when the text names the timezone (`timeZoneName`, `timeStyle: 'full'` or `'long'`), and for `zzz`,
+  there is one for each timezone and language. Up to 700 are kept. For the rest of a table that needs more, a text takes as long as with `Date`.
 
 Everything that is kept has a limit, in number and in size, so the memory does not grow in processes that run for long: templates and texts
-of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters is no date, nor is one of more
-than 128 with the name of a month in another language than English (`23 Ağustos 2024 10:30` with a remark of a hundred characters behind it).
-`isValid()` takes texts of up to 256 characters.
+of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters (without the white space around
+it) is no date, nor is one of more than 128 with the name of a month in another language than English (`23 Ağustos 2024 10:30` with a remark of 110
+characters behind it). `isValid()` takes texts of up to 256 characters.
 
 One thing is up to you: `Intl` takes any text of the right form for a language (`de-x-1`, `de-x-2`), and V8 does not count the memory of its
 formatters. A server that hands a language from its requests to `config({ locale })` or `toLocaleString()` should look it up in a list of its own
@@ -137,6 +139,7 @@ Some answers of `Intl` are needed only once, by the first call that depends on t
 | word that is a name in none of them (170 more languages are asked) | 0.2 s | 20 MB |
 | date with the words or in the order of a language (`23 de agosto de 2024`) | 5 to 20 ms more | – |
 | remark behind a time that ends like the name of a timezone, but is not that of its own (`10:30 (lunch time)`) | 0.3 s, in a browser up to 1 s | 20 MB |
+| word next to a date before 1800 or after 2199, which could be an era (`Born: 23.08.1750`) | 0.1 to 0.3 s | 40 to 60 MB |
 
 **Node.js prepares most of it on its own**: the offsets of the global timezone from a year ago to a year ahead, the names
 of the global language, and those of the common languages. This starts a second after kk-date was loaded, so that it knows
@@ -152,7 +155,7 @@ app, or use up the processor time a request may take. Neither is it in tests wit
 
 `prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.3 s and 40 MB in Node.js. (The words and orders
 of dates are only prepared in English, the global language and the `locales` it is given: the first text in another one takes a few
-milliseconds for each language that has its month. The names of timezones, the last row of the table, are not prepared.) It also
+milliseconds for each language that has its month. The names of timezones and of eras, the last two rows of the table, are not prepared.) It also
 takes other timezones and languages; each timezone adds half a millisecond and 0.2 MB:
 
 ```javascript

@@ -2,10 +2,11 @@
 
 ## v5.3.0
 
-A line-by-line audit of the library. Three groups of changes can concern an application that works today: texts that are
-no dates any more, options that throw instead of being ignored, and the short weekday names of `dd`. So can two more, when it compares the
-messages of errors, or uses functions of `kk-date/functions` and `kk-date/nope-redis` that were never documented. Smaller ones change what is
-printed: names in some languages, `fromNow()`, `isDST()`, and `toLocaleDateString()` and the like, which use the language they are given.
+A line-by-line audit of the library. Four groups of changes can concern an application that works today: texts that are
+no dates any more, options that throw instead of being ignored, the short weekday names of `dd`, and negative numbers of ten digits. So can two
+more, when it compares the messages of errors, or uses functions of `kk-date/functions` and `kk-date/nope-redis` that were never documented.
+Smaller ones change what is printed: names in some languages, `fromNow()`, `isDST()`, and `toLocaleDateString()` and the like, which use the
+language they are given.
 
 ### Changed: texts that are no dates
 
@@ -18,32 +19,37 @@ text, check this list.**
 - **The word behind a day and a month has to be a weekday**: `'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of
   this year. And only spaces, a comma, a period, a dash, a slash or an apostrophe can be between a month and its number:
   `'May contain 5%'` was 5 May.
-- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'5 Jan Mar'` 5 March of this year, `'May 5-10'` 5 May 2010, `'Feb 1/22'` 1 February 2022, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15
-  October, `'mar 14.30'` (a Tuesday at half past two in Italian) 14 March 2030. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
+- **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'5 Jan Mar'` 5 March of this year, `'May 5-10'` 5 May 2010,
+  `'Feb 1/22'` 1 February 2022, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15 October, `'mar 14.30'` (a Tuesday at half past
+  two in Italian) 14 March 2030, `'Ara-Mar 2024'` (December to March in Turkish) 1 March 2024. Nor is a year in front of the day and the month, `'2024-30-02'`, when there is no such day (was 1 March).
 - **With the formats `YYYYMMDD` and `YYYYMMDDHHmmss`, a date that lacks its last part has no year of two digits**: `'201011'` (November 2010) was
   11 October 2020 and `'201012011030'` (1 December 2010, without the seconds) 12 October 2020, in all years from 2001 to 2012. `'240823'` is still
   23 August 2024.
 - **A year, and a year with the number of a month, have to be alone**: `'Est. 2024'`, `'$ 2024'` and `'2024 10:30'` were
   1 January 2024. The month is written `2024-05` or `2024/05`; with a dot only in the years 1700 to 2199, because the
   amount `'1250.10'` was 1 October 1250.
-- **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, `'23.08.2024 9:00-12'` 23 August 21:00 UTC, and `'2024-08-23 09:00-17:30'` 24 August
-  02:30. Behind a date of ISO 8601, an offset some timezone has still is one (`'2024-08-23 09:00-04:00'`).
-- **A number no timezone has as its offset is none**: `'2024-08-23 10:30 +25'` was 22 August, `'2024-08-23 10:30 -4500'` 25 August. They can have up to
-  14 hours; with a `T` in front of the time, up to 23:59, as in RFC 3339.
+- **A range of times is no time with an offset**: `'23.08.2024 19:00-21:00'` was 24 August 16:00 UTC, `'23.08.2024 9:00-12'` 23 August 21:00 UTC,
+  and `'2024-08-23 09:00-17:30'` 24 August 02:30. Behind a date of ISO 8601, an offset some timezone has still is one (`'2024-08-23 09:00-04:00'`).
+- **A number no timezone has as its offset is none**: `'2024-08-23 10:30 +25'` was 22 August, `'2024-08-23 10:30 -4500'` 25 August. They can have up
+  to 14 hours; directly behind a time with a `T` in front of it, up to 23:59, as in RFC 3339.
 - **A month and a year have no time**: `'14:30-23 Aug 2024'` was 2 August, `'August 2024 10:30'` the 1st. Nor are numbers with spaces
   around their colons a date: `'10 : 30 : 45'` was 30 October 2045, `'August 10 : 30'` 10 August 2030.
 - **A year has two or four digits**: `'10.15.7'` was 15 October 2007. With two in front, there has to be such a day: `'61.02.31'` was 3 March 1961.
   With a sign and six digits (`'-002020-01-01'`) it needs a month: `'-150000'`, the amount in a table, was the year -150,000. A minus in front of
   four digits is not skipped: `'-2020-01-01'`, a date before Christ in Java, SQLite and `format('YYYY-MM-DD')`, was in 2020 AD.
 - **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
-  `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough (`'2024-08-23 9:5'`), and
-  milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds: `'10:30.01'` was 10:30:10.
+  `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough
+  (`'2024-08-23 9:5'`), and milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds:
+  `'10:30.01'` was 10:30:10.
 - **A text that says something twice and differently is no date**: `'2024-08-23 10:30 +03:00 -07:00'` had the last offset, which also hid one
   that does not exist (`'+25:00 +03:00'`), and `'2024-08-23 10:30 AM PM'` was in the evening. The same timezone in two notations is fine, as in the
   `'-0500 EST'` of Go.
 - **What is behind a NUL character is not dropped any more**: `'23 August\0 2024'` was in the current year, `'2024-08-23\0 10:30'` at
   midnight. Such a text throws. NUL characters at the end are skipped, now in every spelling (`'10:30\0'`).
 - **Two digits behind a time are no year**: `'5 January 09:05 07'` was in 2007.
+- **A number in front of a date is no day with a time**: `'Version 5.2: 23 August 2024'` was 5 August, 02:23, `'1.2: 23 August 2024'` 1 August,
+  02:23, `'Section 3/4: 12 May 2024'` 3 May, 04:12, `'12 10:30: 5 January 2024'` 12 January, 10:30:05, and `'10:30: 23 Aug 24'` 24 August of this
+  year. A time is in front of a date, behind it or in front of its year (`'Aug 23 10:30 2024'`), but not between the day and the month.
 - **Three numbers need the signs of a date between them**: `'10,20,30'`, `'12*25*24'` and `'1 1 20%'` were dates, and so were `'1 3/16'`, `'8-16.00'`
   (opening hours) and `'10.10.10.10:53'` (an address with its port), which have two different ones. With a year of four digits behind them,
   dots, dashes, slashes and spaces can still be mixed (`'23.8 2024'`).
@@ -52,24 +58,32 @@ text, check this list.**
   when there is another word: `'Version 2, June 1991'` was 2 June.
 - **`'20 m2'` is an area**: it was 20 February, because that is `M2` in Rombo.
 - **Numbers in signs that are no digits are not skipped**: `'㉓ August 2024'`, `'½ August 2024'` and `'August ②, 2024'` were 1 August.
-- **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign, no space: `'Tarih: 04.01.2024'` is read,
-  `'Version 1.2.10'` (was 1 February 2010), `'Ubuntu 10.04 2024'` (was 10 April), `'Due May 5'` and `'Since May 2024'` throw.
-- **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` was 10 August of this
-  year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` and `'23.08.2024 2:30 (ÖS)'` in the morning. The same in the digits
-  and words of other languages: `'2:30 (오후)'`.
+- **Other words can only be in front of a complete date**, with a year of four digits and twice the same sign, no space: `'Tarih: 04.01.2024'` is
+  read, `'Version 1.2.10'` (was 1 February 2010), `'Ubuntu 10.04 2024'` (was 10 April), `'Due May 5'` and `'Since May 2024'` throw.
+- **What is between parentheses is not skipped when it is the missing part**: `'10 August (1955)'` and `'10 Ağustos 10:30 (1955)'` were 10 August
+  of this year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` and
+  `'23.08.2024 2:30 (ÖS)'` in the morning. The same in the digits and words of other languages: `'2:30 (오후)'`.
 - **A timezone counts also between parentheses**, when the text has a time. It was skipped, and the text read in the global timezone.
   `'23 August 2024 10:30 (UTC)'` is UTC now. With another one the text throws, unless it is read in this timezone anyway:
-  `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(hora de verano de Europa central)'`, as `Intl` writes it in Spanish and
-  similarly in eight other languages. The same for `UTC`, `GMT`, `CET` and the like and the ids of the IANA database in front of the date:
-  `'UTC 2024-08-23 10:30'`. A name that is certainly a timezone, but none `Intl` knows, always throws (`'(W. Europe Standard Time)'`).
-  Every other remark is skipped as before, also when it could be a timezone (`'(IST)'`).
+  `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(hora de verano de Europa central)'` and `'(hora de Egipto)'`, as `Intl`
+  writes it in Spanish and similarly in eight other languages. The same for `UTC`, `GMT`, `CET` and the like and the ids of the IANA database in
+  front of the date: `'UTC 2024-08-23 10:30'`. What is certainly a timezone, but none that `Intl` knows or that exists, always throws:
+  `'(W. Europe Standard Time)'`, `'(+15:00)'`, `'(GMT+15)'`. Every other remark is skipped as before, also when it could be a timezone (`'(IST)'`).
+- **A date before Christ, or of another calendar, is invalid**: `'MÖ 23.08.1200'` and `'BC 1200-08-23'` were in the year 1200 after Christ, and
+  `'Hicri 01.09.1447'`, which is in February 2026, in the year 1447. The words are those `Intl` prints in the global language and in English.
+  `'AD 23.08.2024'` is read as before, and so are `'BC 2024-08-23'`, which can be in British Columbia, and `'π.χ. 23.08.2024'` ("for example" in
+  Greek).
+- **The year behind the period of an abbreviation is no offset**: `'10:30 08-Nov.-14'` was 8 November of this year, 14 hours behind UTC.
+- **A date with slashes is invalid when the weekday in front of it only fits the other order**: `'Tuesday, 06/08/2024'` is meant to be 6 August, and
+  was 8 June.
 - **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
   rolls over, unless `strict` is on.
 - `strict` rejects an offset of more than 14 hours in every notation, like `isValid()`, and one of 60 minutes and more also in front of
   another one (`'+0060 +01:00'`).
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.
-- **`"Aug '24"` is August 2024** (was 24 August of this year), and `"Eki '24"` October 2024 in Turkish (was invalid). `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it
-  in Vietnamese, is 5 January (was 1 May).
+- **`"Aug '24"` is August 2024** (was 24 August of this year), also between quotation marks (`"'Aug '24'"`), and `"Eki '24"` October 2024 in Turkish
+  (was invalid). With quotation marks only around the number, `"Aug '24'"` throws. `'Tháng 1 5 2024'`, as `format('MMMM D YYYY')` prints it in
+  Vietnamese, is 5 January (was 1 May), and `'Tháng 10-07-1945'` is 7 October (was 10 July).
 
 ### Changed: options that were silently ignored
 
@@ -100,13 +114,15 @@ text, check this list.**
 
 ### Changed: names
 
-- **`dd` tells the days apart in every language.** It was always the first two letters of the short name. In Turkish,
-  Monday was `Pz` and is `Pt` (`Pz` is Sunday in moment), Saturday was `Cm` and is `Ct`; in Arabic all days were `ال`;
-  in Vietnamese six were `Th` (now `T2` to `T7`). In some languages it is longer than two letters now (`seg.` in Portuguese). Where the two letters are not enough `dd` is the shortest name of CLDR
-  now. It changes in more than half of the languages, not in English, German, French, Spanish, Italian or Russian.
+- **`dd` tells the days apart in every language.** It was always the first two letters of the short name. In Turkish, Monday was `Pz` and is `Pt`
+  (`Pz` is Sunday in moment), Saturday was `Cm` and is `Ct`; in Arabic all days were `ال`; in Vietnamese six were `Th` (now `T2` to `T7`). In some
+  languages it is longer than two letters now (`seg.` in Portuguese). Where the two letters are not enough `dd` is the shortest name of CLDR now. It
+  changes in more than half of the languages, not in English, German, French, Spanish, Italian or Russian.
 - **`MMMM` in Greek is the name as it stands alone**: `format('MMMM YYYY')` is `Ιανουάριος 2024` (was
   `Ιανουαρίου 2024`), behind a day it stays `15 Ιανουαρίου 2024`. A month in front of a day has the form of a date in
   the languages that write it that way, such as Lithuanian and Mongolian.
+- **`dddd` next to other tokens has small letters in Latvian, Mongolian, Ossetian and Turkmen**, as `Intl` writes it in a date:
+  `pirmdiena, 1. janvāris` (was `Pirmdiena, 1. janvāris`). Alone it is still `Pirmdiena`, and both are read.
 - **`MMM` in Bulgarian and Lithuanian is a name**: `15 авг 2024` (was `15 08 2024`).
 - **A language the engine does not have no longer prints in the language of the system.** With
   `config({ locale: 'jp' })` (Japanese is `'ja'`), names depended on the machine. An instance uses the global language
@@ -133,6 +149,13 @@ text, check this list.**
   days since 1970 (Moscow in the winter of 2011, Indiana in 2006, Costa Rica in 1991). Before 1900 there is none (Broken Hill had one in 1895).
   Only in Morocco it is a matter of definition: the hour less in Ramadan is no daylight saving time, nor is the rest of the year.
 
+### Changed: negative numbers of ten digits
+
+- **A minus is no digit**: `-1262304000`, which `format('X')` returns for 1 January 1930, is this day again. It was 17 December 1969: the rule "up
+  to ten digits are seconds" counted the minus as well, so that the seconds of all days before 24 April 1938 were taken for milliseconds. The
+  numbers from -9999999999 to -1000000000 are seconds now, like the positive ones. **If you store milliseconds as numbers**, this concerns those
+  from 7 September to 20 December 1969; positive ones up to 26 April 1970 have always been seconds. `new kk_date(new Date(ms))` is right for all.
+
 ### Added
 
 - **A time alone is read in every spelling it has behind a date**: `'9:30'`, `'2:30 pm'`, `'2:30PM'`, `'2:30 p.m.'`,
@@ -148,8 +171,8 @@ text, check this list.**
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
   (`'20240823103000Z'`), DICOM and HL7 (`'20240823103000.123456'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
 - **The datetime of SAS**: `'10NOV05:03:49:19'` was 10 November of the current year at 05:03:49, and is 03:49:19 in 2005.
-- The signatures of Wikipedia (`'10:30, 23 August 2024 (UTC)'`), and dates in quotation marks or brackets (`'"2024-08-23 10:30:15"'`) or with a comma behind them
-  (`'ven. 23 août 2024,'`).
+- The signatures of Wikipedia (`'10:30, 23 August 2024 (UTC)'`), and dates in quotation marks or brackets (`'"2024-08-23 10:30:15"'`) or with a
+  comma behind them (`'ven. 23 août 2024,'`).
 - **What Go, Rust and `strftime` print**: `'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there), also with
   the `m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; and the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`.
 - **Dates in the order and with the words of their language**: what `Intl` prints with the name of a month is read back, with and
@@ -160,17 +183,50 @@ text, check this list.**
   the engine, and every one in the text has to belong to the date: `'Calle 2 de Mayo'` is a street, and throws.
 - **The month in front of the day in every language**: `'Ağustos 23, 2024'`, `'mardi, mai 14, 2024'`. Also
   `'23 Ağustos, 2024'` and `'23-août-2024'`.
-- **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays behind a date and with the format `dddd` as well (they were in front of a date), and a short weekday
-  behind a date does not need the period `Intl` writes (`'17 août 2023 jeu'`).
+- **The weekday behind a date in numbers**, or behind its time, in the global language or in English: `'23.08.2024 Cuma'`, `'2024-08-23 Fri'`,
+  `'2024-08-23 Fri 10:30'`, `'23.08.2024 10:30 Cuma'`. The same behind the time of a date with a name: `'23 August 2024 10:30 Friday'`. `strict`
+  compares it with the date.
+- **More of what is read with the English name of a month is read with all others**: hyphens, slashes or nothing around it (`'2024-Ağu-23'`,
+  `'23Ağu2024'`, and in German `'17-Dez-26'`), a remark behind a date without a time (`'23 Ağustos 2024 (Cuma)'`, `'23 de agosto de 2024 (viernes)'`),
+  and the order of `ctime()` (in Turkish `'Cum Ağu 23 10:30:00 2024'`). It depended on the month: `'Januar-2026'` was a date, because it starts like
+  the English name, and `'März-2026'` was none. Without a year, the day has to be in front (`'24-août'`): `'août-24'`, which Excel writes for
+  August 2024, stays invalid.
+- **The time in front of the date** also with a comma behind it, with a weekday and in every language: `'14:30, 23 Ağustos 2024'`,
+  `'10:30 1er août 2024'`, `'10:30, 2024-08-23'`, `'10:30 Friday, 23 August 2024'`.
+- **`Tues`, `Weds`, `Thur` and `Thurs`** are weekdays behind a date and with the format `dddd` as well (they were in front of a date), and a short
+  weekday behind a date does not need the period `Intl` writes (`'17 août 2023 jeu'`).
 - The word for "at" in front of a time in the languages of Europe and some others, and the one for the hour behind it: `'23.08.2024 um 10:30 Uhr'`,
   `'8/23/2024 at 10:30'`.
-- **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.
+- **Ordinals**: `'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`. In capitals (`'23RD AUGUST 2024'`) also with a format and
+  in `isValid()`, for `Do` and the six other tokens of ordinals.
+- **An abbreviation is read with and without its period**, whichever `Intl` prints, also with a format and in `isValid()`: `'15 janv 2024'` like
+  `'15 janv. 2024'` in French. It depended on whether another language has the name that way: `sept`, `oct` and `nov` were read without it, `janv`,
+  `févr`, `avr`, `juil` and `déc` were not, and 17 of the common languages had such months. One of up to three letters from A to Z needs the
+  global language or a format (`'16 out 2024'`, October in Portuguese), and so do nine longer ones that are everyday words elsewhere: `'5 лист
+  2024'` is November in Ukrainian and five sheets in Russian.
+- **A year of two digits next to names with combining marks, on all days**: `'23 नवंबर 27'` in Hindi was invalid, and `'3 नवंबर 27'` was read. The
+  same in Bengali, Thai, Tamil and others.
+- **Names typed with the character another keyboard has for a letter**: `п'ятниця` and `п’ятниця` in Ukrainian, `marţi` with a cedilla in
+  Romanian, `اغسطس` without the hamza in Arabic, `يكشنبه` with the Arabic yeh and `سه شنبه` in two words in Persian, `אוג'` in Hebrew, and names
+  without U+200C (all weekdays in Malayalam). Strict `isValid()` and a format refused them, and most were not read at all.
+- **The names of a language in its other regions, when it is the global one**: `'15. Jänner 2024'` in German (Austria), `'15 كانون الثاني 2024'` and
+  `'15 غشت 2024'` in Arabic (Lebanon, Morocco), `'15 juill. 2024'` in French (Canada). Not those of three letters from A to Z: `'5 jui 2024'` is June in Morocco, and July
+  when MySQL prints it in French.
+- **Names that Moment.js and Day.js write and `Intl` does not**, in the global language: `'Cts 17 Ağu 2024'` in Turkish, the months of the Gregorian
+  calendar in Sinhala. Also `'17. Mrz 2026'`, as Windows and Excel write it in German, and for `dddd` the weekday as in a date, where it has another
+  form there (`sunnuntaina` in Finnish).
 - **A date without a year in every month**: `'1. Januar'` was read, `'1. März'` was not.
-- **Digits of another script next to an English month**: `'٢٣ August 2024'` was 1 August, and `'٢٠٢٤ August 23'` in the current year. And the part of the
-  day in front of the time: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30. (With an hour of 24, it has to be the
-  right one: `'AM 14:30 2024-08-23'` is invalid.)
-- What `toLocaleString()` prints in Korean and in Chinese of Taiwan and Hong Kong, `'2024. 8. 23. 오후 2:30:05'` and `'2024/8/23 下午2:30:05'`, and such a time
-  alone, `'오후 2:30'`.
+- **Every weekday in front of a date in numbers**: `'mar. 2024-08-20'` (Tuesday in French, Spanish, Italian and Romanian) was invalid, unlike the
+  six other days, because `mar` is March as well. The same for the days Vietnamese and some others write with a number: `'Thứ 2, 19.08.2024'`.
+- **Digits of another script next to an English month**: `'٢٣ August 2024'` was 1 August, and `'٢٠٢٤ August 23'` in the current year.
+- **The part of the day in front of the time**: `'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30. With an hour of
+  24, it has to be the right one: `'AM 14:30 2024-08-23'` is invalid. The words of the global language count in every spelling:
+  `'SA 12:30 23.08.2024'` was half past twelve in Vietnamese, and is half past midnight.
+- What `toLocaleString()` prints in Korean and in Chinese of Taiwan and Hong Kong, `'2024. 8. 23. 오후 2:30:05'` and `'2024/8/23 下午2:30:05'`, and
+  such a time alone, `'오후 2:30'`. In Taiwan also with the names of `{ timeStyle: 'short' }`: `'凌晨1:30'`, `'晚上7:30'`.
+- More than the time behind eight digits (`'20240823 10:30 UTC'`, `'20240823 2:30 PM'`), a tab or two spaces in front of the timezone of ISO 8601
+  (`'2024-08-23T10:30:00  UTC'`), a period behind the minutes (`'23.08.2024 10:30.'`), `'5 Octo 2024'` like `'Octo 5, 2024'`, and
+  `'0001-01-01 00:00:00'`, the time of Go, .NET and SQL Server that was never set.
 - What Chinese and Japanese keyboards, word processors and Windows make of a date: `'２０２４/０８/２３'`, `'2024年8月23日（金）'`,
   `'2024 年 8 月 23 日'`, `'“2024-08-23”'`, and invisible marks of direction.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.`
@@ -193,29 +249,53 @@ text, check this list.**
 - **A strict parse takes no label for a weekday**: `'Son tarih: 2024-01-05'` ("deadline" in Turkish), `'Due to 2024-01-05'`, `'La Paz: …'` and
   `'America/St_Johns 2024-01-05 09:05'` were invalid on most days, because `Son`, `to`, `Paz` and `St` are the abbreviation of a weekday in
   some language. The name of a wrong weekday still is (`'Meeting Mon 5 January 2024'`).
+- **A month that is another one in a second language is read to fit the weekday next to it**: `'ponedjeljak, 21 listopada 2024'` (Croatian, Monday,
+  21 October) was 21 November, as in Polish, and `'sub, 01 lip 2024'` 1 July instead of 1 June. The month is that of the language of the weekday; if
+  both have this weekday or neither, it is the one in which the date is on this day, and if there is none, the text throws. `'31 listopada 2024'`
+  was 1 December, and is 31 October.
+- **A weekday is no timezone in its own language**: `'20.08.2024 10:30 ut'` in Slovak, Croatian, Bosnian or Serbian (`ut` is Tuesday) was 10:30 in
+  Universal Time, and `'20. augusta 2024 ut'` in New York the day before. The same for `Est` in Gusii and `mst` in Lingala. In other languages,
+  and in capitals behind a time (`'2024-08-20 10:30 UT'`), it still is Universal Time.
+- **A strict parse compares a weekday between parentheses, too**: `'2024-08-23 (Monday)'` was valid for a Friday, and `'2024. 1. 2. (수)'`, as `Intl`
+  writes a Wednesday in Korean, for a Tuesday. Everything else there is still a remark (`'(week 32)'`, `'(min)'`).
+- **A strict parse knows the short names of the global language and of that of the month**: `'to 13 avg. 2024'` (Tuesday in Slovenian) and
+  `'su, 14 prosinca 2024'` (Saturday in Croatian) were invalid. And `'Th, 09 Feb 2024'`, which was a Friday, was valid. (It still is with Vietnamese
+  as the global language, in which `Th` was six days for `dd` in 5.2.0.)
 - **A strict parse compares a weekday that is a month as well**, when it is not the month of the date: `'mar, 3 jul 2024'` was valid, though this was
   no Tuesday.
 - **Durations can be compared**: `a > b` was `false` for any two of them and `a <= b` `true`, so that `if (elapsed <= limit)` was always taken.
-- With `strict`, the formats `Do MMMM YYYY` and `Do MMM YYYY` want one space between the parts, like all others and like moment (`'1st  August 2025'` was
-  valid).
+- With `strict`, the formats `Do MMMM YYYY` and `Do MMM YYYY` want one space between the parts, like all others and like moment
+  (`'1st  August 2025'` was valid).
 - **kk-date can be loaded in Cloudflare Workers again.** 5.2.0 started a timer while it was loaded, which is not allowed
   there. `caching()` works there now, too.
 - It can also be loaded in a `Compartment` of SES (LavaMoat), which has no `Float64Array`.
 - **The timezone of the system may change while the program runs**: `process.env.TZ` assigned after kk-date was loaded
   (by `dotenv`, in a test), or a laptop in another country. `Date` followed, kk-date kept the first one and mixed the
   two: started in UTC, then with Istanbul as `TZ`, `new kk_date('2026-07-01 12:00').format('HH:mm')` was `'09:00'`.
-- **In Firefox and in Safari 14 and 15, dates in periods of less than 30 days between two clock changes** were an hour off in the timezone of the system
-  (Fiji from 20 December 2020 to 17 January 2021), because its `Date` is.
+  With `caching()`, a text that was read in between stayed wrong after the first timezone had come back (from Santiago to Beirut and back, by
+  seven hours).
+- **In Firefox and in Safari 14 and 15, dates in periods of less than 30 days between two clock changes** were an hour off in the timezone of the
+  system (Fiji from 20 December 2020 to 17 January 2021), because its `Date` is.
 - **`TZ` values without a name in the engine** (`''`, `'UTC-3'`): `getTimezone()` was `'Etc/Unknown'` or `undefined`, and
   `getTimezoneInfo()` failed.
 - **`convertToTimezone()` was wrong for some hours around a clock change**: 04:00 in New York on 10 March 2024 was 09:00
   UTC, and is 08:00.
-- **One failing answer of `Intl` no longer breaks the names of months until the process ends.**
-- **`endOf('days')` could lie before the date itself** where the clocks go back across midnight (since 1900: St. John's and Goose Bay until 2010, Moncton
-  until 2006, Casey in 2010, Guam and Saipan in 1969, Phoenix and Creston in 1944). The day that begins there, and a week, month or year that begins
-  with it, starts at its second midnight now, as in moment and Luxon (it was the first one). A text without a time is still the first one, which is a
-  part of the day before now: in St. John's, `startOf('days')` of `'2010-11-07'` is 6 November, and was the 7th. And `startOf('days')` was not the
-  first moment of the day where they skipped it (Toronto in 1919).
+- **One failing answer of `Intl` no longer breaks the names of months until the process ends.** Nor is a failure an answer any more: without memory
+  or with a full stack, `isDST()` was `false`, `getTimezoneAbbreviation()` the name of the timezone, and `format('zzz')` the short name, which was
+  also kept.
+- **Mocks that a test puts back leave nothing behind.** After `jest.spyOn(Date, 'now').mockImplementation()`, `new kk_date('14:30')` threw until the
+  process ended. So did `tz('Asia/Tokyo')` after a mock of `Intl.DateTimeFormat` whose methods return nothing, as automocks do. After a mock of the
+  class `Date`, the winter in New York was an hour off, and after one of `getTimezoneOffset()`, the texts of `format()` were those of the mock.
+- **A language that a polyfill of `Intl` loads later is used**, also for an instance (`config({ locale })`) and to read a text. An instance stayed
+  with the names of the global language, and only a new global `config({ locale })` helped.
+- **`toLocaleString()` and `format('zzz')` in many timezones and languages do not fill the memory any more.** A table with more than 500
+  combinations (all timezones in two languages) made a new formatter for every text, and V8 does not see how large these are: after 100,000
+  texts, the process had more than 2 GB. It stays below 300 MB now.
+- **`endOf('days')` could lie before the date itself** where the clocks go back across midnight (since 1900: St. John's and Goose Bay until 2010,
+  Moncton until 2006, Casey in 2010, Guam and Saipan in 1969, Phoenix and Creston in 1944). The day that begins there, and a week, month or year
+  that begins with it, starts at its second midnight now, as in moment and Luxon (it was the first one). A text without a time is still the first
+  one, which is a part of the day before now: in St. John's, `startOf('days')` of `'2010-11-07'` is 6 November, and was the 7th. And
+  `startOf('days')` was not the first moment of the day where they skipped it (Toronto in 1919).
 - **A date without a time is the first moment of its day** also where the clocks skipped midnight together with a time before it. That happened once:
   `'1919-03-31'` in Toronto and Nassau is 00:30, and was 01:00, like `'1919-03-31 00:00'` still is.
 - **Reading a date no longer changes the instance.** After `format()`, two equal dates were unequal for
@@ -248,9 +328,9 @@ text, check this list.**
   calls.
 - `15 January GMT` is an instant; the timezone was ignored.
 - The century of a year with two digits depended on the spelling of the month: `'15 mars 60'` was 1960, `'15 févr. 60'` 2060.
-- **Seconds with more digits than milliseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or PostgreSQL, was
-  the next day, and next to a clock change it had the offset of the hour behind it. What is behind the milliseconds is cut off now, however many
-  digits there are (`1724457599.9999995`): a number is the same instant as a text with the same digits.
+- **Seconds with more digits than milliseconds were rounded up**: `new kk_date(1724457599.999999)`, the last moment of a day in Python or
+  PostgreSQL, was the next day, and next to a clock change it had the offset of the hour behind it. What is behind the milliseconds is cut off now,
+  however many digits there are (`1724457599.9999995`): a number is the same instant as a text with the same digits.
 - A text with more than nine digits of a second that start with zeros was up to a second off (`'2024-08-23 10:30:15.012345678901 UTC'`).
 - `diff()` in months, quarters and years was one short when the later date was a day with two midnights (the Azores, Cuba) or in the hour that
   occurs twice: from 25 January to 25 October 2026 it is 9 months.
@@ -258,13 +338,13 @@ text, check this list.**
   0.049999999999999996.
 - With `caching()`, a strict parse was reused although its weekday name had been checked in another language.
 - The parts of a `duration()` of more than 285,000 years add up.
-- **Servers whose timezone Node.js calls by a wrong name**: with `TZ=JST`, `PST`, `CST` and the like, `Date` is in UTC, but `Intl` says `Asia/Tokyo`, and
-  kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine hours off).
-  In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
+- **Servers whose timezone Node.js calls by a wrong name**: with `TZ=JST`, `PST`, `CST` and the like, `Date` is in UTC, but `Intl` says
+  `Asia/Tokyo`, and kk-date took the local time of `Date` for that of Tokyo, also where Tokyo was asked for by its name (`tz('Asia/Tokyo')` was nine
+  hours off). In a container without `tzdata` that has a copy of `Europe/Istanbul` as `/etc/localtime`, it says `Europe/Athens`: `toLocaleString()`,
   `getTimezoneInfo()` and `convertToTimezone()` were an hour off in winter.
 - **On pages with prototype.js or MooTools**, `format('DD.MM.YYYY')` printed `'undefined.undefined.2024'`: these libraries replace `Array.from()`.
-- **`clone()` of a subclass with a constructor of its own** has the date of the original, and so have the methods of a subclass of `kk_date.immutable`:
-  the constructor of the subclass decided about it.
+- **`clone()` of a subclass with a constructor of its own** has the date of the original, and so have the methods of a subclass of
+  `kk_date.immutable`: the constructor of the subclass decided about it.
 - A month in front of a day has the form of a date in Lithuanian, Greek and Mongolian, also when the template has a second date in numbers.
 - `toLocaleString()` takes an `Intl.Locale` of another window or `vm` context as its only argument.
 - `isValid(text, '… zzz')` takes every name of a timezone `format()` prints: those with an apostrophe, a dash, a comma or digits were refused
@@ -284,23 +364,25 @@ text, check this list.**
 - **Strict `isValid()` takes numbers without separators when one of all ways to divide them is a date that exists**: `'20240112401'` for
   `YYYYMMDHmm` is 12 January, 4:01, as there is no 24:01 on the 1st. What `format('YYYYMMDHmm')` prints was refused for a quarter of all minutes of
   a year. The name of a month or a weekday may have a text of the template directly next to it, also a letter: `'2024111 Cumadır'` for
-  `YYYYMD dddd[dır]`, `'2024年111日金曜日'` for `YYYY年MD日dddd`.
+  `YYYYMD dddd[dır]`, `'2024年111日金曜日'` for `YYYY年MD日dddd`. It may also begin directly behind an ordinal, whichever of the seven it is:
+  `'2024111 44thCuma'` for `YYYYMD Wodddd`.
 - Strict `isValid()` takes the name of a timezone next to that of a month or a weekday in every language: what `format('dddd zzz')` prints was
   refused in 140 languages, `h:mm zzz dddd` also in English. And `zzz` takes no part of the other name: `'bazar ertəsi Türkiya standart vaxtı'` was a
   Sunday (`bazar`), but this is Monday in Azeri. Some rare languages have such names, too.
-- **In strict `isValid()`, the text of `z`, `zz` and `zzz` does not begin with a digit**: `'2024-2-30UTC'` was valid for `YYYY-M-Dz`, as the 3rd in the
-  timezone `0UTC`, and `'10:305UTC'` for `HH:mmz`.
+- **In strict `isValid()`, the text of `z`, `zz` and `zzz` does not begin with a digit**: `'2024-2-30UTC'` was valid for `YYYY-M-Dz`, as the 3rd in
+  the timezone `0UTC`, and `'10:305UTC'` for `HH:mmz`.
 - `new kk_date('ut', 'ddd')` is Tuesday, the Slovak name, as `isValid()` says. It threw, because `UT` is a word of a time.
-- **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers list languages
-  whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
+- **Strict validation in Chrome, Safari, Deno and Bun**: `isValid('Fri', 'dddd', true)` was `true` there, and `false` in Node.js. These browsers
+  list languages whose names they do not have (`az`, `uz`), and print `Thu` and `M01` for them.
 - An application started from a **startup snapshot** of Node.js lost its timers, because it kept one of kk-date.
-- In a bundle made by Rollup or Vite (up to 7), `config({ locale })` did not reject what is no language; in one of uglify-js, the dates of Luxon were invalid.
+- In a bundle made by Rollup or Vite (up to 7), `config({ locale })` did not reject what is no language; in one of uglify-js, the dates of Luxon
+  were invalid.
 - `add()` with a fraction of an hour, a minute or a second lost a millisecond next to 1 January 1970, and so `format('HH:mm')` a minute:
   `new kk_date(0).add(1.15, 'hours')` is 01:09. The same for sums of such fractions.
-- The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Bahía de Banderas in 2010 it is -6 and
-  was -7, in Buenos Aires from October 1999 to March 2000 -4 and was -3. It is that of the IANA database in every summer since 1900. The
-  `daylightOffset` belongs to this standard time (San Luis in February 2008: -3 and was -2), and is also there for a year whose only
-  daylight saving time was inside a month (Vienna in 1945).
+- The `standardOffset` of `getTimezoneInfo()` in a summer before or after which the standard time has changed: in Bahía de Banderas in 2010 it is -6
+  and was -7, in Buenos Aires from October 1999 to March 2000 -4 and was -3. It is that of the IANA database in every summer since 1900. The
+  `daylightOffset` belongs to this standard time (San Luis in February 2008: -3 and was -2), and is also there for a year whose only daylight saving
+  time was inside a month (Vienna in 1945).
 - `new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`: a test that has replaced only this function had two present times.
 - A `Duration` of Protocol Buffers with 1,000 to 9,999 seconds was a year; it throws, like every list.
 - With the global language Sesotho, Teso, Basaa or Duala, a short month that is another one in English was read as that in some spellings:
@@ -321,18 +403,21 @@ text, check this list.**
 - ISO 8601 with an offset is read nearly twice as fast. `fromNow()` keeps its texts, `isDST()` takes half the time
   or less, also for several timezones in turn.
 - A list of the time in all 600 names of timezones takes 1 ms instead of 100 from the second time on: more was forgotten than kept.
+- `toLocaleString()` in all timezones and two languages is about 15 times as fast: one formatter prints the clocks of all timezones, unless the
+  text names them.
 - **Other spellings of a timezone need no memory of their own** (`'europe/BERLIN'`). A server that took the timezone of its visitors as it was
   given grew by 30 KB for each new spelling, and was ended when its memory was used up.
 - `duration()`, a time alone and, in Node.js 26, `toLocaleDateString()` with options take about a tenth longer (10 to 100 ns).
-- **Numeric dates with slashes or with parts of one digit take 0.1 to 0.3 µs longer to read** without a format (`'8/23/2024'`, `'2024/08/23'`, `'5.1.2024'`,
-  `'2024-1-5 9:30'`). For `'08/23/2024'` with the format `'MM/DD/YYYY'`, `'2024-08-23'` and `'23.08.2024'`, the difference is at most 0.03 µs.
-- **Texts in other notations than the formats of kk-date take longer to read**, as more is checked: 5 to 15 % for `'Aug 23, 2024 2:30 PM'` and RFC 2822, a
-  third for the name of a month with a 24-hour time (`'5 January 2024 10:30'`, 1.7 µs instead of 1.2) and for `String(date)`. A remark between
-  parentheses behind a time, which was skipped unread, takes 4 µs, and 17 when it is the name of a timezone. To refuse a text with the name of a
-  month takes 20 to 200 µs instead of 4 to 17.
-- Loading kk-date takes 14 ms longer than before (45 ms instead of 31 on the same computer), as there is more to load: the
-  package has 205 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` is the license of the weekday names from Unicode CLDR;
-  that of kk-date is still MIT.
+- **Numeric dates with slashes or with parts of one digit take 0.1 to 0.3 µs longer to read** without a format (`'8/23/2024'`, `'2024/08/23'`,
+  `'5.1.2024'`, `'2024-1-5 9:30'`). For `'08/23/2024'` with the format `'MM/DD/YYYY'`, `'2024-08-23'` and `'23.08.2024'`, the difference is at most
+  0.03 µs.
+- **Texts in other notations than the formats of kk-date take longer to read**, as more is checked: a third for `'Aug 23, 2024 2:30 PM'`, RFC 2822
+  and a date in numbers behind a weekday, half for the name of a month with a 24-hour time (`'5 January 2024 10:30'`, 1.8 µs instead of 1.2) and for
+  `String(date)`. A remark between parentheses behind a time, which was skipped unread, takes 5 µs, and 18 when it is the name of a timezone. To
+  refuse a text with the name of a month takes 20 to 250 µs instead of 4 to 17.
+- Loading kk-date takes about 20 ms longer than before (50 ms instead of 30 on the same computer), as there is more to load: the
+  package has 230 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` has the licenses of the names that come from Unicode CLDR,
+  Moment.js and Day.js; that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
 
@@ -349,6 +434,12 @@ text, check this list.**
   `exactOptionalPropertyTypes`, `prepare()` takes `readonly` lists, and `toLocaleString()` takes `Intl.Locale`.
   `kk_date.immutable` can be used as a type.
 
+### Documentation
+
+- [Advanced Usage](docs/ADVANCED-USAGE.md) describes what is easily used wrongly without an error: leaving out a format the constructor does not
+  take, the hours between two times without a date, steps of a month from the last date instead of the first one, `diff_range()` for a report,
+  and a text as the argument of a date in another timezone.
+
 ### Package
 
 - **Removed helpers that nothing in kk-date uses**, never documented: `padZero`, `isValidMonth`, `converter` and `dateTimeFormat`
@@ -356,6 +447,8 @@ text, check this list.**
   (`SERVICE_KILL_SYNC` stays).
 - Prereleases are published with the npm tag `next`, never with `latest`.
 - The tests also run on Node.js 22.0.0, the oldest supported version.
+- Calculations and `format()` are tested against a second implementation as well: every method with every unit next to the changes of the clocks,
+  on every way to a timezone, in all the years a `Date` can hold, and whole calculations such as pay, passes, reports and journeys.
 
 ## v5.2.0
 

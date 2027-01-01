@@ -8,7 +8,7 @@
 const { presentMs } = require('../core/now');
 const { DAY_MS, MINUTE_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
-const { isValidDayName } = require('../locale/names');
+const { isOwnMinWeekday, isOwnWeekday, isValidDayName, languageOfParse } = require('../locale/names');
 const { timezoneName } = require('../timezone/info');
 const { plainName, timezoneOfId, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName } = require('../timezone/names');
 const { resolveWallClock, wallClockToInstant } = require('../timezone/wall-clock');
@@ -173,12 +173,16 @@ const areSame = (ids, here, instant) => ids.every((id) => offsetAt(id, instant) 
 // Whether a timezone has the same time as today. (Santarém has had that of Brasilia since 2008)
 const isAsToday = (here, instant) => offsetAt(here, instant) === offsetAt(here, presentMs());
 
-// The offset of "UTC+3", in minutes. NaN when there is no such time, "+00:60": that is no timezone of any place
+// The offset of "UTC+3", in minutes. NaN when there is no such time, "+00:60" and "+15:00": that is no timezone of any place. ("+30" and "+1500" can
+// be anything)
 function offsetOf(text) {
 	const [match, zone, sign, hours = 0, minutes = 0] = OFFSET_REGEX.exec(text) ?? [];
-	const value = +hours * 60 + +minutes;
-	if (match === undefined || (zone ?? sign) === undefined || value > MAX_OFFSET_MINUTES) {
+	if (match === undefined || (zone ?? sign) === undefined) {
 		return undefined;
+	}
+	const value = +hours * 60 + +minutes;
+	if (value > MAX_OFFSET_MINUTES) {
+		return text.includes(':') ? Number.NaN : undefined;
 	}
 	return minutes > 59 ? Number.NaN : sign === '-' ? -value : value;
 }
@@ -316,12 +320,16 @@ function isCommentHere(comment, here, instant) {
 }
 
 // Chuvash is the only language in which Intl writes abbreviations between parentheses, "17:15:16 (IST Indian)". Many of them are words in
-// others, "(ART)", "(PET)", and only count in its dates: those with a letter of its own, and March, April, October and December
-const CHUVASH_REGEX = /[ӑӗҫӳ]|(?:^|[^\p{L}])(?:пуш|ака|юпа|раштав)(?!\p{L})/iu;
-const CHUVASH_NAME_REGEX = /^(?:[A-Z]{3,6}|VnzlT)(?: [A-Z][A-Za-z]+)*$| (?:вхч|ВХЧ)$/;
+// others, "(ART)", "(PET)", and only count when it is the global language and in its dates: those with a letter of its own, and the months without
+// one, which are "нар." (February), March, April, October and December
+const CHUVASH_REGEX = /[ӑӗҫӳ]|(?:^|[^\p{L}])(?:нар|пуш|ака|юпа|раш(?:тав)?)(?!\p{L})/iu;
+const CHUVASH_NAME_REGEX = /^(?:[A-Z]{2,6}|VnzlT)(?: [A-Z][A-Za-z]+)*$| (?:вхч|ВХЧ)$/;
 
 function isChuvashNameHere(comment, here, instant) {
 	const name = plainName(comment);
+	if (isOwnWeekday(name) || isOwnMinWeekday(name)) {
+		return null; // "(FRI)", "(FR)"
+	}
 	const own = plainName(timezoneName('cv', here, 'short', instant) ?? '');
 	return own.toLowerCase() === name.toLowerCase() ? true : CHUVASH_NAME_REGEX.test(name) ? false : null;
 }
@@ -356,7 +364,7 @@ function namesOtherTimezone(comments, front, wall, plain) {
 			return true;
 		}
 	}
-	const isChuvash = remarks.size > 0 && CHUVASH_REGEX.test(plain);
+	const isChuvash = remarks.size > 0 && (languageOfParse() === 'cv' || CHUVASH_REGEX.test(plain));
 	const isRemarkHere = (...remark) => isCommentHere(...remark) ?? (isChuvash ? isChuvashNameHere(...remark) : null);
 	return isOther(front, isFrontHere) || [...remarks].some((comment) => isOther(comment, isRemarkHere));
 }

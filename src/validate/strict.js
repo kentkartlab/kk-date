@@ -2,7 +2,7 @@
 
 const { ZERO } = require('../core/characters');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
-const { isNameOfForm, getMonthNumber } = require('../locale/names');
+const { isNameOfForm, getMonthNumber, monthOfDate } = require('../locale/names');
 const { checkHour } = require('./numeric');
 const { isNameOfWeekday } = require('./dynamic');
 const { parseTemplateFields } = require('./template-fields');
@@ -30,7 +30,7 @@ function strictTemplateCheck(template, input) {
 		if (!isNameOfForm(f.monthName, f.monthToken)) {
 			return false;
 		}
-		month = getMonthNumber(f.monthName);
+		month = monthOfDate(getMonthNumber(f.monthName, true), f.monthName, f.weekday, f.year, f.day);
 		if (month === 0) {
 			return false; // ("Nyakanga" is July in Kinyarwanda and September in Rundi)
 		}

@@ -2,7 +2,7 @@
 
 const { DAY_MS, MAX_DATE_MS } = require('../core/numbers');
 const { isValid } = require('../validate');
-const { captureWallForParse, takeParsedWall, setNoTime, isStrictParse, hasMismatch } = require('./capture');
+const { captureWallForParse, takeParsedWall, isDateOfParsedWall, setNoTime, isStrictParse, hasMismatch } = require('./capture');
 const { cacheKeyOf, cachedParse, keepParse } = require('./cache');
 const { parseTimestampNumber } = require('./numeric');
 const { parseStringInput } = require('./detect');
@@ -62,7 +62,7 @@ function parseInput(kk, input, template, needsWall) {
 	const wall = takeParsedWall();
 	// (On the first and the last day of the range of Date, a wall clock that lies beyond it in the
 	// system timezone can lie in it in the one it is read in: the constructor looks again.)
-	if (!kk.date || (Number.isNaN(kk.date.getTime()) && !(Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
+	if (!kk.date || (Number.isNaN(kk.date.getTime()) && !(isDateOfParsedWall(kk.date) && Math.abs(wall) > MAX_DATE_MS - DAY_MS))) {
 		throw new Error('Invalid Date');
 	}
 	if (cacheKey !== null && isCacheable) {

@@ -1,7 +1,8 @@
 // The timezone of the system, which can change while a program runs: process.env.TZ is assigned (by dotenv, in a test), or
 // the computer is in another country and the browser or the app stayed open. Date follows at once; so does everything here.
 
-const { presentDate } = require('../core/now');
+const { intl, askIntl, dateTimeFormat, noteIntl, followIntl } = require('../core/intl');
+const { NativeDate, isOfEngine, presentDate } = require('../core/now');
 
 // The timezones whose offset has changed twice in less than 19 days: V8 (Node.js 24 and later, Chrome 136) assumes that
 // this does not happen, and its Date is wrong between two such changes.
@@ -184,13 +185,7 @@ function areFieldsKept() {
 	return first.getHours() === 12 && second.getHours() === 12 && (laterCount === 0 || areLaterFieldsKept());
 }
 
-const acceptsTimezone = (timezone) => {
-	try {
-		return new Intl.DateTimeFormat('en-US', { timeZone: timezone }) !== null;
-	} catch {
-		return false;
-	}
-};
+const acceptsTimezone = (timezone) => askIntl((timeZone) => dateTimeFormat('en-US', { timeZone }), timezone, undefined) !== null;
 
 // In Node.js 22.0, the language of the process has the clock of the computer for the name Intl gives its timezone, whatever timezone has this name (a
 // container without tzdata, see readTimezone); and in the language that is asked, Date has that of the real one from then on. So it is Esperanto.
@@ -209,9 +204,9 @@ function hasClockOfDate(timezone) {
 	if (IS_HERMES || IS_FIREFOX || IS_SAFARI) {
 		return true;
 	}
-	try {
+	const compare = () => {
 		const year = presentDate().getUTCFullYear();
-		const formatter = new Intl.DateTimeFormat(LANGUAGES_TO_ASK, {
+		const formatter = dateTimeFormat(LANGUAGES_TO_ASK, {
 			timeZone: timezone,
 			day: 'numeric',
 			hour: 'numeric',
@@ -224,8 +219,15 @@ function hasClockOfDate(timezone) {
 			const [day, hour, minute] = numbers;
 			return numbers.length !== 3 || (day === date.getDate() && hour % 24 === date.getHours() && minute === date.getMinutes());
 		});
+	};
+	try {
+		return compare();
 	} catch {
-		return true;
+		try {
+			return compare(); // (an error of Intl can have passed)
+		} catch {
+			return true;
+		}
 	}
 }
 
@@ -245,6 +247,7 @@ let intlName;
  * @returns {string|undefined} undefined: the system only is what Date says it is
  */
 function readTimezone() {
+	noteIntl();
 	intlName = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const name = typeof intlName === 'string' && (intlName === GMT_NAME || !/^[+-]/.test(intlName)) && acceptsTimezone(intlName) ? intlName : undefined;
 	if (name !== undefined && hasClockOfDate(name)) {
@@ -274,7 +277,50 @@ function fixedOffsetName() {
 	return [`${minutes < 0 ? '-' : '+'}${two(hours)}:${two(abs % 60)}`, `Etc/GMT${minutes < 0 ? '+' : '-'}${abs / 60}`].find(acceptsTimezone);
 }
 
+// What a test replaces to have another timezone or another time: the class, and the methods whose results are kept
+const { getTimezoneOffset, getTime, getFullYear, getMonth, getDate, getMinutes } = first;
+const { UTC } = Date;
+const partsOfDate = () => [
+	Date,
+	Date.UTC,
+	first.getTimezoneOffset,
+	first.getTime,
+	first.getFullYear,
+	first.getMonth,
+	first.getDate,
+	first.getMinutes,
+];
+const wasOfEngine = NativeDate !== null && partsOfDate().every(isOfEngine);
+
+// (written out, as it costs nothing so: for the engine, these are constants)
+const isDateOfEngine = () =>
+	Date === NativeDate &&
+	Date.UTC === UTC &&
+	first.getTimezoneOffset === getTimezoneOffset &&
+	first.getTime === getTime &&
+	first.getFullYear === getFullYear &&
+	first.getMonth === getMonth &&
+	first.getDate === getDate &&
+	first.getMinutes === getMinutes &&
+	wasOfEngine;
+
+// Those that were asked last, whether they are others, and whether they were when the timezone was read
+const asked = { parts: partsOfDate(), isMock: !isDateOfEngine(), wasMock: false };
+
+/**
+ * Notes which Date is asked, like noteIntl(): whoever keeps an answer calls it. Only when it was another one than that of the engine, somebody has to
+ * look whether it still is there.
+ */
+function noteDate() {
+	if (!isDateOfEngine()) {
+		asked.parts = partsOfDate();
+		asked.isMock = true;
+	}
+}
+
 function readSystemTimezone() {
+	noteDate();
+	asked.wasMock = !isDateOfEngine();
 	// (keepFields() at last, as it says that the change was seen: when Intl fails, the next call has to notice it again)
 	const timezone = readTimezone();
 	keepFields();
@@ -299,6 +345,9 @@ function onSystemTimezoneChange(listener) {
 function changeSystemTimezone() {
 	system.changes++;
 	readSystemTimezone();
+}
+
+function tellListeners() {
 	for (const listener of listeners) {
 		listener();
 	}
@@ -369,18 +418,33 @@ const isTimezoneKept =
 
 /**
  * Notices that the timezone of the system has changed. Everything that depends on it has to call this first: the public
- * functions do (see effectiveTimezone), those they use rely on it.
+ * functions do (see effectiveTimezone), those they use rely on it. Those that only depend on Intl do it when that is another one (see intl.js).
  *
  * What stays unnoticed is a change between two names of the same rules (Asia/Calcutta, Asia/Kolkata): only the name is the old one.
  *
- * @returns {boolean} whether it had changed
+ * @returns {boolean} whether it had changed, or something else that has an effect on what was calculated for it
  */
 function followSystemTimezone() {
-	if (isTimezoneKept()) {
-		return false;
+	const isKept = isTimezoneKept(); // (asked once: it can be true again for the next ten seconds)
+	return (!isKept || asked.isMock || intl.isReplaced) && followChanges(isKept);
+}
+
+function followChanges(isKept) {
+	const isIntlForgotten = followIntl();
+	const isSameDate = !asked.isMock || partsOfDate().every((part, i) => part === asked.parts[i]);
+	if (!isIntlForgotten && isKept && (isSameDate || !asked.wasMock)) {
+		if (isSameDate) {
+			return false;
+		}
+		// (its name is not asked for again: the Date of a test can have the clock of no timezone)
+		system.changes++;
+	} else {
+		changeSystemTimezone();
 	}
-	changeSystemTimezone();
+	asked.isMock = false;
+	noteDate();
+	tellListeners();
 	return true;
 }
 
-module.exports = { system, zonesWithShortPeriods, zonesWithBriefChanges, UTC_ZONE_NAMES, followSystemTimezone, onSystemTimezoneChange };
+module.exports = { system, zonesWithShortPeriods, zonesWithBriefChanges, UTC_ZONE_NAMES, noteDate, followSystemTimezone, onSystemTimezoneChange };

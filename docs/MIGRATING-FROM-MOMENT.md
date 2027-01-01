@@ -1,7 +1,7 @@
 # Migrating from Moment.js to kk-date
 
-Most calls have the same name, and `format()` takes the same tokens but for a [few](#formats-and-languages). What needs care are the calls that run in both libraries
-and give another result: they are [listed below](#same-call-other-result), and should be searched for first.
+Most calls have the same name, and `format()` takes the same tokens but for a [few](#formats-and-languages). What needs care are the calls that run
+in both libraries and give another result: they are [listed below](#same-call-other-result), and should be searched for first.
 
 - [Before You Start](#before-you-start)
 - [Same Call, Other Result](#same-call-other-result)
@@ -88,9 +88,9 @@ earlier.
 
 In words:
 
-- **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a
-  minus in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates
-  the minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
+- **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in front of it. When
+  both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
+  minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, and ignores a fourth argument.
 - **`'days'` in `get()` and `set()` is the day of the month**, not the weekday.
@@ -105,8 +105,8 @@ What an input is can differ as well. This is `moment(input)` and `new kk_date(in
 | `'4.1.2026'` | 2026-04-01 | 2026-01-04 |
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
 
-- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the
-  number can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
+- **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
+  can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
 - **A day that does not exist rolls over**, unless `strict` is on. A month above 12 is taken for the day, with `strict` as
   well.
 - **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the
@@ -142,7 +142,8 @@ These are easier, because the first run shows them.
   (`'2026-363T00:00'`).
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
+  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
+  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **Amounts that are no number**: `add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
@@ -161,7 +162,7 @@ function readDate(text) {
 	return kk_date.isValid(text, 'DD.MM.YYYY', true) ? new kk_date(text, 'DD.MM.YYYY') : null;
 }
 readDate('31.02.2026'); // null
-readDate('29.12.2026').format('YYYY-MM-DD'); // '2026-12-29'
+readDate('29.12.2026')?.format('YYYY-MM-DD'); // '2026-12-29'
 
 // was: moment('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')
 new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
@@ -254,8 +255,8 @@ update of Node.js or the browser, not with one of `moment-timezone` (see [Timezo
 | `date.utcOffset()` | `date.getTimezoneInfo().offset / 60000` |
 | `date.tz(zone).isDST()` | `date.tz(zone).isDST()` |
 
-Where many offsets are asked for, `kk_date.getTimezoneOffset(zone, date) / 60000` takes a tenth of the time: `getTimezoneInfo()` finds out the names as
-well.
+Where many offsets are asked for, `kk_date.getTimezoneOffset(zone, date) / 60000` takes a tenth of the time: `getTimezoneInfo()` finds out the names
+as well.
 
 The timezone of the user, `moment.tz.guess()`, is `kk_date.getUserTimezone()`. A text without a timezone is read in the
 global one, a text with an offset is an instant, in both. `format()` without a template is the same, but for UTC: Moment.js
@@ -295,8 +296,10 @@ moment.tz(longDay, 'America/Santiago').endOf('day').format('HH:mm:ss Z');       
 new kk_date(longDay).tz('America/Santiago').endOf('days').format('HH:mm:ss Z'); // '23:59:59 -04:00'
 ```
 
+- **`tz(zone, true)` to a time that occurs twice** in the other timezone: what replaces it takes the first one, and the second one with
+  `disambiguation: 'later'`.
 - **`isDST()` after a country has kept its summer time** (Istanbul in December 2016) is `true` until the end of the year in
-  Moment.js, and `false` in kk-date.
+  Moment.js, and `false` in kk-date. In a year that begins and goes on with summer time (New York in 1974) it is the other way round.
 
 ## Formats and Languages
 
@@ -332,12 +335,13 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
 ```
 
 - No language has to be loaded (`require('moment/locale/tr')`). Names come from the engine and can differ from the lists of
-  Moment.js, above all short ones. `date.config({ locale: 'tr' })` sets one for an instance, as `date.locale('tr')` does.
+  Moment.js, above all short ones. Texts with nearly all of its names are read when their language is the global one, in the 80 most common
+  languages (`'Cts 17 Ağu 2024'`). `date.config({ locale: 'tr' })` sets one for an instance, as `date.locale('tr')` does.
 - A language is no argument when a text is read: names are read in every language. `moment(text, format, 'tr', true)` is
   `new kk_date(text, format, { strict: true })`.
-- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Moment.js is `sr-Latn` (in Latin letters), `uz` is `uz-Cyrl`,
-  `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error. An underscore
-  (`pt_BR`) and a list of codes throw.
+- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Moment.js is `sr-Latn` (in Latin letters), `uz` is
+  `uz-Cyrl`, `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error. An
+  underscore (`pt_BR`) and a list of codes throw.
 
 ## What Has No Counterpart
 
@@ -347,8 +351,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' });                       
 - `parseZone()`: the offset of a text is used for the instant, but not kept.
 - `moment.defineLocale()`, `updateLocale()`, `relativeTimeThreshold()` and `moment.fn`.
 - `toObject()`, `toArray()`, `creationData()`, `parsingFlags()`, eras.
-- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the Monday of
-  week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
+- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the
+  Monday of week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - The dates in the JSON of old versions of ASP.NET, `/Date(1198908717056)/`: take the number out.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
 - `moment.tz.setDefault()` without an argument: a global timezone cannot be taken back. Give the option `timezone`, or set another one.

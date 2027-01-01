@@ -59,12 +59,38 @@ A test that passes whatever the code does hides errors.
 - What depends on the current date uses fake timers. That includes every time without a date (`'14:30'`) and every date
   without a year: on some days a timezone has no midnight, or an hour twice. `pinToOrdinaryDay()` (`test/helpers/ordinary-day.js`)
   takes a day on which no clock changes. Another library can depend on it as well: `dayjs.tz()` starts with the offset of
-  today, so it reads a time that occurs twice in one way in summer and in another one in winter.
+  today, so it reads a time that occurs twice in one way in summer and in another one in winter. Moment completes a text with
+  today: whether it takes week 53 without a year depends on the year in which the test runs, and day 31 on the month.
+- kk-date forgets what `Intl` has said when another one is in its place, or the one of a test is gone. A test about what is kept
+  after an error leaves the failing one there until it has asked again, and makes its functions once: with a new one for each
+  look at `supportedLocalesOf`, nothing would be kept at all, and nothing noticed.
 - The settings and caches of the library stay as the test before left them. A test that needs a library nobody has
   configured loads a copy of its own (`jest.isolateModules()`).
 - Names, offsets and the list of timezones are data of the engine and differ between versions of Node.js: ask `Intl` what to
   expect (`test/helpers/offset-in-intl.js`). moment-timezone has data of its own, which are newer than those of Node.js 22.0.
+- What an earlier call may have spoilt is asked of a copy nobody has used: `test/helpers/fresh-copies.js` loads one in a millisecond, in a process
+  of its own.
 - `test/helpers/temporal.js` has the polyfill of Temporal, and the engine's own where there is one (Node.js 26).
+
+### The same question a thousand times
+
+An error most often has relatives: another token, another month, another timezone. A test that asks for all of them needs an answer from
+elsewhere for each. Two second implementations have it, written from the definitions in this documentation. They share nothing with `src/`, and
+they are simple instead of fast:
+
+- `test/helpers/calendar-model.js`: the calculations, and the tokens that print numbers. The offsets are those of `Intl`, the calendar is that of
+  `Date.UTC()`. It says what to expect where Temporal has other rules (months counted from the later day of the month, an hour that ends at a change
+  of the clocks). `compareWithModel()` in `test/helpers/compare-with-model.js` asks both for every method and unit, `comparisons()` counts and
+  keeps the first ones that differ.
+- `test/helpers/strict-model.js`: strict `isValid()`. It divides a text among the tokens of a template in every way there is, and also writes the
+  texts. `test/helpers/token-pairs.js` puts any two tokens next to one another.
+
+For other tests of this kind:
+
+- `test/helpers/mixed-questions.js` has texts, templates and settings of all kinds, for two ways to the same answer.
+- `test/helpers/guide-tables.js` reads the tables in the guides for migrating, and `test/helpers/compare-tables.js` runs both sides of their rows for
+  hundreds of dates. (Day.js has the right times only in the timezone of the system: `runInZone()`.)
+- `test/helpers/month-in-date.js` has the names of months and weekdays as `Intl` writes them in a date and alone, in any language.
 
 ## Contracts
 
@@ -76,10 +102,28 @@ Some files hold behavior in place that must not change by accident:
 - `test/timezone-database.test.js` with `test/fixtures/iana-periods.json`: offset, `isDST`, `standardOffset` and `daylightOffset` of every
   timezone at every change from 1900 to 2027. The fixture is made from the source of the IANA database, never with kk-date; its version
   is in the file. An engine with other data is compared with its own offsets, and the test names or counts what is different.
+- `test/second-implementation.test.js` and `test/calculation-laws.test.js`: every method that calculates, with every unit, next to the changes of the
+  clocks, for the instance, the option, the global timezone and that of the system, in all the years a `Date` can hold. A new unit or method belongs
+  in `compareWithModel()`. An intended change of a rule is made in the second implementation as well, from its definition.
+- `test/token-pairs.test.js`, `test/random-templates.test.js` and `test/tokens-of-is-valid.test.js`: what strict `isValid()` takes and refuses for
+  every token, and for any two of them. A new token belongs in `test/helpers/strict-model.js`.
 - `test/parse-behavior-lock.test.js`: how texts without a format are read.
+- The files `test/every-….test.js`: each word, sign, timezone and notation a pattern or a table in `src/parse/` lists is in a text that is read, or
+  refused, only because of it. Who adds a word to such a list adds a row there, with a date that does not come from kk-date.
+  `test/every-value-in-a-notation.test.js` has the first and the last value of every field and the ones next to them, for each notation of a program.
+- `test/refused-and-read.test.js`: a text that has to be invalid stands next to one that differs in one place and is read, because the message is the
+  same for every reason. A new rule that refuses something gets such a pair.
+- `test/ten-applications.test.js`: small programs with the whole way of a date through them, from a text that comes in to one that goes out and is read
+  back, in several timezones and languages, with and without the cache.
 - `test/package-contents.test.js`: the files that are published are those the library loads.
 - `test/docs.test.js`: the documentation. Every ` ```javascript ` block in `README.md` and `docs/` is run, and a line that ends
   with a comment such as `// '2024-08-23'`, `// 2 (remark)` or `// throws 'Invalid Date'` has to give this value. Links, the
   completeness of the [API Reference](API-REFERENCE.md) and the tables of tokens and formats are checked, too. Code
   that cannot run there goes in blocks named `js`. How many values each document has at least is in the test: a new document with examples needs a
   number there.
+- `test/prose.test.js` with the tables in `test/prose/`: the examples in the sentences of the documentation and of the newest section of the
+  changelog. A table has a row for each part of a sentence with examples, and what it says about them: whoever writes or changes such a sentence
+  adds a row. (`whereCalled()` is for names that Node.js 22.0 does not have yet.) For a new version, `test/prose/changelog.js` starts again.
+- The rest of the documentation over everything it is about: its numbers (`test/documented-limits.test.js`), what it says of every error, language and
+  timezone (`test/documented-promises.test.js`), its functions (`test/recipes.test.js`), the tables of the guides for migrating
+  (`test/migration-guides.test.js`, `test/migration-tables.test.js`) and its code for TypeScript (`test/types-of-the-documents.test.js`).

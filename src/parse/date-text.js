@@ -320,6 +320,7 @@ class LooseText {
 		this.sign = 0;
 		this.zoneHour = -1;
 		this.zoneMinute = -1;
+		this.isZoneBehindTime = false; // whether a timezone or an offset is behind a part of the time
 		this.saidOffset = null; // of the timezone in front of this one, in seconds
 	}
 
@@ -464,8 +465,8 @@ class LooseText {
 		const isShort = this.lengths[at] <= 3;
 		if (isShort && (n === AM || n === PM) && this.timeLength > 0) {
 			const halfDay = n === PM ? 12 : 0;
-			// "2:30PM-4:30PM", "2:30 AM PM"
-			read.hasWrongTime = read.hasWrongTime || this.sign !== 0 || (this.halfDay !== -1 && this.halfDay !== halfDay);
+			// "2:30PM-4:30PM", "2:30 AM PM" (but "UTC 2:30 PM" is a time)
+			read.hasWrongTime = read.hasWrongTime || this.isZoneBehindTime || (this.halfDay !== -1 && this.halfDay !== halfDay);
 			this.halfDay = halfDay;
 			return at + 1;
 		}
@@ -479,6 +480,7 @@ class LooseText {
 				this.noteZone();
 			}
 			this.sign = offset < 0 ? -1 : 1;
+			this.isZoneBehindTime = this.isZoneBehindTime || this.timeLength > 0;
 			this.zoneHour = Math.abs(offset);
 			this.zoneMinute = 0;
 			return at + 1;
@@ -530,6 +532,7 @@ class LooseText {
 			this.noteZone();
 		}
 		this.sign = this.values[at] === PLUS ? 1 : -1;
+		this.isZoneBehindTime = this.isZoneBehindTime || this.timeLength > 0;
 		if (isSymbolAt(tokens, next, COLON)) {
 			if (value > 99) {
 				return REJECTED; // (the only case V8 accepts, with an offset that has overflown)

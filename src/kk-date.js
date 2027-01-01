@@ -70,7 +70,7 @@ class KkDate {
 	 *  - a native Date object,
 	 *  - another KkDate instance,
 	 *  - an object of Temporal, a date of another library (see readObject in parse/object.js),
-	 *  - a numeric Unix timestamp (≤10 digits treated as seconds, >10 digits as milliseconds).
+	 *  - a numeric Unix timestamp (≤10 digits treated as seconds, >10 digits as milliseconds; a minus is no digit).
 	 *
 	 * @param {string} [date_format] - Optional format hint for parsing the date string; an instant (a Date, a KkDate, …)
 	 * has none and ignores it.
@@ -701,6 +701,7 @@ class KkDate {
 	fromNow() {
 		isInvalid(this.date);
 
+		const timezone = effectiveTimezone(this);
 		const formatter = relativeFormatter(resolveLocale(this.temp_config.locale));
 		if (formatter === null) {
 			throw new Error('fromNow() requires Intl.RelativeTimeFormat which is not available in this environment.');
@@ -734,7 +735,7 @@ class KkDate {
 			value = Math.max(days, 1);
 			unit = 'day';
 		} else {
-			const months = durationMonths(nowMs, thisMs, effectiveTimezone(this));
+			const months = durationMonths(nowMs, thisMs, timezone);
 			if (Math.round(months) < 11) {
 				value = Math.max(Math.round(months), 1);
 				unit = 'month';
@@ -749,7 +750,7 @@ class KkDate {
 		// The amount is time that has passed, but the words Intl has for some amounts (which ones depends on the
 		// language) name a day, a month or a year of the calendar: 35 hours ago can be the day before yesterday,
 		// and 28 days ago the same month. The units below a day have no word, except for 0 seconds ("now").
-		const isTrue = hours < 22 || calendarDistance(nowMs, thisMs, unit, effectiveTimezone(this)) === value;
+		const isTrue = hours < 22 || calendarDistance(nowMs, thisMs, unit, timezone) === value;
 		return relativeText(formatter, value, unit, isTrue);
 	}
 }

@@ -82,7 +82,7 @@ Intl.DateTimeFormat.supportedLocalesOf('cz').length > 0;           // false (whe
 
 The Node.js of nodejs.org and of the official Docker images has about 250 languages, browsers have the more common ones. The
 package `nodejs` of Alpine Linux only has English until `icu-data-full` is installed: without it, names in other languages are
-neither printed nor read there.
+neither printed nor read there. A language that a polyfill of `Intl` loads while the application runs is used from then on.
 
 How dates are read in other languages is described in the
 [Formatting Guide](FORMATTING-GUIDE.md#reading-dates-in-other-languages). The global language comes first there:

@@ -1,8 +1,10 @@
 // kk_date.isValid().
 
 const { asString } = require('../core/digits');
+const { intl } = require('../core/intl');
 const { MAX_TEXT_LENGTH } = require('../core/numbers');
 const { isNameOfForm } = require('../locale/names');
+const { followSystemTimezone } = require('../timezone/system');
 const { format_validators } = require('./numeric');
 const { validateDynamicTemplate } = require('./dynamic');
 const { strictTemplateCheck } = require('./strict');
@@ -28,6 +30,9 @@ const TEMPLATE_DDDD = format_types.dddd;
  * @returns {boolean}
  */
 function isValid(dateString, template, isStrict = false) {
+	if (intl.isReplaced) {
+		followSystemTimezone();
+	}
 	// A bare weekday name has no legacy regex: the shape of a name in default mode, a long weekday
 	// name (any supported language) in strict mode, like moment strict 'dddd'.
 	if (template === TEMPLATE_DDDD) {

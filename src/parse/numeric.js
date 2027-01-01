@@ -363,8 +363,8 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 }
 
 /**
- * Milliseconds of a numeric input. A number whose integer part has up to 10 characters, sign included
- * (-999999999 to 9999999999), is Unix seconds (1700000000.5 is 1700000000500 ms), any other
+ * Milliseconds of a numeric input. A number whose integer part has up to 10 digits (-9999999999 to 9999999999: the years 1653 to
+ * 2286, on both sides of 1970 the same) is Unix seconds (1700000000.5 is 1700000000500 ms), any other
  * milliseconds. What is behind the milliseconds is cut off, as in a text: 23:59:59.9999995 is not the next day.
  *
  * @param {number} value - a finite number
@@ -372,7 +372,7 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
  */
 function timestampToMs(value) {
 	const whole = Math.trunc(value);
-	if (whole >= 1e10 || whole <= -1e9) {
+	if (whole >= 1e10 || whole <= -1e10) {
 		return value;
 	}
 	// The product can be on the wrong side of a whole number (1073748534.758 * 1000 is a little less than 1073748534758). So the seconds of

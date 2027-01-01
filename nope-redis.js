@@ -42,6 +42,9 @@ let latest = 0;
  */
 function currentTime() {
 	const now = presentMs();
+	if (typeof now !== 'number' || Number.isNaN(now)) {
+		return latest; // (a test can have replaced the clock by one that says nothing: entries would never expire)
+	}
 	if (now < latest) {
 		for (const item of memory.store.values()) {
 			item.expires_at -= latest - now;

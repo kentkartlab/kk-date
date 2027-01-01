@@ -87,7 +87,7 @@ new kk_date(end).diff(start, 'days', true);                       // -2.5
 new kk_date(start).diff(end, 'days');                             // 2
 ```
 
-**The option of the constructor is `timezone`.** `zone` is a name like any other, and has no effect:
+**The option of the constructor is `timezone`.** `zone` is a name like any other, and has no effect (TypeScript refuses it):
 
 ```javascript
 new kk_date('2026-12-29T10:30', { zone: 'America/New_York' }).toISOString();     // '2026-12-29T10:30:00.000Z'
@@ -111,13 +111,13 @@ new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
 | `toString()`, `${date}` | ISO 8601 in the timezone of the date | like `Date`, in the timezone of the system: write `format()` |
 | `toJSON()`, `JSON.stringify()` | ISO 8601 with the offset | in UTC, like `Date` |
 | `toLocaleString()` without arguments | the date | date and time: write `toLocaleDateString()` |
-| `toLocaleString(options, { locale })` | in this language | the second argument is ignored: write `toLocaleString(locale, options)` |
+| `toLocaleString(options, { locale })` | in this language | neither has an effect, the language comes first as in `Date`: write `toLocaleString(locale, options)` |
 | What the MongoDB driver stores | a date, by `toBSON()` | an object: give databases `date.getDate()`, and a column that has only a day `date.format('YYYY-MM-DD')` |
 
 **Numbers and rounding:**
 
-- A number of up to ten digits is seconds, with the sign as one of the digits; a longer one is milliseconds. Where the number
-  can be small or negative, give a `Date`.
+- A number of up to ten digits is seconds (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
+  can be close to 1970, give a `Date`.
 - Parts of a day, a month or a year are rounded: `plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two
   days, as in Moment.js. Hours and smaller units are exact in both.
 - `fromNow()` rounds, `toRelative()` cuts off: 100 minutes ago is "2 hours ago" and not "1 hour ago". It also says
@@ -140,7 +140,8 @@ or `'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, t
   `Settings.throwOnInvalid` is set).
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
+  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
+  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
 - **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`. **Units in the singular**: `'day'` is `'days'`.
 - **Timezones** called `'local'`, `'system'` or `'UTC+3'`. (`'+03:00'` is one.)
 - **Years outside of 1700 to 2199, with a format**, and a day of the year without a time (`'2024-236'`).
@@ -281,8 +282,8 @@ both and print something else:
 | `ZZZZ` | `z` | EDT |
 | `X` | `X` | 1724423445 |
 
-- `EEEE` and `MMMM` are `dddd` and `MMMM`; the forms some languages have inside of a date (`1 января`) come from
-  `toLocaleDateString()`.
+- `EEEE` and `MMMM` are `dddd` and `MMMM`, and so are `cccc` and `LLLL`: the form some languages have inside of a date (`1 января`) comes from the
+  [place in the template](FORMATTING-GUIDE.md#languages).
 - `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
 - The macros `D`, `DD`, `t`, `f`, … are `toLocaleDateString()`, `toLocaleTimeString()` and `toLocaleString()` with the
   options of `Intl`.
@@ -329,8 +330,8 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'reject' }); 
 - `Interval`: `isBetween()` and [`diff_range()`](API-REFERENCE.md#diff_rangeend-unit-template), the list of the days or
   months between two dates, cover the most common uses. Both include the end.
 - `Duration` beyond a whole number of one unit: `shiftTo()`, `toHuman()`, `toFormat()`, `fromISO('PT1H')`, sums. (`a > b` and `a - b` work.)
-- Setting a week or a day of the year with `set({ weekNumber })` and `set({ ordinal })`. A text can say it (`'2024-W34-1'` is the Monday of week 34), and
-  `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
+- Setting a week or a day of the year with `set({ weekNumber })` and `set({ ordinal })`. A text can say it (`'2024-W34-1'` is the Monday of week
+  34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - The name of a timezone behind a text, as `toSQL({ includeZone: true })` prints it: only with brackets, `'2014-10-25T13:46:20[America/New_York]'`.
 - `setZone: true`: the offset of a text is used for the instant, but not kept. Other calendars and numbering systems
   (`reconfigure()`), except with `toLocaleString()`.

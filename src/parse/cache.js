@@ -4,7 +4,7 @@ const { cc2 } = require('../core/digits');
 const { DASH, COLON } = require('../core/characters');
 const { isGiven, settingNames, checkSpelling } = require('../core/settings');
 const { configuredLanguage, takeLocaleNamesUsed } = require('../locale/names');
-const { system, followSystemTimezone } = require('../timezone/system');
+const { system, noteDate, followSystemTimezone } = require('../timezone/system');
 const { ensureToday, givenDisambiguation, usedDisambiguation, hasNoTime, isStrictParse, isTimezoneUsed, takeParsedToday } = require('./capture');
 const { isTimeText } = require('./numeric');
 const nopeRedis = require('../../nope-redis');
@@ -132,6 +132,9 @@ function keepParse(key, kk, wall, template) {
 	if (UNCACHED_FORMATS.has(kk.detected_format) || isTimezoneUsed()) {
 		return;
 	}
+	// (a parse in another timezone than that of the system does not notice a change, but its date is one of the present timezone)
+	noteDate();
+	followSystemTimezone();
 	// n: whether the text has no time, so that its wall clock stands for the first moment of the day.
 	// z: the timezone of the system the instant was read in, by the number of its changes.
 	// p: the forced template (null: auto-detected), s: whether it was parsed strictly, a: the option disambiguation, when

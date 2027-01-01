@@ -1,4 +1,6 @@
+const { mapOfAnswers } = require('./src/core/intl');
 const { system, zonesWithShortPeriods, onSystemTimezoneChange } = require('./src/timezone/system');
+const { ORDINAL_SUFFIX_ALTS } = require('./src/core/ordinals');
 
 // Every unit there is, longest first: a method that takes a unit takes all of them (set() and get() all but weeks).
 // The lengths are those of duration(), which has no date to count from; what is calculated with a date only uses the ones
@@ -99,8 +101,8 @@ const format_types_regex = {
 	'DD MMMM YYYY': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ (17|18|19|20|21)\d\d$/u,
 	// The text templates below are anchored at both ends: an unanchored pattern silently claimed the
 	// date prefix of longer inputs and dropped the rest (the time of an RFC 2822 / HTTP date, …).
-	'Do MMM YYYY': /^(0?[1-9]|[12]\d|3[01])(st|nd|rd|th|\.|er|ème|te|º|ª|-й|वां|日|일|z|день)\s+[\p{L}\p{M}]+\s+\d{4}$/u,
-	'Do MMMM YYYY': /^(0?[1-9]|[12]\d|3[01])(st|nd|rd|th|\.|er|ème|te|º|ª|-й|वां|日|일|z|день)?\s+[\p{L}\p{M}]+\s+\d{4}$/u,
+	'Do MMM YYYY': new RegExp(`^(0?[1-9]|[12]\\d|3[01])(${ORDINAL_SUFFIX_ALTS})\\s+[\\p{L}\\p{M}]+\\s+\\d{4}$`, 'u'),
+	'Do MMMM YYYY': new RegExp(`^(0?[1-9]|[12]\\d|3[01])(${ORDINAL_SUFFIX_ALTS})?\\s+[\\p{L}\\p{M}]+\\s+\\d{4}$`, 'u'),
 	'DD MMMM YYYY dddd': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ (17|18|19|20|21)\d\d \p{L}+$/u,
 	// One day group, no "+": the former "([1-9]|[12][0-9]|3[01])+" let ambiguous digit runs
 	// backtrack exponentially (a 54-character input blocked the event loop for ~20 s).
@@ -278,13 +280,13 @@ const other_languages = [
 	.join(' ')
 	.split(' ');
 
-const timezone_cache = new Map();
-const timezone_check_cache = new Map();
-const timezone_abbreviation_cache = new Map();
-const timezone_long_name_cache = new Map();
-const long_timezone_cache = new Map();
+const timezone_cache = mapOfAnswers();
+const timezone_check_cache = mapOfAnswers();
+const timezone_abbreviation_cache = mapOfAnswers();
+const timezone_long_name_cache = mapOfAnswers();
+const long_timezone_cache = mapOfAnswers();
 // locale -> { MMMM, MMM, dddd, ddd, dd }: the names format() prints, by month or weekday (bounded)
-const displayed_names = new Map();
+const displayed_names = mapOfAnswers();
 
 const global_config = {
 	locale: 'en',
@@ -305,7 +307,7 @@ const global_config = {
 };
 
 // timezone -> Intl.DateTimeFormat of the offset fallback for engines without longOffset (bounded)
-const fallback_formatters = new Map();
+const fallback_formatters = mapOfAnswers();
 
 // Dynamic formatter: part kinds of a compiled template. Each compiled part is
 // { t: <one of these ints>, v: <string> } — produced by compileFormat() in src/format/compile.js.

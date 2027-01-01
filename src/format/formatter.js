@@ -4,7 +4,7 @@ const { DAY_MS, HOUR_MS, MINUTE_MS, DecimalList } = require('../core/numbers');
 const { MAX_SETTINGS, effectiveTimezone } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
-const { resolveLocale } = require('../locale/resolve');
+const { resolveLocale, isMissing } = require('../locale/resolve');
 const { getTimezoneAbbreviation, getTimezoneLongName } = require('../timezone/info');
 const { PAD2, pad3, displayedWallClock } = require('./converter');
 const { MAX_KEPT_LENGTH, compileFormat, getCompiledTemplate } = require('./compile');
@@ -57,8 +57,8 @@ function signatureOf(temp_config) {
 		formatSigIntern.set(key, signature);
 	}
 	// Settings somebody has put together himself have no number, and may change at any time: undefined is stored as
-	// NaN, which no number equals.
-	signedNumbers[place] = number;
+	// NaN, which no number equals. A language the engine does not have is asked for again.
+	signedNumbers[place] = isMissing(temp_config.locale) ? undefined : number;
 	signatures[place] = signature;
 	hasSignatures = true;
 	return signature;

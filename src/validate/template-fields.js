@@ -105,7 +105,7 @@ function parseTemplateFields(template, input) {
  * @returns {boolean}
  */
 function matchesTemplate(template, input) {
-	return format_types_regex_cache.get(template).test(input) || matchesWithKnownNames(template, input);
+	return format_types_regex_cache.get(template).test(input) || fieldsWithKnownNames(template, input) !== null;
 }
 
 /**
@@ -127,15 +127,15 @@ function matchingInput(template, input) {
 }
 
 /**
- * The second case of matchesTemplate(): every name in the input is one kk-date prints.
+ * The second case of matchesTemplate(), every name in the input being one kk-date prints, for a text nobody has given a template for.
  *
  * @param {string} template
  * @param {string} input
- * @param {boolean} [isCommonOnly] - see knownNameSources()
+ * @param {boolean} isCommonOnly - see knownNameSources()
  * @returns {boolean}
  */
 function matchesWithKnownNames(template, input, isCommonOnly) {
-	return fieldsWithKnownNames(template, input, isCommonOnly) !== null;
+	return fieldsWithKnownNames(template, input, isCommonOnly, false) !== null;
 }
 
 /**
@@ -144,9 +144,10 @@ function matchesWithKnownNames(template, input, isCommonOnly) {
  * @param {string} template
  * @param {string} input
  * @param {boolean} [isCommonOnly] - see knownNameSources()
+ * @param {boolean} [isInTemplate] - false: the template is only tried (see hasTwoSpellings() in locale/names.js)
  * @returns {Object|null} see parseTemplateFields()
  */
-function fieldsWithKnownNames(template, input, isCommonOnly) {
+function fieldsWithKnownNames(template, input, isCommonOnly, isInTemplate = true) {
 	if (!hasNames(template) || input.length > MAX_TEXT_DATE_LENGTH) {
 		return null;
 	}
@@ -160,8 +161,8 @@ function fieldsWithKnownNames(template, input, isCommonOnly) {
 		const fields = readFields(parser, input);
 		if (
 			fields !== null &&
-			(fields.monthName === null || getMonthNumber(fields.monthName) !== 0) &&
-			(fields.weekday === null || isValidDayName(fields.weekday)) &&
+			(fields.monthName === null || getMonthNumber(fields.monthName, isInTemplate) !== 0) &&
+			(fields.weekday === null || isValidDayName(fields.weekday, isInTemplate)) &&
 			format_types_regex_cache.get(template).test(fields.plain)
 		) {
 			return fields;

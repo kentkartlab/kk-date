@@ -141,6 +141,22 @@ function markMonthsBeforeDay(parts) {
 	}
 }
 
+/**
+ * Marks the weekdays next to any other token: a few languages write their full names in small letters there ("pirmdiena, 1. janvāris"
+ * in Latvian, "Pirmdiena" alone).
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markWeekdaysInDate(parts) {
+	const tokens = parts.filter(({ t }) => t !== format_part_types.LITERAL);
+	const weekdays = tokens.filter(({ t, v }) => t === format_part_types.NAME && v[0] === 'd');
+	if (weekdays.length < tokens.length) {
+		for (const weekday of weekdays.filter(({ v }) => v === 'dddd')) {
+			weekday.v = 'dddd in date';
+		}
+	}
+}
+
 // Longer templates, and longer texts of short ones, are not kept: 8,000 texts of 10 KB would take 80 MB
 const MAX_KEPT_LENGTH = 256;
 // Every compiled template has a number of its own, also one that is compiled again
@@ -211,6 +227,7 @@ function compileFormat(template) {
 		throw new Error('template is not right');
 	}
 	markMonthsBeforeDay(parts);
+	markWeekdaysInDate(parts);
 	return Object.freeze({
 		id: nextTemplateId++,
 		parts,

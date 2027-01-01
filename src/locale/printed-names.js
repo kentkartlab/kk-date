@@ -1,6 +1,7 @@
 // The names of months and weekdays as format() prints them, and as they are read.
 
 const { boundedSet } = require('../core/bounded-set');
+const { dateTimeFormat } = require('../core/intl');
 const { minWeekdays } = require('./min-weekdays');
 const { displayed_names } = require('../../constants');
 
@@ -28,7 +29,7 @@ const shortMonths = {
  * @returns {Intl.DateTimeFormat}
  */
 function nameFormatter(locale, options) {
-	return new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options, calendar: 'gregory' });
+	return dateTimeFormat(locale, { timeZone: 'UTC', ...options, calendar: 'gregory' });
 }
 
 /**
@@ -180,6 +181,7 @@ module.exports = {
 	NO_NAME,
 	longMonths,
 	GREEK_REGEX,
+	WEEKDAYS,
 	nameFormatter,
 	printedBy,
 	monthNames,

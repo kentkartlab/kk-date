@@ -90,8 +90,8 @@ None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250,
 
 In words:
 
-- **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus
-  in front of it. When both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
+- **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in front of it. When
+  both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
   minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
 - **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
   includes both ends, wants the earlier one first, and ignores a fourth argument.
@@ -108,8 +108,8 @@ What an input is can differ as well. This is `dayjs(input)` and `new kk_date(inp
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
 | `'31.06.2026'` | Invalid Date | 2026-07-01 |
 
-- **A number of up to ten digits is seconds**, with the sign as one of the digits; a longer one is milliseconds. Where the
-  number can be small or negative, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
+- **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
+  can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
 - **Without a format, dates with dots, dashes or spaces are day first.** Day.js hands them to `Date`, which reads the month
   first. Dates with slashes are month first in both.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. A form that relied on
@@ -143,7 +143,8 @@ These are easier, because the first run shows them.
   `'24-08-23'`, and `HH:mm` takes seconds, which are kept.)
 - **A format that is not one of the [predefined ones](FORMATTING-GUIDE.md#predefined-formats)**: `'Unsupported Format!'`.
   **`format()` and `kk_date.isValid()` take every template, the constructor does not**: no `DD/MM/YYYY HH:mm`, for instance.
-  Rewrite such a text; do not just leave the format out, because with slashes the month comes first.
+  Rewrite such a text; do not just leave the format out, because with slashes the month comes first, and with dashes the day
+  ([more examples](ADVANCED-USAGE.md#a-format-the-constructor-does-not-take)).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
@@ -163,7 +164,7 @@ function readDate(text) {
 	return kk_date.isValid(text, 'DD.MM.YYYY', true) ? new kk_date(text, 'DD.MM.YYYY') : null;
 }
 readDate('31.02.2026'); // null
-readDate('29.12.2026').format('YYYY-MM-DD'); // '2026-12-29'
+readDate('29.12.2026')?.format('YYYY-MM-DD'); // '2026-12-29'
 
 // was: dayjs('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')
 new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');                  // throws 'Unsupported Format!'
@@ -279,7 +280,8 @@ new kk_date('2024-03-09 12:00', { timezone: 'America/New_York' });
 **After a clock change, objects with a timezone are wrong in Day.js.** What `dayjs.tz()` and `.tz()` return keeps its offset
 in `add()` and `set()`, so results on the other side of a clock change are an hour off: a day later as well as half a year
 later. (Dates in the timezone of the machine, `dayjs()`, are not affected. Only when `add()` or `set()` leads to a time that occurs twice,
-`dayjs()` takes the first one, and kk-date the one with the offset the date had before.) In New York the clocks went forward on 10 March
+`dayjs()` takes the first one, and kk-date the one with the offset the date had before.) On the day the clocks of the machine change, `tz()` and
+`utcOffset(n)` themselves can be an hour off, for some hours. In New York the clocks went forward on 10 March
 2024:
 
 ```javascript
@@ -335,9 +337,10 @@ these plugins:
   `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has
   none.
 - `date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does. When a text is read, names are
-  known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`.
-- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Day.js is `sr-Latn` (in Latin letters), `uz` is `uz-Cyrl`,
-  `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error.
+  known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`. Those that only Day.js writes (`'Cts 17 Ağu 2024'`) are read in
+  the global language, in the 80 most common languages.
+- **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Day.js is `sr-Latn` (in Latin letters), `uz` is
+  `uz-Cyrl`, `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error.
 
 ```javascript
 const date = new kk_date('2026-01-04 14:30');
@@ -351,8 +354,8 @@ date.toLocaleTimeString('de-DE', { timeStyle: 'short' }); // '14:30'
 - `from()`, `to()`, `toNow()`, `calendar()` and `duration().humanize()` or `.format()`; `fromNow()` exists.
 - Durations that are calculated with (`add()`, `subtract()`), and `duration('PT1H')`. A [duration](API-REFERENCE.md#durations) is a whole number of
   one unit, split into parts. `a > b` and `a - b` work.
-- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the Monday of
-  week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
+- Setting a week, a weekday or a day of the year: `week(n)`, `isoWeek(n)`, `weekday(n)`, `dayOfYear(n)`. A text can say it (`'2024-W34-1'` is the
+  Monday of week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.
 - Plugins of your own (`dayjs.extend()`), `updateLocale`, `localeData` and changed `thresholds`.
 - `toObject()`, `toArray()`, `objectSupport`, `arraySupport`, `isoWeeksInYear()`, eras and `buddhistEra`.
 - Reading a text with a list of formats: ask `kk_date.isValid(text, format, true)` for each of them.
@@ -372,8 +375,8 @@ new kk_date('2026-12-24').isBefore(old);                    // true
 dayjs(new kk_date('2026-12-29T10:30:00Z')).toISOString();   // '2026-12-29T10:30:00.000Z'
 ```
 
-The timezone and the language of the object are not taken over: give them again with `tz()` and `config({ locale: old.locale() })`. While both are there, a test can compare them with
-dates of your own:
+The timezone and the language of the object are not taken over: give them again with `tz()` and `config({ locale: old.locale() })`. While both are
+there, a test can compare them with dates of your own:
 
 ```javascript
 const dayjs = require('dayjs');
