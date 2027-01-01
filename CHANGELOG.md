@@ -416,7 +416,7 @@ text, check this list.**
   `String(date)`. A remark between parentheses behind a time, which was skipped unread, takes 5 µs, and 18 when it is the name of a timezone. To
   refuse a text with the name of a month takes 20 to 250 µs instead of 4 to 17.
 - Loading kk-date takes about 20 ms longer than before (50 ms instead of 30 on the same computer), as there is more to load: the
-  package has 230 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` has the licenses of the names that come from Unicode CLDR,
+  package has 235 KB instead of 95, compressed. Its `THIRD-PARTY-LICENSES.txt` has the licenses of the names that come from Unicode CLDR,
   Moment.js and Day.js; that of kk-date is still MIT.
 - `caching()` is faster: ISO and numeric texts that hardly repeat by 14 to 29 %, and in Node.js 26 repeated texts by 12 to 15 %. (In
   Node.js 22 those take about as long as before, and so do new texts with the name of a month.)
