@@ -263,6 +263,53 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 		expect(seen).toEqual([...both, ...both]);
 	});
 
+	test('there and back again, while texts are read in another timezone: the cache keeps none of the timezone in between', () => {
+		// While the global timezone is not that of the system, nothing needs to look at that one. But a cached text has its date in it.
+		const ZONES = ['America/Santiago', 'Asia/Beirut', 'Asia/Kolkata', 'UTC'];
+		const READ = [
+			['2024-08-23 10:00', undefined, '2024-08-23 10:00'],
+			['23.08.2024 10:00:30', undefined, '2024-08-23 10:00:30'],
+			['2024-01-05T10:00', undefined, '2024-01-05 10:00'],
+			['23 Ağustos 2024', undefined, '2024-08-23 00:00'],
+			['Friday, August 23, 2024 10:00', undefined, '2024-08-23 10:00'],
+			['20240823', undefined, '2024-08-23 00:00'],
+			['08/23/2024', 'MM/DD/YYYY', '2024-08-23 00:00'],
+			['23 August 2024', 'DD MMMM YYYY', '2024-08-23 00:00'],
+		];
+		// (a text that is read a second time asks the cache, which notices the change)
+		const cases = ZONES.flatMap((home) =>
+			ZONES.flatMap((away) => ZONES.flatMap((global) => [1, 2].map((times) => [home, away, global, times]))),
+		).filter(([home, away, global]) => home !== away && global !== home);
+		expect(cases).toHaveLength(4 * 3 * 3 * 2);
+		const answers = runInZone(
+			ZONES[0],
+			`const read = () => ${JSON.stringify(READ)}.map(([text, format]) => (format ? new kk_date(text, format) : new kk_date(text)).toISOString());
+			return ${JSON.stringify(cases)}.map(([home, away, global, times]) => {
+				kk_date.caching({ status: false });
+				process.env.TZ = home;
+				kk_date.config({ timezone: home });
+				kk_date.caching({ status: true });
+				new kk_date('2023-05-05 05:05');
+				kk_date.config({ timezone: global });
+				process.env.TZ = away;
+				const during = Array.from({ length: times }, read);
+				process.env.TZ = home;
+				kk_date.config({ timezone: home });
+				return [read(), read(), ...during];
+			});`,
+		);
+		const expected = (zone) => READ.map(([, , wall]) => iso(moment.tz(wall, zone)));
+		const wrong = cases.flatMap(([home, away, global, times], i) =>
+			[home, home, global, global].slice(0, 2 + times).flatMap((zone, j) =>
+				READ.flatMap(([text], k) => {
+					const wanted = expected(zone)[k];
+					return answers[i][j][k] === wanted ? [] : [`${home} > ${away} (${global}) > ${home}, ${text}: ${answers[i][j][k]}, not ${wanted}`];
+				}),
+			),
+		);
+		expect(wrong).toEqual([]);
+	});
+
 	test('a year whose days all start at midnight in the old timezone, and not in the new one', () => {
 		// tz database: on 30 October 2005 at 00:01, the clocks in St. John's went back to 23:01 of the day before (02:31 UTC). So
 		// this day starts an hour later, at the second midnight. In Istanbul, this midnight

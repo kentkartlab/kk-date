@@ -264,6 +264,104 @@ describe('the constructor gives a valid instance or throws', () => {
 	});
 });
 
+// What is read as the last wall clock and then given up has left it behind: a text with a second time was a date on these days alone. The calendar and
+// the offsets of these timezones are the same 400 years nearer, and so is what is a date.
+describe('a text on the last days is a date where it is one 400 years nearer', () => {
+	const CYCLE_MS = 146097 * DAY;
+	const DAYS = [
+		['+275760', '+275360', '09', '13', 'September'],
+		['+275760', '+275360', '09', '12', 'September'],
+		['-271821', '-271421', '04', '19', 'April'],
+		['-271821', '-271421', '04', '20', 'April'],
+	];
+	const DATES = [
+		(y, m, d) => `${y}-${m}-${d}`,
+		(y, m, d) => `${d}.${m}.${y}`,
+		(y, _month, d, name) => `${d} ${name} ${y}`,
+		(y, m, d) => `${y}${m}${d}`,
+	];
+	const CLOCKS = ['', 'T00:00', 'T09:00:00', ' 09:00', 'T14:59:59', ' 20:00:00', 'T24:00', ' 9:00 AM'];
+	const NO_DATES = [' 25:99', ' 00:30', ' 10:00 11:00', ' foo', ' 5', 'x', ' 2024', '/2'];
+	const DATES_TOO = ['', ' (note)', ' UTC', 'Z', '+09:00', ' Monday', ',', ' PM'];
+	// fixed offsets, so that the instants are those of the calendar
+	const FIXED = ['UTC', 'Etc/GMT-9', 'Etc/GMT-14', 'Etc/GMT+5', 'Etc/GMT+12'];
+	const OFFSETS = [0, 9, 14, -5, -12];
+
+	// (the function is also run in processes of another timezone)
+	const readAll = `(kk_date, texts, options) => texts.map((text) => {
+		try {
+			return new kk_date(text, options).getTime();
+		} catch (error) {
+			return error.message;
+		}
+	})`;
+	const read = new Function(`return ${readAll}`)();
+	const pairs = DAYS.flatMap(([year, nearerYear, month, day, name]) =>
+		DATES.flatMap((date) =>
+			CLOCKS.flatMap((time) =>
+				[...NO_DATES, ...DATES_TOO].map((tail) => ({
+					text: date(year, month, day, name) + time + tail,
+					nearer: date(nearerYear, month, day, name) + time + tail,
+					sign: year[0] === '+' ? 1 : -1,
+				})),
+			),
+		),
+	);
+	const texts = pairs.map(({ text }) => text);
+	const nearerTexts = pairs.map(({ nearer: text }) => text);
+	const expectedOf = (answers) =>
+		answers.map((answer, i) => {
+			const ms = typeof answer === 'number' ? answer + pairs[i].sign * CYCLE_MS : answer;
+			return Math.abs(ms) > MAX_MS ? 'Invalid Date' : ms;
+		});
+	const wrong = (answers, wanted) => texts.flatMap((text, i) => (answers[i] === wanted[i] ? [] : [`${text}: ${answers[i]}, not ${wanted[i]}`]));
+
+	test('the texts, and the instants of those with one time', () => {
+		expect(new Set(texts).size).toBe(4 * 4 * 8 * 16);
+		FIXED.forEach((timezone, i) => {
+			const options = { timezone };
+			const at = (sign, days, hours) => sign * (MAX_MS - days * DAY) + (hours - OFFSETS[i]) * HOUR;
+			const within = (ms) => (Math.abs(ms) <= MAX_MS ? ms : 'Invalid Date');
+			expect(
+				read(kk_date, ['+275760-09-13T09:00:00', '13 September +275760 20:00:00', '-271821-04-20T09:00:00', '+275760-09-13 09:00'], options),
+			).toEqual([within(at(1, 0, 9)), within(at(1, 0, 20)), within(at(-1, 0, 9)), within(at(1, 0, 9))]);
+		});
+	});
+
+	test('what is no date in any year is none on these days', () => {
+		const noDates = DAYS.flatMap(([year, , month, day]) =>
+			['T09:00:00', ' 09:00', 'T00:00'].flatMap((time) =>
+				[' 25:99', ' 00:30', ' 10:00 11:00'].map((tail) => `${year}-${month}-${day}${time}${tail}`),
+			),
+		);
+		for (const timezone of [...FIXED, 'Asia/Tokyo', 'America/New_York', 'Pacific/Apia']) {
+			for (const strict of [false, true]) {
+				expect([timezone, read(kk_date, noDates, { timezone, strict })]).toEqual([timezone, noDates.map(() => 'Invalid Date')]);
+			}
+			kk_date.setTimezone(timezone);
+			for (const status of [false, true]) {
+				kk_date.caching({ status });
+				expect([timezone, status, read(kk_date, noDates)]).toEqual([timezone, status, noDates.map(() => 'Invalid Date')]);
+			}
+			kk_date.setTimezone(SYSTEM_TIMEZONE);
+		}
+	});
+
+	test.each(FIXED)('with the timezone %s', (timezone) => {
+		const wanted = expectedOf(read(kk_date, nearerTexts, { timezone }));
+		// (some are dates and some are none, or there would be nothing to compare)
+		expect(wanted.filter(Number.isFinite).length).toBeGreaterThan(100);
+		expect(wanted.filter((answer) => answer === 'Invalid Date').length).toBeGreaterThan(500);
+		expect(wrong(read(kk_date, texts, { timezone }), wanted)).toEqual([]);
+		kk_date.setTimezone(timezone);
+		expect(wrong(read(kk_date, texts), wanted)).toEqual([]);
+		for (const system of ['Asia/Tokyo', 'America/New_York']) {
+			const answers = runInZone(system, `return (${readAll})(kk_date, ${JSON.stringify(texts)}, ${JSON.stringify({ timezone })});`);
+			expect([system, wrong(answers, wanted)]).toEqual([system, []]);
+		}
+	});
+});
+
 // Like the setters of Date, set() takes the integer part. Next to the ends the year is set 400 years nearer, where the
 // sign of the number can be another one: 100.5 was -299.5 there, whose integer part is one year later.
 test('set() takes the integer part of a year next to the ends, too', () => {

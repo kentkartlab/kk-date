@@ -54,6 +54,21 @@ describe('the source', () => {
 		expect(count).toBeGreaterThan(1500);
 	});
 
+	// (the same guide: what a mock of Intl has said must not outlive it, and everything that is made elsewhere is unknown to intl.js)
+	test('Intl is asked in one place, or next to a call that notes which one it is', () => {
+		const lines = SOURCES.flatMap((file) =>
+			[...withoutComments(read(file)).matchAll(/\bnew Intl\.\w+|\bIntl\.DateTimeFormat\(/g)].map(([call]) => `${file} ${call}`),
+		);
+		expect(lines).toEqual([
+			'src/core/intl.js new Intl.DateTimeFormat',
+			'src/locale/formatters.js new Intl.Locale',
+			'src/locale/formatters.js new Intl.RelativeTimeFormat',
+			'src/locale/formatters.js new Intl.RelativeTimeFormat',
+			'src/timezone/system.js Intl.DateTimeFormat(',
+			'src/timezone/system.js Intl.DateTimeFormat(',
+		]);
+	});
+
 	// (the same guide: "Character codes and lengths of time have names, too")
 	test('lengths of time and codes of characters have names', () => {
 		const NUMBERS = /\b(?:86400000|3600000|60000)\b|\bcharCodeAt\([^()]*\)\s*[!=]==?\s*[1-9]/;

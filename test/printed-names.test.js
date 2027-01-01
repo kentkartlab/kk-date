@@ -97,6 +97,91 @@ describe('a month that stands alone', () => {
 	});
 });
 
+// CLDR has two names for a weekday, one that stands alone and one next to other fields. In most languages they are the same.
+describe('the full name of a weekday in a date', () => {
+	const FULL = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+	const inDate = (date, locale) =>
+		new Intl.DateTimeFormat(locale, { calendar: 'gregory', timeZone: 'UTC', ...FULL }).formatToParts(date).find(({ type }) => type === 'weekday')
+			.value;
+	const IN_DATES = ['dddd, D MMMM', 'dddd, DD MMMM YYYY', 'DD MMMM YYYY dddd', 'YYYY-MM-DD dddd', 'D dddd', 'Do dddd', 'dddd HH:mm', 'dddd h:mm A'];
+	IN_DATES.push('W dddd', '[x] dddd [y] YY', 'dddd MMMM', 'dddd dddd D', 'ddd dddd Q', 'dddd Z');
+	const ALONE = ['dddd', '[Šodien ir] dddd', 'dddd.', 'dddd [D MMMM]', 'dddd dddd', 'ddd, dddd', 'dddd (dd)'];
+	const wordOf = (date, locale, template) => show(date, locale, template.replace('dddd', '[<]dddd[>]')).split('<')[1].split('>')[0];
+
+	test('is in small letters in Latvian, Mongolian and Turkmen, as Intl writes it there, and has a capital alone', () => {
+		for (const [locale, alone, small] of [
+			['lv', 'Pirmdiena', 'pirmdiena'],
+			['mn', 'Даваа', 'даваа'],
+			['tk', 'Duşenbe', 'duşenbe'],
+		]) {
+			const monday = WEEK[1];
+			expect([intl(monday, locale, { weekday: 'long' }), inDate(monday, locale)]).toEqual([alone, small]);
+			expect(IN_DATES.map((template) => [template, wordOf(monday, locale, template)])).toEqual(IN_DATES.map((template) => [template, small]));
+			expect(ALONE.map((template) => [template, wordOf(monday, locale, template)])).toEqual(ALONE.map((template) => [template, alone]));
+		}
+		const first = new Date(Date.UTC(2024, 0, 1));
+		expect(['dddd, D. MMMM', 'dddd D', 'YYYY dddd', 'ddddD', 'dddd'].map((template) => show(first, 'lv', template))).toEqual([
+			'pirmdiena, 1. janvāris',
+			'pirmdiena 1',
+			'2024 pirmdiena',
+			'pirmdiena1',
+			'Pirmdiena',
+		]);
+	});
+
+	test('is the word that stands alone in every language, with the capitals it has in a date', () => {
+		const wrong = [];
+		const small = new Set();
+		for (const locale of [...LANGUAGES, ...VARIANTS]) {
+			for (const date of WEEK) {
+				const [alone, other] = [intl(date, locale, { weekday: 'long' }), inDate(date, locale)];
+				// (another word or spelling, as "Ọjọ́ Ajé" for "Ajé" in Yoruba, is not taken: the name alone is right in both places)
+				const expected = other.toLowerCase() === alone.toLowerCase() ? other : alone;
+				if (expected !== alone) {
+					small.add(locale);
+				}
+				const found = [wordOf(date, locale, 'dddd'), wordOf(date, locale, 'dddd, D MMMM YYYY')];
+				if (found[0] !== alone || found[1] !== expected) {
+					wrong.push([locale, alone, expected, ...found]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect([...small]).toEqual(expect.arrayContaining(['lv', 'mn', 'tk']));
+	});
+
+	test('both spellings are read and valid, in a date and alone', () => {
+		const wrong = [];
+		for (const locale of ['lv', 'mn', 'tk', 'os']) {
+			for (const global of [locale, 'en', 'de']) {
+				for (const date of WEEK) {
+					const day = date.toISOString().slice(0, 10);
+					kk_date.config({ locale: global });
+					const [alone, rest] = [show(date, locale, 'dddd'), show(date, locale, 'DD MMMM YYYY')];
+					for (const name of [alone, alone.toLowerCase(), inDate(date, locale)]) {
+						const text = `${name}, ${rest}`;
+						const template = 'dddd, DD MMMM YYYY';
+						const answers = [read(text), read(text, true), read(text, template, true), kk_date.isValid(text, template, true)];
+						answers.push(kk_date.isValid(name, 'dddd', true), new kk_date(name, 'dddd').format('d') === String(date.getUTCDay()));
+						if (answers.join() !== [day, day, day, true, true, true].join()) {
+							wrong.push([global, text, ...answers]);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('the short names and those of dd are the same everywhere', () => {
+		for (const locale of ['lv', 'mn', 'tk', 'os', 'az', 'de']) {
+			for (const token of ['ddd', 'dd']) {
+				expect(WEEK.map((date) => show(date, locale, `${token} D`))).toEqual(WEEK.map((date) => `${show(date, locale, token)} ${date.getUTCDate()}`));
+			}
+		}
+	});
+});
+
 describe('short names of the months in Bulgarian and Lithuanian, for which Intl only has numbers', () => {
 	const CLDR = {
 		bg: ['яну', 'фев', 'март', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'],

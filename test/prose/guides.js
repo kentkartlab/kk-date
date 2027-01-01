@@ -1,0 +1,527 @@
+// docs/*.md but for the API reference: [part of a sentence, value of its first example, of its second, …]
+const moment = require('moment-timezone');
+const { DateTime } = require('luxon');
+const kk_date = require('../../index');
+const { INVALID, OTHER, resultOf, readAs, within, behind, whereCalled, read, valid, notValid, prints, is } = require('./values');
+const { implementations } = require('../helpers/temporal');
+
+const NEW_YORK = 'America/New_York';
+const TIME = '2024-08-23 10:30';
+const AUGUST = '2024-08-23';
+const FRIDAY = '2024-08-23 10:30:45';
+const show = (locale, template, date = FRIDAY) => new kk_date(date).config({ locale }).format(template);
+const showIn = (timezone, date, template) => new kk_date(date).tz(timezone).format(template);
+const [, Temporal] = implementations.at(-1);
+const startOfWeek = (weekStartDay) => new kk_date(AUGUST).config({ weekStartDay }).startOf('weeks').format('YYYY-MM-DD');
+/** The hours from 01:00 to 04:00 in Berlin, when it is noon on this day. */
+function hoursOnThisDay(day) {
+	jest.setSystemTime(Date.parse(`${day}T10:00:00Z`));
+	kk_date.config({ timezone: 'Europe/Berlin' });
+	return new kk_date('01:00').diff('04:00', 'hours');
+}
+/** The example is what a template prints. */
+const printed = (locale, template, date) => (text) => resultOf(() => show(locale, template, date)) === text || show(locale, template, date);
+
+// The texts with a time and no date are those of today, see ../prose.test.js
+const IN_THE_AFTERNOON = '2026-08-19 14:30';
+
+// What the guides for migrating have in common
+const DAY_OF_WEEK = [
+	"A text can say it (`'2024-W34-1'` is the Monday of week 34), and `new kk_date('2024-01-01').add(n - 1, 'days')` is day `n` of a year.",
+	'2024-08-19',
+	is(['01-01', '12-31'], () => [1, 366].map((n) => new kk_date('2024-01-01').add(n - 1, 'days').format('MM-DD'))),
+];
+const SAME_IN_ALL = [
+	["It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds", is(23, () => new kk_date(AUGUST).get('days'))],
+	[
+		"When both dates have the same timezone, `other.diff(date, 'days')` says the same",
+		is([5, 5, -5], () => {
+			const [date, other] = [new kk_date(TIME), new kk_date('2024-08-18 10:30')];
+			return [other.diff(date, 'days'), -date.diff(other, 'days'), date.diff(other, 'days')];
+		}),
+	],
+	['`toBe(0)` of Jest does not take for `0`.', is(true, () => Object.is(-new kk_date(TIME).diff(TIME, 'days'), -0))],
+	[
+		'give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.',
+		is([-5, 5000], () => [-5, 5 * 1000].map((ms) => new kk_date(new Date(ms)).getTime())),
+	],
+	["`'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish.", IN_THE_AFTERNOON, '2026-12-29'],
+	['ten days are `weeks: 1` and `days: 3`.', is(1, () => kk_date.duration(10, 'days').weeks), is(3, () => kk_date.duration(10, 'days').days)],
+	[
+		"a month has 31 days in it. Write `add(1, 'months')`.",
+		is([['2024-09-23', '2024-09-23']], () => [
+			[new kk_date(AUGUST).add(1, 'months'), new kk_date(AUGUST).add(kk_date.duration(1, 'months'))].map((date) => date.format('YYYY-MM-DD')),
+		]),
+	],
+	['`9999-12-31` as "no end" is only read without one.', ['9999-12-31', read('YYYY-MM-DD', 'Invalid format ! YYYY-MM-DD !')]],
+	["and `duration('PT1H')`.", is(true, () => resultOf(() => kk_date.duration('PT1H')).startsWith('Invalid '))],
+	DAY_OF_WEEK,
+];
+
+module.exports = {
+	'docs/FORMATTING-GUIDE.md': [
+		["`'[Created at] HH:mm'`, not `'Created at HH:mm'`.", prints('Created at 10:30'), prints('Cr5amt55 amt 10:30')],
+		[
+			"with `'---'` or `'[hello]'`, `format()` throws",
+			...Array(2).fill([prints('template is not right'), is('Invalid template !', () => kk_date.isValid('---', '---'))]),
+		],
+		[
+			'are filled up to four digits (`0050`), those before the year 0 have a sign (`-0090`).',
+			...[50, -90].map((year) => (text) => showIn('UTC', new Date(Date.UTC(2000, 5, 1)).setUTCFullYear(year), 'YYYY') === text),
+		],
+		['that a time can be written shorter (`2:30 pm`)', read('hh:mm', IN_THE_AFTERNOON)],
+		['names in another order, `9:30`.', '2026-08-19 09:30'],
+		['`январь 2024`, but `15 января 2024`.', printed('ru', 'MMMM YYYY', '2024-01-15'), printed('ru', 'D MMMM YYYY', '2024-01-15')],
+		['(`2024 m. sausio 15 d.` in Lithuanian) and in Greek.', printed('lt', 'YYYY [m.] MMMM D [d.]', '2024-01-15')],
+		['Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.', printed('el', 'MMMM YYYY', '2024-01-15')],
+		['`Pirmdiena` alone, but `pirmdiena, 1. janvāris 2024`.', printed('lv', 'dddd, D. MMMM YYYY', '2024-01-01')],
+		[
+			'`15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`.',
+			printed('de', 'D MMM YYYY', '2024-01-15'),
+			(text) => new Intl.DateTimeFormat('de', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(2024, 0, 15)) === text,
+		],
+		['(`май 2024`, but `15 мая 2024`).', printed('ru', 'MMM YYYY', '2024-05-15'), printed('ru', 'D MMM YYYY', '2024-05-15')],
+		['`D [de] MMMM` for `15 de gener` in Catalan.', printed('ca', 'D [de] MMMM', '2024-01-15')],
+
+		// Reading dates in other languages
+		[
+			'**An abbreviation with and without its period**: `15 janv. 2024`, `15 janv 2024`.',
+			...Array(2).fill(['2024-01-15', valid('DD MMM YYYY', true)]),
+		],
+		['`15 janvier. 2024` is not valid for `DD MMMM YYYY`.', notValid('DD MMMM YYYY', true)],
+		[
+			"the apostrophe of a word (`п'ятниця`, `п’ятниця`), the geresh of Hebrew (`אוג'`, or left out)",
+			valid('dddd', true),
+			(text) => ["'", ''].every((sign) => kk_date.isValid(text.replace("'", sign), 'MMM', true)),
+		],
+		[
+			"`'16 out. 2024'` is October in Portuguese. Without the period, `'16 out 2024'` is only read when this is the global language, or with the format `DD MMM YYYY`.",
+			'2024-10-16',
+			[INVALID, within({ locale: 'pt' }, '2024-10-16'), read('DD MMM YYYY', '2024-10-16')],
+		],
+		['in the form they have in a date (`15 января 2024`, `15 בינואר 2024`)', '2024-01-15', '2024-01-15'],
+		[
+			"(`dateStyle` `'full'`, `'long'` and `'medium'`, or the same as parts)",
+			...Array(3).fill((dateStyle) => readAs(new Intl.DateTimeFormat('es', { dateStyle }).format(new Date(2024, 7, 23))).startsWith(AUGUST)),
+		],
+		["`'23 de agosto de 2024'`, `'1 января 2026 г.'`, `'1. März'`,", AUGUST, '2026-01-01', '2026-03-01'],
+		["`'2026. január 1., csütörtök'`, `'2026년 1월 1일 목요일'`", '2026-01-01', '2026-01-01'],
+		["(`'٢٣ أغسطس ٢٠٢٤'`) and with spaces around the characters (`'2024 年 8 月 23 日'`).", AUGUST, AUGUST],
+		["(`'fredag den 1. maj 2026 kl. 14.30'`)", '2026-05-01 14:30'],
+		[
+			'(`14:30`, `2:30 PM`, `GMT`, `+03:00`).',
+			behind('23 août 2024 ', '2024-08-23 14:30'),
+			behind('23 août 2024 ', '2024-08-23 14:30'),
+			behind('23 août 2024 14:30 ', '2024-08-23 11:30'),
+		],
+		[
+			"(`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).",
+			'2024-08-23 22:30',
+			behind('23 août 2024 à 14:30:00 ', '2024-08-23 09:00'),
+		],
+		[
+			"`'15 Ocak saat 14:30'`, `'23.08.2024 um 10:30 Uhr'`, `'23-08-2024 om 10:30'`, `'5 May 2024 at 10:30 pm'`.",
+			'2026-01-15 14:30',
+			TIME,
+			TIME,
+			'2024-05-05 22:30',
+		],
+		["`'Ağustos 23, 2024'`, `'mardi, mai 14, 2024'`, `'23-août-2024'`, `'23 Ağustos, 2024'`.", AUGUST, '2024-05-14', AUGUST, AUGUST],
+		["Ordinals are read as `Do` writes them (`'August 23rd, 2024'`), and as `1er` and `1º`.", AUGUST],
+		[
+			"`'Cuma 23.08.2024'`, `'mar. 2024-08-20'`, `'Thứ 6, 2024-08-23'` and `'T6 23.08.2024'` (Vietnamese), `'۲ش 19.08.2024'` (Persian).",
+			AUGUST,
+			'2024-08-20',
+			whereCalled('Thứ 6', 'vi', { weekday: 'short' }, AUGUST, within({ locale: 'vi' }, AUGUST)),
+			within({ locale: 'vi' }, AUGUST),
+			within({ locale: 'fa' }, '2024-08-19'),
+		],
+		[
+			"`'2024-Ağu-23'`, `'März-2026'`, `'2024/août/23'`, `'23Ağu2024'`, and `'17-Dez-26'` when the global language is German.",
+			AUGUST,
+			'2026-03-01',
+			AUGUST,
+			AUGUST,
+			[INVALID, within({ locale: 'de' }, '2026-12-17')],
+		],
+		["(`'14:30, 23 Ağustos 2024'`) and a remark in parentheses behind the date (`'23 de agosto de 2024 (viernes)'`).", '2024-08-23 14:30', AUGUST],
+		[
+			"A date with the name of another one or before Christ is invalid (`'Hicri 01.09.1447'` and `'MÖ 23.08.1200'` when the global language is Turkish).",
+			within({ locale: 'tr' }, INVALID),
+			within({ locale: 'tr' }, INVALID),
+		],
+		[
+			"`new Date().toLocaleDateString('th')` is `'5/2/2567'` in 2024, and would be the year 2567.",
+			is('5/2/2567', () => new Date(2024, 1, 5).toLocaleDateString('th')),
+			'2567-05-02',
+		],
+		[
+			"`{ calendar: 'gregory', dateStyle: 'long' }`: with the calendar alone, `'5/2/2024'` is 5 February in Thai, and 2 May for kk-date.",
+			is('2024-02-05 00:00:00.000', () => readAs(new Date(2024, 1, 5).toLocaleDateString('th', { calendar: 'gregory', dateStyle: 'long' }))),
+			['2024-05-02', is('5/2/2024', () => new Date(2024, 1, 5).toLocaleDateString('th', { calendar: 'gregory' }))],
+		],
+		["as in Canadian French (`'23 février 2051 à 20 h 41'`);", [INVALID, within({ locale: 'fr-CA' }, INVALID)]],
+		["(`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);", INVALID, INVALID],
+		["`'here 12'` has the Breton word for October;", INVALID],
+		["except in a date like `'17-Dez-26'` or `'17 Dez 26'`;", ...Array(2).fill(within({ locale: 'de' }, '2026-12-17'))],
+		["a day and a month with a hyphen (`'17-Ocak'`), unless its language is the global one;", [INVALID, within({ locale: 'tr' }, '2026-01-17')]],
+		[
+			"`'août-24'` and `'Kasım/23'` are August 2024 and November 2023 for Excel, and would be the 24th and the 23rd. (`'Aug-24'` is 24 August, as for `Date`);",
+			[INVALID, within({ locale: 'fr' }, INVALID)],
+			[INVALID, within({ locale: 'tr' }, INVALID)],
+			['2026-08-24', is([7, 24], () => [new Date('Aug-24').getMonth(), new Date('Aug-24').getDate()])],
+		],
+		[
+			"two months: `'Kasım-Aralık 2024'`, `'Ara-Oca 2024'`, `'7-8月 2024'`, `'tháng 7-8/2024'`;",
+			[INVALID, within({ locale: 'tr' }, INVALID)],
+			[INVALID, within({ locale: 'tr' }, INVALID)],
+			[INVALID, within({ locale: 'ja' }, INVALID)],
+			[INVALID, within({ locale: 'vi' }, INVALID)],
+		],
+		[
+			"(`'out. 5, 2024'` in Portuguese) or between hyphens and slashes, unless it is the global one: `'SET-2024'` and `'2024-KAS-05'` can be the number of an order;",
+			[INVALID, within({ locale: 'pt' }, '2024-10-05')],
+			[INVALID, within({ locale: 'pt' }, '2024-09-01')],
+			[INVALID, within({ locale: 'tr' }, '2024-11-05')],
+		],
+	],
+
+	'docs/TIMEZONE-GUIDE.md': [
+		[
+			"`'2024-08-23 10:00 (CST)'` is the time of Shanghai when it is read there, `'2024-08-23 10:00 CST'` that of Chicago.",
+			within({ timezone: 'Asia/Shanghai' }, '2024-08-23 10:00'),
+			within({ timezone: 'America/Chicago' }, '2024-08-23 11:00'), // (CDT is an hour ahead of it)
+		],
+		[
+			"a day can start at 01:00, and `startOf('days')` says so.",
+			is('01:00', () => showIn('Africa/Cairo', new kk_date('2026-04-24T12:00Z').tz('Africa/Cairo').startOf('days'), 'HH:mm')),
+		],
+		[
+			"the next one starts right after `endOf('days')`.",
+			is('2024-08-24 00:00:00.000', () => readAs(new kk_date(TIME).endOf('days').add(1, 'milliseconds'))),
+		],
+		[
+			"its `startOf('days')` is therefore the day before, unless it is read with `disambiguation: 'later'`.",
+			...['compatible', 'later'].map((disambiguation, i) =>
+				within(
+					{ timezone: 'America/St_Johns' },
+					is(['2010-11-06', '2010-11-07'][i], () => new kk_date('2010-11-07', { disambiguation }).startOf('days').format('YYYY-MM-DD')),
+				),
+			),
+		],
+		[
+			"`startOf('hours')` can therefore be 01:30 or 02:45: the change.",
+			is(['01:30', '02:45'], () => [
+				showIn('Australia/Lord_Howe', new kk_date('2024-04-06T15:20:00Z').tz('Australia/Lord_Howe').startOf('hours'), 'HH:mm'),
+				showIn('Pacific/Chatham', new kk_date('2024-04-06T14:10:00Z').tz('Pacific/Chatham').startOf('hours'), 'HH:mm'),
+			]),
+		],
+		[
+			'(`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which it decides, too.',
+			[read('2026-10-25 00:30'), read({ disambiguation: 'later' }, '2026-10-25 01:30')],
+		],
+		[
+			"with `'reject'` it throws, and with `'earlier'` it is 23:00 of the day before.",
+			within({ timezone: 'America/Santiago' }, (disambiguation) =>
+				resultOf(() => new kk_date('2024-09-08', { disambiguation })).includes('does not exist'),
+			),
+			within({ timezone: 'America/Santiago' }, (disambiguation) => readAs('2024-09-08', { disambiguation }) === '2024-09-07 23:00:00.000'),
+		],
+		// (the timezone of the system: system-timezone.test.js)
+		["`'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`.", OTHER, OTHER, OTHER],
+		["`getTimezone()` is `'+03:00'` there.", OTHER],
+		["a remark with a city (`'10:00 (London time)'`) is skipped.", OTHER], // hermes-fallback.test.js
+	],
+
+	'docs/CONFIGURATION-GUIDE.md': [
+		["(`''`, `0` and `false` are no timezone)", is('Invalid timezone: ', () => kk_date.config({ timezone: '' }))],
+		[
+			"`'Nisan 12'` is only read when it is Turkish, and `'15 listopad 2024'` is in October in Croatian and in November in Polish.",
+			[INVALID, within({ locale: 'de' }, INVALID), within({ locale: 'tr' }, '2026-04-12')],
+			[within({ locale: 'hr' }, '2024-10-15'), within({ locale: 'pl' }, '2024-11-15')],
+		],
+		[
+			"The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isBetween(…, 'weeks')`",
+			...['startOf', 'endOf'].map((method, i) =>
+				is([[18, 24][i], [19, 25][i]], () => [0, 1].map((weekStartDay) => new kk_date(FRIDAY).config({ weekStartDay })[method]('weeks').get('days'))),
+			),
+			is([true, false], () =>
+				[0, 1].map((weekStartDay) => new kk_date('2024-08-19').config({ weekStartDay }).isBetween('2024-08-18', '2024-08-18', 'weeks')),
+			),
+		],
+		[
+			"`new kk_date('Sunday', 'dddd')` is in the current week.",
+			['2026-08-16', within({ weekStartDay: 1 }, '2026-08-23')], // (today is Wednesday, the 19th)
+		],
+		[
+			"The settings also apply to texts in `date.isBefore('…')` and the like.",
+			within(
+				{ strict: true },
+				is(INVALID, () => new kk_date().isBefore('2026-02-30')),
+			),
+		],
+	],
+
+	'docs/ADVANCED-USAGE.md': [
+		[
+			"**The first moment of the next day**: `endOf('days').add(1, 'milliseconds')`.",
+			is('2026-04-24 01:00', () =>
+				new kk_date('2026-04-23', { timezone: 'Africa/Cairo' }).endOf('days').add(1, 'milliseconds').format('YYYY-MM-DD HH:mm'),
+			),
+		],
+		[
+			"`ageOn('2004-02-29', '2022-02-28')` is 18.",
+			is(18, () => new kk_date('2004-02-29', { timezone: 'UTC' }).diff(new kk_date('2022-02-28', { timezone: 'UTC' }), 'years')),
+		],
+		[
+			"To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.",
+			is([true, false], () => ['23.08.1990', '30.02.1990'].map((text) => kk_date.isValid(text, 'DD.MM.YYYY', true))),
+		],
+		[
+			"it is two hours from `'01:00'` to `'04:00'` in Berlin, and four when they go back.",
+			...Array(2).fill(is([3, 2, 4], () => ['2026-03-28', '2026-03-29', '2026-10-25'].map(hoursOnThisDay))),
+		],
+		[
+			"with `endOf('months')` behind the step: `add(1, 'months')` on 28 February is 28 March.",
+			...[(date) => date.endOf('months'), (date) => date].map((then, i) =>
+				is(['03-31', '03-28'][i], () => then(new kk_date('2026-02-28').add(1, 'months')).format('MM-DD')),
+			),
+		],
+		[
+			"`'GGGG-[W]WW'` for weeks from Monday on, `'YYYY-MM'` for months, `'YYYY-[Q]Q'` for quarters.",
+			prints('2024-W34'),
+			prints('2024-08'),
+			prints('2024-Q3'),
+		],
+		["So does `jest.spyOn(Date, 'now')`", OTHER], // changed-built-ins.test.js
+		["or `vi.stubEnv('TZ', …)`.", OTHER],
+	],
+
+	'docs/KK-DATE-VS-TEMPORAL.md': [
+		["(`'23.08.2024'`, `'August 23, 2024'`, `'23 Ağustos 2024'`)", AUGUST, AUGUST, AUGUST],
+		["print with templates (`'DD.MM.YYYY HH:mm'`)", prints('23.08.2024 10:30')],
+		['those, weeks (`2024-W34-5`)', AUGUST],
+		[
+			"From 31 January to 29 February is a month for kk-date, as for Moment.js: `add(1, 'months')` leads there.",
+			is([1, '2024-02-29'], () => [
+				new kk_date('2024-01-31').diff('2024-02-29', 'months'),
+				new kk_date('2024-01-31').add(1, 'months').format('YYYY-MM-DD'),
+			]),
+		],
+		[
+			"`add(kk_date.duration(1, 'days'))` is 24 hours, `add(1, 'days')` the next day at the same time.",
+			...[(date) => date.add(kk_date.duration(1, 'days')), (date) => date.add(1, 'days')].map((add, i) =>
+				is(['13:00', '12:00'][i], () => add(new kk_date('2024-03-09 12:00', { timezone: NEW_YORK })).format('HH:mm')),
+			),
+		],
+		[
+			"`new kk_date('2026-12-29')` is midnight in the global timezone, so in another timezone it can be the day before.",
+			['2026-12-29', is('2026-12-28', () => showIn(NEW_YORK, '2026-12-29', 'YYYY-MM-DD'))],
+		],
+		[
+			"A `PlainMonthDay` and a `Duration` name no date, and throw `'Invalid Date'`.",
+			(message) =>
+				[Temporal.PlainMonthDay.from('12-29'), Temporal.Duration.from({ days: 5 })].every((value) => resultOf(() => new kk_date(value)) === message),
+		],
+	],
+
+	'docs/PERFORMANCE.md': [
+		["(`timeZoneName`, `timeStyle: 'full'` or `'long'`)", OTHER, OTHER], // calculated-once.test.js
+		['which could be an era (`Born: 23.08.1750`)', '1750-08-23'],
+		[
+			'(`23 Ağustos 2024 10:30` with a remark of 110 characters behind it)',
+			[TIME, (text) => readAs(`${text} (${'x'.repeat(110)})`) === INVALID && readAs(`${text} (${'x'.repeat(100)})`).startsWith(TIME)],
+		],
+		['with the words or in the order of a language (`23 de agosto de 2024`)', AUGUST],
+		["or on another day when it has no year (`'15 March'`)", '2026-03-15'],
+	],
+
+	'docs/TESTING-GUIDE.md': [
+		['Expect this as well (`expect(text.length).toBeLessThan(128)`).', OTHER],
+		['(`===` to `!==`, `59` to `60`, a line less)', OTHER, OTHER],
+		["`typeof x === 'string'` or `not.toThrow()` accept almost any wrong answer.", OTHER],
+		["That includes every time without a date (`'14:30'`)", IN_THE_AFTERNOON],
+		["a comment such as `// '2024-08-23'`, `// 2 (remark)` or `// throws 'Invalid Date'` has to give this value.", OTHER, OTHER], // docs.test.js
+	],
+
+	'docs/CONTRIBUTING.md': [
+		["`require('kk-date/functions')`, `/constants` and `/nope-redis` keep working.", OTHER], // package-contents.test.js
+		["Dates in the order and with the words of a language (`'23 de agosto de 2024'`)", AUGUST],
+		["Notations without spaces (`'2024-Ağu-23'`, `'23Ağu2024'`)", AUGUST, AUGUST],
+	],
+
+	'docs/VERSIONING.md': [['A version with a hyphen (`5.3.0-beta.0`)', OTHER]],
+
+	'docs/MIGRATING-FROM-MOMENT.md': [
+		[
+			"like `true` as the last argument of `moment()`: `'9:30'` does not match `HH:mm` then.",
+			read('HH:mm', { strict: true }, 'Invalid format ! HH:mm !'),
+		],
+		...SAME_IN_ALL,
+		[
+			"`-date.diff(other, 'months', true)` is exact in one timezone.",
+			is(true, () => {
+				const [date, other] = ['2024-08-23 10:30', '2024-03-10 08:00'];
+				return -new kk_date(date).diff(other, 'months', true) === moment.utc(date).diff(moment.utc(other), 'months', true);
+			}),
+		],
+		[
+			"[`kk_date.immutable`](API-REFERENCE.md#kk_dateimmutable) is the same class, with methods that return a new one. Then `date.add(1, 'days')` alone does nothing",
+			is(AUGUST, () => {
+				const date = new kk_date.immutable(AUGUST);
+				date.add(1, 'days');
+				return date.format('YYYY-MM-DD');
+			}),
+		],
+		[
+			"**Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format, or with a time behind them (`'2026-363T00:00'`).",
+			INVALID,
+			INVALID,
+			INVALID,
+			'2026-12-29',
+		],
+		[
+			"`add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.",
+			...[
+				['Invalid amount for add: 1 (string)', (date) => date.add('1', 'days')],
+				['Invalid amount for add', (date) => date.add({ days: 1 })],
+				['Invalid unit for set', (date) => date.set({ hour: 9 })],
+			].map(([message, call]) => is(true, () => resultOf(() => call(new kk_date())).startsWith(message))),
+		],
+		[
+			"`format('[Closed]')` and `format('')` throw `'template is not right'`.",
+			...['[Closed]', ''].map((template) => is('template is not right', () => new kk_date().format(template))),
+			OTHER,
+		],
+		["`text` is `'2024-08-23 10:30'`, `ms` and `seconds` are numbers.", TIME],
+		[
+			'Moment.js writes `Z`, kk-date `+00:00`.',
+			(text) => new kk_date(AUGUST).format() === `${AUGUST}T00:00:00${text}` && moment.utc(AUGUST).format().endsWith('Z'),
+		],
+		[
+			"From such a day on, `add(1, 'days')` stays at 01:00, where `moment.tz()` goes back to 00:00.",
+			is(['01:00', '00:00'], () => [
+				new kk_date('2024-09-08', { timezone: 'America/Santiago' }).startOf('days').add(1, 'days').format('HH:mm'),
+				moment.tz('2024-09-08 12:00', 'America/Santiago').startOf('day').add(1, 'day').format('HH:mm'),
+			]),
+		],
+		["**`startOf('day')` and `endOf('day')` where the clocks go back at midnight**", OTHER, OTHER], // migration-tables.test.js
+		["in the 80 most common languages (`'Cts 17 Ağu 2024'`).", [INVALID, within({ locale: 'tr' }, '2024-08-17')]],
+		[
+			"`date.config({ locale: 'tr' })` sets one for an instance, as `date.locale('tr')` does.",
+			...['config', 'locale'].map((method) =>
+				is('Ağustos', () => (method === 'config' ? show('tr', 'MMMM') : moment.utc(AUGUST).locale('tr').format('MMMM'))),
+			),
+		],
+		[
+			"the second one with `disambiguation: 'later'`.",
+			within(
+				{ timezone: NEW_YORK },
+				is('-05:00', () => new kk_date('2024-11-03 01:30', { disambiguation: 'later' }).format('Z')),
+			),
+		],
+		["(`require('moment/locale/tr')`)", OTHER],
+		[
+			"`moment(text, format, 'tr', true)` is `new kk_date(text, format, { strict: true })`.",
+			is(TIME, () => moment.utc('23 Ağustos 2024 10:30', 'D MMMM YYYY HH:mm', 'tr', true).format('YYYY-MM-DD HH:mm')),
+		],
+		['`/Date(1198908717056)/`: take the number out.', (text) => readAs(text) === INVALID],
+		["`format('MMMM')` or `Intl` has the names.", (_) => show('de', 'MMMM', '2024-03-01') === moment.localeData('de').months()[2]],
+	],
+
+	'docs/MIGRATING-FROM-DAYJS.md': [
+		...SAME_IN_ALL,
+		[
+			"`dayjs.tz('2026-12-29T10:30:00Z', zone)` ignores the `Z` and takes 10:30 in the zone, `new kk_date('2026-12-29T10:30:00Z', { timezone: zone })` is 10:30 UTC, shown in the zone.",
+			OTHER, // migration-guides.test.js
+			is('05:30', () => new kk_date('2026-12-29T10:30:00Z', { timezone: NEW_YORK }).format('HH:mm')),
+		],
+		[
+			"**`format('X')` and `format('x')` are numbers**",
+			is(Date.UTC(2024, 7, 23, 10, 30, 45) / 1000, () => new kk_date(FRIDAY).format('X')),
+			is(Date.UTC(2024, 7, 23, 10, 30, 45), () => new kk_date(FRIDAY).format('x')),
+		],
+		['**`format()` without a template writes `+00:00`** in UTC', (text) => new kk_date(AUGUST).format().endsWith(text)],
+		[
+			"(Without `strict`, `YYYY` also takes two digits: `'24-08-23'`, and `HH:mm` takes seconds, which are kept.)",
+			[read('YYYY-MM-DD', AUGUST), is('2026-08-19 10:30:45.000', () => readAs('10:30:45', 'HH:mm'))],
+		],
+		["**Amounts that are no number**: `add('1', 'days')`.", is('Invalid amount for add: 1 (string)', () => new kk_date().add('1', 'days'))],
+		["`format('[Closed]')` throws `'template is not right'`.", is('template is not right', () => new kk_date().format('[Closed]')), OTHER],
+		["`text` is `'2024-08-23 10:30'`, `ms` and `seconds` are numbers.", TIME],
+		["(`require('dayjs/locale/tr')`)", OTHER],
+		["`date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does.", is('Ağustos', () => show('tr', 'MMMM')), OTHER],
+		["Those that only Day.js writes (`'Cts 17 Ağu 2024'`) are read in the global language", [INVALID, within({ locale: 'tr' }, '2024-08-17')]],
+		["`dayjs(text, format, 'tr')` is `new kk_date(text, format)`.", is('2024-08-23 00:00:00.000', () => readAs('23 Ağustos 2024', 'DD MMMM YYYY'))],
+		["`kk_date` is `require('kk-date').immutable` in every file", OTHER],
+	],
+
+	'docs/MIGRATING-FROM-LUXON.md': [
+		["`date.day` is `date.get('days')` now", is(23, () => new kk_date(AUGUST).get('days'))],
+		["and a column that has only a day `date.format('YYYY-MM-DD')`", is(AUGUST, () => new kk_date(AUGUST).format('YYYY-MM-DD'))],
+		[
+			"`plus({ days: 1.5 })` is a day and twelve hours, `add(1.5, 'days')` two days, as in Moment.js.",
+			is(`${AUGUST}T12:00:00.000`, () => DateTime.fromISO('2024-08-22').plus({ days: 1.5 }).toISO({ includeOffset: false })),
+			is(['2024-08-24', '2024-08-24'], () =>
+				[new kk_date('2024-08-22'), moment.utc('2024-08-22')].map((date) => date.add(1.5, 'days').format('YYYY-MM-DD')),
+			),
+		],
+		["Write `add(1, 'months')`.", is('2024-09-23', () => new kk_date(AUGUST).add(1, 'months').format('YYYY-MM-DD'))],
+		["the constructor of kk-date also `'29 Aralık 2026'`, `'12/29/2026'` or `'14:30'`.", '2026-12-29', '2026-12-29', IN_THE_AFTERNOON],
+		[
+			'**Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`.',
+			is(true, () => resultOf(() => new kk_date().add({ days: 1 })).startsWith('Invalid amount for add')),
+			is(true, () => resultOf(() => new kk_date().set({ hour: 9 })).startsWith('Invalid unit for set')),
+		],
+		[
+			"**Timezones** called `'local'`, `'system'` or `'UTC+3'`.",
+			...Array(3).fill((timezone) => resultOf(() => kk_date.checkTimezone(timezone)) === `Invalid timezone: ${timezone}`),
+		],
+		["and a day of the year without a time (`'2024-236'`).", INVALID],
+		['with `weekStartDay: 1`. `date`, `other`,', is(true, () => startOfWeek(1) === DateTime.fromISO(AUGUST).startOf('week').toISODate())],
+		['`timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set', OTHER],
+		["`iso` is `'2024-08-23T10:30'`, `ms` and `seconds` are numbers.", TIME],
+		[
+			"`date.toISO()` is `date.format('YYYY-MM-DDTHH:mm:ss.SSSZ')`. Only in UTC, Luxon writes `Z` instead of `+00:00`;",
+			is(true, () => {
+				const ms = Date.UTC(2024, 7, 23, 10, 30, 45, 123);
+				return showIn(NEW_YORK, new Date(ms), 'YYYY-MM-DDTHH:mm:ss.SSSZ') === DateTime.fromMillis(ms, { zone: NEW_YORK }).toISO();
+			}),
+			(text) => new kk_date(AUGUST).format('Z') === text && DateTime.fromISO(AUGUST, { zone: 'UTC' }).toISO().endsWith('Z'),
+		],
+		["`date.diff(other, ['months', 'days'])` is a `diff()` for the months", OTHER], // (the block below it)
+		["text is in `[brackets]` instead of `'quotes'`.", OTHER],
+		[
+			'the form some languages have inside of a date (`1 января`)',
+			(text) =>
+				[show('ru', 'D MMMM', '2024-01-01'), DateTime.fromISO('2024-01-01', { locale: 'ru' }).toFormat('d MMMM')].every((shown) => shown === text),
+		],
+		[
+			'as `2024-11-03 01:30` in New York, is the first one in kk-date',
+			within(
+				{ timezone: NEW_YORK },
+				is('-04:00', () => new kk_date('2024-11-03 01:30').format('Z')),
+			),
+		],
+		[
+			"make it again with `disambiguation: 'later'`.",
+			within(
+				{ timezone: NEW_YORK },
+				is('-05:00', () => new kk_date('2024-11-03 01:30', { disambiguation: 'later' }).format('Z')),
+			),
+		],
+		[
+			"**`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')` takes that of `date` for both.",
+			OTHER,
+			OTHER,
+		], // migration-guides.test.js
+		["`fromISO('PT1H')`", is(true, () => resultOf(() => kk_date.duration('PT1H')).startsWith('Invalid '))],
+		DAY_OF_WEEK,
+		[
+			"only with brackets, `'2014-10-25T13:46:20[America/New_York]'`.",
+			['2014-10-25 17:46:20', is(INVALID, () => new kk_date('2014-10-25T13:46:20 America/New_York'))],
+		],
+		["`kk_date` is `require('kk-date').immutable` in every file.", OTHER],
+		["or `format('YYYY-MM-DD')` for a column that has only a day", OTHER],
+	],
+};

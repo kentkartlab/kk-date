@@ -14,11 +14,12 @@ function engineWithLanguages(find, system) {
 		const Original = Intl[name];
 		// (getCanonicalLocales() throws for a tag that is none, like the constructors)
 		const create = ([tags, options]) => new Original(Intl.getCanonicalLocales(tags).map(find).find(Boolean) ?? system, options);
+		// (one function, as in an engine: kk-date knows by it whether Intl is another one)
+		const supportedLocalesOf = (tags) => Intl.getCanonicalLocales(tags).filter((tag) => find(tag) !== undefined);
 		Intl[name] = new Proxy(Original, {
 			construct: (_, args) => create(args),
 			apply: (_, _self, args) => create(args),
-			get: (target, key) =>
-				key === 'supportedLocalesOf' ? (tags) => Intl.getCanonicalLocales(tags).filter((tag) => find(tag) !== undefined) : target[key],
+			get: (target, key) => (key === 'supportedLocalesOf' ? supportedLocalesOf : target[key]),
 		});
 	}
 	return () => Object.defineProperties(Intl, originals);

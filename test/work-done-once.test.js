@@ -174,6 +174,24 @@ test('a template of isValid() is compiled once', () => {
 	expect(answers).toEqual([true, true, false, false, true]);
 });
 
+// (names that are not a single word of letters. A text with one is compared with twelve templates, and each of them asks for its pattern)
+test('the pattern of a name is made once', () => {
+	const upperCase = jest.spyOn(String.prototype, 'toUpperCase'); // (asked for every letter)
+	const lettersOf = (run) => {
+		upperCase.mockClear();
+		const answer = run();
+		return [answer, upperCase.mock.calls.length];
+	};
+	const read = (text) => lettersOf(() => new kk_date(text).format('YYYY-MM-DD'));
+	const check = (text) => lettersOf(() => kk_date.isValid(text, 'D MMMM YYYY', true));
+	const [first, letters] = read('15 tháng 9 1950');
+	expect(first).toBe('1950-09-15');
+	expect(letters).toBeGreaterThan(0);
+	expect(read('16 tháng 9 1951')).toEqual(['1951-09-16', 0]);
+	expect(check('17 tháng 9 1952')).toEqual([true, 0]);
+	expect(check('31 tháng 9 1952')).toEqual([false, 0]);
+});
+
 test('dates and times of digits are checked and read without a regular expression', () => {
 	const kk_date = require('../index');
 	const timezone = kk_date.getTimezone();

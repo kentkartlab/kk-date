@@ -5,6 +5,7 @@ const moment = require('moment-timezone');
 const dayjs = require('dayjs');
 const { DateTime, Duration, Interval, Settings } = require('luxon');
 const kk_date = require('../index');
+const { rowsOf, run, plain, isSame } = require('./helpers/guide-tables');
 
 // The tables of the guides in docs/MIGRATING-FROM-*.md: both sides of every row are run with the same dates, and have to give the
 // same. (The ```javascript blocks are run by docs.test.js.)
@@ -37,36 +38,6 @@ afterEach(() => {
 	jest.useRealTimers();
 });
 afterAll(reset);
-
-/** The rows of the tables with this header, without the ticks around the code. */
-function rowsOf(file, header) {
-	const lines = fs.readFileSync(path.join(__dirname, '..', 'docs', file), 'utf8').split('\n');
-	const rows = [];
-	for (let i = 0; i < lines.length; i++) {
-		if (lines[i] !== header) {
-			continue;
-		}
-		for (i += 2; lines[i]?.startsWith('|'); i++) {
-			const cells = lines[i].slice(2, -2).split(' | ');
-			rows.push(cells.map((cell) => /^(`+) ?(.*?) ?\1$/.exec(cell)?.[2] ?? cell));
-		}
-	}
-	return rows;
-}
-
-const run = (code, scope) => new Function(...Object.keys(scope), `return (${code});`)(...Object.values(scope));
-
-/** What is left of a result to compare it: of a date of any library the instant, and what it shows in which timezone. */
-function plain(value) {
-	if (typeof value !== 'object' || value === null) {
-		return value;
-	}
-	const shown = DateTime.isDateTime(value) ? value.toFormat('yyyy-MM-dd HH:mm:ss.SSS ZZ') : value.format?.('YYYY-MM-DD HH:mm:ss.SSS Z');
-	return `${value.valueOf()} ${shown}`;
-}
-
-/** Whole numbers, texts and instants have to be equal; of parts of a day or an hour the last digits can differ, and 0 is -0. */
-const isSame = (a, b) => a === b || (typeof a === 'number' && !Number.isInteger(a) && Math.abs(a - b) < 1e-11 * Math.abs(a));
 
 // The dates the rows are run with, as [date, other]: ends of months and years, a leap day, long ago, equal ones, before and after
 const PAIRS = [
@@ -290,6 +261,74 @@ describe('the same call with another result', () => {
 		const instead = rows.filter(([language, template]) => language !== 'tr' && template !== 'YYYYYY');
 		expect(instead.map(([language, , , , template]) => print(language, template))).toEqual(instead.map((row) => row[2]));
 	});
+});
+
+describe('what throws', () => {
+	const messageOf = (call) => {
+		try {
+			call();
+			return null;
+		} catch (error) {
+			return error.message;
+		}
+	};
+	const TEXT = '2024-08-23';
+	const date = () => new kk_date(TEXT);
+	// [message, calls], by the sections "What Throws" of the three guides
+	const CALLS = [
+		['Invalid Date', () => new kk_date('no date'), () => new kk_date(null), () => new kk_date(undefined), () => new kk_date([2024, 7, 23])],
+		[
+			'Invalid Date',
+			() => new kk_date({ year: 2024, month: 7 }),
+			() => date().isBefore(null),
+			() => date().isSame(undefined),
+			() => date().diff(null, 'days'),
+		],
+		['Invalid Date', () => new kk_date('2026-363'), () => new kk_date('2026363'), () => new kk_date('202612'), () => new kk_date('2024-236')],
+		['Invalid format ! DD.MM.YYYY !', () => new kk_date(TEXT, 'DD.MM.YYYY'), () => new kk_date('23.08.2024 and more', 'DD.MM.YYYY')],
+		['Invalid format ! YYYY-MM-DD !', () => new kk_date('9999-12-31', 'YYYY-MM-DD'), () => new kk_date('1699-12-31', 'YYYY-MM-DD')],
+		['Unsupported Format! ', () => new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')],
+		['Invalid unit for ', () => date().add(1, 'day'), () => date().add(1, 'd'), () => date().startOf('month'), () => date().diff(TEXT)],
+		['Invalid unit for ', () => date().isBetween(TEXT, TEXT, null), () => date().set({ hour: 9 })],
+		[
+			'Invalid amount for ',
+			() => date().add('1', 'days'),
+			() => date().add({ days: 1 }),
+			() => kk_date.duration('5', 'days'),
+			() => kk_date.duration('PT1H'),
+		],
+		['template is not right', () => date().format('[Closed]'), () => date().format('')],
+		['Invalid timezone: ', () => date().tz('local'), () => date().tz('system'), () => date().tz('UTC+3')],
+	];
+
+	test('with the message the guides give', () => {
+		const found = CALLS.map(([message, ...calls]) => [message, ...calls.map(messageOf)]);
+		expect(found.filter(([message, ...messages]) => messages.some((one) => !one?.startsWith(message)))).toEqual([]);
+		// (and what they say is read all the same)
+		const read = [['2026-363T00:00'], ['9999-12-31'], ['24-08-23', 'YYYY-MM-DD'], ['10:30:45', 'HH:mm']].map((args) =>
+			new kk_date(...args).format('MM-DD HH:mm:ss'),
+		);
+		expect([read[0], read[1], read[2], read[3].slice(6)]).toEqual(['12-29 00:00:00', '12-31 00:00:00', '08-23 00:00:00', '10:30:45']);
+	});
+});
+
+test('Luxon: texts for people and for programs', () => {
+	// (a row that is added needs a line here)
+	expect(rowsOf('MIGRATING-FROM-LUXON.md', '| | Luxon | kk-date |')).toHaveLength(5);
+	const ms = Date.UTC(2024, 7, 23, 10, 30, 45, 123);
+	const old = DateTime.fromMillis(ms, { zone: NEW_YORK, locale: 'en-US' });
+	const now = new kk_date(new Date(ms)).tz(NEW_YORK).config({ locale: 'en' });
+	expect([`${old}`, `${now}`]).toEqual(['2024-08-23T06:30:45.123-04:00', new Date(ms).toString()]);
+	expect([JSON.stringify(old), JSON.stringify(now)]).toEqual(['"2024-08-23T06:30:45.123-04:00"', '"2024-08-23T10:30:45.123Z"']);
+	expect([old.toLocaleString(), now.toLocaleDateString()]).toEqual(['8/23/2024', '8/23/2024']);
+	expect(now.toLocaleString()).toBe(new Date(ms).toLocaleString('en', { timeZone: NEW_YORK }));
+	const options = { dateStyle: 'long' };
+	expect([old.toLocaleString(options, { locale: 'de' }), now.toLocaleString(options, { locale: 'de' }), now.toLocaleString('de', options)]).toEqual([
+		'23. August 2024',
+		now.toLocaleString(),
+		'23. August 2024',
+	]);
+	expect([old.toBSON(), now.toBSON]).toEqual([new Date(ms), undefined]);
 });
 
 // What the guides say in words, because it depends on the day, the language or the machine

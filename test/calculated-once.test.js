@@ -61,6 +61,26 @@ describe('no formatter is created twice', () => {
 	});
 });
 
+// (a Proxy that gives every method its object back, as many do: each look at supportedLocalesOf() was another function, so every call took it for
+// another Intl, forgot all it knew, and asked for the names of all languages again: 0.3 s for a text)
+test('nor behind a Proxy that binds what it hands out', () => {
+	const [created, texts] = counted(
+		`Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
+			get: (target, name) => typeof target[name] === 'function' && name !== 'prototype' ? target[name].bind(target) : target[name],
+		});
+		const run = () => [
+			new kk_date('2024-08-23 10:30').tz('Asia/Tokyo').config({ locale: 'de' }).format('dddd D MMMM HH:mm'),
+			new kk_date('23 Ağustos 2024').format('YYYY-MM-DD'),
+			new kk_date('15 Bealtaine 2024').format('YYYY-MM-DD'),
+		].join();
+		const texts = [];
+		return [[createdBy(() => texts.push(run())), createdBy(() => texts.push(run(), run()))], texts];`,
+	);
+	expect(created[0]).toBeGreaterThan(1000); // (Irish is one of the rare languages)
+	expect(created[1]).toBe(0);
+	expect(texts).toEqual(Array(3).fill('Freitag 23 August 16:30,2024-08-23,2024-05-15'));
+});
+
 // A list of the time in every timezone, with the names Intl knows besides those it lists: with more names than the maps had room for (500), every
 // call asked again, 50 times as slow
 describe('the names of all timezones', () => {
@@ -746,25 +766,27 @@ test('for a weekday behind a month, only languages that have the month are asked
 		copy = require('../index');
 	});
 	copy.config({ timezone: 'UTC', locale: 'en' });
+	const languages = new Set();
 	const asked = (text) => {
-		const languages = new Set();
-		Intl.DateTimeFormat = new Proxy(Original, {
-			construct(target, args) {
-				languages.add(String(args[0]));
-				return new target(...args);
-			},
-		});
-		try {
-			expect(new copy(text).format('YYYY-MM-DD')).toBe('2024-03-15'); // (a Friday: "venerdì" in Italian)
-			return [...languages];
-		} finally {
-			Intl.DateTimeFormat = Original;
-		}
+		languages.clear();
+		expect(new copy(text).format('YYYY-MM-DD')).toBe('2024-03-15'); // (a Friday: "venerdì" in Italian)
+		return [...languages];
 	};
-	expect(asked('15 marzo 2024').length).toBeGreaterThan(50); // (the common languages, to know what "marzo" is)
-	const languages = asked('15 marzo ven 2024');
-	expect(languages).toContain('it');
-	expect(languages.filter((language) => !hasMarzo(language))).toEqual([]);
+	// (the same one for both texts: what an Intl has answered is forgotten when it is taken away)
+	Intl.DateTimeFormat = new Proxy(Original, {
+		construct(target, args) {
+			languages.add(String(args[0]));
+			return new target(...args);
+		},
+	});
+	try {
+		expect(asked('15 marzo 2024').length).toBeGreaterThan(50); // (the common languages, to know what "marzo" is)
+		const ofBoth = asked('15 marzo ven 2024');
+		expect(ofBoth).toContain('it');
+		expect(ofBoth.filter((language) => !hasMarzo(language))).toEqual([]);
+	} finally {
+		Intl.DateTimeFormat = Original;
+	}
 });
 
 // "August" was looked up among the short weekdays of all 250 languages before it was a month: 0.3 s, once in every process

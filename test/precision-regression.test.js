@@ -80,6 +80,7 @@ test.each([
 	[1724407200.1 + 0.2, 1724407200300],
 	[9999999999.999998, 9999999999999],
 	[-999999999.9999999, -1000000000000],
+	[-9999999998.999998, -9999999999000],
 ])('%s seconds are %s milliseconds', (seconds, milliseconds) => {
 	expect(new kk_date(seconds).getTime()).toBe(milliseconds);
 });
@@ -100,7 +101,7 @@ describe('next to a millisecond', () => {
 	])('%s', (_, direction) => {
 		const wrong = [];
 		let count = 0;
-		for (const base of [-920000000, 1, 1700000000, 4400000000, 9700000000]) {
+		for (const base of [-9999999999, -920000000, 1, 1700000000, 4400000000, 9700000000]) {
 			for (let i = 0; i < 5000; i++) {
 				const milliseconds = base * 1000 + i * 4494797;
 				const seconds = neighbor(milliseconds / 1000, direction);
@@ -110,7 +111,7 @@ describe('next to a millisecond', () => {
 				}
 			}
 		}
-		expect([count, wrong]).toEqual([25000, []]);
+		expect([count, wrong]).toEqual([30000, []]);
 	});
 });
 

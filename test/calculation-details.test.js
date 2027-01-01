@@ -154,6 +154,24 @@ describe('set() onto a repeated hour stays on the side of the change it came fro
 		);
 		expect(actual).toEqual(ROWS);
 	});
+
+	// -0.5 is 0, not -1: the first hour of the day, the first minute of the hour, the day before the 1st. All of them occur twice here, and this is the
+	// second one
+	test('also when only the integer part of a negative number counts', () => {
+		const NEGATIVE = [
+			['America/Havana', '2024-11-03T10:20:00Z', 'hours', '2024-11-03T05:20:00.000Z'],
+			['America/New_York', '2024-11-03T06:30:00Z', 'minutes', '2024-11-03T06:00:00.000Z'],
+			['America/New_York', '2024-11-03T06:00:30Z', 'seconds', '2024-11-03T06:00:00.000Z'],
+			['America/New_York', '2024-11-03T06:00:00.500Z', 'milliseconds', '2024-11-03T06:00:00.000Z'],
+			['America/New_York', '2004-11-15T06:30:00Z', 'days', '2004-10-31T06:30:00.000Z'],
+		];
+		for (const [zone, start, unit, expected] of NEGATIVE) {
+			const row = `${zone} ${unit} ${expected}`;
+			expect(`${zone} ${unit} ${new kk_date(start).tz(zone).set(unit, -0.5).toISOString()}`).toBe(row);
+			const inSystem = runInZone(zone, `return new kk_date(${JSON.stringify(start)}).set(${JSON.stringify(unit)}, -0.5).toISOString();`);
+			expect(`${zone} ${unit} ${inSystem}`).toBe(row);
+		}
+	});
 });
 
 describe('diff_range() in units of time', () => {

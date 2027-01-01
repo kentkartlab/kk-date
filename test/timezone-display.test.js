@@ -297,7 +297,8 @@ describe('formatting in another timezone does not ask Intl for every instant', (
 		let texts;
 		try {
 			texts = days.map((ms) => new kk_date(ms).config({ locale: 'de' }).format('dddd MMMM'));
-			expect(intl.count()).toBeLessThanOrEqual(7 + 12);
+			// (the weekdays twice: alone, and next to another field, where Latvian writes them small)
+			expect(intl.count()).toBeLessThanOrEqual(7 + 7 + 12);
 		} finally {
 			intl.restore();
 		}

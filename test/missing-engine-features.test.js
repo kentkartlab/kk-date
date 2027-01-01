@@ -489,9 +489,93 @@ describe('engines whose Intl prints something else', () => {
 		expect(changed).toBeGreaterThan(0);
 	});
 
+	test('one that only has the Gregorian calendar: AD stays the name of its era', () => {
+		const { DateTimeFormat } = originals;
+		// (what the option is for such an engine: a name it does not know)
+		function Gregorian(locale, options) {
+			return new DateTimeFormat.value(locale, { ...options, calendar: 'gregory' });
+		}
+		Object.assign(Gregorian, { prototype: DateTimeFormat.value.prototype, supportedLocalesOf: DateTimeFormat.value.supportedLocalesOf });
+		Object.defineProperty(Intl, 'DateTimeFormat', { ...DateTimeFormat, value: Gregorian });
+		const kk_date = load();
+		const read = (text) => {
+			try {
+				return new kk_date(text).format('YYYY-MM-DD');
+			} catch ({ message }) {
+				return message;
+			}
+		};
+		// (the years 1200 to 1600 could be those of the Islamic calendar, and 2350 one of the Buddhist)
+		const rows = ['Anno Domini 23.08.2024', 'Anno Domini 23.08.1300', 'AD 23.08.1300', 'н. э. 23.08.1300', 'AD 23.08.2350'];
+		expect(rows.map(read)).toEqual(['2024-08-23', '1300-08-23', '1300-08-23', '1300-08-23', '2350-08-23']);
+		expect(['BC 23.08.1300', 'Before Christ 23.08.1300'].map(read)).toEqual(['Invalid Date', 'Invalid Date']);
+		kk_date.config({ locale: 'de' });
+		expect(['n. Chr. 23.08.1300', 'v. Chr. 23.08.1300'].map(read)).toEqual(['1300-08-23', 'Invalid Date']);
+	});
+
 	test('one that prints no numbers does not keep kk-date from loading', () => {
 		const kk_date = engine((parts, { options }) => (options?.hourCycle === 'h23' ? parts.map(({ type }) => ({ type, value: 'x' })) : parts));
 		expect(read(kk_date, '2024-08-23 10:30')).toBe('2024-08-23 10:30');
 		expect(kk_date.getUserTimezone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	});
+});
+
+// The clock and the class Date are looked at in mocks-put-back.test.js, in processes of their own, the errors of Intl in failing-intl.test.js
+describe('what says nothing, or says no', () => {
+	test('an engine without names for timezones: their ids, and a remark with a name is no timezone it knows', () => {
+		const { DateTimeFormat } = Intl;
+		Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+			construct(target, [locale, options]) {
+				if (options?.timeZoneName !== undefined) {
+					throw new RangeError(`Value ${options.timeZoneName} out of range for Intl.DateTimeFormat options property timeZoneName`);
+				}
+				return new target(locale, options);
+			},
+		});
+		const kk_date = load();
+		expect(kk_date.getTimezoneAbbreviation('Europe/Berlin', new Date(Date.UTC(2024, 7, 23)))).toBe('Europe/Berlin');
+		expect(new kk_date('2024-08-23T10:30:00Z').tz('Europe/Berlin').format('HH:mm z')).toBe('12:30 Europe/Berlin');
+		// (UTC is known without Intl)
+		expect(new kk_date('2024-08-23 10:30 (UTC)').toISOString()).toBe('2024-08-23T10:30:00.000Z');
+		kk_date.config({ timezone: 'Europe/Berlin', locale: 'cv' });
+		for (const text of ['23.08.2024 10:30 (CET Berlin)', '23 August 2024 10:30 (Central European Summer Time)']) {
+			expect(() => new kk_date(text)).toThrow('Invalid Date');
+		}
+	});
+
+	test('without formatToParts(), a weekday in a date is the name alone', () => {
+		Intl.DateTimeFormat.prototype.formatToParts = undefined;
+		const kk_date = load();
+		expect(new kk_date('2024-01-01').config({ locale: 'lv' }).format('dddd, D')).toBe('Pirmdiena, 1');
+	});
+
+	test('a full stack is no answer of Intl, and is thrown', () => {
+		const kk_date = load();
+		const { DateTimeFormat } = Intl;
+		Intl.DateTimeFormat = new Proxy(DateTimeFormat, {
+			construct() {
+				throw new RangeError('Maximum call stack size exceeded');
+			},
+		});
+		expect(() => kk_date.checkTimezone('Pacific/Apia')).toThrow('Maximum call stack size exceeded');
+		Intl.DateTimeFormat = DateTimeFormat;
+		expect(kk_date.checkTimezone('Pacific/Apia')).toBe(true);
+	});
+
+	test.each([[undefined], [Number.NaN], ['2024'], [null]])('a clock that says %p: no today, and entries of the cache keep their time', (nothing) => {
+		const kk_date = load();
+		kk_date.caching({ status: true, defaultTtl: 60 });
+		const now = jest.spyOn(Date, 'now');
+		now.mockReturnValue(Date.UTC(2024, 7, 23, 10));
+		const text = '23 Aug 2024 10:30';
+		expect(new kk_date(text).toISOString()).toBe('2024-08-23T10:30:00.000Z');
+		now.mockReturnValue(nothing);
+		if (Number.isNaN(Number(nothing)) || typeof nothing === 'undefined') {
+			expect(() => new kk_date('14:30')).toThrow('Invalid Date');
+		}
+		expect(new kk_date(text).toISOString()).toBe('2024-08-23T10:30:00.000Z');
+		now.mockReturnValue(Date.UTC(2024, 7, 24, 10));
+		expect(new kk_date('14:30').toISOString()).toBe('2024-08-24T14:30:00.000Z');
+		expect(new kk_date(text).toISOString()).toBe('2024-08-23T10:30:00.000Z');
 	});
 });

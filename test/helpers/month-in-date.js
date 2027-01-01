@@ -58,4 +58,21 @@ function monthInDate(locale, date, style, timeZone) {
 	return isWord && !isAbbreviation ? inDate : name(style);
 }
 
-module.exports = { monthAlone, monthInDate };
+/**
+ * The full name of a weekday as Intl writes it in a date: in small letters in Latvian ("pirmdiena", but "Pirmdiena" alone). Where it is
+ * another word there, it is the name alone.
+ *
+ * @param {string} locale
+ * @param {Date} date
+ * @param {string} [timeZone]
+ * @returns {string}
+ */
+function weekdayInDate(locale, date, timeZone) {
+	const alone = formatter(locale, { weekday: 'long', timeZone }).format(date);
+	const inDate = formatter(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone })
+		.formatToParts(date)
+		.find(({ type }) => type === 'weekday').value;
+	return inDate.toLowerCase() === alone.toLowerCase() ? inDate : alone;
+}
+
+module.exports = { monthAlone, monthInDate, weekdayInDate };

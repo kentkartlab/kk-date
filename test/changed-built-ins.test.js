@@ -220,11 +220,12 @@ describe('Intl fails once', () => {
 			const calls = failAt(call);
 			const during = read();
 			const reached = calls() >= call;
-			Intl.DateTimeFormat = DateTimeFormat;
 			// (a text of another timezone is invalid; during the failure an error of Intl is right as well)
 			if (!reached || !['Invalid Date', 'Internal error. Icu error.'].includes(during) || read() !== 'Invalid Date') {
 				wrong.push([call, reached, during, read()]);
 			}
+			// (not before: what another Intl has said is forgotten when it is taken away)
+			Intl.DateTimeFormat = DateTimeFormat;
 		}
 		expect(wrong).toEqual([]);
 	});
@@ -248,10 +249,10 @@ describe('Intl fails once', () => {
 				const calls = failAt(call);
 				const during = read();
 				reached += calls() >= call ? 1 : 0;
-				Intl.DateTimeFormat = DateTimeFormat;
 				if (!['Invalid Date', 'Internal error. Icu error.'].includes(during) || read() !== 'Invalid Date') {
 					wrong.push([text, call, during, read()]);
 				}
+				Intl.DateTimeFormat = DateTimeFormat;
 			}
 		}
 		expect(wrong).toEqual([]);
@@ -272,7 +273,6 @@ describe('Intl fails once', () => {
 					apply: (target, self, args) => { check(); return Reflect.apply(target, self, args); },
 				});
 				try { kk_date.getTimezone(); } catch {}
-				Intl.DateTimeFormat = DateTimeFormat;
 				return [new kk_date(1724408580000).format('HH:mm Z'), new kk_date(1724408580000).tz('Europe/Istanbul').format('HH:mm Z')];`,
 			),
 		);
@@ -349,13 +349,15 @@ describe('Intl fails once while kk-date finds out what it has', () => {
 				},
 			});
 			read('2024-06-15 10:00 (Brasilia Standard Time)');
-			Intl.DateTimeFormat = DateTimeFormat;
-			return [
+			const isReached = calls >= call;
+			const result = [
 				call,
-				calls >= call,
+				isReached,
 				read('2024-07-15 10:00 (Central European Summer Time)'),
 				read('2024-01-15 10:00 (Central European Standard Time)'),
 			];
+			Intl.DateTimeFormat = DateTimeFormat;
+			return result;
 		});
 		expect(results).toEqual([1, 2, 3, 4, 5, 6].map((call) => [call, true, '2024-07-15T08:00:00.000Z', '2024-01-15T09:00:00.000Z']));
 	});

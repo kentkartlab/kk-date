@@ -20,9 +20,9 @@ afterAll(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
 });
 
-const read = (text, options) => {
+const read = (text, options, library = kk_date) => {
 	try {
-		return new kk_date(text, options).format('YYYY-MM-DD HH:mm:ss');
+		return new library(text, options).format('YYYY-MM-DD HH:mm:ss');
 	} catch (error) {
 		return error.message;
 	}
@@ -222,6 +222,53 @@ describe('dates as they stand in a file', () => {
 		expect(readAll(rows, { strict: true })).toEqual(rows);
 	});
 
+	// "10:30 2024-08-23" and "10:30, 23.08.2024" were read, but not "10:30, 2024-08-23"
+	test('with the time in front of a date in numbers', () => {
+		const dates = [
+			'2024-08-23',
+			'2024-8-23',
+			'2024/08/23',
+			'2024.08.23',
+			'2024 08 23',
+			'23.08.2024',
+			'23-08-2024',
+			'8/23/2024',
+			'23.08.24',
+			'8/23/24',
+		];
+		const rows = dates.flatMap((date) => [
+			[`10:30, ${date}`, '2024-08-23 10:30:00'],
+			[`10:30:15, ${date}`, '2024-08-23 10:30:15'],
+			[`10:30:15.5 ${date}`, '2024-08-23 10:30:15'],
+			[`2:30 PM, ${date}`, '2024-08-23 14:30:00'],
+			[`10:30, ${date} (note)`, '2024-08-23 10:30:00'],
+		]);
+		expect(readAll(rows)).toEqual(rows);
+		expect(readAll(rows, { strict: true })).toEqual(rows);
+		// a time and a number that is no date, and a word behind the time that says something about it
+		const texts = ['10:30, 5', '10:30, 2024', '10:30, 2024-08', '10:30, 8/23', '10:30, 1.2.3', '10:30, 20240823', '10:30:15, 123', '10:30, 11:30'];
+		const others = ['10:30 BRT, 23.08.2024 (x)', '10:30 BRT, 23 August 2024 (x)', '10:30 foo, 23 August 2024 (UTC)', '10:30 foo, 23.08.2024'];
+		const invalid = [...texts, ...others].map((text) => [text, INVALID]);
+		expect(readAll(invalid)).toEqual(invalid);
+	});
+
+	// "23 August 2024 10:30." and "23.08.2024." were read
+	test('with the period of a sentence behind the time', () => {
+		const rows = [
+			['23.08.2024 10:30.', '2024-08-23 10:30:00'],
+			['2024-08-23 10:30.', '2024-08-23 10:30:00'],
+			['8/23/2024 9:05.', '2024-08-23 09:05:00'],
+			['23.08.2024 2:30 PM.', '2024-08-23 14:30:00'],
+			// (behind the seconds, a fraction can have been cut off)
+			['23.08.2024 10:30:15.', INVALID],
+			['2024-08-23T10:30.', INVALID],
+			['10:30.', INVALID],
+			['23.08.2024 10:30..', INVALID],
+		];
+		expect(readAll(rows)).toEqual(rows);
+		expect(readAll(rows, { strict: true })).toEqual(rows);
+	});
+
 	test('with the time in front: the signatures of Wikipedia', () => {
 		const inTokyo = (text) => {
 			try {
@@ -276,11 +323,16 @@ test('isValid() and the strict constructor agree about the months of all languag
 });
 
 // Refusing "21.5 Mai" took 20 times as long as reading a date, because the orders of all languages with this month were tried. (What the texts
-// are compared with is counted, as a time depends on the computer. The answer for the last texts is kept, so each of them is a new one)
+// are compared with is counted, as a time depends on the computer. The answer for the last texts is kept, so each of them is a new one. And a copy of the library, as the texts of the other tests fill its tables)
 test('a text with a month and other numbers than those of a date is refused with as little work as a date is read', () => {
+	let copy;
+	jest.isolateModules(() => {
+		copy = require('../index');
+	});
+	copy.config({ timezone: 'UTC', locale: 'en' });
 	const comparisonsFor = (text, expected) => {
 		const spies = [jest.spyOn(RegExp.prototype, 'exec'), jest.spyOn(String.prototype, 'startsWith'), jest.spyOn(String.prototype, 'includes')];
-		const result = read(text);
+		const result = read(text, undefined, copy);
 		const count = spies.reduce((sum, { mock }) => sum + mock.calls.length, 0);
 		for (const spy of spies) {
 			spy.mockRestore();
@@ -288,7 +340,7 @@ test('a text with a month and other numbers than those of a date is refused with
 		expect([text, result]).toEqual([text, expected]);
 		return count;
 	};
-	read('24 de agosto de 2024'); // (the names and patterns, once)
+	read('24 de agosto de 2024', undefined, copy); // (the names and patterns, once)
 	const reference = comparisonsFor('23 de agosto de 2024', '2024-08-23 00:00:00');
 	expect(reference).toBeGreaterThan(100); // (the counter works)
 	for (const [another, text] of [
@@ -300,7 +352,7 @@ test('a text with a month and other numbers than those of a date is refused with
 		['25-31;November', '26-31;November'],
 		['Mart 1251.10', 'Mart 1250.10'],
 	]) {
-		read(another);
+		read(another, undefined, copy);
 		expect([text, comparisonsFor(text, INVALID) < 2 * reference]).toEqual([text, true]);
 	}
 });

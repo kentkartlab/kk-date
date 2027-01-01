@@ -51,8 +51,8 @@ describe('the time grows with the length of a text, not with its square', () => 
 	const USUAL_MS = 200;
 	const LIMIT_MS = 1000;
 	const PARTS = [
-		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|:10|1 : |1 - |5% |()|(a |1st ',
-		'10:30 |10:30 Uhr |5 at |at |pm |mar |mar 1 |GMT |foo, |2024 |2024-08-23 |2024-08-23T|Europe/|Europe/Berlin |GMT0 |EST5EDT |[Etc/GMT+5] ',
+		'1|a|ğ| |(|"|\'|-|+1|?|Z|\0|\u00a0|\u200e|\u200e1|１|１：|٣|年月|２０２４年|1 年 |오후 |1 |1:|1.|1/|1-|1,|1a|a1|x:|:1|:10|1 : |1 - |5% |()|(a |(a) |1st ',
+		'10:30 |10:30 Uhr |5 at |at |pm |mar |mar 1 |GMT |foo, |2024 |2024-08-23 |2024-08-23T|Europe/|Europe/Berlin |GMT0 |EST5EDT |[Etc/GMT+5] |a:|۲ش |mon, ',
 	].flatMap((parts) => parts.split('|'));
 	const FRAMES = [
 		['', ''],
@@ -77,6 +77,8 @@ describe('the time grows with the length of a text, not with its square', () => 
 		['5 May (', ') 2024'],
 		['5 May 24 (', ') 10:30'],
 		['Fri (', ') 5 May 2024 10:30'],
+		['10:30, ', ' 23 Aug 2024'], // (is the time that of a date with a name?)
+		['', ' 1200-08-23'], // (a year for which the words in front of the date can be another era)
 	];
 
 	/**
@@ -221,6 +223,8 @@ describe('remarks that look like the id of a timezone', () => {
 			},
 		});
 		try {
+			new kk_date('2024-08-23 10:30').format('HH:mm Z'); // (what the counter of the last test has said is forgotten first)
+			count = 0;
 			return [texts.map((text) => errorOf(() => new kk_date(text).toISOString())), count];
 		} finally {
 			Intl.DateTimeFormat = Original;
@@ -361,12 +365,12 @@ test('isValid() keeps the pattern of a template of up to 128 characters, and of 
 
 // A text of 130 characters took up to 50 ms until it was refused, and a request with a hundred of them half a second
 describe('a text with the name of a month that is no date is refused with little work', () => {
-	const read = (text) => errorOf(() => new kk_date(text).getTime());
+	const read = (text, library = kk_date) => errorOf(() => new library(text).getTime());
 	// How often a regular expression is used (test(), match() and replace() call exec(), too)
-	const patternsOf = (text) => {
+	const patternsOf = (text, library = kk_date) => {
 		const exec = jest.spyOn(RegExp.prototype, 'exec');
 		try {
-			expect(read(text)).toBe('Error: Invalid Date');
+			expect(read(text, library)).toBe('Error: Invalid Date');
 			return exec.mock.calls.length;
 		} finally {
 			exec.mockRestore();
@@ -428,10 +432,11 @@ describe('a text with the name of a month that is no date is refused with little
 	});
 
 	test('one that comes back is not looked at again', () => {
+		const copy = newCopy(); // (the other tests have looked at parts of these texts already)
 		for (const text of ['23 agosto agosto 2024 10:30', '15 mai 2024 mai 10:30', 'lunes 23 de agosto de 2024 de 10:30']) {
-			read(text); // (the names and patterns, once)
+			read(text, copy); // (the names and patterns, once)
 			const another = text.replace('2024', '2021');
-			const [first, ...again] = [1, 2, 3].map(() => patternsOf(another));
+			const [first, ...again] = [1, 2, 3].map(() => patternsOf(another, copy));
 			expect(first).toBeGreaterThan(1000);
 			expect([text, Math.min(...again) < first / 3]).toEqual([text, true]); // (what is kept has a limit, too)
 		}

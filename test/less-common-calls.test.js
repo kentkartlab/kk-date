@@ -308,6 +308,26 @@ describe('kk-date/functions', () => {
 		expect(functions.getTimezoneLongName('Asia/Tokyo', new Date(0), 'de')).toBe('Japanische Normalzeit');
 	});
 
+	// (Intl takes milliseconds as well as a Date, and so did these functions up to 5.2.0)
+	test('the functions for timezones take the milliseconds of a date', () => {
+		const [winter, summer] = [Date.UTC(2023, 10, 14), Date.UTC(2024, 6, 1)];
+		const nameOf = (timeZoneName, ms) =>
+			new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName }).formatToParts(ms).find(({ type }) => type === 'timeZoneName')
+				.value;
+		for (const ms of [winter, summer]) {
+			for (const date of [ms, new Date(ms)]) {
+				expect(functions.getTimezoneAbbreviation('Europe/Berlin', date)).toBe(nameOf('short', ms));
+				expect(functions.getTimezoneLongName('Europe/Berlin', date)).toBe(nameOf('long', ms));
+				expect(functions.isDST('Europe/Berlin', date)).toBe(ms === summer);
+			}
+		}
+		for (const noDate of ['x', {}, new Date(Number.NaN), Number.NaN]) {
+			expect(functions.getTimezoneAbbreviation('Europe/Berlin', noDate)).toBe('Europe/Berlin');
+			expect(functions.getTimezoneLongName('Europe/Berlin', noDate)).toBe('Europe/Berlin');
+			expect(functions.isDST('Europe/Berlin', noDate)).toBe(false);
+		}
+	});
+
 	test('parseWithTimezone() without the wall clock reads it from the date', () => {
 		kk_date.setTimezone('Asia/Tokyo');
 		const date = new Date(2024, 7, 23, 10, 30);

@@ -499,13 +499,14 @@ describe('caches stay bounded', () => {
 		const { getTimezoneOffset } = require('../functions');
 		const BLOCK = 4 * 86400000;
 		const start = Math.floor(Date.UTC(2024, 0, 1) / BLOCK) * BLOCK; // (without a change: Istanbul)
-		kk_date.checkTimezone('Europe/Istanbul'); // (the first use of a name asks Intl whether it knows it)
 		for (const order of [
 			[0, 1, 2, 3, 4],
 			[4, 3, 2, 1, 0],
 			[0, 2, 4, 1, 3],
 			[2, 0, 1, 4, 3],
 		]) {
+			// (the first use of a name asks Intl whether it knows it, also when the Intl of another test is gone)
+			getTimezoneOffset('Europe/Istanbul', new Date(start));
 			constants.timezone_cache.clear();
 			const intl = countIntlCalls();
 			try {
@@ -523,9 +524,9 @@ describe('caches stay bounded', () => {
 
 	test('days without an offset change are answered from their two ends', () => {
 		const { getTimezoneOffset } = require('../functions');
-		constants.timezone_cache.clear();
 		const start = Date.UTC(2024, 6, 15);
-		kk_date.checkTimezone('America/New_York'); // (the first use of a name asks Intl whether it knows it)
+		getTimezoneOffset('America/New_York', new Date(start)); // (the first use of a name asks Intl whether it knows it)
+		constants.timezone_cache.clear();
 		const intl = countIntlCalls();
 		try {
 			for (let i = 0; i < 1000; i++) {
@@ -617,7 +618,7 @@ describe('caches stay bounded', () => {
 		expect(settings / 3).toBeGreaterThan(1024);
 	});
 
-	test('instances with the same settings share them, until there have been 1,024 others', () => {
+	test('instances with the same settings share them, up to 1,024 different ones', () => {
 		// (a copy of its own, which has not counted any yet)
 		let copy;
 		jest.isolateModules(() => {
@@ -638,14 +639,20 @@ describe('caches stay bounded', () => {
 			}
 		}
 		expect(others).toBeGreaterThan(1024);
-		const again = settings('Asia/Tokyo', 1);
-		expect(again).not.toBe(first);
-		expect(again).toMatchObject({ timezone: 'Asia/Tokyo', weekStartDay: 1 });
-		// and once more, after another 1,024
-		for (let i = 0; i < 1100; i++) {
-			settings(`+${String(4 + Math.floor(i / 420)).padStart(2, '0')}:${String(Math.floor(i / 7) % 60).padStart(2, '0')}`, i % 7);
+		// those that came later find no room (a table that needs some more than that must not make all of them again on every pass) ...
+		expect(settings('Asia/Tokyo', 1)).toBe(first);
+		const late = settings('+03:59', 6);
+		settings('Asia/Tokyo', 1);
+		expect(settings('+03:59', 6)).not.toBe(late);
+		expect(settings('+03:59', 6)).toMatchObject({ timezone: '+03:59', weekStartDay: 6 });
+		// ... until there were many: these are the ones that are needed now
+		for (let i = 0; i < 17000; i++) {
+			settings(`+${String(4 + (Math.floor(i / 420) % 2)).padStart(2, '0')}:${String(Math.floor(i / 7) % 60).padStart(2, '0')}`, i % 7);
 		}
-		expect(settings('Asia/Tokyo', 1)).not.toBe(again);
+		const now = settings('+04:30', 2);
+		settings('Asia/Tokyo', 1);
+		expect(settings('+04:30', 2)).toBe(now);
+		expect(settings('Asia/Tokyo', 1)).not.toBe(first);
 	});
 
 	test('more than 1,024 templates in several settings do not mix', () => {
@@ -745,6 +752,45 @@ describe('the formatters of Intl for names from outside', () => {
 	});
 });
 
+// (what all these maps are filled with)
+test('a bounded map never has more than its limit, always the last value, and keeps nearly all of the first ones', () => {
+	const { boundedSet, makeRoom } = require('../src/core/bounded-set');
+	const wrong = [];
+	for (const limit of [1, 2, 3, 7, 100]) {
+		const map = new Map();
+		for (let i = 0; i < 1000; i++) {
+			boundedSet(map, i, `value ${i}`, limit);
+			if (map.size !== Math.min(i + 1, limit) || map.get(i) !== `value ${i}`) {
+				wrong.push([limit, i, map.size]);
+			}
+		}
+		if (limit === 100) {
+			// (900 have found no room. One of them always has the place of the last value, and one of 17 has replaced the oldest one)
+			const stayed = [...map.keys()].filter((key) => key < limit).length;
+			expect(Math.abs(stayed - (100 - 1 - 900 / 17))).toBeLessThan(1.5);
+		}
+	}
+	expect(wrong).toEqual([]);
+	// the same for a value that is not made when there is no room
+	const map = new Map();
+	let refused = 0;
+	for (let i = 0; i < 1000; i++) {
+		if (makeRoom(map, 100)) {
+			map.set(i, i);
+		} else {
+			refused++;
+		}
+		expect(map.size).toBeLessThanOrEqual(100);
+	}
+	expect(refused).toBeGreaterThan((900 * 15) / 17);
+	expect(refused).toBeLessThan(900);
+	// one that was emptied begins again
+	map.clear();
+	boundedSet(map, 'a', 1, 2);
+	boundedSet(map, 'b', 2, 2);
+	expect([...map.keys()]).toEqual(['a', 'b']);
+});
+
 // The other formatters that are kept for the languages and timezones a server gets from its visitors. (Some of these maps can only be seen from
 // outside by what is created again)
 describe('the formatters of Intl are not kept without limit', () => {
@@ -773,29 +819,60 @@ describe('the formatters of Intl are not kept without limit', () => {
 	});
 	const zoneOf = (i) => `+${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`;
 	/**
-	 * How many are created for the last one of 1,000 and then for the first one, when each was asked for once. The second time with another
-	 * date, as texts and offsets are kept as well.
+	 * How many are created for each of 1,000, and when each is asked for again. The second time with another date, as texts and offsets are kept as
+	 * well.
+	 *
+	 * With a limit of 700, some have to be created again. But a map that is emptied when it is full would have none of them: a list of some more than
+	 * the limit, shown again and again, would be as slow as without it, and fill the memory with what it throws away.
 	 */
+	const createdFor = (ask, timeZoneName) =>
+		[Date.UTC(2024, 0, 15), Date.UTC(2023, 6, 15)].map((ms) => {
+			created = [];
+			for (let i = 1; i <= 1000; i++) {
+				ask(i, ms);
+			}
+			return created.filter((name) => name === timeZoneName).length;
+		});
+
+	// How many are created for the last one of 1,000 and then for the first one, when each was asked for once
 	const createdAgain = (ask, timeZoneName) => {
 		for (let i = 1; i <= 1000; i++) {
-			ask(i, Date.UTC(2024, 0, 15));
+			ask(i, Date.UTC(2022, 0, 15));
 		}
 		return [1000, 1].map((i) => {
 			created = [];
-			ask(i, Date.UTC(2023, 6, 15));
+			ask(i, Date.UTC(2021, 6, 15));
 			return created.filter((name) => name === timeZoneName).length;
 		});
 	};
 
 	test.each(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'])('%s() in 1,000 languages', (method) => {
 		const ask = (i, ms) => expect(new own(ms)[method](`en-x-u${i}`)).toBe(new Date(ms)[method]('en'));
-		expect(createdAgain(ask)).toEqual([0, 1]);
+		// (for those that find no room, Date is asked: 1 of 17 replaces another one)
+		const [first, second] = createdFor(ask);
+		expect(first).toBeGreaterThanOrEqual(700);
+		expect(first).toBeLessThan(700 + 300 / 10);
+		expect(second).toBeGreaterThan(300 / 25);
+		expect(second).toBeLessThan(300 / 10);
 	});
 
 	test('toLocaleString() in 1,000 timezones', () => {
 		const options = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 		const ask = (i, ms) => expect(new own(ms).toLocaleString('en', { ...options, timeZone: zoneOf(i) })).toBe(zoneOf(i).slice(1));
-		expect(createdAgain(ask)).toEqual([0, 1]);
+		ask(1, 0);
+		// one prints the clocks of all of them: these are asked whether there is such a timezone
+		expect(createdFor(ask)).toEqual([999, 0]);
+	});
+
+	test('toLocaleTimeString() with the names of 1,000 timezones', () => {
+		const ask = (i, ms) => {
+			const options = { timeStyle: 'full', timeZone: zoneOf(i) };
+			expect(new own(ms).toLocaleTimeString('en', options)).toBe(new Date(ms).toLocaleTimeString('en', options));
+		};
+		const [first, second] = createdFor(ask);
+		expect(first).toBeGreaterThanOrEqual(700);
+		expect(first).toBeLessThan(700 + 300 / 10);
+		expect(second).toBeLessThan(300 / 10);
 	});
 
 	test('the long names of 1,000 timezones', () => {
@@ -803,12 +880,22 @@ describe('the formatters of Intl are not kept without limit', () => {
 			const parts = new DateTimeFormat('en', { timeZone: zoneOf(i), timeZoneName: 'long' }).formatToParts(ms);
 			expect(new own(ms).tz(zoneOf(i)).format('zzz')).toBe(parts.find(({ type }) => type === 'timeZoneName').value);
 		};
+		const [first, second] = createdFor(ask, 'long');
+		expect(first).toBe(1000);
+		expect(second).toBeGreaterThanOrEqual(300);
+		expect(second).toBeLessThan(350);
+		// (the last one is always there: a list can have the same in every line)
 		expect(createdAgain(ask, 'long')).toEqual([0, 1]);
 	});
 
 	test('the offsets of 1,000 timezones in an engine without longOffset', () => {
 		hasLongOffset = false;
 		const ask = (i, ms) => expect(new own(ms).tz(zoneOf(i)).format('HH:mm Z')).toBe(`${zoneOf(i).slice(1)} ${zoneOf(i)}`);
+		const [first, second] = createdFor(ask);
+		// (one that asks whether there is such a timezone, and one for the offset)
+		expect(first).toBe(1000 + 1000);
+		expect(second).toBeGreaterThanOrEqual(300);
+		expect(second).toBeLessThan(350);
 		expect(createdAgain(ask)).toEqual([0, 1]);
 	});
 });

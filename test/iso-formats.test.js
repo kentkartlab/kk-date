@@ -119,6 +119,46 @@ describe('date and time without separators, and other precisions', () => {
 		}
 	});
 
+	// What Go, .NET and SQL Server print for a time that was never set. (Another year below 100 is rather one of two digits, see above)
+	test('the first day of the year 1 has a time behind a space as well', () => {
+		for (const text of ['0001-01-01', '0001-01-01T00:00:00', '0001-01-01 00:00:00', '0001-01-01 00:00', '0001-01-01 00:00:00 +0000 UTC']) {
+			expect(`${text} ${read(text)}`).toBe(`${text} 0001-01-01T00:00:00.000Z`);
+		}
+		expect(read('0001-01-01 10:30:15.5')).toBe('0001-01-01T10:30:15.500Z');
+	});
+
+	// "20240823 10:30" and "20240823 10:30+03:00" were read, and nothing else behind the time
+	test('eight digits have everything behind their time that a date with dashes has', () => {
+		for (const [time, expected] of [
+			['10:30 UTC', '10:30:00.000'],
+			['10:30:15 GMT', '10:30:15.000'],
+			['10:30 GMT+3', '07:30:00.000'],
+			['10:30 (UTC)', '10:30:00.000'],
+			['10:30 (note)', '10:30:00.000'],
+			['10:30 EST', '15:30:00.000'],
+			['02:30 PM', '14:30:00.000'],
+			['2:30:15.5 pm', '14:30:15.500'],
+			['12:30 AM', '00:30:00.000'],
+			['9:05 AM UTC', '09:05:00.000'],
+		]) {
+			for (const date of ['20240823', '2024-08-23']) {
+				expect([date, time, read(`${date} ${time}`), read(`${date} ${time}`, { strict: true })]).toEqual([
+					date,
+					time,
+					`2024-08-23T${expected}Z`,
+					`2024-08-23T${expected}Z`,
+				]);
+			}
+		}
+		// a day that does not exist, a number of something else, a range, two times
+		for (const text of [
+			...['20240230 10:30 UTC', '20241323 2:30 PM', '12340823 10:30 UTC', '20240823 1030 UTC', '20240823 10:30-12:00', '20240823 10:30-04:00 (x)'],
+			...['20240823 10:30 11:30 AM', '20240823 10:30 CEST', '20240823 10:30 foo', '20240823 14:30 PM', '120240823 10:30 UTC'],
+		]) {
+			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
+		}
+	});
+
 	test('24:00 is the end of the day, like in the other formats', () => {
 		for (const text of ['20240823T24', '20240823T2400', '20240823T240000', '2024-08-23T24:00:00,000', '2024-W34-5T24:00', '2024-236T24:00']) {
 			expect(`${text} ${read(text)}`).toBe(`${text} 2024-08-24T00:00:00.000Z`);
@@ -967,6 +1007,41 @@ test('a NUL character in front of the Z of a UTC text does not hide it', () => {
 		expect(texts.map((text) => read(text, { strict }))).toEqual(texts.map(() => 'Invalid Date'));
 	}
 	expect(read('2024-08-23T10:30:00Z\0')).toBe('2024-08-23T10:30:00.000Z');
+});
+
+// "Tabs, no-break and repeated spaces are read like single spaces" was not true for a text with a T
+test('every kind of space in front of a timezone', () => {
+	for (const space of [' ', '  ', '   ', '\t', '\u00a0', '\u202f', ' \t']) {
+		for (const [zone, expected] of [
+			['UTC', '2024-08-23T10:30:00.000Z'],
+			['Z', '2024-08-23T10:30:00.000Z'],
+			['+03:00', '2024-08-23T07:30:00.000Z'],
+			['+0300', '2024-08-23T07:30:00.000Z'],
+			['EST', '2024-08-23T15:30:00.000Z'],
+			['(UTC)', '2024-08-23T10:30:00.000Z'],
+			['CEST', 'Invalid Date'],
+			['foo', 'Invalid Date'],
+		]) {
+			const text = `2024-08-23T10:30:00${space}${zone}`;
+			expect([text, read(text), read(text, { strict: true })]).toEqual([text, expected, expected]);
+		}
+	}
+	for (const text of ['2024-08-23T  10:30', '2024-08-23  T10:30', '2024-08-23T10:30:00  5']) {
+		expect([text, read(text)]).toEqual([text, 'Invalid Date']);
+	}
+});
+
+test('a comma of a list behind a text with a T', () => {
+	for (const text of [
+		'2024-08-23T10:30:00',
+		'2024-08-23T10:30:00Z',
+		'2024-08-23T10:30:00.000Z',
+		'2024-08-23T13:30:00+03:00',
+		'2024-08-23T10:30:00 UTC',
+	]) {
+		expect([text, read(`${text},`)]).toEqual([text, '2024-08-23T10:30:00.000Z']);
+		expect([text, read(`${text},,`)]).toEqual([text, 'Invalid Date']);
+	}
 });
 
 // "2024-02-30T10:30:00 UTC" was 1 March, although the same with an offset or without a space is invalid. (Only "2024-02-30T10:30:00Z" rolls over,

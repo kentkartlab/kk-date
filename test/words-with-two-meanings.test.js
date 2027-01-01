@@ -1,0 +1,337 @@
+const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const kk_date = require('../index');
+const { iso6391_languages, other_languages } = require('../constants');
+
+// Some words are the name of a weekday in one language and something else in another: a timezone ("ut" is Tuesday in Slovak), a part of the day ("Du."
+// is Thursday in Swiss German, and "du." the afternoon in Hungarian, "Sa" Saturday in German and "SA" the morning in Vietnamese), or a month
+// ("mar"). The global language decides, or the text is invalid: never is it another time without a word.
+//
+// In UTC nobody can see that a word was taken for Universal Time, and at 10:30 nobody that it was taken for AM.
+const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const DAYS = [18, 19, 20, 21, 22, 23, 24]; // (of August 2024, from a Sunday on)
+const TIMES = ['00:30', '2:30', '10:30', '12:30', '14:30'];
+
+beforeEach(() => {
+	kk_date.config({ timezone: 'Asia/Tokyo', locale: 'en', strict: false });
+});
+afterAll(() => {
+	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en', strict: false });
+	kk_date.caching({ status: false });
+});
+
+// (every second of the rare ones, and all whose words are known to be something else)
+const OTHERS = ['es-MX', 'zh-TW', 'sr-Latn', 'uz-Cyrl', 'gsw', 'ksh', 'guz', 'ln', 'naq', 'rm', 'se-FI', 'nds', 'kab'];
+const LANGUAGES = Intl.DateTimeFormat.supportedLocalesOf([
+	...new Set([...Object.keys(iso6391_languages), ...OTHERS, ...other_languages.filter((_, i) => i % 2 === 0)]),
+]);
+const read = (text, options) => {
+	try {
+		return new kk_date(text, options).format('YYYY-MM-DD HH:mm');
+	} catch (error) {
+		return error.message;
+	}
+};
+const results = (texts) => texts.map(([text]) => [text, read(text), read(text, { strict: true })]);
+const expected = (texts) => texts.map(([text, loose, strict = loose]) => [text, loose, strict]);
+
+const PLACES = [
+	(name, date, time) => `${name} ${date} ${time}`,
+	(name, date, time) => `${name}, ${date} ${time}`,
+	(name, date, time) => `${name} ${time} ${date}`,
+	(name, date, time) => `${date} ${name} ${time}`,
+	(name, date, time) => `${date} ${time} ${name}`,
+	(name, date, time) => `${date}, ${time} ${name}`,
+	(name, date, time) => `${time} ${name} ${date}`,
+	(name, date, time) => `${date} (${name}) ${time}`,
+	(name, date, time) => `${date} ${time} (${name})`,
+];
+const NOTATIONS = [(day) => `${day}.08.2024`, (day) => `2024-08-${day}`, (day) => `${day} August 2024`];
+
+describe('a weekday next to a date and a time never changes the time', () => {
+	test.each([
+		['in its own language', true],
+		['in English', false],
+	])('the names of all languages %s', (_, isOwn) => {
+		const wrong = [];
+		let [count, right] = [0, 0];
+		LANGUAGES.forEach((language, index) => {
+			kk_date.config({ locale: isOwn ? language : 'en' });
+			for (const width of ['long', 'short']) {
+				const format = new Intl.DateTimeFormat(language, { weekday: width, timeZone: 'UTC', calendar: 'gregory' });
+				DAYS.forEach((day, weekday) => {
+					const name = format.format(Date.UTC(2024, 7, day));
+					// (for English, these three are a timezone: Tuesday in Slovak, Wednesday in Lingala, Saturday in Gusii)
+					if (!isOwn && ['ut', 'mst', 'Est'].includes(name)) {
+						return;
+					}
+					PLACES.forEach((textOf, place) => {
+						if ((index + weekday + place) % 3 !== 0) {
+							return; // (every third one: the others with another day or in another language)
+						}
+						const time = TIMES[(index + weekday + place) % TIMES.length];
+						const text = textOf(name, NOTATIONS[(index + place) % NOTATIONS.length](day), time);
+						const result = read(text);
+						count++;
+						right += result === `2024-08-${day} ${time.padStart(5, '0')}` ? 1 : 0;
+						if (result !== 'Invalid Date' && result !== `2024-08-${day} ${time.padStart(5, '0')}`) {
+							wrong.push(`${language}: ${text}: ${result}`);
+						}
+					});
+				});
+			}
+		});
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(7000);
+		expect(right).toBeGreaterThan(count / 3);
+	});
+});
+
+describe('a weekday that is a timezone elsewhere', () => {
+	const LOCALES = ['sk', 'hr', 'bs', 'sr-Latn'];
+
+	// 20 August 2024 was a Tuesday. In Tokyo, 10:30 in Universal Time is 19:30, and in New York midnight there is the day before
+	test.each(['Asia/Tokyo', 'America/New_York'])('"ut" is never Universal Time in Slovak, Croatian, Bosnian and Serbian (%s)', (timezone) => {
+		const texts = [
+			'20.08.2024 10:30 ut',
+			'20.08.2024 ut 10:30',
+			'20.08.2024 ut',
+			'20. 8. 2024 ut',
+			'2024-08-20 10:30 ut',
+			'2024.08.20 ut',
+			'10:30 ut 20.08.2024',
+			'20.08.2024 10:30 Ut.',
+			'20.08.2024 10:30 (ut)',
+			'20 August 2024 10:30 ut',
+			'20 August 2024 ut (poznámka)',
+			'ut 20.08.2024 10:30',
+			'ut, 20. 8. 2024',
+			'UT 20.08.2024 10:30',
+		];
+		const wrong = [];
+		for (const locale of LOCALES) {
+			kk_date.config({ locale, timezone });
+			for (const text of texts) {
+				const outcomes = [read(text), read(text, { strict: true })];
+				const right = `2024-08-20 ${text.includes(':') ? '10:30' : '00:00'}`;
+				if (outcomes.some((outcome) => outcome !== right && outcome !== 'Invalid Date')) {
+					wrong.push(`${locale} ${text}: ${outcomes}`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('where the other days of the week are read, Tuesday is, too, and a strict parse compares it', () => {
+		const months = { sk: 'augusta', hr: 'kolovoza', bs: 'august', 'sr-Latn': 'avgust' };
+		for (const [locale, month] of Object.entries(months)) {
+			kk_date.config({ locale, timezone: 'America/New_York' });
+			const texts = [
+				['ut 20.08.2024 10:30', '2024-08-20 10:30'],
+				['ut, 20.08.2024', '2024-08-20 00:00'],
+				['ut 21.08.2024 10:30', '2024-08-21 10:30', 'Invalid Date'],
+				['UT 21.08.2024 10:30', '2024-08-21 10:30', 'Invalid Date'],
+				['20.08.2024 10:30 (ut)', '2024-08-20 10:30'],
+				['21.08.2024 10:30 (ut)', '2024-08-21 10:30', 'Invalid Date'],
+				[`20 ${month} 2024 ut`, '2024-08-20 00:00'],
+				[`20 ${month} 2024 ut.`, '2024-08-20 00:00'],
+				[`21 ${month} 2024 ut`, '2024-08-21 00:00', 'Invalid Date'],
+				[`ut, 20 ${month} 2024 10:30`, '2024-08-20 10:30'],
+				[`ut, 21 ${month} 2024 10:30`, '2024-08-21 10:30', 'Invalid Date'],
+			];
+			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
+		}
+	});
+
+	test('in capitals behind a time it stays a timezone, and in other languages it always was one', () => {
+		for (const locale of [...LOCALES, 'en', 'tr', 'cs']) {
+			kk_date.config({ locale });
+			const texts = [
+				['Tue, 20 Aug 2024 10:30:00 UT', '2024-08-20 19:30'],
+				['Wed, 21 Aug 2024 10:30:00 UT', '2024-08-21 19:30'],
+				['Wed, 21 Aug 2024 10:30:00 UTC', '2024-08-21 19:30'],
+				['21 August 2024 10:30 UT', '2024-08-21 19:30'],
+				['2024-08-21 10:30 UT', '2024-08-21 19:30'],
+				['2024-08-21 10:30 (UT)', '2024-08-21 19:30'],
+				['2024-08-21 10:30 utc', '2024-08-21 19:30'],
+			];
+			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
+		}
+		kk_date.config({ locale: 'en' });
+		expect(read('20.08.2024 10:30 ut')).toBe('2024-08-20 19:30');
+	});
+
+	// "T" is Tuesday in Estonian, and between a date and a time the sign of ISO 8601
+	test('"T" in Estonian, "Est" in Gusii and "mst" in Lingala', () => {
+		for (const [locale, ...texts] of [
+			[
+				'et',
+				['T 20.08.2024', '2024-08-20 00:00'],
+				['T, 23.08.2024', '2024-08-23 00:00', 'Invalid Date'],
+				['T 23.08.2024 10:30', '2024-08-23 10:30', 'Invalid Date'],
+				['2024-08-23T10:30', '2024-08-23 10:30'],
+				['2024-08-23T10:30:00Z', '2024-08-23 19:30'],
+				['23. august 2024 T', '2024-08-23 00:00', 'Invalid Date'],
+			],
+			[
+				'guz',
+				['Est 24.08.2024', '2024-08-24 00:00'],
+				['Est 23.08.2024', '2024-08-23 00:00', 'Invalid Date'],
+				['24.08.2024 10:30 (Est)', '2024-08-24 10:30'],
+				['24 August 2024 10:30 EST', '2024-08-25 00:30'],
+			],
+			[
+				'ln',
+				['mst 21.08.2024', '2024-08-21 00:00'],
+				['mst 22.08.2024', '2024-08-22 00:00', 'Invalid Date'],
+				['21.08.2024 10:30 (mst)', '2024-08-21 10:30'],
+				['21 August 2024 10:30 MST', '2024-08-22 02:30'],
+			],
+		]) {
+			kk_date.config({ locale });
+			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
+		}
+	});
+
+	test('the cache does not keep the meaning for another language', () => {
+		kk_date.caching({ status: true });
+		const text = '20 August 2024 10:30 ut';
+		const outcomes = ['en', 'sk', 'en', 'sk', 'tr'].map((locale) => {
+			kk_date.config({ locale });
+			return read(text);
+		});
+		expect(outcomes.filter((_, i) => i % 2 === 0)).toEqual(['2024-08-20 19:30', '2024-08-20 19:30', '2024-08-20 19:30']);
+		expect(outcomes[1]).toBe(outcomes[3]);
+		expect(outcomes[1]).not.toBe('2024-08-20 19:30');
+	});
+});
+
+describe('a weekday that is a part of the day elsewhere', () => {
+	// 22 August 2024 was a Thursday ("Dunnschtig")
+	test('"Du." is Thursday in Swiss German and Colognian', () => {
+		for (const locale of ['gsw', 'ksh']) {
+			kk_date.config({ locale });
+			const texts = [
+				['Mi. 10:30 21.08.2024', '2024-08-21 10:30'],
+				['Du. 10:30 22.08.2024', '2024-08-22 10:30'],
+				['Du. 10:30 2024-08-22', '2024-08-22 10:30'],
+				['du. 10:30 22 August 2024', '2024-08-22 10:30'],
+				['Du. 22.08.2024 10:30', '2024-08-22 10:30'],
+				['2024-08-22 10:30 (Du.)', '2024-08-22 10:30'],
+				['Du. 10:30 23.08.2024', '2024-08-23 10:30', 'Invalid Date'],
+			];
+			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
+			expect([null, '2024-08-22 10:30', 'Invalid Date']).toContain(read('22.08.2024 Du. 10:30'));
+		}
+	});
+
+	test('and the afternoon in Hungarian, which writes it small', () => {
+		kk_date.config({ locale: 'hu' });
+		const texts = ['du. 10:30 22.08.2024', 'Du. 10:30 22.08.2024', '22.08.2024 du. 10:30', '2024. 08. 22. du. 10:30', 'du. 10:30 2024-08-22'];
+		expect(results(texts.map((text) => [text]))).toEqual(expected(texts.map((text) => [text, '2024-08-22 22:30'])));
+		expect(read('de. 10:30 22.08.2024')).toBe('2024-08-22 10:30');
+		// in other languages it is the one it is written like
+		for (const locale of ['en', 'de', 'ro', 'tr']) {
+			kk_date.config({ locale });
+			const both = [
+				['Du. 10:30 22.08.2024', '2024-08-22 10:30'],
+				['du. 10:30 22.08.2024', '2024-08-22 22:30'],
+				['2024. 08. 22. du. 10:30', '2024-08-22 22:30'],
+			];
+			// (in Romanian, "Du" is Sunday for format('dd'))
+			expect([locale, ...results(both.slice(locale === 'ro' ? 1 : 0))]).toEqual([locale, ...expected(both.slice(locale === 'ro' ? 1 : 0))]);
+			expect(read('Du. 10:30 22.08.2024')).toBe('2024-08-22 10:30');
+		}
+	});
+
+	// Nothing but the global language can tell whether "Du." or "du." are the one or the other: there is no second word like these two
+	test('no other weekday is a part of the day in a language that is not the global one', () => {
+		const periods = new Set();
+		for (const language of Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages))) {
+			const format = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
+			for (const hour of [2, 14]) {
+				const name = format
+					.formatToParts(Date.UTC(2024, 7, 18, hour))
+					.find(({ type }) => type === 'dayPeriod')
+					?.value.toLowerCase();
+				// (words in plain letters are none in other languages, except AM and PM)
+				if (name !== undefined && (/[^ -~]/.test(name) || name.includes('.'))) {
+					periods.add(name);
+				}
+			}
+		}
+		const found = new Set();
+		for (const language of LANGUAGES) {
+			const format = new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC', calendar: 'gregory' });
+			for (const day of DAYS) {
+				const name = format.format(Date.UTC(2024, 7, day)).toLowerCase();
+				if (periods.has(name)) {
+					found.add(name);
+				}
+			}
+		}
+		expect(periods.size).toBeGreaterThan(40);
+		expect([...found]).toEqual(['du.']);
+	});
+});
+
+// A date in numbers has its month: "mar" next to it can only be Tuesday, like "lun" is Monday
+describe('a weekday that is a month as well, next to a date in numbers', () => {
+	const NAMES = { fr: 'mar.', es: 'mar', it: 'mar', ro: 'mar.', gl: 'mar.', sq: 'mar' };
+
+	test('is read in every notation in which the other days are', () => {
+		const notations = [
+			(name, day) => `${name} 2024-08-${day}`,
+			(name, day) => `${name}, 2024-08-${day} 10:30`,
+			(name, day) => `${name} 2024/08/${day}`,
+			(name, day) => `${name} 2024.08.${day}`,
+			(name, day) => `${name} 8/${day}/2024`,
+			(name, day) => `${name} 8/${day}/24 10:30`,
+			(name, day) => `${name} ${day}.08.2024`,
+			(name, day) => `${name} ${day}-08-2024 10:30`,
+			(name, day) => `${name} 10:30 2024-08-${day}`,
+			(name, day) => `10:30 ${name} 2024-08-${day}`,
+			(name, day) => `10:30 ${name} ${day}.08.2024`,
+			(name, day) => `Date: ${name} ${day}.08.2024`,
+			(name, day) => `Date: ${name} 2024-08-${day}`,
+			(name, day) => `2024-08-${day} (${name})`,
+		];
+		const wrong = [];
+		for (const [locale, name] of Object.entries(NAMES)) {
+			for (const global of [locale, 'en']) {
+				kk_date.config({ locale: global });
+				for (const textOf of notations) {
+					const text = textOf(name, 20);
+					const right = `2024-08-20 ${text.includes(':30') ? '10:30' : '00:00'}`;
+					// Wednesday the 21st. (With slashes it could be the day first: "mar 06/08/2024" was 6 August, and no 8 June)
+					const outcomes = [read(text), read(text, { strict: true }), read(textOf(name, 21))];
+					const mistaken = text.includes('8/20/') ? 'Invalid Date' : right.replace('20 ', '21 ');
+					if (outcomes[0] !== right || outcomes[1] !== right || outcomes[2] !== mistaken) {
+						wrong.push(`${global}: ${text}: ${outcomes}`);
+					}
+					if (global === locale && read(textOf(name, 21), { strict: true }) !== 'Invalid Date') {
+						wrong.push(`${global}: ${textOf(name, 21)} is no contradiction`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('the names of months stay invalid there, and so do ranges of them', () => {
+		for (const text of [
+			'March 2024-08-20',
+			'Jan 2024-08-20',
+			'Apr 20.08.2024',
+			'May 8/20/2024',
+			'Report Apr 20.08.2024',
+			'Mar-Apr 20.08.2024',
+			'Mar Apr 2024-08-20',
+			'mars 2024-08-20',
+			'mar 06/08/2024',
+			'mar 3/9/2024',
+			'Mar 8/21/2024',
+		]) {
+			expect([text, read(text)]).toEqual([text, 'Invalid Date']);
+		}
+	});
+});

@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { monthAlone, monthInDate } = require('./helpers/month-in-date');
+const { monthAlone, monthInDate, weekdayInDate } = require('./helpers/month-in-date');
 const { iso6391_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -44,7 +44,8 @@ describe.each(Object.keys(TEMPLATES))('%s in every supported language', (templat
 					// (behind a day, a month has another form in some languages)
 					month: template.startsWith('YYYY') ? monthAlone(language, date, 'long') : monthInDate(language, date, 'long'),
 					shortMonth: template.startsWith('YYYY') ? monthAlone(language, date, 'short') : monthInDate(language, date, 'short'),
-					weekday: name(language, date, { weekday: 'long' }),
+					// (and next to anything, a weekday has small letters in Latvian)
+					weekday: weekdayInDate(language, date),
 				});
 				const report = (what) => problems.push(`${language} ${what}: ${text}`);
 				if (new kk_date(date).format(template) !== text) {

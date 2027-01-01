@@ -204,12 +204,16 @@ describe('numbers outside the range of Date', () => {
 		}
 	});
 
-	test('up to 10 characters are Unix seconds, more are milliseconds', () => {
+	test('up to 10 digits are Unix seconds, more are milliseconds; a minus is no digit', () => {
 		for (const [value, ms] of [
 			[9999999999, 9999999999000],
 			[10000000000, 10000000000],
 			[-999999999, -999999999000],
-			[-1000000000, -1000000000],
+			[-1000000000, -1000000000000],
+			[-1262304000, Date.UTC(1930, 0, 1)],
+			[-9999999999, -9999999999000],
+			[-9999999999.5, -9999999999500],
+			[-10000000000, -10000000000],
 			[1700000000.5, 1700000000500],
 			[-0.25, -250],
 			[0, 0],
@@ -217,6 +221,22 @@ describe('numbers outside the range of Date', () => {
 			expect(new kk_date(value).getTime()).toBe(ms);
 			expect(new kk_date(new Date(ms)).isSame(value)).toBe(true);
 		}
+	});
+
+	test('what format("X") returns is the same instant again, on every day of the years 1653 to 2286', () => {
+		const DAY = 86400;
+		const wrong = [];
+		let count = 0;
+		// (the days whose first second has ten digits: 11 February 1653 to 20 November 2286)
+		for (let seconds = -Math.floor(9999999999 / DAY) * DAY; seconds <= 9999999999; seconds += DAY) {
+			count++;
+			const number = new kk_date(new Date(seconds * 1000)).format('X');
+			if (number !== seconds || new kk_date(number).getTime() !== seconds * 1000) {
+				wrong.push(seconds);
+			}
+		}
+		expect(count).toBe(231481);
+		expect(wrong).toEqual([]);
 	});
 
 	test('the ends of the range compare', () => {

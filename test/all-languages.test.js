@@ -2,7 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const kk_date = require('../index');
-const { monthInDate } = require('./helpers/month-in-date');
+const { monthInDate, weekdayInDate } = require('./helpers/month-in-date');
 const { languageOf } = require('./helpers/system');
 const { iso6391_languages, other_languages } = require('../constants');
 
@@ -66,13 +66,12 @@ test('what format() prints in the global language is read back and valid, in eve
 	let compared = 0;
 	for (const language of LANGUAGES) {
 		kk_date.config({ locale: language });
-		const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', calendar: 'gregory' });
 		for (const date of DATES) {
 			const [day, year] = [pad(date.getDate()), date.getFullYear()];
 			for (const [template, text] of [
 				['DD MMMM YYYY', `${day} ${monthInDate(language, date, 'long')} ${year}`],
 				['DD MMM YYYY', `${day} ${monthInDate(language, date, 'short')} ${year}`],
-				['dddd, DD MMMM YYYY', `${weekday.format(date)}, ${day} ${monthInDate(language, date, 'long')} ${year}`],
+				['dddd, DD MMMM YYYY', `${weekdayInDate(language, date)}, ${day} ${monthInDate(language, date, 'long')} ${year}`],
 			]) {
 				compared++;
 				const expected = `${year}-${pad(date.getMonth() + 1)}-${day}`;
@@ -201,6 +200,42 @@ test('the form a name has in a date', () => {
 	expect(kk_date.isValid('31 апреля 2024', 'DD MMMM YYYY', true)).toBe(false);
 });
 
+// "sunnuntaina 18. elokuuta 2024": Finnish has another form of the weekday in a date, too
+test('a weekday as in the dates of its language', () => {
+	const problems = [];
+	const languages = new Set();
+	let compared = 0;
+	// (in N'Ko, the short name of Tuesday is the long one there)
+	for (const language of LANGUAGES.filter((code) => code !== 'nqo')) {
+		kk_date.config({ locale: language });
+		for (const [weekday, month, template] of [
+			['long', 'long', 'YYYY-MM-DD dddd'],
+			['short', 'short', 'YYYY-MM-DD ddd'],
+		]) {
+			const alone = new Intl.DateTimeFormat(language, { weekday, timeZone: 'UTC' });
+			const inside = new Intl.DateTimeFormat(language, { weekday, day: 'numeric', month, year: 'numeric', calendar: 'gregory', timeZone: 'UTC' });
+			for (let i = 0; i < 7; i++) {
+				const ms = Date.UTC(2024, 7, 18 + i);
+				const name = inside.formatToParts(ms).find(({ type }) => type === 'weekday').value;
+				const [day, next] = [ms, ms + 86400000].map((time) => new Date(time).toISOString().slice(0, 10));
+				compared++;
+				if (name.toLowerCase() !== alone.format(ms).toLowerCase()) {
+					languages.add(language);
+				}
+				if (!kk_date.isValid(`${day} ${name}`, template, true) || kk_date.isValid(`${next} ${name}`, template, true)) {
+					problems.push(`${language} ${name}`);
+				}
+			}
+		}
+	}
+	expect(problems).toEqual([]);
+	expect(compared).toBeGreaterThan(3000);
+	expect([...languages]).toEqual(expect.arrayContaining(['fi', 'km', 'yo']));
+	kk_date.config({ locale: 'fi' });
+	expect(kk_date.isValid('sunnuntaina 18. elokuuta 2024', 'dddd D. MMMM YYYY', true)).toBe(true);
+	expect(kk_date.isValid('maanantaina 18. elokuuta 2024', 'dddd D. MMMM YYYY', true)).toBe(false);
+});
+
 test('a month with a preposition or an ending in the same word, as in the dates of its language', () => {
 	// "15 בינואר 2024" is "15 in-January 2024": for Intl, the month is only a part of the word
 	const wordAround = (parts, i) => {
@@ -261,8 +296,6 @@ describe('everyday words are no months', () => {
 		'3 PM 2024',
 		'3 EST',
 		'3 GMT',
-		'3 out',
-		'3 out 2024',
 		'3 no',
 		'3 ok',
 		'3 tom',
@@ -275,6 +308,18 @@ describe('everyday words are no months', () => {
 			kk_date.config({ locale });
 			expect(`${text} ${read(text)}`).toBe(`${text} Invalid Date`);
 			expect(`${text} ${read(text, { strict: true })}`).toBe(`${text} Invalid Date`);
+		}
+	});
+
+	test('nor "out", except in Portuguese, where it is the abbreviation of October', () => {
+		for (const [locale, expected] of [
+			['en', 'Invalid Date'],
+			['tr', 'Invalid Date'],
+			['pt', '2024-10-03'],
+		]) {
+			kk_date.config({ locale });
+			expect([locale, read('3 out 2024'), read('3 out 2024', { strict: true })]).toEqual([locale, expected, expected]);
+			expect([locale, read('3 out').slice(4)]).toEqual([locale, expected.slice(4)]);
 		}
 	});
 
@@ -320,7 +365,7 @@ test('months of two words that only a regional variant has', () => {
 	for (const [locale, expected] of [
 		['en', 'Invalid Date'],
 		['ar-LB', '2024-01-15'],
-		['ar', 'Invalid Date'],
+		['ar', '2024-01-15'], // (see names-of-regions.test.js)
 		['ar-IQ', '2024-01-15'],
 	]) {
 		kk_date.config({ locale });
@@ -400,8 +445,10 @@ describe('regional variants, when they are the global language', () => {
 		try {
 			kk_date.config({ locale: 'de-AT' });
 			expect(read('15 Jänner 2024')).toBe('2024-01-15');
-			kk_date.config({ locale: 'de' });
+			kk_date.config({ locale: 'fr' });
 			expect(read('15 Jänner 2024')).toBe('Invalid Date');
+			kk_date.config({ locale: 'de' });
+			expect(read('15 Jänner 2024')).toBe('2024-01-15');
 		} finally {
 			kk_date.caching({ status: false });
 		}

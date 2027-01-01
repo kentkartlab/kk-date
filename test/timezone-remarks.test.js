@@ -500,6 +500,46 @@ describe('offsets, ids and places', () => {
 		expect(read('2024-01-05 09:05 (UTC +3)', { timezone: 'Europe/Berlin' })).toBe(Date.UTC(2024, 0, 5, 6, 5));
 	});
 
+	// Until 24 August 2024 no timezone was further from UTC than 14 hours, and none is today. "+15:00" was a remark, though "GMT+15" was none
+	test('nor is one of more than 14 hours, in every spelling', () => {
+		const offsets = [
+			'+15:00',
+			'-15:00',
+			'+14:01',
+			'+14:59',
+			'+24:00',
+			'+99:59',
+			'UTC+15:00',
+			'UTC+15',
+			'GMT-15:30',
+			'Z+15:00',
+			'Berlin, +15:00',
+			'+15:00, Berlin',
+		];
+		const others = ['−15:00', '＋15:00', ' +15:00 ', 'TZ: +15:00'];
+		const all14 = [...offsets, ...others];
+		for (const strict of [false, true]) {
+			for (const textOf of [
+				(remark) => `2024-01-05 09:05 (${remark})`,
+				(remark) => `(${remark}) 2024-01-05 09:05`,
+				(remark) => `5 January 2024 (${remark}) 09:05`,
+			]) {
+				const texts = all14.map(textOf);
+				expect(texts.map((text) => `${text}: ${read(text, { timezone: 'Europe/Berlin', strict })}`)).toEqual(
+					texts.map((text) => `${text}: Invalid Date`),
+				);
+			}
+		}
+		expect(read('2024-01-05 09:05 (+14:00)')).toBe(Date.UTC(2024, 0, 4, 19, 5));
+		expect(read('2024-01-05 09:05 (-12:00)')).toBe(Date.UTC(2024, 0, 5, 21, 5));
+		// without a colon it is a number like any other, and without a time there is nothing to read in another timezone
+		const remarks = ['+15', '+25', '-30', '+1500', '+150:00', '+15:00 h delay'];
+		expect(remarks.map((remark) => `${remark}: ${read(`2024-01-05 09:05 (${remark})`)}`)).toEqual(
+			remarks.map((remark) => `${remark}: ${Date.UTC(2024, 0, 5, 9, 5)}`),
+		);
+		expect(read('2024-01-05 (+15:00)')).toBe(Date.UTC(2024, 0, 5));
+	});
+
 	test('in every spelling, with the signs that can be around them', () => {
 		const names = [
 			...[
@@ -945,11 +985,92 @@ describe('the abbreviations Intl has in Chuvash', () => {
 		}
 	});
 
+	// ("раш." and "нар." are December and February: the short names have no letter that only Chuvash has)
+	test.each(['en', 'cv'])('in every month, in the long and in the short form of the date (%s)', (locale) => {
+		kk_date.config({ locale });
+		const wrong = [];
+		let count = 0;
+		for (let month = 0; month < 12; month++) {
+			const instant = Date.UTC(2026, month, 8, 7, 49, 9);
+			for (const dateStyle of ['full', 'long', 'medium', ...(locale === 'cv' ? ['short'] : [])]) {
+				for (const [timeZone, abbreviation] of [
+					['Asia/Kolkata', 'IST Indian'],
+					['America/Sao_Paulo', 'BRT'],
+					['America/Rio_Branco', 'ACT Acre'],
+				]) {
+					const clock = new Intl.DateTimeFormat('cv', { dateStyle, timeStyle: 'medium', timeZone, calendar: 'gregory' }).format(instant);
+					const text = `${clock} (${abbreviation})`;
+					count++;
+					const outcomes = [read(text), read(text, { timezone: 'Asia/Katmandu', strict: true })];
+					if (outcomes.join() !== 'Invalid Date,Invalid Date') {
+						wrong.push(`${text}: ${outcomes}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBe(12 * 3 * (locale === 'cv' ? 4 : 3));
+	});
+
 	test('in the dates of other languages they can be anything, as before', () => {
 		const local = Date.UTC(2024, 0, 5, 3, 20);
 		for (const name of ['ART', 'PET', 'CAT', 'BRT', 'IST Indian']) {
 			expect([name, read(`2024-01-05 09:05 (${name})`, { timezone: 'Asia/Katmandu' })]).toEqual([name, local]);
 		}
+	});
+});
+
+// Intl writes a date otherwise in every month and at every hour of the day: the timezone between the parentheses counts in all of them
+describe('in every month of the year and at every hour', () => {
+	const PLACES = ['Asia/Kolkata', 'America/New_York', 'Europe/Berlin', 'Asia/Shanghai', 'America/Sao_Paulo', 'Australia/Lord_Howe', 'Africa/Cairo'];
+	const NAMES = ['long', 'short', 'longGeneric', 'shortGeneric'];
+	// (Chuvash has them in the data of Node.js 22.0, and abbreviations today)
+	const PLACE_NAMES = { hr: /^(?!.*vrijeme)/, uz: /^(?!.*vaqti)/, cv: /^(?!.*вӑхӑчӗ)\p{Script=Cyrillic}/u };
+
+	test.each(LANGUAGES)('a text of Intl is its instant or invalid, and never the clock of another timezone (%s)', (language) => {
+		const wrong = [];
+		let [count, right] = [0, 0];
+		kk_date.config({ locale: language });
+		for (let i = 0; i < 84; i++) {
+			const instant = Date.UTC(2026, i % 12, 3 + (i % 25), (i * 5) % 24, 49, 9);
+			const timeZone = PLACES[i % PLACES.length];
+			const options = {
+				year: 'numeric',
+				month: ['long', 'short', 'numeric'][i % 3],
+				day: 'numeric',
+				hour: 'numeric',
+				minute: '2-digit',
+				second: '2-digit',
+			};
+			const format = new Intl.DateTimeFormat(language, {
+				...options,
+				timeZoneName: NAMES[i % 4],
+				timeZone,
+				calendar: 'gregory',
+				numberingSystem: 'latn',
+			});
+			// (Basque writes the timezone in front of the time as well: the name is put behind both)
+			const name = format.formatToParts(instant).find(({ type }) => type === 'timeZoneName').value;
+			const clock = new Intl.DateTimeFormat('sv', { dateStyle: 'short', timeStyle: 'medium', timeZone }).format(instant);
+			const texts = [format.format(instant), `${clock} (${name})`];
+			for (const text of texts) {
+				// (a date with slashes is read month first; and without a word for "time", the name of a country or a city is a remark)
+				if (!text.includes('(') || /\d\/\d+\/\d/.test(text) || PLACE_NAMES[language]?.test(name)) {
+					continue;
+				}
+				for (const timezone of ['Pacific/Marquesas', timeZone]) {
+					const result = read(text, { timezone });
+					count++;
+					right += result === instant ? 1 : 0;
+					if (result !== instant && result !== 'Invalid Date' && !/\((?:[ECM]T|LHST|HKT)\)$/.test(text)) {
+						wrong.push(`${text} in ${timezone}: ${new Date(result).toISOString()}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(100);
+		expect(right).toBeGreaterThan(20);
 	});
 });
 

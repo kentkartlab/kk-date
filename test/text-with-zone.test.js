@@ -236,3 +236,64 @@ describe('a text with a zone in one of the rarer spellings is the instant it say
 		}
 	});
 });
+
+// Malayalam and some others have it there: '2024 ഓഗ 23, UTC 2:30 PM'
+describe('a timezone in front of the time', () => {
+	test('at every hour, with AM and PM as well', () => {
+		const problems = [];
+		for (const date of [
+			'23 Aug 2024',
+			'Aug 23, 2024',
+			'2024-08-23',
+			'Friday, 23 August 2024',
+			'23.08.2024',
+			'8/23/2024',
+			'23 Ağustos 2024',
+			'23. August 2024',
+		]) {
+			for (const [zone, hours] of [
+				['UTC', 0],
+				['GMT', 0],
+				['GMT+3', 3],
+				['UTC-5', -5],
+				['EST', -5],
+				['PDT', -7],
+			]) {
+				for (let hour = 0; hour < 24; hour++) {
+					const expected = new Date(Date.UTC(2024, 7, 23, hour - hours, 5)).toISOString();
+					const [short, half] = [hour % 12 || 12, hour < 12 ? 'AM' : 'PM'];
+					for (const time of [
+						`${zone} ${hour}:05`,
+						`${zone} ${short}:05 ${half}`,
+						`${zone} ${short}:05:00 ${half}`,
+						`${zone}, ${short}:05 ${half}`,
+					]) {
+						for (const options of [{}, { strict: true }]) {
+							const result = read(`${date} ${time}`, options);
+							if (result !== expected) {
+								problems.push(`${date} ${time} -> ${result}, not ${expected}`);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(problems.slice(0, 5)).toEqual([]);
+	});
+
+	test('as Intl writes it', () => {
+		const options = { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' };
+		const instant = Date.UTC(2024, 7, 23, 14, 30);
+		const text = new Intl.DateTimeFormat('ml', options).format(instant);
+		for (const locale of ['ml', 'en']) {
+			kk_date.config({ locale });
+			expect([text, read(text)]).toEqual([text, new Date(instant).toISOString()]);
+		}
+	});
+
+	test('a range of times stays none', () => {
+		for (const time of ['UTC 2:30PM-4:30PM', 'EST 9:00 AM-05:00 PM', 'GMT 9:00AM-0500PM', '2:30 UTC PM', 'UTC 2:30 PM AM', 'UTC 14:30 PM']) {
+			expect([time, read(`2024-08-23 ${time}`)]).toEqual([time, 'Invalid Date']);
+		}
+	});
+});

@@ -725,6 +725,33 @@ describe('texts that are no dates', () => {
 		]);
 	});
 
+	// "5 Octo 2024" was invalid, and "Octo 5, 2024" and "5-Octo-2024" were not
+	test('the beginning of an English name is the month in every notation', () => {
+		const NOTATIONS = [
+			...['5 {M} 2024', '5. {M} 2024', '{M} 5, 2024', '{M} 5 2024', '{M} 5th, 2024', '5th {M} 2024', '2024 {M} 5', '5 {M}, 2024', '5 {M} 24'],
+			...['5-{M}-2024', '2024-{M}-05', '5/{M}/2024', '5.{M}.2024', '5{M}2024', "5 {M} '24", '05 {M} 2024 (note)', 'Due: 5 {M} 2024'],
+		];
+		const wrong = [];
+		let count = 0;
+		MONTHS.forEach((name, index) => {
+			for (let length = 3; length <= name.length; length++) {
+				for (const word of [name.slice(0, length), name.slice(0, length).toLowerCase()]) {
+					for (const notation of NOTATIONS) {
+						const text = notation.replace('{M}', word);
+						count++;
+						if (read(text) !== `2024-${pad(index + 1)}-05 00:00`) {
+							wrong.push(`${text}: ${read(text)}`);
+						}
+					}
+				}
+			}
+		});
+		expect(wrong).toEqual([]);
+		expect(count).toBe(2 * NOTATIONS.length * MONTHS.reduce((sum, name) => sum + name.length - 2, 0));
+		// one letter too much or another one, a word behind it, less than three letters
+		expectRejected(['5 Octa 2024', '5 Janur 2024', '5 Augustt 2024', '5 Octo foo 2024', '5 Octo Street', '5 Oc 2024', '5 Ja 2024', '5 Marca Street']);
+	});
+
 	test('names of months and their abbreviations are months', () => {
 		// Date itself is asked: it reads all of these texts
 		let count = 0;
@@ -1036,7 +1063,21 @@ describe('texts that are no dates', () => {
 	});
 
 	test('a year is no offset', () => {
-		expectRejected(['10:30 26-nov.-2024', '1:14pm mar 30 -2026']);
+		expectRejected(['1:14pm mar 30 -2026']);
+		// (this was 27 November, 06:54, with "-2024" as an offset, and is what it says, like "10:30 26-Nov-2024")
+		for (const text of ['10:30 26-nov.-2024', '10:30 26-Nov-2024', '10:30, 26-Nov-2024']) {
+			expect([text, new kk_date(text).format('YYYY-MM-DD HH:mm')]).toEqual([text, '2024-11-26 10:30']);
+		}
+	});
+
+	// "May 5-10" and "mar 14.30" were none, but with a remark or a space in front of the comma they were 5 May 2010 and 14 March 2030
+	test('two days, or a time with a point, behind a month and a remark', () => {
+		expectRejected(['May (x), 5-10', 'May , 5-10', 'May (x) 5-10', 'August (Friday), 17.30', 'August , 17.30', 'Mar (x), 14.30', 'Aug. (x), 23/24']);
+		expectRead([
+			['Aug (x), 23, 24', '2024-08-23 00:00'],
+			['Aug-23-24', '2024-08-23 00:00'],
+			['Aug (x) 23-2024', '2024-08-23 00:00'],
+		]);
 	});
 
 	test('two days, two months and lists are no date', () => {
@@ -1340,6 +1381,35 @@ describe('texts that are no dates', () => {
 		]);
 		// in front of the day, where Date takes it for the day
 		expectRejected(["'24 Aug 23", "Aug '24 23", "'10/1/24", "Aug '5"]);
+	});
+
+	// "'Mart '24'" was 24 March of this year, as only a text with a single apostrophe had a year behind it
+	test('an apostrophe marks a year between quotation marks as well', () => {
+		for (const [month, name] of [
+			['08', 'Aug'],
+			['08', 'August'],
+			['03', 'Mart'],
+			['10', 'Eki'],
+			['10', 'Ekim'],
+			['05', 'mai'],
+		]) {
+			expectRead([
+				[`'${name} '24'`, `2024-${month}-01 00:00`],
+				[`"${name} '24"`, `2024-${month}-01 00:00`],
+				[`“${name} ’24”`, `2024-${month}-01 00:00`],
+				[`'${name} '24`, `2024-${month}-01 00:00`], // (a sheet writes one in front of a text)
+				[`'5 ${name} '24'`, `2024-${month}-05 00:00`],
+				[`'${name} 2024'`, `2024-${month}-01 00:00`],
+			]);
+			// the year, or a day between quotation marks
+			expectRejected([`${name} '24'`, `'${name} '24' 10:30`, `'${name} '5'`]);
+		}
+		// (no sign of a year)
+		expectRead([
+			["'Aug 24'", `${YEAR}-08-24 00:00`],
+			["'24 Aug'", `${YEAR}-08-24 00:00`],
+			["'24 Aug 23'", '2023-08-24 00:00'],
+		]);
 	});
 
 	test('a weekday that starts like a month, and the month in front of the day', () => {

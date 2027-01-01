@@ -23,10 +23,21 @@ const EVERY_POSITION = `
 	let uses = 0;
 	let failing = -1;
 	const use = () => { if (uses++ === failing) { throw new RangeError('Internal error. Icu error.'); } };
-	const counted = (Original) => new Proxy(Original, {
-		construct: (_, args) => { use(); return new Original(...args); },
-		get: (_, name) => name === 'supportedLocalesOf' ? (...args) => { use(); return Original.supportedLocalesOf(...args); } : Original[name],
-	});
+	// (two formatters with the same options answer the same, and to make them is most of the time this takes)
+	const made = new Map();
+	const counted = (Original) => {
+		// (one function, not a new one each time somebody looks: kk-date would take that for another Intl, forget everything, and hide what is wrong)
+		const supportedLocalesOf = (...args) => { use(); return Original.supportedLocalesOf(...args); };
+		return new Proxy(Original, {
+			construct: (_, [locale, options]) => {
+				use();
+				const key = [Original.name, locale, JSON.stringify(options)].join(' ');
+				if (!made.has(key)) { made.set(key, new Original(locale, options)); }
+				return made.get(key);
+			},
+			get: (_, name) => name === 'supportedLocalesOf' ? supportedLocalesOf : Original[name],
+		});
+	};
 	const start = () => {
 		Intl.DateTimeFormat = counted(DateTimeFormat);
 		Intl.RelativeTimeFormat = counted(RelativeTimeFormat);
@@ -88,9 +99,10 @@ const EVERY_POSITION = `
 		failing = position;
 		start();
 		if (call(kk_date) !== right) { failed.push(position); }
-		stop();
 		failing = -1;
+		// (Intl stays as it is: what another one has said would be forgotten when it is taken away)
 		const after = all(kk_date);
+		stop();
 		if (after !== expected) { wrong.push([position, after]); }
 	}
 	process.stdout.write(JSON.stringify({ expected: JSON.parse(expected), right, total, failed: failed.length, wrong: wrong.length, first: wrong.slice(0, 1) }));

@@ -240,6 +240,82 @@ describe('in an engine without the data of most languages', () => {
 		expect(display(new kk_date(FRIDAY).config({ locale: 'fr-CA' }))).toEqual(expected('en'));
 	});
 
+	// An app that loads the data of a language, or a polyfill for all of Intl, after its first screen: "no" was the answer until it was started again
+	describe('a language that is there later', () => {
+		const TURKISH = {
+			names: [(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).format('dddd D MMMM'), 'Cuma 23 Ağustos'],
+			'names with the global language': [
+				(kk_date) => {
+					kk_date.config({ locale: 'tr' });
+					return new kk_date(FRIDAY).format('dddd D MMMM');
+				},
+				'Cuma 23 Ağustos',
+			],
+			'a text': [(kk_date) => new kk_date('23 Ağustos 2024 10:30').format('YYYY-MM-DD HH:mm'), '2024-08-23 10:30'],
+			'a text with a format': [(kk_date) => new kk_date('23 Ağustos 2024', 'DD MMMM YYYY').format('YYYY-MM-DD'), '2024-08-23'],
+			'isValid()': [(kk_date) => kk_date.isValid('23 Ağustos 2024 Cuma', 'D MMMM YYYY dddd', true), true],
+			'fromNow()': [(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).fromNow(), '3 saat önce'],
+			'toLocaleDateString()': [(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).toLocaleDateString(), '23.08.2024'],
+			'the name of a timezone': [
+				(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr', timezone: 'Europe/Berlin' }).format('zzz'),
+				new Intl.DateTimeFormat('tr', { timeZone: 'Europe/Berlin', timeZoneName: 'long' })
+					.formatToParts(FRIDAY)
+					.find(({ type }) => type === 'timeZoneName').value,
+			],
+		};
+		const names = Object.keys(TURKISH);
+		const ask = (kk_date, name) => {
+			try {
+				return TURKISH[name][0](kk_date);
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const onlyWithTurkish = (tag) => (['en', 'tr'].includes(tag.split('-')[0]) ? tag : undefined);
+
+		// What has been asked before: nothing, each of them alone, all of them. (Each copy is asked for one after another)
+		const HISTORIES = [[], ...names.map((name) => [name]), names];
+		const LATER = {
+			'another Intl has it': () => {
+				restore();
+			},
+			'a polyfill has it as soon as its data is loaded': (kk_date) => {
+				let hasTurkish = false;
+				restore();
+				restore = engineWithLanguages((tag) => (hasTurkish ? onlyWithTurkish(tag) : onlyEnglish(tag)), 'en');
+				for (const name of names) {
+					ask(kk_date, name);
+				}
+				// (or the global language, which is looked for again first, would be the one that notices it for a text)
+				kk_date.config({ locale: 'en' });
+				hasTurkish = true;
+			},
+		};
+
+		test.each(Object.keys(LATER))('%s', (title) => {
+			const wrong = [];
+			let missing = 0;
+			HISTORIES.forEach((history, i) => {
+				const kk_date = load(onlyEnglish, 'en');
+				for (const name of history) {
+					missing += ask(kk_date, name) === TURKISH[name][1] ? 0 : 1;
+				}
+				LATER[title](kk_date);
+				// (another one is the first that notices it)
+				for (let j = 0; j < names.length; j++) {
+					const name = names[(i + j) % names.length];
+					const answer = ask(kk_date, name);
+					if (answer !== TURKISH[name][1]) {
+						wrong.push([`after ${history}`, j, name, answer]);
+					}
+				}
+				restore();
+			});
+			expect(wrong).toEqual([]);
+			expect(missing).toBe(2 * names.length);
+		});
+	});
+
 	test('a tag that is not listed but answered in its language, as on a phone in Taiwan', () => {
 		// "zh" alone is written with the simplified characters
 		const traditional = expected('zh-Hant-TW');

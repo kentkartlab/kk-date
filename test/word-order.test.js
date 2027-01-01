@@ -599,7 +599,8 @@ describe('nothing is skipped', () => {
 			'masa 5, 2024',
 			'tháng 2 31 2024',
 		]);
-		expectInvalid(['16 out 2026', 'out 16, 2026', '16 de out de 2026'], ['pt']); // ("out." is October)
+		// ("out." is October in Portuguese: only there, see abbreviation-periods.test.js)
+		expectInvalid(['16 out 2026', 'out 16, 2026', '16 de out de 2026'], ['en', 'es']);
 		// (an amount behind a date: Danish writes the time of day like that)
 		expectInvalid(['23 August 2024 10.30', '23. august 2024 10.30', '23 August 2024, 10.30']);
 	});
