@@ -1,4 +1,4 @@
-// Asks Intl for everything kk-date needs only once: kk_date.prepare(), and most of it on its own in Node.js.
+// Asks Intl for what kk-date needs only once, before a call needs it: kk_date.prepare(), and most of it on its own in Node.js.
 
 const { presentMs } = require('./core/now');
 const { DAY_MS } = require('./core/numbers');

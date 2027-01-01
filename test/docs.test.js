@@ -404,13 +404,16 @@ describe('sentences of the guides that were wrong once', () => {
 			says: [
 				'All of them are checked first: when one is invalid, the call throws and changes nothing.',
 				"every other value has to be a valid one (`''`, `0` and `false` are no timezone).",
-				'A setting that would be ignored throws, too: one that is spelt otherwise (`timeZone` without `timezone`)',
+				'A setting that would be ignored throws, too: one in other letters (`timeZone` or `time_zone` without `timezone`)',
+				'All other names have no effect, so an object can have more in it. That is so for one with a letter missing, too (`timezon`).',
 			],
 			check: () => {
 				for (const timezone of ['', 0, false]) {
 					for (const config of [kk_date.config, (settings) => new kk_date(0).config(settings)]) {
 						expect(() => config({ locale: 'de', timezone })).toThrow(`Invalid timezone: ${timezone}`);
 						expect(() => config({ locale: 'de', timeZone: 'Asia/Tokyo' })).toThrow("Unknown option 'timeZone'");
+						expect(() => config({ locale: 'de', time_zone: 'Asia/Tokyo' })).toThrow("Unknown option 'time_zone'");
+						expect(() => config({ timezon: 'Mars/Olympus' })).not.toThrow();
 						expect([config({ timezone: null }), config({ timezone: undefined })]).not.toContain(false);
 					}
 				}

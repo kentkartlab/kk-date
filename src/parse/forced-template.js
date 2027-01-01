@@ -1,4 +1,4 @@
-// Parsing with the constructor's format argument.
+// Parsing with the constructor's format argument: the predefined formats. (For every other one see template-date.js)
 
 const { cc2, cc4 } = require('../core/digits');
 const { getDayOfWeek } = require('../calendar/fields');

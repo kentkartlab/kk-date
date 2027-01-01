@@ -49,7 +49,6 @@ jobs:
       fail-fast: false
       matrix:
         # The oldest version that `engines` in package.json allows, and the newest of every supported line.
-        # (kk-date calculates the same on Node.js 20 and 21, but they are no longer maintained.)
         node-version: ['22.0.0', 22, 24, 26]
     steps:
       - name: Check Out Repository
@@ -146,8 +145,8 @@ jobs:
         env:
           TZ: ${{ matrix.timezone }}
 
-  # The other jobs run on Linux. Windows has names of its own for the timezones, no variable for the timezone and the language
-  # of the system, other paths and other line endings.
+  # The other jobs run on Linux. Windows has names of its own for the timezones, a setting of the user for the language (and no
+  # LC_ALL), other paths and other line endings.
   windows-tests:
     name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.language }}, ${{ matrix.timezone }})
     timeout-minutes: 60

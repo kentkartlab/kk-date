@@ -12,6 +12,7 @@ const onlyLoose = (value) => [value, strict(INVALID)];
 
 module.exports = [
 	["a text such as `'2024-08-23 10:00:00'` is read and displayed in the timezone of the system", '2024-08-23 10:00'],
+	["Only `require('kk-date')` is public", OTHER], // (package-contents.test.js)
 	[
 		'A text with a timezone of its own (`Z`, `+03:00`, `+0300`, `+03`, `GMT`, `EST`, …)',
 		...Array(3).fill(within({ timezone: 'Asia/Tokyo' }, behind('2024-08-23T10:00:00', '2024-08-23 16:00'))),
@@ -70,6 +71,15 @@ module.exports = [
 	],
 
 	// Dates that do not exist, texts that are no dates
+	[
+		'as in `Date`: with the year in front (`2024-02-30`, `2024-2-30`), in the formats `DD.MM.YYYY` and `DD-MM-YYYY`, without separators (`20240230`)',
+		onlyLoose('2024-03-01'),
+		[
+			...onlyLoose('2024-03-01'),
+			is(Array(4).fill('2024-03-01 00:00:00.000'), () => ['2024 2 30', '2024.2.30', '30.02.2024', '30-02-2024'].map((text) => readAs(text))),
+		],
+		onlyLoose('2024-03-01'),
+	],
 	['(`30.2.2024` and `30.02.24` are invalid, and so are dates that do not exist', INVALID, INVALID],
 	['the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.)', INVALID, INVALID, INVALID],
 	['With the option `strict` both are invalid, except `24:00`, the end of a day.', read({ strict: true }, '2026-08-20')],
@@ -215,7 +225,16 @@ module.exports = [
 		TIME,
 	],
 	["those of a single letter not at all: `'10:30 R'` has a timezone.)", behind('2024-08-23 ', INVALID)],
-	["`'05/08/2024 Monday'` is meant to be 5 August.", [INVALID, is(1, () => new Date('2024-08-05T00:00Z').getUTCDay())]],
+	[
+		"But behind a date with slashes or a year of two digits, which can be meant in another order, one that does not fit always makes the text invalid: `'05/08/2024 Monday'` is meant to be 5 August.",
+		[
+			INVALID,
+			is(1, () => new Date('2024-08-05T00:00Z').getUTCDay()),
+			is([INVALID, INVALID, INVALID, '2024-08-23 00:00:00.000'], () =>
+				['8/23/2024 Mon', '2024/08/23 Mon', '23.08.24 Mon', '23.08.2024 Mon'].map((text) => readAs(text)),
+			),
+		],
+	],
 	[
 		"What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'` and `'23 Ağustos 2024 (resmi tatil)'`",
 		'2024-08-23',
@@ -278,7 +297,7 @@ module.exports = [
 		onlyIn('Europe/Berlin', TIME),
 		onlyIn('EST5EDT', TIME),
 	],
-	["(The others can be a place: `'Japan 2024-08-23 10:30'`.)", TIME],
+	["(The others can be a place, and are skipped: `'Japan 2024-08-23 10:30'`.)", TIME],
 	["`'(Istanbul)'`, `'(IST)'` (an airport), `'(est)'` (an estimate), `'(ET)'`,", ...Array(4).fill(behind(WITH_TIME, TIME))],
 	["`'(BRT)'` (the IANA database does not have it any more), `'(heure de Paris)'`", behind(WITH_TIME, TIME), behind(WITH_TIME, TIME)],
 	[
@@ -294,12 +313,16 @@ module.exports = [
 	["`'Calle 2 de Mayo'` is a street, and no date.", INVALID],
 
 	// With a format, and options
-	["`'23. Foo 2024'` is valid for `D. MMM YYYY` by default.", [valid('D. MMM YYYY'), read('D. MMM YYYY', INVALID)]],
+	["`'23. Foo 2024'` is valid for `D. MMM YYYY` by default, and no date.", [valid('D. MMM YYYY'), read('D. MMM YYYY', INVALID)]],
 	[
 		"`'30.2.2024'` for `D.M.YYYY` is `'Invalid Date'`, as in Moment.js. Only the predefined formats make 1 March of it by default (`'30.02.2024'` for `DD.MM.YYYY`)",
 		read('D.M.YYYY', INVALID),
 		OTHER,
 		read('DD.MM.YYYY', '2024-03-01'),
+	],
+	[
+		"Without a year, it has to be one of the current year: `'29 February'` for `D MMMM` is invalid in 2026.",
+		[valid('D MMMM', true), read('D MMMM', INVALID)],
 	],
 	[
 		"`'2024-08-23 W35'` for `YYYY-MM-DD [W]W` (it was in week 34), `'August 2024 (09)'` for `MMMM YYYY (MM)`, `'2024-236 5 September'` for `YYYY-DDDD D MMMM`, `'14:30 AM'` for `HH:mm A`. Moment.js takes one of the two.",
@@ -320,7 +343,7 @@ module.exports = [
 		OTHER,
 	],
 	[
-		"`'2:30'` for `h:mm` can be in the afternoon. With `H`, `'2:30 PM'` is 14:30 as in Moment.js, unless it is `strict`.",
+		"`'2:30'` for `h:mm` can be in the afternoon. With `H:mm A`, `'2:30 PM'` is 14:30 as in Moment.js, unless it is `strict`.",
 		[valid('h:mm'), read('h:mm', INVALID)],
 		[read('H:mm A', '2026-08-19 14:30'), read('H:mm A', true, INVALID), (text) => moment.utc(text, 'H:mm A').hour() === 14],
 	],

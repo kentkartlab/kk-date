@@ -1190,7 +1190,7 @@ describe('texts that are no dates', () => {
 		}
 	});
 
-	// Quicken writes "3/27'21", and Go "08/23 07:30:45AM '24 +0000" (time.Layout). (Refused for a week before 6.0.0, as the two signs are not the same)
+	// Quicken writes "3/27'21", and Go "08/23 07:30:45AM '24 +0000" (time.Layout). (The two signs are not the same, and it is a date)
 	test('such a year behind a slash needs no other sign, as in QIF files', () => {
 		kk_date.config({ timezone: 'UTC' });
 		for (let i = 0; i < 400; i++) {

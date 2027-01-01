@@ -312,7 +312,7 @@ describe('what Intl prints is read back', () => {
 		expect(others.read.size).toBeGreaterThan(hasYear ? 100 : 3);
 	});
 
-	// "jan. de 2024" was read by 5.2.0, and refused for a week before 6.0.0 like "2024 MET", which is no month. (A month and a year with only a space
+	// "jan. de 2024" is a month and a year, unlike "2024 MET", which is no month. (A month and a year with only a space
 	// between them can be anything: 'eka. 2024' is not read, but with Basque as the global language)
 	test('a month and a year with more than a space between them or a period behind them', () => {
 		const wrong = [];
@@ -452,7 +452,7 @@ test('what format() prints with a name is read back in the global language', () 
 	expect(texts).toBeGreaterThan(50000);
 });
 
-// (Vietnamese has "tháng 8" for August: 'Tháng 8 23, 2024 10:30 AM' was refused for a week before 6.0.0, as it has three numbers)
+// (Vietnamese has "tháng 8" for August: 'Tháng 8 23, 2024 10:30 AM' has three numbers, and the day is one of them)
 test('what format() prints with a name and a time is read back in the global language', () => {
 	const DATES_IN_WORDS = ['MMMM D, YYYY', 'D MMMM YYYY', 'dddd, D MMMM YYYY', 'YYYY MMMM D', 'DD MMM YYYY'];
 	const TIMES = ['HH:mm', 'HH:mm:ss', 'hh:mm A', 'h:mm a', 'HH:mm Z', 'hh:mm A Z', 'HH:mm:ss ZZ'];

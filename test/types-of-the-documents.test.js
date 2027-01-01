@@ -193,7 +193,7 @@ describe('what the guides say about the compiler', () => {
 	test('from Moment.js and Day.js', () => {
 		const sentence =
 			'With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`, and a `diff()` without one. ' +
-			"It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format the constructor does not take.";
+			"It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format that names no date.";
 		for (const file of ['MIGRATING-FROM-MOMENT.md', 'MIGRATING-FROM-DAYJS.md']) {
 			expect([file, textOf(file).includes(sentence)]).toEqual([file, true]);
 		}
@@ -223,7 +223,7 @@ describe('what the guides say about the compiler', () => {
 	test('from Luxon', () => {
 		const sentence =
 			'With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count from 1, ' +
-			'a `diff()` with the wrong sign, tokens, or a format the constructor does not take.';
+			'a `diff()` with the wrong sign, tokens, or a format that names no date.';
 		expect(textOf('MIGRATING-FROM-LUXON.md')).toContain(sentence);
 		const found = [
 			...[

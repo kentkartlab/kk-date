@@ -1,7 +1,8 @@
 # API Reference
 
 Every method and function of kk-date. For the tokens and formats see the [Formatting Guide](FORMATTING-GUIDE.md),
-for timezones and daylight saving time the [Timezone Guide](TIMEZONE-GUIDE.md).
+for timezones and daylight saving time the [Timezone Guide](TIMEZONE-GUIDE.md). Only `require('kk-date')` is public: the other files of the
+package can change with every version.
 
 > The results in the examples are those with the global timezone UTC (`kk_date.setTimezone('UTC')`). Without
 > it, a text such as `'2024-08-23 10:00:00'` is read and displayed in the timezone of the system.
@@ -19,8 +20,8 @@ for timezones and daylight saving time the [Timezone Guide](TIMEZONE-GUIDE.md).
 - `date`: what the instance stands for, see below. Without any argument, the current time; `undefined` and `null` are
   invalid.
 - `format` (string): the template the text has to match, any combination of [tokens](FORMATTING-GUIDE.md#tokens) that names a date or a time, see
-  [With a format](#with-a-format). Without it, the format is detected. It is ignored for a `Date`, a `kk_date`, an object of Temporal and a date
-  of another library: they have no text that could match it.
+  [With a format](#with-a-format). Without it, the format is detected. A number is converted to a text for it. It is ignored for a `Date`, a
+  `kk_date`, an object of Temporal and a date of another library: they have no text that could match it.
 - `options`: how a text is read, see [Options](#options). They can also be the second argument.
 
 Anything else in place of the options throws, also the order of moment, `(text, format, language, strict)`: names are
@@ -80,8 +81,8 @@ new kk_date(1724407200).toISOString();          // '2024-08-23T10:00:00.000Z'
 new kk_date(1724407200000).toISOString();       // '2024-08-23T10:00:00.000Z'
 new kk_date(-1262304000).toISOString();         // '1930-01-01T00:00:00.000Z' (a minus is no digit)
 new kk_date(1724457599.999999).toISOString();   // '2024-08-23T23:59:59.999Z' (what is behind the milliseconds is cut off)
-new kk_date(Number('1724407200')).toISOString(); // '2024-08-23T10:00:00.000Z' (as a text, also from a BigInt, it is no date)
-new kk_date(20240823).format('YYYY-MM-DD');     // '1970-08-23' (a number is never a calendar date: pass the text '20240823')
+new kk_date(Number('1724407200')).toISOString(); // '2024-08-23T10:00:00.000Z' (as a text, also from a BigInt, it needs the format 'X')
+new kk_date(20240823).format('YYYY-MM-DD');     // '1970-08-23' (without a format, a number is no calendar date: pass the text '20240823')
 // (milliseconds close to 1 January 1970 have so few digits, too: pass new Date(ms))
 
 // Date, kk_date and the objects of Temporal (of the engine or a polyfill), to the millisecond
@@ -163,12 +164,12 @@ new kk_date('20240230T103000Z');                                   // throws 'In
 
 #### Dates that do not exist, texts that are no dates
 
-A day a month does not have rolls over into the next month, as in `Date`: in the formats `YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY`, `DD-MM-YYYY`,
-`YYYYMMDD` and `YYYYMMDDHHmmss`, in those of photos and web servers, with slashes and with the name of the month. (`30.2.2024` and `30.02.24` are
-invalid, and so are dates that do not exist in the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.)
-The hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a date in the format
-`YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY` or `DD-MM-YYYY` (also with two digits of the year), or in that of photos, and a space. With the option
-`strict` both are invalid, except `24:00`, the end of a day.
+A day a month does not have rolls over into the next month, as in `Date`: with the year in front (`2024-02-30`, `2024-2-30`), in the formats
+`DD.MM.YYYY` and `DD-MM-YYYY`, without separators (`20240230`), with slashes, with the name of the month, and in the notation of web servers.
+(`30.2.2024` and `30.02.24` are invalid, and so are dates that do not exist in the notations of ISO 8601 `Date` does not read:
+`20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.) The hours 24-29, with which timetables write trips after midnight, roll over into the
+next day: in a time alone, and after a date in the format `YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY` or `DD-MM-YYYY` (also with two digits of the
+year), or in that of photos, and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
 
 ```javascript
 new kk_date('2026-02-30').format('YYYY-MM-DD');                // '2026-03-02'
@@ -218,11 +219,11 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   the day and the name of the month. A number there belongs to something else: `'Version 5.2: 23 August 2024'`, `'1.2: 23 August 2024'` and
   `'12 10:30: 5 January 2024'` are invalid. The only words between the time and the date are `AM` and `PM`, a timezone, a weekday and those a
   language writes there (`'12:30 SA, 23 thg 8, 2024'` is half past midnight in Vietnamese).
-- A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'2024. 8. 23. 오후 2:30:05'` (what `toLocaleString('ko')`
-  prints), `'PM 2:30 23 August 2024'` and `'오후 2:30'` are half past two in the afternoon. So are `'2:30 오후'` and `'23 Ağustos 2024 2:30 ÖS'`: it can be
-  behind the time in every language. The words of the global language count everywhere (`'SA 12:30 23.08.2024'` is half past midnight in Vietnamese).
-  Those of others count when they have other letters than `a` to `z`: in front of the time also when they have a period, behind it only those of the
-  more common languages. In plain letters they are a label.
+- A part of the day can be in front of the time, as in Korean, Chinese and Japanese: `'2024. 8. 23. 오후 2:30:05'` (what
+  `toLocaleString('ko')` prints), `'PM 2:30 23 August 2024'` and `'오후 2:30'` are half past two in the afternoon. So are `'2:30 오후'` and
+  `'23 Ağustos 2024 2:30 ÖS'`: it can be behind the time in every language. The words of the global language count everywhere
+  (`'SA 12:30 23.08.2024'` is half past midnight in Vietnamese). Those of others count when they have other letters than `a` to `z`: in front of
+  the time also when they have a period, behind it only those of the more common languages. In plain letters they are a label.
 - Slashes are month first, as in the United States. When both numbers can be the month, and behind the first one there is something no American
   writes, nobody knows the month, and the text is invalid: a word for the time (`'05/08/2024 saat 14:30'`, `'05/08/2024 à 14:30'`,
   `'05/08/2024 14:30 h'`), a part of the day (`'2/12/24, 2:05 p. m.'` is 2 December in Argentina), a weekday of another language than English
@@ -241,7 +242,7 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - In four languages a short month is another one in English: with Sesotho as the global language, `'6 Jan 2024'` is 6 June (so it is with `Mar` in
   Teso and `May` in Basaa and Duala). With a timezone, such a text is read in English, as programs print dates in it everywhere:
   `'6 Jan 2024 13:25 UTC'` is 6 January, unless a weekday of the language says which month it is, or its word for a part of the day:
-  `'6 may 2024 2:30 ebyámu UTC'` is 6 October in Duala. With `strict`, it is invalid when none of them does:
+  `'6 may 2024 2:30 ebyámu UTC'` is 6 October in Duala. With `strict`, something has to say which month it is, also an English weekday:
   `'Sat, 06 Jan 2024 13:25:00 GMT'` is read. Write data in ISO 8601, or give the format.
 - An era before Christ or the name of another calendar in front of a date makes it invalid, as kk-date does not calculate such dates:
   `'BC 1200-08-23'`, `'BE 23.08.2567'`. The words are those `Intl` prints in the global language and in English: in Turkish also
@@ -255,8 +256,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   before Christ in Java and SQLite, and invalid here. (ECMAScript, and so `toISOString()`, writes such years with a sign and six digits:
   `'-002020-01-01'` is read. Without a month, `'-150000'` is an amount, and invalid.)
 - Other signs than those of ASCII are read like these when they mean the same: the full-width ones of Chinese and Japanese keyboards
-  (`'２０２４/０８/２３'`), the quotation marks and hyphens of word processors (`'“2024-08-23”'`), and marks of direction, which nobody sees and
-  Windows copies with a date. A numeric date with slashes and such marks between its numbers is invalid: `Intl` writes the day first in
+  (`'２０２４/０８/２３'`), the quotation marks and hyphens of word processors (`'“2024-08-23”'`), and marks of direction, which nobody sees
+  and Windows copies with a date. A numeric date with slashes and such marks between its numbers is invalid: `Intl` writes the day first in
   Arabic. The digits of other scripts are read next to the name of a month (`'٢٣ August 2024'`), but not in a date of numbers alone
   (`'٢٠٢٤-٠٨-٢٣'`). Numbers in signs that are no digits are none for a date: `'㉓ August 2024'` and `'½ August 2024'` are invalid.
 - Abbreviations of timezones other than `UT`, `UTC`, `GMT`, `EST`, `EDT`, `CST`, `CDT`, `MST`, `MDT`, `PST` and `PDT` are invalid, because many have
@@ -270,17 +271,17 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - Behind a date in numbers, or behind its time, a weekday is read when its name, long or short, is one of the global language or of English:
   `'23.08.2024 Cuma'` in Turkish, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'2024-08-23 10:30 Friday'`. (The shortest ones, which `dd` prints,
   only without a time, and those of a single letter not at all: `'10:30 R'` has a timezone.) As in front of a date, it says nothing new, and
-  `strict` compares it. But where the numbers can be another date, a weekday that does not fit always makes the text invalid:
-  `'05/08/2024 Monday'` is meant to be 5 August.
+  `strict` compares it. But behind a date with slashes or a year of two digits, which can be meant in another order, one that does not fit always
+  makes the text invalid: `'05/08/2024 Monday'` is meant to be 5 August.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'` and `'23 Ağustos 2024 (resmi tatil)'` (with `strict`, a weekday there has
   to be the right one), unless it is what is missing outside of them: `'10 August (1955)'`, `'2024 (August)'`, `'August 2024 (15)'`,
   `'23 August 2024 (10:30)'`, `'23 August 2024 10:30 (PM)'` are invalid.
 - A timezone counts also between parentheses, when the text has a time. `'23 August 2024 10:30 (UTC)'`, `'(GMT+3)'`, `'(+03:00)'` and `'(EST)'` are
   read like without parentheses, and so is `'(UTC+5.30)'`, as Danish and Finnish write UTC+5:30. With another one the text is invalid, unless it is
   read in this timezone anyway: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(Central European Summer Time)'` or, as `Intl`
-  writes it in Spanish, `'(hora de verano de Europa central)'`. In front of a date the same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`,
-  `MEZ`, `MESZ` and the ids of the IANA database with a slash or a number: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`, `'EST5EDT 2024-08-23 10:30'`.
-  (The others can be a place: `'Japan 2024-08-23 10:30'`.)
+  writes it in Spanish, `'(hora de verano de Europa central)'`. The same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`, `MEZ`, `MESZ` and
+  the ids of the IANA database with a slash or a number in front of a date: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`,
+  `'EST5EDT 2024-08-23 10:30'`. (The others can be a place, and are skipped: `'Japan 2024-08-23 10:30'`.)
 - Everything else between parentheses is skipped, also when it can be something else than a timezone: `'(Istanbul)'`, `'(IST)'` (an
   airport), `'(est)'` (an estimate), `'(ET)'`, `'(BRT)'` (the IANA database does not have it any more), `'(heure de Paris)'` (`Intl` writes the
   names between parentheses only in Basque, Catalan, Chuvash, Croatian, Mongolian, Pashto, Persian, Spanish and Uzbek; besides them, the
@@ -319,10 +320,11 @@ new kk_date('23 Aug 2024 10:30:15:123').format('SSS');    // '123'
 
 #### With a format
 
-The text has to match the format, as [`isValid()`](#isvalidtext-format-is_strict) says. The parts a format does not have are those of today, like in moment: the
-current year and month (January when there is no day either), the first of the month, midnight. A time alone is today,
-a weekday alone the one of the current week. When the text has an offset, today is the day at this offset. With most predefined formats, and always with `strict`, a `YYYY` has to be from 1700 to 2199 (the years of weeks, `GGGG` and `gggg`, do not). With a
-format, no order is guessed, and no name taken for an everyday word: give one whenever you know it.
+The text has to match the format, as [`isValid()`](#isvalidtext-format-is_strict) says. The parts a format does not have are those of today, like
+in moment: the current year and month (January when there is no day either), the first of the month, midnight. A time alone is today, a weekday
+alone the one of the current week. When the text has an offset, today is the day at this offset. With most predefined formats, and always with
+`strict`, a `YYYY` has to be from 1700 to 2199 (the years of weeks, `GGGG` and `gggg`, do not). With a format, no order is guessed, and no name
+taken for an everyday word: give one whenever you know it.
 
 ```javascript
 new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm').format('YYYY-MM-DD HH:mm'); // '2024-08-03 10:30'
@@ -340,30 +342,34 @@ new kk_date('2024-W34', 'YYYY-[W]WW');                        // throws 'Unsuppo
 
 With `X`, `x` or a timezone the text is an instant, like one of ISO 8601: the option `timezone` only says how it is displayed.
 
-What the constructor reads is valid for `isValid()`, too, with and without `strict` (but for a time alone, see below). The other way round, it is stricter,
-because it needs exactly one date:
+What the constructor reads is valid for `isValid()`, too, with and without `strict` (but for a time alone, see below). The other way round, it is
+stricter, because it needs exactly one date:
 
-- **A word in the place of a name has to be one**: `'23. Foo 2024'` is valid for `D. MMM YYYY` by default.
-- **A day has to exist**: `'30.2.2024'` for `D.M.YYYY` is `'Invalid Date'`, as in Moment.js. Only the predefined formats make 1 March of it by default (`'30.02.2024'`
-  for `DD.MM.YYYY`). The hours 24-29 are those of the night after the date with every format, unless it is `strict`.
+- **A word in the place of a name has to be one**: `'23. Foo 2024'` is valid for `D. MMM YYYY` by default, and no date. (By default, three
+  [predefined formats](FORMATTING-GUIDE.md#predefined-formats) take any word for the weekday.)
+- **A day has to exist**: `'30.2.2024'` for `D.M.YYYY` is `'Invalid Date'`, as in Moment.js. Only the predefined formats make 1 March of it by
+  default (`'30.02.2024'` for `DD.MM.YYYY`). Without a year, it has to be one of the current year: `'29 February'` for
+  `D MMMM` is invalid in 2026. The hours 24-29 are those of the night after the date with every format that
+  [takes them](#isvalidtext-format-is_strict), unless it is `strict`.
 - **Fields must not contradict each other**: `'2024-08-23 W35'` for `YYYY-MM-DD [W]W` (it was in week 34), `'August 2024 (09)'` for `MMMM YYYY (MM)`,
   `'2024-236 5 September'` for `YYYY-DDDD D MMMM`, `'14:30 AM'` for `HH:mm A`. Moment.js takes one of the two. Only the name of a weekday is not
   compared with a date by default (`'Monday, 23.8.2024'` for `dddd, D.M.YYYY` is the 23rd, a Friday); with `strict` it is.
 - **A text that can be divided in two ways is none**, when they are two dates: `'2024111'` for `YYYYMD` can be 11 January or 1 November. `'2024101'`
   is 1 October, as `01` is no `D`.
-- **`h` and `hh` need AM or PM**: `'2:30'` for `h:mm` can be in the afternoon. With `H`, `'2:30 PM'` is 14:30 as in Moment.js, unless it is `strict`.
+- **`h` and `hh` need AM or PM**: `'2:30'` for `h:mm` can be in the afternoon. With `H:mm A`, `'2:30 PM'` is 14:30 as in Moment.js, unless it is
+  `strict`.
 - **The name of a timezone is not read**, as many are ambiguous: `z`, `zz` and `zzz` take `UTC`, `GMT` and offsets such as `GMT+3`. `'10:30 CET'` for
   `HH:mm z` throws `'Invalid timezone: CET'`. Use `Z`, or cut the name off and give the option `timezone`.
-- **A template has to name a date or a time**, else it is an `'Unsupported Format!'` for every text. `A` and `Z` alone name none. Nor does a part of a
-  date next to a weekday (`MMMM dddd`) or to a week (`YYYY-[W]WW`): 29 December 2025 is in the first week of 2026. Write `GGGG` with `W`, and `gggg` with `w`.
-  Next to a complete date, every token is allowed. `A` without an hour is its midnight or noon there (`'2024-08-23 PM'` for `YYYY-MM-DD A`), but not
-  next to minutes. A year has four digits at most: there is no `YYYYYY`.
-- A 29 February without a year has to be right in the current year, and with `strict` also a weekday behind a date without one.
+- **A template has to name a date or a time**, else it is an `'Unsupported Format!'` for every text. `A` and `Z` alone name none. Nor does a year with
+  a day and no month (`YYYY DD`), or a part of a date next to a weekday (`MMMM dddd`) or to a week (`YYYY-[W]WW`): 29 December 2025 is in the first
+  week of 2026. Write `GGGG` with `W`, and `gggg` with `w`. Next to a complete date, every token is allowed. `A` without an hour is its midnight or
+  noon there (`'2024-08-23 PM'` for `YYYY-MM-DD A`), but not next to minutes. A year has four digits at most: there is no `YYYYYY`.
+- With `strict`, a weekday behind a date without a year has to be right in the current one.
 
 `e`, `w`, `gg` and a weekday alone count from the global [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start).
 
-The [predefined formats](FORMATTING-GUIDE.md#predefined-formats) take a little more, in both functions: see [there](FORMATTING-GUIDE.md#predefined-formats).
-Only the constructor takes a time alone that is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `strict`.
+The [predefined formats](FORMATTING-GUIDE.md#predefined-formats) differ in a few things, in both functions. Only the constructor takes a time alone that
+is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `strict`.
 
 #### Options
 
@@ -378,8 +384,9 @@ Only the constructor takes a time alone that is written shorter than its format,
   language or of English: `'Meeting Mon 2024-01-05'`, with two letters only behind a colon (`'Termin: Mo 05.01.2024'`). In parentheses it counts
   in these two languages, in that of the month (`'23 août 2024 10:30 (sam)'`), and with its period (`'(sam.)'`). What is the whole name of a day in
   some language, like `joi` in Romanian, always counts in parentheses and behind a colon.
-  Nor can it contradict its own offset: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid. Without `strict`,
-  the one in parentheses is skipped, like every other remark there. So are names (`'(EST)'`, `'(UTC)'`) and what can be something else (`'(+1)'`).
+  Nor can the text contradict its own offset: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid. Without
+  `strict`, the one in parentheses is skipped, like every other remark there. So are names (`'(EST)'`, `'(UTC)'`) and what can be something
+  else (`'(+1)'`).
   `'2026-13-01'` is 13 January and `'12.25.2024'` 25 December: read so, the text names a date that exists, and it can be no other one. If you know the
   order, give the format: `'2026-05-03'` is 3 May without one, and 5 March with `'YYYY-DD-MM'`.
   An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply, and a text
@@ -389,9 +396,9 @@ Only the constructor takes a time alone that is written shorter than its format,
   wall clock stands for when the clocks change, see the
   [Timezone Guide](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never).
 
-`undefined` and `null` stand for the global setting. An option that would be ignored throws: one that is spelt otherwise,
-and the settings of `config()` that say nothing about how a text is read (`locale`, `weekStartDay`). Names that are none of
-kk-date's have no effect.
+`undefined` and `null` stand for the global setting. An option that would be ignored throws: one in other letters (`timeZone`, `time_zone`), and
+the settings of `config()` that say nothing about how a text is read (`locale`, `weekStartDay`). All other names have no effect, also one with a
+letter missing (`timezon`).
 
 ```javascript
 new kk_date('2024-08-23 14:00', { timezone: 'America/New_York' }).toISOString(); // '2024-08-23T18:00:00.000Z'
@@ -750,7 +757,7 @@ new kk_date('2024-08-23T10:00:00Z').getDate().toISOString(); // '2024-08-23T10:0
 ```
 
 **Databases** get this `Date`, and never the instance itself (as with Moment.js and Day.js). The drivers do not know it: those of PostgreSQL send its
-JSON, the time in UTC, and a column of the type `date` or `timestamp` then has another day without an error; that of MongoDB stores an object
+JSON, the time in UTC, and a column of the type `date` or `timestamp` can then have another day without an error; that of MongoDB stores an object
 that is no date, and finds nothing with it. A column that has only a day gets the text, `date.format('YYYY-MM-DD')`: a `Date` is that day only in the
 timezone of the process. The same when such a column is read: the drivers make midnight of the process out of the day, which is the day before
 in a global timezone west of it. Let the driver give the text (`pg.types.setTypeParser(1082, (text) => text)`, `dateStrings: ['DATE']` in mysql2).
@@ -813,27 +820,26 @@ date.format('dddd, DD MMMM YYYY HH:mm'); // 'Freitag, 23 August 2024 12:00'
 Whether a text has a format, which can be any combination of tokens. A number is converted to a text first (`2024` is valid for `'YYYY'`).
 It compares a text with the form of a template. Whether it is exactly one date says the constructor, which [refuses a few more](#with-a-format).
 
-By default only the shape is checked:
+**By default**, only the shape is checked:
 
 - Digits and names are in their places, months go up to 12, days up to 31. `DD MMMM`, `DD MMMM YYYY` and its forms with a weekday also
   take one digit for the day (`'5 January 2024'`; not `DD MMMM dddd`), and `Do MMMM YYYY` a day without its suffix (`Do MMM YYYY` does not).
   Names and suffixes are taken in any case (`'23RD AUGUST 2024'`).
-- The formats that start with `hh` need ` AM` or ` PM` at the end, as `format()` writes them. In every other template with `h` or `hh` and without
-  `A` or `a` they can be missing. The same with `is_strict`.
+- `hh:mm`, `hh:mm:ss` and `hh:mm:ss.SSS` need ` AM` or ` PM` at the end, as `format()` writes them. In every other template with `h` or `hh` and
+  without `A` or `a` they can be missing. The same with `is_strict`.
 - Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and
   `YYYY-MM-DDTHH:mm:ss`. `HH:mm` also takes seconds.
 - In most predefined formats, years go from 1700 to 2199, and many of them take two digits as well (`'24-08-23'` is valid
   for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is November 2010 without a day). `Do MMMM YYYY` and `Do MMM YYYY` take any four
   digits, and so do other templates.
 - `M`, `D`, `Do`, `H`, `h`, `m` and `s` also take a zero in front (`'08'`).
-- `X` takes up to 16 digits behind its point, as Python and JavaScript write them (`'1724407200.123456'`; three with `is_strict`). The constructor cuts
-  off what is behind the milliseconds.
+- `X` takes up to 16 digits behind its point, as Python and JavaScript write them (`'1724407200.123456'`; three with `is_strict`). The constructor
+  cuts off what is behind the milliseconds.
 
-With `is_strict`, the rules are those of moment's strict mode: the date has to exist (29 February does when there is no year),
-hours end at 23 or `24:00`, names have the form of the token, in any language (an abbreviation [with or without its
-period](FORMATTING-GUIDE.md#reading-dates-in-other-languages)), and tokens of one letter have no leading zero. When
-a template has a field twice, also in another notation (`MMMM` and `MM`), the last one counts for the date. Some things are
-stricter than in moment:
+**With `is_strict`**, which everything below is about, the rules are those of moment's strict mode: the date has to exist (29 February does when there
+is no year), hours end at 23 or `24:00`, names have the form of the token, in any language (an abbreviation [with or without its
+period](FORMATTING-GUIDE.md#reading-dates-in-other-languages)), and tokens of one letter have no leading zero. When a template has a field twice,
+also in another notation (`MMMM` and `MM`), the last one counts for the date. Some things are stricter than in moment:
 
 - `YYYY` only takes 1700 to 2199, `Do` no leading zero, and `24:00` is not taken by the five formats that end at 23 above.
 - The weekday of a text has to be that of the date, as a name and as a number (`d` or `do`, `E`, `e`). Without a year, a month and a day these
@@ -844,9 +850,9 @@ stricter than in moment:
 
 Everything else in which a text contradicts itself is taken, as in moment: a quarter, a day of the year or a week that is not that of the date, also
 when nothing else tells the date (`'2024-236 Monday'` for `YYYY-DDDD dddd`, though that day was a Friday; only the day 366 needs a leap year), an hour
-of `h` or `k`, AM or PM that are not those of `H` (`'14:30 2:30 AM'` for `HH:mm h:mm A`), and a timestamp of another day. Two different timezones are
-not compared, either (`'+03:00 UTC'` for `Z z`), and nobody looks whether the name of one exists: `'10:30 XYZ'` is valid for `HH:mm z`. The constructor
-refuses all of these.
+of `h` or `k`, AM or PM that are not those of `H` (`'14:30 2:30 AM'` for `HH:mm h:mm A`), and a timestamp of another day. Two different timezones
+are not compared, either (`'+03:00 UTC'` for `Z z`), and nobody looks whether the name of one exists: `'10:30 XYZ'` is valid for `HH:mm z`. The
+constructor refuses all of these.
 
 Of the ordinals, only `Do` needs its suffix. `Mo`, `Qo`, `DDDo`, `do`, `wo` and `Wo`, which moment does not read, can be without it, and `Mo` also
 with a zero in front: `'2024 08'` is valid for `YYYY Mo`. The suffix can be that of another number or language (`'3th'`, `'3.'`, `'3º'`, `'3日'`).
@@ -1000,7 +1006,7 @@ engines without it).
 
 Asks `Intl` now for what the first calls would ask for: the names of months and weekdays in all languages, how a date is
 written in the global one, and the offsets of the global timezone from a year ago to a year ahead. `options` can name more
-`timezones` and `locales`, all of `getAvailableTimezones()` if need be; a name spelt otherwise (`timeZones`) throws. In Node.js most of this
+`timezones` and `locales`, all of `getAvailableTimezones()` if need be; a name in other letters (`timeZones`) throws. In Node.js most of this
 happens on its own for the global settings, see the [Performance Guide](PERFORMANCE.md#the-first-call).
 
 ```javascript
@@ -1014,7 +1020,7 @@ The optional cache of parsed texts, see the [Performance Guide](PERFORMANCE.md#t
 #### `caching(options)`
 
 `status` (boolean) turns it on or off, and `defaultTtl` is the time to live in seconds, above 0 (default 1300, `Infinity` for
-no end). Only whole seconds count, and at least one. What is not given stays as it is. A wrong value or a name spelt otherwise (`defaultTTL`)
+no end). Only whole seconds count, and at least one. What is not given stays as it is. A wrong value or a name in other letters (`defaultTTL`)
 throws, and then nothing changes; other names are ignored. `caching()` without any argument turns the cache off.
 
 #### `caching_status()`
@@ -1047,7 +1053,7 @@ kk_date.caching({ status: 'on' });  // throws 'status must be a boolean'
 
 There are no others, and only the methods that [change the instance](#instance-methods) write to them. Reading a date is
 never noticed: two equal instances stay equal for `assert.deepStrictEqual()` and `toEqual()`, a frozen one can be
-formatted, and the observers of Vue and Vuex report no change.
+formatted (to change it is a `TypeError`), and the observers of Vue and Vuex report no change.
 
 ```javascript
 new kk_date('23.08.2024').detected_format;           // 'DD.MM.YYYY'
@@ -1066,14 +1072,14 @@ new kk_date('2024-08-23T10:00:00Z').detected_format; // 'ISO8601'
 | `Unsupported Format! … !` | The format names no date, or one that is not complete in a way that can be read: [With a format](#with-a-format) |
 | `Invalid template !` | `isValid()` without a format, or with one without any token |
 | `template is not right` | `format()` with a template without any token |
-| `Invalid timezone: …` | Not a [timezone](TIMEZONE-GUIDE.md#names-of-timezones) the engine knows, or the name of one where a format has `z`, `zz` or `zzz`. `getTimezoneInfo()` and `convertToTimezone()` put `Failed to …` in front |
+| `Invalid timezone: …` | Not a [timezone](TIMEZONE-GUIDE.md#names-of-timezones) the engine knows; in a text with a format, also the name of one (for `z`), and an offset of more than 14 hours. `getTimezoneInfo()` and `convertToTimezone()` put `Failed to …` in front |
 | `Invalid unit for …: …. Must be one of: …` | An unknown unit, like `'day'`: the message names the method, the unit and the units it takes |
 | `Invalid amount for …: …` | An amount for `add()` that is no number, or one for `duration()` that is no whole number |
 | `fromNow() requires …`, `toTemporalInstant() requires …` | The engine has no `Intl.RelativeTimeFormat` or no `Temporal` |
 | `caching() takes …`, `status must be …`, `defaultTtl must be …` | A setting of `caching()` |
 | `prepare() takes …`, `timezones must be an array`, `locales must be an array` | A setting of `prepare()` |
 | `weekStartDay must be …`, `strict must be …`, `disambiguation must be …`, `locale not valid …` (or the error of `Intl`) | A setting |
-| `Unknown option '…': did you mean '…'?` | A setting that is spelt otherwise, like `timeZone` or `weekstartday` |
+| `Unknown option '…': did you mean '…'?` | A setting in other letters, like `timeZone` or `weekstartday` |
 | `Option '…' belongs to …` | A setting that has no effect there: `locale` or `weekStartDay` in the constructor, `strict` or `disambiguation` in `config()` of an instance |
 | `config() takes an object of settings, …` | The argument of `config()` is none |
 | `Invalid arguments: the order is …` | The third argument of the constructor is no option, there are options twice, a list of formats, or a fourth argument |

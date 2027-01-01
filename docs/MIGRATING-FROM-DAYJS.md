@@ -66,7 +66,7 @@ grep -rnE "dayjs(\.\w+)*\(|dayjs/plugin" src
 
 With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
 and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
-the constructor does not take.
+that names no date.
 
 ## Same Call, Other Result
 
@@ -112,6 +112,7 @@ What an input is can differ as well. This is `dayjs(input)` and `new kk_date(inp
   can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
 - **Without a format, dates with dots, dashes or spaces are day first.** Day.js hands them to `Date`, which reads the month
   first. Dates with slashes are month first in both.
+- **A day without a year** (`'29 Dec'`) is in the current one, and in Day.js in 2001.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. A form that relied on
   `dayjs(text).isValid()` accepts more: ask `kk_date.isValid(text, format, true)`.
 - **A text with an offset is an instant**, also with a timezone: `dayjs.tz('2026-12-29T10:30:00Z', zone)` ignores the `Z` and
@@ -140,15 +141,17 @@ These are easier, because the first run shows them.
 - **What is no date**: `'Invalid Date'`, where Day.js gives an object that prints `Invalid Date`. That includes `null`, and
   `undefined` (now, in Day.js), also in the comparisons.
 - **A text that does not match its format**, or has something behind it: `'Invalid format ! … !'`. (Without `strict`, many
-  [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`: `'24-08-23'`, and `HH:mm` alone takes seconds, which are kept.)
-- **A text that says two different things**: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for `HH:mm A`; and `'2:30'` for `h:mm`, which is in
-  the night for Day.js. `'Invalid Date'`.
+  [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`: `'24-08-23'`, and `HH:mm` alone takes seconds, which
+  are kept.)
+- **A text that says two different things**: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for `HH:mm A`; and `'2:30'` for `h:mm`,
+  which is in the night for Day.js. `'Invalid Date'`.
 - **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, also with quarters, weeks and
   days of the year, which `customParseFormat` does not know: see [With a format](API-REFERENCE.md#with-a-format).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
-- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read without one.
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read
+  without one.
 - **A template without a token**: `format('[Closed]')` throws `'template is not right'`.
 
 ```javascript
@@ -313,9 +316,8 @@ new kk_date(twice, { timezone: 'America/New_York', disambiguation: 'later' }).fo
 
 ## Formats and Languages
 
-All [tokens](FORMATTING-GUIDE.md#tokens) are built in. Without the plugins `advancedFormat` and `isoWeek`, Day.js prints `Q`,
-`w` or `W` as they are, and some tokens it never knows (`E`, `DDD`): put text in brackets. For the `date` from above, with
-these plugins:
+All [tokens](FORMATTING-GUIDE.md#tokens) are built in. Without the plugin `advancedFormat`, Day.js prints `Q`, `w` or `W` as they are, and some
+tokens it never knows (`E`, `DDD`): put text in brackets. For the `date` from above, with the plugins for formats and weeks:
 
 | Language | Template | Day.js | kk-date | Write instead |
 |----------|----------|--------|---------|---------------|
@@ -335,8 +337,8 @@ these plugins:
   `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has
   none.
 - `date.config({ locale: 'tr' })` sets the language of one date, as `date.locale('tr')` does. When a text is read, names are
-  known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`. Those that only Day.js writes (`'Cts 17 Ağu 2024'`) are read in
-  the global language, in the 80 most common languages.
+  known in every language: `dayjs(text, format, 'tr')` is `new kk_date(text, format)`. Those that only Day.js writes (`'Cts 17 Ağu 2024'`) are read
+  in the global language, in the 80 most common languages.
 - **The codes of languages are those of `Intl` (BCP 47).** Some have another meaning: `sr` of Day.js is `sr-Latn` (in Latin letters), `uz` is
   `uz-Cyrl`, `ku` is `ckb`, and `me` is `sr-Latn-ME`. A language the engine does not know is displayed in the global one, without an error.
 

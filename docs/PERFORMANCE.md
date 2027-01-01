@@ -121,9 +121,10 @@ all dates; `–`: there is none.
   there is one for each timezone and language. Up to 700 are kept. For the rest of a table that needs more, a text takes as long as with `Date`.
 
 Everything that is kept has a limit, in number and in size, so the memory does not grow in processes that run for long: templates and texts
-of more than 256 characters (in `isValid()` 128) are calculated each time. A text of more than 100,000 characters (without the white space around
-it) is no date, nor is one of more than 128 with the name of a month in another language than English (`23 Ağustos 2024 10:30` with a remark of 110
-characters behind it). `isValid()` takes texts of up to 256 characters.
+of more than 256 characters (for `isValid()` and the constructor, templates of more than 128) are calculated each time. A text of more than
+100,000 characters (without the white space around it) is no date, nor is one of more than 128 with the name of a month in another language than
+English (`23 Ağustos 2024 10:30` with a remark of 110 characters behind it). `isValid()` takes texts of up to 256 characters. So does the
+constructor with a format.
 
 One thing is up to you: `Intl` takes any text of the right form for a language (`de-x-1`, `de-x-2`), and V8 does not count the memory of its
 formatters. A server that hands a language from its requests to `config({ locale })` or `toLocaleString()` should look it up in a list of its own
@@ -131,21 +132,21 @@ first. Timezones need no list: there are only as many as exist, however they are
 
 ## The First Call
 
-Some answers of `Intl` are needed only once, by the first call that depends on them. In Node.js:
+Loading kk-date takes about 50 ms in Node.js, longer than Moment.js with its timezones (7 ms), Luxon (3 ms) and Day.js (2 ms). Some answers of
+`Intl` are needed only once, by the first call that depends on them:
 
 | The first | takes about | and memory |
 |-----------|-------------|------------|
 | offset, or name of a month in English or the global language | a few ms | – |
-| name of a month in one of 80 other common languages | 0.1 s | 20 MB |
-| word that is a name in none of them, in a text with a number (170 more languages are asked) | 0.2 s | 20 MB |
+| name of a month in another one of the 80 common languages | 0.1 s | 20 MB |
+| word that is a name in none of them, in a text with a number (`Born: 23.08.2024`): 170 more languages are asked | 0.1 s more | 30 MB more |
 | date with the words or in the order of a language (`23 de agosto de 2024`) | 5 to 20 ms more | – |
-| remark behind a time that ends like the name of a timezone, but is not that of its own (`10:30 (lunch time)`) | 0.3 s, in a browser up to 1 s | 20 MB |
-| word next to a date before 1800 or after 2199, which could be an era (`Born: 23.08.1750`) | 0.1 to 0.3 s | 40 to 60 MB |
+| remark behind a time that ends like the name of a timezone, but is not that of its own (`10:30 (lunch time)`) | 0.2 s, in a browser up to 1 s | 20 MB |
 
 **Node.js prepares most of it on its own**: the offsets of the global timezone from a year ago to a year ahead, the names
 of the global language, and those of the common languages. This starts a second after kk-date was loaded, so that it knows
-the global settings, and goes in steps of about a millisecond with pauses of 30 times as long. After about 7 seconds it is
-done, and has taken 0.1 to 0.2 s of processor time and 10 to 12 MB of memory.
+the global settings, and goes in steps of about a millisecond with pauses of 30 times as long. After 7 to 10 seconds it is
+done, and has taken 0.1 to 0.3 s of processor time and 10 to 15 MB of memory.
 
 - While the process is busy it waits, and so it does in a function that sleeps between two requests (AWS Lambda).
 - It does not keep a program running. One that ends within a second does not notice it at all.
@@ -154,10 +155,10 @@ done, and has taken 0.1 to 0.2 s of processor time and 10 to 12 MB of memory.
 **Nothing is prepared in** browsers, React Native, Cloudflare Workers, Deno and Bun: it could slow down the start of an
 app, or use up the processor time a request may take. Neither is it in tests with fake timers, nor while Node.js builds a startup snapshot.
 
-`prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.3 s and 40 MB in Node.js. (The words and orders
+`prepare()` does this at a moment you choose, for the names of all 250 languages, in about 0.2 s and 50 MB in Node.js. (The words and orders
 of dates are only prepared in English, the global language and the `locales` it is given: the first text in another one takes a few
-milliseconds for each language that has its month. The names of timezones and of eras, the last two rows of the table, are not prepared.) It also
-takes other timezones and languages; each timezone adds half a millisecond and 0.2 MB:
+milliseconds for each language that has its month. The names of timezones, for the last row of the table, are not prepared.) It also
+takes other timezones and languages; each timezone adds half a millisecond and less than 0.1 MB:
 
 ```javascript
 kk_date.prepare({ timezones: ['America/New_York'], locales: ['de'] }); // true
@@ -186,18 +187,21 @@ totalHits / (totalHits + totalMisses); // 0.9
 ```
 
 The share of hits tells whether it is worth it. Only results that could be used are hits: the same text read with another
-`strict`, in another language, or on another day when it has no year (`'15 March'`), is a miss. Times, and `YYYY-MM-DD`
-without a format, are never stored: reading them is faster.
+`strict`, in another language, or on another day when it has no year (`'15 March'`), is a miss. A time alone and
+`YYYY-MM-DD` are never stored when they have no format: reading them is faster.
 
 **It stays small.** There are at most 10,000 entries (when it is full, the 2,000 go that were not used for the longest
-time), and texts of more than 128 characters are not stored. That takes about 3 MB of memory with ordinary texts, and
-never more than about 6 MB. An entry is not used any longer than its time to live, and a timer removes what has expired
+time), and texts of more than 128 characters are not stored. That takes 3 to 4 MB of memory with ordinary texts, and
+never more than about 8 MB. An entry is not used any longer than its time to live, and a timer removes what has expired
 every 5 seconds. The timer does not keep a program running, and where timers are not allowed, as in Cloudflare Workers
 outside of a request, the cache works without it.
 
 ## Recommendations
 
 - **Give `kk_date` a timestamp or a `Date` when you have one.** They need no parsing.
+- **Give the format of a text with the name of a month.** `'23 August 2024 10:30'` is read four times as fast with it, and
+  `'23 de agosto de 2024'` more than 20 times. (A date in numbers takes 0.2 to 0.4 µs longer with its format. That is no reason to
+  [leave it out](ADVANCED-USAGE.md#give-the-format).)
 - **Do not parse a text twice**: `date.clone()` takes a fraction of the time.
 - **When you measure, use different dates and call `format()`.** With one date again and again you measure the cache of
   formatted texts, and `tz()` alone only notes the timezone.

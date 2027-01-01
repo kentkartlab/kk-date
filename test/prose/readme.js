@@ -9,6 +9,11 @@ module.exports = [
 
 	// Upgrading to 6
 	[
+		"many more texts are read, such as `'2:30 pm'`, `'2024-W34'` and dates as `Intl` writes them in other languages.",
+		'2026-08-19 14:30',
+		'2024-08-19',
+	],
+	[
 		"| `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |",
 		...Array(6).fill(INVALID),
 	],

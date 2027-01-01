@@ -21,6 +21,7 @@ const OTHER_RESULTS = [
 		["'2024-08-23 10:30 (UTC)'", '2024-08-23 10:30', '2024-08-23 13:30', inIstanbul],
 		["'2024-08-23 10:30 (GMT+2)'", '2024-08-23 10:30', '2024-08-23 11:30', inIstanbul],
 		["'2024-08-23 10:30 (EST)'", '2024-08-23 10:30', '2024-08-23 18:30', inIstanbul],
+		["'23 Aug UTC'", '2026-08-23', '2026-08-23 03:00', inIstanbul],
 	],
 	[
 		["'PM 2:30 23.08.2024'", '2024-08-23 02:30', '2024-08-23 14:30'],
@@ -34,7 +35,6 @@ const OTHER_RESULTS = [
 		["'15 févr. 60'", '2060-02-15', '1960-02-15'],
 		["'٢٣ August 2024'", '2024-08-01', '2024-08-23'],
 	],
-	[["'20.08.2024 10:30 ut'", '2024-08-20 12:30', '2024-08-20 10:30', { locale: 'sk', timezone: 'Europe/Bratislava' }]],
 	[
 		['"Aug \'24"', '2026-08-24', '2024-08-01'],
 		["'10:30 08-Nov.-14'", '2026-11-09 00:30', '2014-11-08 10:30'],
@@ -44,7 +44,6 @@ const OTHER_RESULTS = [
 		["'23/Aug/21:10:30:00'", '2026-08-23 21:10:30', '2021-08-23 10:30'],
 		["'2024-08-23 15:30:45 +0800 CST'", '2024-08-23 21:30:45', '2024-08-23 07:30:45'],
 	],
-	[["new kk_date('Sa', 'ddd')", '2026-08-22', '2026-08-18', { locale: 'tr' }]],
 	[
 		["'9:30'", INVALID, '2026-08-19 09:30'],
 		["'2:30 pm'", INVALID, '2026-08-19 14:30'],
@@ -52,6 +51,11 @@ const OTHER_RESULTS = [
 		["'23 Ağustos 2024 2:30 ÖS'", INVALID, '2024-08-23 14:30'],
 	],
 	[["new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')", 'Unsupported Format! DD/MM/YYYY HH:mm !', '2024-08-03 10:30']],
+	[["kk_date.duration(5, 'days') > kk_date.duration(1, 'days')", 'false', 'true']],
+	[
+		['new kk_date(1724457599.999999)', '2024-08-24', '2024-08-23 23:59:59.999'],
+		["new kk_date(moment('2024-08-23T10:30:45.123Z'))", '2024-08-23 10:30:45', '2024-08-23 10:30:45.123'],
+	],
 	[
 		["kk_date.isValid('2024-08-23 1', 'YYYY-MM-DD E', true)", 'true', 'false'],
 		["kk_date.isValid('30 August 2024 (02)', 'DD MMMM YYYY (MM)', true)", 'true', 'false'],
@@ -67,13 +71,10 @@ const OTHER_RESULTS = [
 		["kk_date.isDST('America/Santiago', '2015-07-15')", 'false', 'true'],
 	],
 	[["kk_date.convertToTimezone('2024-03-10T04:00:00Z', 'UTC', 'America/New_York')", '2024-03-10 09:00', '2024-03-10 08:00']],
-	[
-		['new kk_date(1724457599.999999)', '2024-08-24', '2024-08-23 23:59:59.999'],
-		["new kk_date(moment('2024-08-23T10:30:45.123Z'))", '2024-08-23 10:30:45', '2024-08-23 10:30:45.123'],
-	],
-	[["kk_date.duration(5, 'days') > kk_date.duration(1, 'days')", 'false', 'true']],
 	[["new kk_date('2026-01-25').diff('2026-10-25', 'months')", '8', '9', inTheAzores]],
 	[["new kk_date('2010-11-07 12:00').startOf('days').toISOString()", '2010-11-07T02:30:00.000Z', '2010-11-07T03:30:00.000Z', inStJohns]],
+	[["'20.08.2024 10:30 ut'", '2024-08-20 12:30', '2024-08-20 10:30', { locale: 'sk', timezone: 'Europe/Bratislava' }]],
+	[["new kk_date('Sa', 'ddd')", '2026-08-22', '2026-08-18', { locale: 'tr' }]],
 ];
 
 const ERRORS = [
@@ -102,10 +103,10 @@ const ERRORS = [
 		["'5 Jan 3'", '2003-01-05', INVALID],
 		["'2024 08'", '2024-08-01', INVALID],
 	],
-	[["'Tuesday, 06/08/2024'", '2024-06-08', INVALID]],
 	[
-		["'ÖS 14:30 5/8/2024'", '2024-05-08 14:30', INVALID, { locale: 'tr' }],
+		["'Tuesday, 06/08/2024'", '2024-06-08', INVALID],
 		["'05/08/2024 (Monday)'", '2024-05-08', INVALID],
+		["'ÖS 14:30 5/8/2024'", '2024-05-08 14:30', INVALID, { locale: 'tr' }],
 	],
 	[
 		["'Last update Tháng 1 13, 2024'", '2024-01-13', INVALID],
@@ -129,7 +130,10 @@ const ERRORS = [
 		['kk_date.caching({ status: true, defaultTtl: 0 })', 'true', 'defaultTtl must be a number of seconds above 0'],
 		["kk_date.prepare('tr')", 'true', 'prepare() takes an object of settings, …'],
 	],
-	[["new kk_date('2024-08-23', 'YYYY-MM-DD', 'tr', true)", '2024-08-23', 'Invalid arguments: the order is new kk_date(date, format, options), …']],
+	[
+		["new kk_date('2024-08-23', 'YYYY-MM-DD', 'tr', true)", '2024-08-23', 'Invalid arguments: the order is new kk_date(date, format, options), …'],
+		['new kk_date(2024, 7)', '1970-01-01 00:33:44', 'Invalid arguments: the order is new kk_date(date, format, options), …'],
+	],
 	[['new kk_date([2024, 7, 23])', '2024-07-23', INVALID]],
 	[
 		["date.set('days', null)", '2024-07-31 10:30', INVALID],
@@ -178,16 +182,11 @@ const INTERNALS = [
 
 // What a number is: [number, what 5.2.0 gave, what it gives now]. All of 10 digits with a minus are another date now, and no others
 const NUMBERS = [
-	[999999999, '2001-09-09 01:46:39', '2001-09-09 01:46:39'],
 	[-999999999, '1938-04-24 22:13:21', '1938-04-24 22:13:21'],
-	[1000000000, '2001-09-09 01:46:40', '2001-09-09 01:46:40'],
-	[9999999999, '2286-11-20 17:46:39', '2286-11-20 17:46:39'],
 	[-1000000000, '1969-12-20 10:13:20', '1938-04-24 22:13:20'],
 	[-9999999999, '1969-09-07 06:13:20.001', '1653-02-10 06:13:21'],
-	[10000000000, '1970-04-26 17:46:40', '1970-04-26 17:46:40'],
 	[-10000000000, '1969-09-07 06:13:20', '1969-09-07 06:13:20'],
-	[100000000000, '1973-03-03 09:46:40', '1973-03-03 09:46:40'],
-	[-100000000000, '1966-10-31 14:13:20', '1966-10-31 14:13:20'],
+	[1000000000, '2001-09-09 01:46:40', '2001-09-09 01:46:40'],
 ];
 
 /** Whether a result is what a table says. */

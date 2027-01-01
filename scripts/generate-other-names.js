@@ -1,11 +1,11 @@
 /**
  * Generates src/locale/other-names.js: the names of months and weekdays Moment.js and Day.js write in a language and Intl does not, for texts
- * that were written with them ("Cts 17 Ağu 2024" in Turkish).
+ * that were written with them ("Cts 17 Ağu 2024" in Turkish). And the German "Mrz" of Windows and Excel.
  *
  *   node scripts/generate-other-names.js
  *
- * A name is only in the table when neither this language nor English has it for anything, it is one word of at least two letters, and both libraries
- * have it for the same. That of a month must not be one in any other language, either. (A weekday is only compared with the date: "tor" is Thursday in
+ * A name is only in the table when neither this language nor English has it for anything, it is one word of at least two letters, and it is always
+ * the same month or day. That of a month must not be one in any other language, either. (A weekday is only compared with the date: "tor" is Thursday in
  * Danish, and another day in others.) Only the common languages are in it.
  *
  * With dd, a name can be that of another day in this language: in Turkish, "Pz" was Monday up to 5.2.0, and is Sunday for everybody else. Then it is read as

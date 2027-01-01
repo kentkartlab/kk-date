@@ -34,12 +34,13 @@ declare class KkDate {
 	 * now, leave it out: undefined and null throw. Numbers with up to 10 digits, the minus not counted, are Unix
 	 * seconds, longer ones milliseconds; fractional values follow the same rule on their integer part. Numeric
 	 * texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024'); a text that names no
-	 * full date ('5', 'Foo 2024') is invalid.
+	 * date ('5', 'Foo 2024') is invalid.
 	 * @param format - Optional template the input must match, any combination of tokens ('DD/MM/YYYY HH:mm',
 	 * 'D MMMM YYYY h:mm A', 'GGGG-[W]WW-E'); its fields then define the date. Missing ones are those of moment: the
 	 * current year and month (January when the day is missing, too), the first of the month, midnight; a time alone is
 	 * today, a weekday alone that day of the current week. Fields that contradict each other are no date. Ignored
-	 * for a Date, a KkDate, an object of Temporal and a date of another library, which have no text.
+	 * for a Date, a KkDate, an object of Temporal and a date of another library, which have no text. A number is
+	 * converted to one: new KkDate(20240823, 'YYYYMMDD').
 	 * @param options - How a text is read; true is short for { strict: true }
 	 * @throws Error if date is invalid, the template names no date, the input does not match it or an option is wrong
 	 */
@@ -562,7 +563,7 @@ declare namespace KkDate {
 		| 'z'
 		| 'zz'
 		| 'zzz'
-		// Common combined templates with new tokens
+		// Common combined templates
 		| 'YYYY-MM-DD HH:mm:ss.SSS'
 		| 'YYYY-MM-DDTHH:mm:ssZ'
 		| (string & {});
@@ -739,7 +740,7 @@ declare namespace KkDate {
 	 * its own for the global settings after the application has started
 	 * @param options - Timezones and locales that will be displayed, besides the global ones
 	 * @returns true
-	 * @throws Error if a timezone does not exist or a locale is not a language tag
+	 * @throws Error if a timezone does not exist, a locale is not a language tag or a name is spelt otherwise (timeZones)
 	 */
 	function prepare(options?: OrNull<PrepareOptions> | null): boolean;
 

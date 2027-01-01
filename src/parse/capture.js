@@ -1,4 +1,5 @@
-// What a parse records besides its date (wall clock, "today"), for the global timezone and the parse cache.
+// The state of the present parse: its options, and what it records besides its date (wall clock, "today", a mismatch for a strict one), for the
+// constructor and the parse cache. And how its Date is made, see localFromFields().
 
 const { intl } = require('../core/intl');
 const { presentMs } = require('../core/now');

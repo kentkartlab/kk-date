@@ -1,5 +1,6 @@
 // docs/*.md but for the API reference: [part of a sentence, value of its first example, of its second, …]
 const moment = require('moment-timezone');
+const dayjs = require('dayjs');
 const { DateTime } = require('luxon');
 const kk_date = require('../../index');
 const { INVALID, OTHER, resultOf, readAs, within, behind, whereCalled, read, valid, notValid, prints, is } = require('./values');
@@ -18,6 +19,20 @@ function hoursOnThisDay(day) {
 	jest.setSystemTime(Date.parse(`${day}T10:00:00Z`));
 	kk_date.config({ timezone: 'Europe/Berlin' });
 	return new kk_date('01:00').diff('04:00', 'hours');
+}
+/** kk-date as it is loaded in an engine without a list of the timezones, like Hermes. */
+function withoutList(call) {
+	const { supportedValuesOf } = Intl;
+	Intl.supportedValuesOf = undefined;
+	try {
+		let result;
+		jest.isolateModules(() => {
+			result = call(require('../../index'));
+		});
+		return result;
+	} finally {
+		Intl.supportedValuesOf = supportedValuesOf;
+	}
 }
 /** The example is what a template prints. */
 const printed = (locale, template, date) => (text) => resultOf(() => show(locale, template, date)) === text || show(locale, template, date);
@@ -58,6 +73,11 @@ const SAME_IN_ALL = [
 	DAY_OF_WEEK,
 ];
 
+const withoutYear = (library, readIn) => [
+	`**A day without a year** (\`'29 Dec'\`) is in the current one, and in ${library} in 2001.`,
+	['2026-12-29', (text) => readIn(text).year() === 2001],
+];
+
 // What the guides say about texts that contradict themselves: [template, the hour Moment.js takes]
 const CONTRADICTIONS = [
 	['YYYY-MM-DD E', 0],
@@ -76,7 +96,29 @@ module.exports = {
 			'are filled up to four digits (`0050`), those before the year 0 have a sign (`-0090`).',
 			...[50, -90].map((year) => (text) => showIn('UTC', new Date(Date.UTC(2000, 5, 1)).setUTCFullYear(year), 'YYYY') === text),
 		],
-		["Many take two digits for `YYYY` (`'24-08-23'`).", read('YYYY-MM-DD', AUGUST)],
+		["many take two digits for `YYYY` (`'24-08-23'`).", [read('YYYY-MM-DD', AUGUST), read('YYYY-MM-DD[]', 'Invalid format ! YYYY-MM-DD[] !')]],
+		[
+			"is one of the next month for the constructor, `'30.02.2024'` 1 March. With every other template, such a text is invalid.",
+			[read('DD.MM.YYYY', '2024-03-01'), read('DD.MM.YYYY[]', INVALID), read('DD.MM.YYYY', true, INVALID)],
+		],
+		[
+			"`HH:mm` takes seconds, and the constructor reads `'9:30'` with `HH:mm` and `'2:30 pm'` with `hh:mm`.",
+			[read('HH:mm', '2026-08-19 09:30'), read('HH:mm[]', 'Invalid format ! HH:mm[] !'), is(true, () => kk_date.isValid('09:30:15', 'HH:mm'))],
+			[read('hh:mm', IN_THE_AFTERNOON), read('hh:mm[]', 'Invalid format ! hh:mm[] !')],
+		],
+		[
+			"`DD MMMM dddd, YYYY` and `DD MMMM dddd`, the constructor takes any word for `dddd` (`'Foo, 23 August 2024'`).",
+			[
+				read('dddd, DD MMMM YYYY', AUGUST),
+				read('dddd, DD MMMM YYYY[]', INVALID),
+				read('dddd, DD MMMM YYYY', true, INVALID),
+				is([AUGUST, '2026-08-23', 'Invalid format ! DD MMMM dddd YYYY !'], () =>
+					['DD MMMM dddd, YYYY', 'DD MMMM dddd', 'DD MMMM dddd YYYY'].map((template) =>
+						resultOf(() => new kk_date(show('en', template, AUGUST).replace('Friday', 'Foo'), template).format('YYYY-MM-DD')),
+					),
+				),
+			],
+		],
 		['names in another order, `9:30`.', '2026-08-19 09:30'],
 		['`январь 2024`, but `15 января 2024`.', printed('ru', 'MMMM YYYY', '2024-01-15'), printed('ru', 'D MMMM YYYY', '2024-01-15')],
 		['(`2024 m. sausio 15 d.` in Lithuanian) and in Greek.', printed('lt', 'YYYY [m.] MMMM D [d.]', '2024-01-15')],
@@ -168,11 +210,11 @@ module.exports = {
 			['2024-05-02', is('5/2/2024', () => new Date(2024, 1, 5).toLocaleDateString('th', { calendar: 'gregory' }))],
 		],
 		[
-			'With `YYYY-[W]WW-E`, 1 January 2021 is `2021-W53-5`, a week that year does not have, and strict `isValid()` refuses it.',
-			is(['2021-W53-5', false, '2020-W53-5', true], () =>
+			'With `YYYY-[W]WW-E`, 1 January 2021 is `2021-W53-5`, a week that year does not have: strict `isValid()` refuses it, and the constructor does not take this format.',
+			is(['2021-W53-5', false, 'Unsupported Format! YYYY-[W]WW-E !', '2020-W53-5', true, '2021-01-01 00:00:00.000'], () =>
 				['YYYY-[W]WW-E', 'GGGG-[W]WW-E'].flatMap((template) => {
 					const text = new kk_date('2021-01-01').format(template);
-					return [text, kk_date.isValid(text, template, true)];
+					return [text, kk_date.isValid(text, template, true), readAs(text, template)];
 				}),
 			),
 		],
@@ -188,13 +230,8 @@ module.exports = {
 				read('DD/MM/YYYY', '2024-01-06'),
 			],
 		],
-		[
-			"in Sanskrit (`'2024-01-11 गुरुवासर:'`), and the time with seconds that `Intl` writes behind the styles `'full'` and `'long'` in Upper Sorbian (`'11. januara 2024 w 17:25:09'`)",
-			[INVALID, within({ locale: 'sa' }, INVALID)],
-			OTHER,
-			OTHER,
-			[INVALID, within({ locale: 'hsb' }, INVALID)],
-		],
+		["that it is not American, as in `'05/08/2024 saat 14:30'`, it is [invalid]", [INVALID, within({ locale: 'tr' }, INVALID)]],
+		["as in Danish and Finnish (`'23.8.2024 klo 17.25'`);", [INVALID, within({ locale: 'fi' }, INVALID)]],
 		["as in Canadian French (`'23 février 2051 à 20 h 41'`);", [INVALID, within({ locale: 'fr-CA' }, INVALID)]],
 		["(`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);", INVALID, INVALID],
 		["`'here 12'` has the Breton word for October;", INVALID],
@@ -227,6 +264,7 @@ module.exports = {
 			within({ timezone: 'Asia/Shanghai' }, '2024-08-23 10:00'),
 			within({ timezone: 'America/Chicago' }, '2024-08-23 11:00'), // (CDT is an hour ahead of it)
 		],
+		["like every other remark: `'(IST)'` is also an airport.", behind('2024-08-23 10:00 ', '2024-08-23 10:00')],
 		[
 			"a day can start at 01:00, and `startOf('days')` says so.",
 			is('01:00', () => showIn('Africa/Cairo', new kk_date('2026-04-24T12:00Z').tz('Africa/Cairo').startOf('days'), 'HH:mm')),
@@ -265,7 +303,17 @@ module.exports = {
 		// (the timezone of the system: system-timezone.test.js)
 		["`'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`.", OTHER, OTHER, OTHER],
 		["`getTimezone()` is `'+03:00'` there.", OTHER],
-		["a remark with a city (`'10:00 (London time)'`) is skipped.", OTHER], // hermes-fallback.test.js
+		[
+			"a remark with another city (`'2024-08-23 10:00 (Madrid time)'`) is skipped.",
+			[
+				INVALID,
+				(text) =>
+					withoutList((own) => {
+						const read = ['Madrid', 'London'].map((city) => resultOf(() => new own(text.replace('Madrid', city), { timezone: 'UTC' }).toISOString()));
+						return [own.getAvailableTimezones().length, ...read].join();
+					}) === `14,2024-08-23T10:00:00.000Z,${INVALID}`,
+			],
+		],
 	],
 
 	'docs/CONFIGURATION-GUIDE.md': [
@@ -362,7 +410,12 @@ module.exports = {
 
 	'docs/PERFORMANCE.md': [
 		["(`timeZoneName`, `timeStyle: 'full'` or `'long'`)", OTHER, OTHER], // calculated-once.test.js
-		['which could be an era (`Born: 23.08.1750`)', '1750-08-23'],
+		['in a text with a number (`Born: 23.08.2024`): 170 more languages', AUGUST],
+		[
+			"`'23 August 2024 10:30'` is read four times as fast with it, and `'23 de agosto de 2024'` more than 20 times.",
+			[TIME, read('DD MMMM YYYY HH:mm', TIME)],
+			[AUGUST, read('D [de] MMMM [de] YYYY', AUGUST)],
+		],
 		[
 			'(`23 Ağustos 2024 10:30` with a remark of 110 characters behind it)',
 			[TIME, (text) => readAs(`${text} (${'x'.repeat(110)})`) === INVALID && readAs(`${text} (${'x'.repeat(100)})`).startsWith(TIME)],
@@ -400,7 +453,7 @@ module.exports = {
 	'docs/MIGRATING-FROM-MOMENT.md': [
 		// (19 August 2026, 10:00 in UTC)
 		[
-			"`'5'` for `E` is a day of this week, and in Moment.js of the first week of the year; `'2024'` for `gggg` is the start of its first week, and there that of the week with the number of the present one; a time alone with an offset (`'10:30 +14:00'` for `HH:mm Z`) is today at that offset, and there today in UTC; and `'September 2024 3'` for `MMMM YYYY Q` is September, and there the first month of the quarter.",
+			"`'5'` for `E` is a day of this week, and in Moment.js of the first week of the year; - `'2024'` for `gggg` is the start of its first week, and there that of the week with the number of the present one; - `'10:30 +14:00'` for `HH:mm Z` is today at that offset, and there today in UTC; - `'September 2024 3'` for `MMMM YYYY Q` is September, and there the first month of the quarter.",
 			...[
 				['E', '2026-08-21', '2026-01-02'],
 				['gggg', '2023-12-31', '2024-08-18'],
@@ -424,6 +477,14 @@ module.exports = {
 			read('HH:mm', { strict: true }, 'Invalid format ! HH:mm !'),
 		],
 		...SAME_IN_ALL,
+		withoutYear('Moment.js', (text) => {
+			const suppressed = moment.suppressDeprecationWarnings;
+			moment.suppressDeprecationWarnings = true;
+			const date = moment(text);
+			moment.suppressDeprecationWarnings = suppressed;
+			return date;
+		}),
+		["and so do the hours 24 to 29 (`'2026-12-29 25:30'`), unless `strict` is on.", ['2026-12-30 01:30', read({ strict: true }, INVALID)]],
 		[
 			"`-date.diff(other, 'months', true)` is exact in one timezone.",
 			is(true, () => {
@@ -440,7 +501,7 @@ module.exports = {
 			}),
 		],
 		[
-			"**Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format, or with a time behind them (`'2026-363T00:00'`).",
+			"**Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format. (A day of the year also counts with a time behind it: `'2026-363T00:00'`.)",
 			INVALID,
 			INVALID,
 			INVALID,
@@ -502,6 +563,7 @@ module.exports = {
 			OTHER,
 		],
 		...SAME_IN_ALL,
+		withoutYear('Day.js', dayjs),
 		[
 			"`dayjs.tz('2026-12-29T10:30:00Z', zone)` ignores the `Z` and takes 10:30 in the zone, `new kk_date('2026-12-29T10:30:00Z', { timezone: zone })` is 10:30 UTC, shown in the zone.",
 			OTHER, // migration-guides.test.js

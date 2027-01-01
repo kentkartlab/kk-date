@@ -1,15 +1,14 @@
 /**
- * Generates test/fixtures/format-parity.json by running the CURRENT formatter
- * over every template in format_types (plus null, 'x', 'X') for a matrix of
- * edge-case inputs and timezone/locale configs.
+ * Writes test/fixtures/format-parity.json: what format() prints now, right or wrong, for every predefined format, without a template, for
+ * 'x' and 'X', and for templates with the other tokens, in some timezones and languages.
  *
- * Run this ONLY on the trusted (pre-refactor) implementation:
  *   node scripts/generate-format-fixtures.js
  *
- * The committed fixture is the byte-parity contract for formatter refactors:
- * test/format-parity.test.js replays it and asserts strict equality.
- * Determinism does not depend on the machine timezone — every block sets an
- * explicit kk_date.config({ timezone }) exactly like the existing test suite.
+ * test/format-parity.test.js compares format() with this file, so that its output never changes by accident. So do not run the script to make
+ * that test pass. It overwrites the whole file: run it for new formats or templates, or after an intended change of the output, and look at the
+ * difference. An entry that was there before may only be another one where that was intended.
+ *
+ * The timezone of the system has no effect, as every block sets its own.
  */
 const fs = require('node:fs');
 const path = require('node:path');

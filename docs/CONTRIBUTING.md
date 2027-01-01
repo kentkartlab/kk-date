@@ -14,17 +14,18 @@ npm test
 | Command | |
 |---------|---|
 | `npm test` | all tests |
+| `npm run test:coverage` | all tests in three timezones of the system; fails when none of them runs a part of the code |
 | `npm run lint` | lint (Biome) |
 | `npm run format` | check the formatting |
 | `npm run lint:fix` | fix both |
 | `npm run build` | makes the package for npm, in `build/package` |
-| `npm run test:package` | all tests with the code of the package |
+| `npm run test:package` | the tests with the code of the package |
 | `npm run benchmark`, `npm run benchmark:days` | [benchmarks](PERFORMANCE.md#benchmarks), of the package |
 
-The package has the files of the source under the same names, without the comments (nearly half of the size) and with what `package.json` has for
-applications. Nothing else is changed: every name stays, and every piece of code stays in its line, so that an error in an application names
-the line of the source. A file is in the package when `files` in `package.json` names it. How big the package may be is a limit in
-`test/package-build.test.js`.
+The package has the files of the source under the same names. Their code is without comments and superfluous white space (nearly half of its size),
+and `package.json` has only what applications need. Nothing else is changed: every name stays, and every piece of code stays in its line, so that an
+error in an application names the line of the source. A file is in the package when `files` in `package.json` names it. How big the package may be is
+a limit in `test/package-build.test.js`.
 
 ## Making a Change
 
@@ -39,15 +40,16 @@ the line of the source. A file is in the package when `files` in `package.json` 
 
 What kk-date promises, so a change must not break it:
 
-- An input that is no date throws `'Invalid Date'`; a method that throws leaves the instance as it was.
+- An input that is no date throws: `'Invalid Date'`, or `'Invalid format ! … !'` when it does not fit the format that was given. A method that
+  throws leaves the instance as it was.
 - Only the methods that change a date write to the instance. What `format()` calculates is kept elsewhere.
 - The same input with the same settings gives the same result on every machine, whatever the language of its system is. The
   data of the timezones and the names of a language are those of the engine: where it has no names of a language, a text in
   it is invalid, never another date, and what is displayed is in the global language or in English
   (`src/locale/resolve.js`).
 - There are no dependencies.
-- What the [API Reference](API-REFERENCE.md) and `index.d.ts` describe stays as it is, and `require('kk-date')` is the only way to it. The other files of
-  the package are parts of the library: what the library does not use itself is removed, also when somebody could reach it.
+- What the [API Reference](API-REFERENCE.md) and `index.d.ts` describe stays as it is, and `require('kk-date')` is the only way to it. The other
+  files of the package are parts of the library: what the library does not use itself is removed, also when somebody could reach it.
 
 ## Source
 
@@ -60,9 +62,9 @@ src/
   kk-date.js          the class, the global settings, the static functions
   immutable.js        kk_date.immutable
   prepare.js          kk_date.prepare(), and its start on its own in Node.js
-  core/               small helpers, the messages of wrong arguments, the names of characters, how Intl is asked
+  core/               small helpers, the settings of an instance, the messages of wrong arguments, how Intl and the clock are asked
   calendar/           arithmetic with years, months and days
-  locale/             names of months, weekdays and eras
+  locale/             names of months, weekdays and eras, the order of a date in a language, fromNow() and toLocale…String()
   timezone/           offsets, wall clocks (all rules for clock changes), information, names
   math/               add() and set(), periods, months, durations
   validate/           isValid()
@@ -74,7 +76,6 @@ test/                 see the Testing Guide
 ```
 
 - Modules never require each other in a circle, and only `src/kk-date.js` knows the class.
-- A `let` of a module is only changed in its own file.
 - Everything about clock changes goes through `src/timezone/wall-clock.js`. Calculate on the wall clock and convert the
   result back; never subtract an offset that was read at another instant.
 - The timezone of the system can change at any time. Read it from `system` (`src/timezone/system.js`), never copy it. A public
@@ -108,7 +109,7 @@ test/                 see the Testing Guide
 - `Intl` and `Date` can be mocks of a test, or fail for a moment: `src/core/intl.js`. A formatter is made with `dateTimeFormat()`, what is
   kept is in a `mapOfAnswers()` (or forgotten in `onIntlForgotten()`), and a question `Intl` can say no to goes through `askIntl()`, because it
   throws the same error without memory. Only `Intl.RelativeTimeFormat` is compared by `fromNow()` itself: in React Native it is a polyfill, and no
-  other call has to look for a change there. Offsets are calculated with numbers, not with a `Date`.
+  other call has to look for a change there. `Intl` is given instants as numbers, because a `Date` can be that of a test.
 - A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`, and constants `LIKE_THIS`; names `like_this` are
   only those of `constants.js` and of what other programs can reach (`temp_config`, `is_strict`). Character codes and lengths

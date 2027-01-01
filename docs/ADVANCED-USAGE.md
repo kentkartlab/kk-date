@@ -145,7 +145,12 @@ rowsOf('2025-12-31', '2026-01-12', 'weeks', 'GGGG-[W]WW'); // ['2026-W01', '2026
 ```
 
 The row of a date is what the same template prints for it: `'GGGG-[W]WW'` for weeks from Monday on, `'YYYY-MM'` for months, `'YYYY-[Q]Q'` for
-quarters. The dates have to be in the timezone of the report: with `tz()`, or as the global one.
+quarters. The dates have to be in the timezone of the report: with `tz()`, or as the global one. Read with this template, a row is its first day:
+
+```javascript
+new kk_date('2026-W02', 'GGGG-[W]WW').format('YYYY-MM-DD'); // '2026-01-05'
+new kk_date('2026-Q3', 'YYYY-[Q]Q').format('YYYY-MM-DD');   // '2026-07-01'
+```
 
 ## Service Days of a Timetable
 
@@ -153,6 +158,7 @@ Timetables (GTFS) write the trips after midnight with the hours 24-29 of the day
 
 ```javascript
 new kk_date('2026-12-22 25:30:00').format('YYYY-MM-DD HH:mm'); // '2026-12-23 01:30'
+new kk_date('20261222 25:30:00', 'YYYYMMDD HH:mm:ss').format('YYYY-MM-DD HH:mm'); // '2026-12-23 01:30' (the day as in GTFS)
 new kk_date('2026-12-22 30:00:00');                            // throws 'Invalid Date'
 ```
 
@@ -248,13 +254,12 @@ new kk_date('Aug-24').format('D MMMM');                        // '24 August' (o
 new kk_date('Aug-24', 'MMM-YY').format('D MMMM YYYY');         // '1 August 2024'
 ```
 
-It also helps where a word can be something else, or has another meaning in a second language. In a template, a name of the global language is always that one:
+With a format, more is read: a name that can also be another word, and everything around the date that stands in the format.
 
 ```javascript
-kk_date.config({ locale: 'wo' }); // in Wolof, "Ut" is August, and not Universal Time
-new kk_date('3 Ut 2024 01:25 PM', 'D MMM YYYY hh:mm A').format('YYYY-MM-DD HH:mm');  // '2024-08-03 13:25'
-new kk_date('3 Ut 2024 13:25 +02:00', 'D MMM YYYY HH:mm Z').format('YYYY-MM-DD HH:mm'); // '2024-08-03 11:25'
-kk_date.config({ locale: 'en' });
+new kk_date('16 out 2024');                                        // throws 'Invalid Date' ("out" is an English word, too)
+new kk_date('16 out 2024', 'D MMM YYYY').format('D MMMM YYYY');    // '16 October 2024' (Portuguese)
+new kk_date('03/08/2024 14h30', 'DD/MM/YYYY HH[h]mm').format('D MMMM YYYY, HH:mm'); // '3 August 2024, 14:30' (French)
 ```
 
 ## Counting Working Days

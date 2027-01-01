@@ -61,7 +61,7 @@ grep -rnE "moment(\.\w+)*\(" src
 
 With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
 and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
-the constructor does not take.
+that names no date.
 
 ## Same Call, Other Result
 
@@ -107,17 +107,20 @@ What an input is can differ as well. This is `moment(input)` and `new kk_date(in
 
 - **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
   can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
-- **A day that does not exist rolls over** without a format and with a [predefined one](FORMATTING-GUIDE.md#predefined-formats), unless `strict` is on. A month above 12 is taken for the day, with `strict` as
-  well.
+- **A day that does not exist rolls over** without a format and with a [predefined one](FORMATTING-GUIDE.md#predefined-formats), and so do the hours
+  24 to 29 (`'2026-12-29 25:30'`), unless `strict` is on. A month above 12 is taken for the day, with `strict` as well.
 - **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the
   month first. Dates with slashes are month first in both.
+- **A day without a year** (`'29 Dec'`) is in the current one, and in Moment.js in 2001.
 - **More texts are dates**: `'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish. Where only one form is right, give a
   format.
 
-With the same format, a few texts are another date, all of them without a complete one or with a part too many: `'5'` for `E` is a day of this week, and
-in Moment.js of the first week of the year; `'2024'` for `gggg` is the start of its first week, and there that of the week with the number of the present one; a time
-alone with an offset (`'10:30 +14:00'` for `HH:mm Z`) is today at that offset, and there today in UTC; and `'September 2024 3'` for `MMMM YYYY Q` is September, and
-there the first month of the quarter.
+With the same format, a few texts are another date, all of them without a complete one or with a part too many:
+
+- `'5'` for `E` is a day of this week, and in Moment.js of the first week of the year;
+- `'2024'` for `gggg` is the start of its first week, and there that of the week with the number of the present one;
+- `'10:30 +14:00'` for `HH:mm Z` is today at that offset, and there today in UTC;
+- `'September 2024 3'` for `MMMM YYYY Q` is September, and there the first month of the quarter.
 
 And some things that do not fit into a table:
 
@@ -142,18 +145,20 @@ These are easier, because the first run shows them.
 
 - **What is no date**: `'Invalid Date'`, where Moment.js gives an object whose `isValid()` is `false`. That includes `null`,
   `undefined` (now, in Moment.js), and arrays and objects of fields. A text that does not match its format throws
-  `'Invalid format ! … !'`. (Without `strict`, many [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`, as in Moment.js, and `HH:mm` alone takes
-  seconds, which are kept. Other formats, such as `YYYY/MM/DD`, do not.)
-- **Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format, or with a time behind them
-  (`'2026-363T00:00'`).
-- **A text that says two different things**, where Moment.js takes one of them: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for `HH:mm A`; and
-  `'2:30'` for `h:mm`, which is in the night for Moment.js. `'Invalid Date'`.
+  `'Invalid format ! … !'`, also where Moment.js skips what is different: another separator, a zero that is missing in a date, a time behind it.
+  (Without `strict`, many [predefined formats](FORMATTING-GUIDE.md#predefined-formats) also take two digits for `YYYY`, as in Moment.js, and `HH:mm`
+  alone takes seconds, which are kept. Other formats, such as `YYYY/MM/DD`, do not.)
+- **Numbers that could be those of an order**: `'2026-363'`, `'2026363'` and `'202612'` have to be read with a format. (A day of the year also counts
+  with a time behind it: `'2026-363T00:00'`.)
+- **A text that says two different things**, where Moment.js takes one of them: `'2024-08-23 1'` for `YYYY-MM-DD E` (5 is Friday), `'14:30 AM'` for
+  `HH:mm A`; and `'2:30'` for `h:mm`, which is in the night for Moment.js. `'Invalid Date'`.
 - **A format that names no date**: `'Unsupported Format!'`. Most likely is `YYYY-[W]WW`, for `GGGG-[W]WW`. All others are read: see
   [With a format](API-REFERENCE.md#with-a-format). The few that are another date are [above](#same-call-other-result).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **Amounts that are no number**: `add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
-- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read without one.
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read
+  without one.
 - **A template without a token**: `format('[Closed]')` and `format('')` throw `'template is not right'`.
 
 ```javascript
@@ -249,6 +254,7 @@ update of Node.js or the browser, not with one of `moment-timezone` (see [Timezo
 | Moment.js | kk-date |
 |-----------|---------|
 | `moment.tz(text, zone)` | `new kk_date(text, { timezone: zone })` |
+| `moment.tz('23.08.2024', 'DD.MM.YYYY', zone)` | `new kk_date('23.08.2024', 'DD.MM.YYYY', { timezone: zone })` |
 | `moment.tz(zone)` | `new kk_date().tz(zone)` |
 | `moment.utc(text)` | `new kk_date(text, { timezone: 'UTC' })` |
 | `date.tz(zone)` | `date.tz(zone)` |
@@ -260,8 +266,8 @@ update of Node.js or the browser, not with one of `moment-timezone` (see [Timezo
 | `date.utcOffset()` | `date.getTimezoneInfo().offset / 60000` |
 | `date.tz(zone).isDST()` | `date.tz(zone).isDST()` |
 
-Where many offsets are asked for, `kk_date.getTimezoneOffset(zone, date) / 60000` takes a tenth of the time: `getTimezoneInfo()` finds out the names
-as well.
+Where many offsets are asked for, take `kk_date.getTimezoneOffset(zone, date) / 60000`: it is many times as fast, as `getTimezoneInfo()` finds out the
+names as well.
 
 The timezone of the user, `moment.tz.guess()`, is `kk_date.getUserTimezone()`. A text without a timezone is read in the
 global one, a text with an offset is an instant, in both. `format()` without a template is the same, but for UTC: Moment.js
@@ -304,7 +310,8 @@ new kk_date(longDay).tz('America/Santiago').endOf('days').format('HH:mm:ss Z'); 
 - **`tz(zone, true)` to a time that occurs twice** in the other timezone: what replaces it takes the first one, and the second one with
   `disambiguation: 'later'`.
 - **`isDST()` after a country has kept its summer time** (Istanbul in December 2016) is `true` until the end of the year in
-  Moment.js, and `false` in kk-date. In a year that begins and goes on with summer time (New York in 1974) it is the other way round.
+  Moment.js, and `false` in kk-date. In New York in January 1974, when summer time began in
+  winter, it is the other way round.
 
 ## Formats and Languages
 

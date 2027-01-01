@@ -3,7 +3,7 @@
  * Refreshes the auto-generated performance tables in README.md and docs/PERFORMANCE.md
  * from real benchmark results. Only the regions between HTML markers
  *   <!-- BENCH:id --> ... <!-- /BENCH:id -->
- * are rewritten; all surrounding prose/qualifiers are left untouched.
+ * are rewritten, and the numbers in two badges of README.md. Everything else is left as it is.
  *
  * Usage:
  *   node scripts/update-benchmark-docs.js <comprehensive.json> <sequential.json> [<coverage.json>]

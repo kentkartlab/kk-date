@@ -10,7 +10,7 @@ npm test                                   # everything
 npx jest test/timezone.test.js             # one file
 npx jest -t "strict"                       # tests with this in their name
 npm run test:coverage                      # with coverage, in three timezones of the system; all of the code has to run
-npm run test:package                       # with the code of the package instead of the source (scripts/test-package.js)
+npm run test:package                       # with the code of the package, but for the tests about the text of the source
 TZ=America/New_York npm test               # with another timezone of the system
 LC_ALL=tr_TR.UTF-8 npm test                # with another language of the system (Windows has a setting for it instead)
 npx jest --randomize                       # the tests of each file in random order
@@ -49,8 +49,8 @@ A test that passes whatever the code does hides errors.
 - **Count instead of measuring time.** `countIntlCalls()` shows that a cache works; a time limit fails on a slow machine and
   proves nothing on a fast one. Where only the time can tell, as for a pattern that never ends, take the time of the
   processor (`process.cpuUsage()`) and a limit far from both.
-  Whether it grows with the square of the length is seen by comparing a text with a quarter of it: it takes four times as long, or sixteen
-  times, on every machine.
+  Whether it grows with the square of the length is seen by comparing a text with a quarter of it (`test/helpers/growth.js`): it takes four times
+  as long, or sixteen times, on every machine.
 
 ### Independent of the machine
 
@@ -72,6 +72,7 @@ A test that passes whatever the code does hides errors.
 - What an earlier call may have spoilt is asked of a copy nobody has used: `test/helpers/fresh-copies.js` loads one in a millisecond, in a process
   of its own.
 - `test/helpers/temporal.js` has the polyfill of Temporal, and the engine's own where there is one (Node.js 26).
+- `engineWithLanguages()` (`test/helpers/engine-with-languages.js`) makes `Intl` that of an engine without the data of most languages.
 
 ### The same question a thousand times
 
@@ -109,9 +110,13 @@ Some files hold behavior in place that must not change by accident:
   its offsets do. The name of the test and the message of a failure have both versions in them.
 - `test/limits-of-all-tables.test.js`: every variable of `src/` that holds something, while no call is ever repeated. A new table that grows is
   found without being named in the test; with its limit it belongs in the list there, and the limit itself in `test/helpers/limits-of-the-tables.js`.
-- `test/second-implementation.test.js` and `test/calculation-laws.test.js`: every method that calculates, with every unit, next to the changes of the
-  clocks, for the instance, the option, the global timezone and that of the system, in all the years a `Date` can hold. A new unit or method belongs
-  in `compareWithModel()`. An intended change of a rule is made in the second implementation as well, from its definition.
+- `test/source.test.js`: rules for the source that the linter does not know. Every name that is exported is used, `Intl` is asked in one place, names
+  are written in one way. And for the tests: none is left out, and none reads the clock while its file is loaded.
+- `test/format-in-three-ways.test.js`: a predefined format is checked by `isValid()`, compiled like any other template, and read by the constructor. A
+  correction in one of the three has to be made in the others.
+- `test/second-implementation.test.js` and `test/calculation-laws.test.js`: every method that calculates, with every unit, next to the changes of
+  the clocks, for the instance, the option, the global timezone and that of the system, in all the years a `Date` can hold. A new unit or method
+  belongs in `compareWithModel()`. An intended change of a rule is made in the second implementation as well, from its definition.
 - `test/token-pairs.test.js`, `test/random-templates.test.js` and `test/tokens-of-is-valid.test.js`: what strict `isValid()` takes and refuses for
   every token, and for any two of them. A new token belongs in `test/helpers/strict-model.js`.
 - `test/parse-behavior-lock.test.js`: how texts without a format are read.

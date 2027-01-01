@@ -200,24 +200,24 @@ describe('publishing', () => {
 	}
 
 	test('a release', () => {
-		expect(release('5.3.0')).toEqual({
+		expect(release('6.1.0')).toEqual({
 			status: 0,
 			stderr: '',
 			// (without --tag, npm itself refuses to make a version "latest" that is older than the published one)
-			writes: ['npm publish /temp/package --provenance --access public', 'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes'],
+			writes: ['npm publish /temp/package --provenance --access public', 'gh release create v6.1.0 --title v6.1.0 --target c0ffee --generate-notes'],
 			calls: [
-				'npm view kk-date@5.3.0 version',
+				'npm view kk-date@6.1.0 version',
 				'npm publish /temp/package --provenance --access public',
-				'gh release view v5.3.0',
+				'gh release view v6.1.0',
 				'gh api repos/owner/repo/commits/c0ffee/pulls --jq .[0].body // ""',
-				'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes',
+				'gh release create v6.1.0 --title v6.1.0 --target c0ffee --generate-notes',
 			],
 		});
 		// what follows a "+" only describes the build
-		expect(release('5.3.0+build-7').writes[0]).toBe('npm publish /temp/package --provenance --access public');
+		expect(release('6.1.0+build-7').writes[0]).toBe('npm publish /temp/package --provenance --access public');
 	});
 
-	test.each(['5.3.0-beta.0', '6.0.0-rc.1', '5.3.0-0', '5.3.0-beta.0+build.7'])('a prerelease never becomes "latest": %s', (version) => {
+	test.each(['6.1.0-beta.0', '7.0.0-rc.1', '6.1.0-0', '6.1.0-beta.0+build.7'])('a prerelease never becomes "latest": %s', (version) => {
 		expect(release(version)).toMatchObject({
 			status: 0,
 			stderr: '',
@@ -228,7 +228,7 @@ describe('publishing', () => {
 		});
 	});
 
-	test.each(['5.3.0', '5.3.0-beta.0'])('what is already there is not made again: %s', (version) => {
+	test.each(['6.1.0', '6.1.0-beta.0'])('what is already there is not made again: %s', (version) => {
 		const kind = version.includes('-') ? '--prerelease ' : '';
 		const create = `gh release create v${version} --title v${version} --target c0ffee ${kind}--generate-notes`;
 		expect(release(version, { published: true })).toMatchObject({ status: 0, stderr: '', writes: [create] });
@@ -236,10 +236,10 @@ describe('publishing', () => {
 	});
 
 	test('no release of a version that npm did not take', () => {
-		expect(release('5.3.0', { publishFails: true })).toMatchObject({ status: 1, writes: ['npm publish /temp/package --provenance --access public'] });
+		expect(release('6.1.0', { publishFails: true })).toMatchObject({ status: 1, writes: ['npm publish /temp/package --provenance --access public'] });
 	});
 
-	test.each(['5.3.0', '5.3.0-beta.0'])('the section "Release Notes" of the pull request: %s', (version) => {
+	test.each(['6.1.0', '6.1.0-beta.0'])('the section "Release Notes" of the pull request: %s', (version) => {
 		const { status, writes } = release(version, { body: NOTES });
 		expect(status).toBe(0);
 		expect(writes[1]).toMatch(/ --notes-file \/temp\/notes\.md$/);
@@ -346,10 +346,10 @@ describe('the reminder in a pull request', () => {
 
 	// (the results are those of `npm version patch|minor|major` for these versions)
 	test.each([
-		['5.2.0', '5.2.1', '5.3.0', '6.0.0'],
-		['5.3.0-beta.0', '5.3.0', '5.3.0', '6.0.0'],
-		['5.3.1-beta.0', '5.3.1', '5.4.0', '6.0.0'],
-		['6.0.0-rc.1', '6.0.0', '6.0.0', '6.0.0'],
+		['6.0.0', '6.0.1', '6.1.0', '7.0.0'],
+		['6.1.0-beta.0', '6.1.0', '6.1.0', '7.0.0'],
+		['6.1.1-beta.0', '6.1.1', '6.2.0', '7.0.0'],
+		['7.0.0-rc.1', '7.0.0', '7.0.0', '7.0.0'],
 	])('the versions that can follow %s', async (version, patch, minor, major) => {
 		const rows = (await comment(version, version)).match(/^\| (patch|minor|major) .*$/gm);
 		expect(rows).toEqual([
@@ -360,9 +360,9 @@ describe('the reminder in a pull request', () => {
 	});
 
 	test('says where a version goes', async () => {
-		expect(await comment('5.2.0', '5.3.0')).toContain('On merge to `main` it will be published to npm, tagged `v5.3.0`');
-		expect(await comment('5.2.0', '5.3.0-beta.0')).toContain(
-			'On merge to `main` it will be published to npm as a prerelease (npm tag `next`, not `latest`), tagged `v5.3.0-beta.0`',
+		expect(await comment('6.0.0', '6.1.0')).toContain('On merge to `main` it will be published to npm, tagged `v6.1.0`');
+		expect(await comment('6.0.0', '6.1.0-beta.0')).toContain(
+			'On merge to `main` it will be published to npm as a prerelease (npm tag `next`, not `latest`), tagged `v6.1.0-beta.0`',
 		);
 	});
 });

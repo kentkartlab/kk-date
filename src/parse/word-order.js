@@ -1,5 +1,5 @@
 // Dates with the name of a month in the order and with the words of their language: "Ağustos 23, 2024", "23 de agosto de
-// 2024", "2026年1月1日木曜日". detect.js asks for this after everything else, for a text that would be invalid.
+// 2024", "2026年1月1日木曜日". detect.js asks for this when no template fits and readDateText() does not read the text.
 //
 // A text is only read when a pattern accounts for all of it, names, words and signs. Nothing is skipped: "Calle 2 de Mayo"
 // is a street.

@@ -1,4 +1,4 @@
-// The names format() prints (dddd, MMMM, ...) and the locale/options of the toLocale*() methods.
+// What is displayed in a language: the names format() prints (dddd, MMMM, ...), the texts of fromNow() and those of the toLocale*() methods.
 
 const { boundedSet, makeRoom, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { dateTimeFormat, instantForIntl, mapOfAnswers } = require('../core/intl');

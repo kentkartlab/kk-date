@@ -58,7 +58,7 @@ grep -rnE "\.((month|weekday|offsetName)(Short|Long)|weeksIn(Local)?WeekYear|off
 ```
 
 With TypeScript, the compiler finds nearly all of them, the forgotten getters included. It does not find months that count
-from 1, a `diff()` with the wrong sign, tokens, or a format the constructor does not take.
+from 1, a `diff()` with the wrong sign, tokens, or a format that names no date.
 
 ## What Changes without an Error
 
@@ -138,12 +138,13 @@ or `'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, t
 
 - **What is no date**: `'Invalid Date'`, where Luxon gives an object whose `isValid` is `false` (unless
   `Settings.throwOnInvalid` is set).
-- **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, in the [tokens of kk-date](FORMATTING-GUIDE.md#tokens).
-  A text that contradicts itself is `'Invalid Date'`: see [With a format](API-REFERENCE.md#with-a-format).
+- **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, in the
+  [tokens of kk-date](FORMATTING-GUIDE.md#tokens). A text that contradicts itself is `'Invalid Date'`: see
+  [With a format](API-REFERENCE.md#with-a-format).
 - **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`. **Units in the singular**: `'day'` is `'days'`.
 - **Timezones** called `'local'`, `'system'` or `'UTC+3'`. (`'+03:00'` is one.)
-- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**, and a day of the year with neither a time nor a
-  format (`'2024-236'`).
+- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**, and a day of the year with neither a time
+  nor a format (`'2024-236'`).
 
 ```javascript
 const { DateTime } = require('luxon');
@@ -280,8 +281,8 @@ both and print something else:
 | `ZZZZ` | `z` | EDT |
 | `X` | `X` | 1724423445 |
 
-- `EEEE` and `MMMM` are `dddd` and `MMMM`, and so are `cccc` and `LLLL`: the form some languages have inside of a date (`1 января`) comes from the
-  [place in the template](FORMATTING-GUIDE.md#languages).
+- `EEEE` and `MMMM` are `dddd` and `MMMM`, and so are `cccc` and `LLLL`: the form some languages have inside of a date (`1 января`) comes from
+  the [place in the template](FORMATTING-GUIDE.md#languages).
 - `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
 - `YY` reads 00 to 68 as 2000 to 2068, as in Moment.js, and `yy` of Luxon only 00 to 60: `'23.08.65'` is 2065 here and 1965 there, unless
   `Settings.twoDigitCutoffYear` is another one.
@@ -308,8 +309,8 @@ that is skipped moves forward. What differs:
 
 - **A time that occurs twice**, as `2024-11-03 01:30` in New York, is the first one in kk-date, or what the option
   `disambiguation` says. Luxon tries the offset the timezone has today, so the answer depends on the season in which the
-  program runs. A loop that makes the next time out of the clock of the last one comes back to the first of the two for ever: when the result is
-  not behind the start, make it again with `disambiguation: 'later'`.
+  program runs. A loop that makes the next time out of the clock of the last one never gets past the first of the two: when the result is not
+  behind the start, make it again with `disambiguation: 'later'`.
 - **A day with two midnights** (once a year in Cuba and on the Azores) starts at the second one in Luxon, and at the first one in kk-date.
 - **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
   takes that of `date` for both.

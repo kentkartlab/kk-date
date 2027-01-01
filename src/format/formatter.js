@@ -176,7 +176,7 @@ function formatUtcOffset(offset, separator) {
 
 /**
  * Renders a template. All fields are integers calculated from the displayed wall clock; Intl is only
- * asked for the offset of the timezone, once a day, and for names, once a language.
+ * asked for the offset of the timezone, once for four days, and for names, once for a language.
  *
  * One long switch on purpose, a line for each token: with the rarer tokens in functions of their own, every format() takes 5 %
  * longer, and those tokens 16 %.

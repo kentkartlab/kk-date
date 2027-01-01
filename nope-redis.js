@@ -1,5 +1,5 @@
 /**
- * nope-redis v1.3.5 editted
+ * nope-redis v1.3.5, edited
  * https://www.npmjs.com/package/nope-redis
  */
 const { presentMs } = require('./src/core/now');

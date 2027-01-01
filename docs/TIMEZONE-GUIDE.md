@@ -52,14 +52,19 @@ new kk_date('2024-08-23T10:00[Europe/Istanbul]').format('YYYY-MM-DD HH:mm Z'); /
 The name of the timezone in brackets, as `Temporal.ZonedDateTime` and java.time write it, is described in the
 [API Reference](API-REFERENCE.md#iso-8601-and-other-notations).
 
-A timezone can also be in words, or between parentheses. An offset, `UTC` and the abbreviations of the United States are read. For
-another one, the text is only right where it is the timezone the text is read in, and invalid everywhere else:
+A timezone can also be in words. An offset, `UTC`, `GMT` and the abbreviations of the United States are read, with and without
+parentheses. Behind a date, every other one has to be between parentheses. The text is then only right where this is the timezone it is read in,
+and invalid everywhere else:
 
 ```javascript
 new kk_date('2024-08-23 10:00 (GMT+3)').toISOString();                               // '2024-08-23T07:00:00.000Z'
 new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Europe/Berlin' }).toISOString(); // '2024-08-23T08:00:00.000Z'
 new kk_date('2024-08-23 10:00 (CEST)', { timezone: 'Asia/Tokyo' });                  // throws 'Invalid Date'
+new kk_date('2024-08-23 10:00 CEST', { timezone: 'Europe/Berlin' });                 // throws 'Invalid Date'
 ```
+
+What is not certainly a timezone is skipped, like every other remark: `'(IST)'` is also an airport. The
+[API Reference](API-REFERENCE.md#dates-that-do-not-exist-texts-that-are-no-dates) has the details.
 
 The abbreviations `EST`, `CST`, `MST`, `PST` and those of their summer time are the American ones, except between parentheses in a timezone
 that has one of them itself: `'2024-08-23 10:00 (CST)'` is the time of Shanghai when it is read there, `'2024-08-23 10:00 CST'` that of Chicago.
@@ -72,7 +77,7 @@ A program that writes dates for another one should not leave this open: use `toI
 
 Days, weeks, months, quarters and years are units of the calendar: adding them keeps the time of day, also when the clocks
 change in between. Hours, minutes, seconds and milliseconds are elapsed time. `set()`, `startOf()` and `endOf()` work on the
-calendar.
+calendar. Leap seconds are not counted, as in `Date`. (How they are read: [ISO 8601](API-REFERENCE.md#iso-8601-and-other-notations))
 
 ```javascript
 kk_date.setTimezone('America/New_York'); // the clocks go forward on 10 March 2024, 02:00 to 03:00
@@ -136,8 +141,8 @@ new kk_date('2026-10-25 01:30', { disambiguation: 'reject' });              // t
 ```
 
 `kk_date.config({ disambiguation })` sets it for every text. It has no effect on inputs that are instants, nor on
-calculations. A text with the name of its timezone but no offset (`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which it
-decides, too.
+calculations. A text with the name of its timezone but no offset (`2026-10-25T01:30[Europe/London]`) is a wall clock there, for which
+it decides, too.
 
 A date without a time is the first moment of its day by default, as in Temporal. Some timezones skip midnight once a year, and the day begins at
 the change: in Santiago at 01:00 on 8 September 2024, in Toronto at 00:30 on 31 March 1919 (the clocks went from 23:30 to 00:30). With one of the
@@ -222,9 +227,8 @@ kk_date.getTimezone();                               // 'Asia/Tokyo'
 A timezone that was set stays, also when it was the one of the system: with `setTimezone()`, `config()`, `tz()` or the option
 `timezone`. The same applies to `getUserTimezone()` and `setUserTimezone()`.
 
-To notice it takes no call of `Intl`: kk-date compares a few local hours that only this timezone has. So a change between two
-names of the same rules (`Asia/Calcutta` and `Asia/Kolkata`) is not noticed, and the name stays the first one. Hermes
-(React Native) does not tell; there `Intl` is asked again after ten seconds.
+In Node.js and Chrome, a change between two names of the same rules (`Africa/Lagos` and `Africa/Luanda`) is not noticed: `getTimezone()`
+still gives the first one. In React Native (Hermes), it can take up to ten seconds until a change is noticed.
 
 If the engine has no name for the timezone of the system, `Date` has a fixed offset, and `getTimezone()` is the timezone with
 that offset: `'UTC'` for `TZ=''` and for names that do not exist, `'+03:00'` for `TZ=UTC-3`. Names are case-sensitive in `TZ`:
@@ -237,7 +241,7 @@ timezone: Node.js needs no files for that.
 
 ## Timezone Data
 
-The rules come from the engine (`Intl`); kk-date contains none. Engines of different age can therefore disagree about
+The offsets come from the engine (`Intl`); kk-date contains none. Engines of different age can therefore disagree about
 changes that were decided recently, or about the future. In Node.js, `process.versions.tz` is the version of the data.
 
 Before the introduction of standard time, offsets are the local mean time with seconds; `Z` shows whole minutes.
@@ -245,4 +249,5 @@ Before the introduction of standard time, offsets are the local mean time with s
 **React Native with Hermes**: its `Date` applies the present standard offset of the system timezone to every date, so that all
 dates in Istanbul before 2016 are an hour off. kk-date does not use the local time of `Date` there, but `Intl`. Older
 versions of Hermes have no `longOffset` in `Intl.DateTimeFormat`; the offset is then calculated from the displayed time. Hermes has no list of
-the timezones either: `getAvailableTimezones()` returns the common ones, and a remark with a city (`'10:00 (London time)'`) is skipped.
+the timezones either: `getAvailableTimezones()` returns 14 common ones, and a remark with another city (`'2024-08-23 10:00 (Madrid time)'`) is
+skipped.

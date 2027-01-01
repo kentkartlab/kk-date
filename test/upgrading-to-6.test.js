@@ -74,6 +74,8 @@ describe('the tables say what both versions give', () => {
 				wrong.push([said, expected]);
 			}
 			expect(todo.length).toBeGreaterThan(3);
+			// (a row that is put in or moved would change what it means)
+			expect(todo).not.toMatch(/^The same\b|\babove\b/);
 		}
 		expect(wrong).toEqual([]);
 	});

@@ -1,7 +1,10 @@
 # Upgrading from 5.2 to 6
 
-For an application that runs with kk-date 5.2. (There is no 5.3.) Look through the first column of the tables: what is not there gives the same as
+For an application that runs with kk-date 5.2. Look through the first column of the tables: what is not there gives the same as
 before, as far as we know. The worst comes first.
+
+**From an older version**, read first what changed before: from 5.1 the section [v5.2.0](../CHANGELOG.md#v520) of the changelog (the most important
+is in the [README](../README.md#upgrading)), from 5.0 also [v5.1.0](../CHANGELOG.md#v510), and from 4 all sections of version 5.
 
 - [Does This Concern You?](#does-this-concern-you): [another result without an error](#another-result-without-an-error), [an error](#an-error),
   [printed differently](#printed-differently), [inside](#inside)
@@ -10,9 +13,8 @@ before, as far as we know. The worst comes first.
 - [Try It with Your Own Data](#try-it-with-your-own-data)
 - [What Stays](#what-stays)
 
-Every example was run with both versions, and the [tests](TESTING-GUIDE.md) run them again. Where nothing else is said, the global timezone is UTC
-and the language English. An example that is only a text stands for `new kk_date(text)`, `date` is Monday, 19 August 2024, 10:30, and today is
-19 August 2026.
+The examples were run with both versions. Where nothing else is said, the global timezone is UTC and the language English. An example that is only
+a text stands for `new kk_date(text)`, `date` is Monday, 19 August 2024, 10:30, and today is 19 August 2026.
 
 ## Does This Concern You?
 
@@ -23,25 +25,27 @@ and the language English. An example that is only a text stands for `new kk_date
 | Negative numbers of ten digits: `new kk_date(-1262304000)` | `1969-12-17 09:21:36` | `1930-01-01` | Say whether they are seconds or milliseconds, see [below](#negative-numbers) |
 | `process.env.TZ`, set after kk-date was loaded (`dotenv`, tests), and no global timezone: texts are read in it and dates printed | in the timezone of the start | in the new one, like `Date` | Set the timezone you mean: `kk_date.setTimezone('Europe/Istanbul')` |
 | A server with an abbreviation as its timezone: `TZ=JST`, `PST`, `CST`, `IST`. `Date` is in UTC there | `getTimezone()` is `Asia/Tokyo`, and `tz('Asia/Tokyo')` nine hours off | `UTC`, and right | Set `TZ=Asia/Tokyo`, or `kk_date.setTimezone('Asia/Tokyo')` |
-| Texts with a timezone between parentheses, here in Istanbul: `'2024-08-23 10:30 (UTC)'`, `'2024-08-23 10:30 (GMT+2)'`, `'2024-08-23 10:30 (EST)'` | `2024-08-23 10:30` | `2024-08-23 13:30`, `2024-08-23 11:30`, `2024-08-23 18:30` | The timezone was skipped, and counts now. If it is wrong in your data, remove it before you read the text |
+| Texts with a timezone that was skipped: between parentheses, or behind a day without a year. Here in Istanbul: `'2024-08-23 10:30 (UTC)'`, `'2024-08-23 10:30 (GMT+2)'`, `'2024-08-23 10:30 (EST)'`, `'23 Aug UTC'` | `2024-08-23 10:30`, `2026-08-23` | `2024-08-23 13:30`, `2024-08-23 11:30`, `2024-08-23 18:30`, `2026-08-23 03:00` | It counts now. If it is wrong in your data, remove it before you read the text |
 | Texts with AM or PM in front of the time: `'PM 2:30 23.08.2024'`, `'오후 2:30 2024-08-23'` | `2024-08-23 02:30` | `2024-08-23 14:30` | Nothing for new texts. Correct what was stored |
-| Dates with names or digits of other languages: `'mardi, mai 14, 2024'`, `'mar ene 9 2024'` in Spanish, `'31 listopada 2024'`, `'Tháng 1 5 2024'`, `'15 févr. 60'`, `'٢٣ August 2024'` | `2024-03-14`, `2024-03-09`, `2024-12-01`, `2024-05-01`, `2060-02-15`, `2024-08-01` | `2024-05-14`, `2024-01-09`, `2024-10-31`, `2024-01-05`, `1960-02-15`, `2024-08-23` | The same: they were read wrong. Names are for people; let programs exchange ISO 8601 |
-| A weekday behind the time that is a timezone in English, here in Slovak and in Bratislava: `'20.08.2024 10:30 ut'` (Tuesday, not Universal Time) | `2024-08-20 12:30` | `2024-08-20 10:30` | The same |
-| Years with an apostrophe, or behind the period of a month: `"Aug '24"`, `'10:30 08-Nov.-14'` | `2026-08-24`, `2026-11-09 00:30` | `2024-08-01`, `2014-11-08 10:30` | The same |
-| What programs print: SAS `'10NOV05:03:49:19'`, logs with a short year `'23/Aug/21:10:30:00'`, Go in China `'2024-08-23 15:30:45 +0800 CST'` | `2026-11-10 05:03:49.019`, `2026-08-23 21:10:30`, `2024-08-23 21:30:45` | `2005-11-10 03:49:19`, `2021-08-23 10:30`, `2024-08-23 07:30:45` | The same |
-| A short weekday with the format `ddd`, when it is another day in a second language, here in Turkish: `new kk_date('Sa', 'ddd')` (Saturday in German) | `2026-08-22` | `2026-08-18` | Nothing: it is Tuesday, as `format('dd')` prints it |
+| Dates with names or digits of other languages: `'mardi, mai 14, 2024'`, `'mar ene 9 2024'` in Spanish, `'31 listopada 2024'`, `'Tháng 1 5 2024'`, `'15 févr. 60'`, `'٢٣ August 2024'` | `2024-03-14`, `2024-03-09`, `2024-12-01`, `2024-05-01`, `2060-02-15`, `2024-08-01` | `2024-05-14`, `2024-01-09`, `2024-10-31`, `2024-01-05`, `1960-02-15`, `2024-08-23` | Nothing for new texts. Correct what was stored. Names are for people; let programs exchange ISO 8601 |
+| Years with an apostrophe, or behind the period of a month: `"Aug '24"`, `'10:30 08-Nov.-14'` | `2026-08-24`, `2026-11-09 00:30` | `2024-08-01`, `2014-11-08 10:30` | Nothing for new texts. Correct what was stored |
+| What programs print: SAS `'10NOV05:03:49:19'`, logs with a short year `'23/Aug/21:10:30:00'`, Go in China `'2024-08-23 15:30:45 +0800 CST'` | `2026-11-10 05:03:49.019`, `2026-08-23 21:10:30`, `2024-08-23 21:30:45` | `2005-11-10 03:49:19`, `2021-08-23 10:30`, `2024-08-23 07:30:45` | Nothing for new texts. Correct what was stored |
 | The constructor to find out whether something is a date: `'9:30'`, `'2:30 pm'`, `'2024-W34'`, `'23 Ağustos 2024 2:30 ÖS'` | `Invalid Date` | `2026-08-19 09:30`, `2026-08-19 14:30`, `2024-08-19`, `2024-08-23 14:30` | More texts are read. Where one form is right, ask for it: `kk_date.isValid(text, format, true)`. Slashes are month first, also where the country writes the day first |
 | `try` and `catch` around a format the constructor did not take, with another way behind it: `new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')` | `Unsupported Format! DD/MM/YYYY HH:mm !` | `2024-08-03 10:30` | Nothing: every format is read now. But where the other way was to leave the format out, the date is another one (8 March) |
+| Durations that are compared: `kk_date.duration(5, 'days') > kk_date.duration(1, 'days')` | `false` | `true` | Look at the code behind such a condition: it has never run, and with `<=` always |
+| Seconds with more than three decimals (Python, PostgreSQL), dates of Moment.js and Day.js: `new kk_date(1724457599.999999)`, `new kk_date(moment('2024-08-23T10:30:45.123Z'))` | `2024-08-24`, `2024-08-23 10:30:45` | `2024-08-23 23:59:59.999`, `2024-08-23 10:30:45.123` | Nothing, unless you compare with values that were stored by 5.2.0: those were rounded up, or have no milliseconds |
 | Strict `isValid()` for a weekday in numbers, or a field that is there twice: `kk_date.isValid('2024-08-23 1', 'YYYY-MM-DD E', true)`, `kk_date.isValid('30 August 2024 (02)', 'DD MMMM YYYY (MM)', true)`, `kk_date.isValid('29 10', 'HH HH', true)` | `true` | `false` | Nothing: this day was a Friday (5), there is no 30 February and no 29th hour |
 | ... for week 53, or numbers without separators: `kk_date.isValid('01.01.2027 KW 53', 'DD.MM.YYYY [KW] W', true)`, `kk_date.isValid('2024101', 'YYYYMD', true)` | `false` | `true` | Nothing: `format()` prints them |
 | `isDST()` and `getTimezoneInfo()` after a change of the clocks that stayed: `kk_date.isDST('Europe/Istanbul', '2016-12-15')`, `kk_date.isDST('Europe/Moscow', '2011-12-15')`; and in a year without a change back: `kk_date.isDST('America/Santiago', '2015-07-15')` | `true`, `false` | `false`, `true` | Remove corrections of your own. The offset is the same |
 | `convertToTimezone()` for the hours around a change of the clocks: `kk_date.convertToTimezone('2024-03-10T04:00:00Z', 'UTC', 'America/New_York')` | `2024-03-10 09:00` | `2024-03-10 08:00` | Nothing: it was an hour off |
-| Seconds with more than three decimals (Python, PostgreSQL), dates of Moment.js and Day.js: `new kk_date(1724457599.999999)`, `new kk_date(moment('2024-08-23T10:30:45.123Z'))` | `2024-08-24`, `2024-08-23 10:30:45` | `2024-08-23 23:59:59.999`, `2024-08-23 10:30:45.123` | Nothing, unless you compare with values that were stored by 5.2.0: those were rounded up, or have no milliseconds |
-| Durations that are compared: `kk_date.duration(5, 'days') > kk_date.duration(1, 'days')` | `false` | `true` | Look at the code behind such a condition: it has never run, and with `<=` always |
 | `diff()` in months, quarters and years to a day on which the clocks go back at midnight, here in the Azores: `new kk_date('2026-01-25').diff('2026-10-25', 'months')` | `8` | `9` | Nothing |
 | `startOf()` and `endOf()` on a day with two midnights (St. John's until 2010, and seven more timezones): `new kk_date('2010-11-07 12:00').startOf('days').toISOString()` | `2010-11-07T02:30:00.000Z` | `2010-11-07T03:30:00.000Z` | Nothing |
+| A weekday behind the time that is a timezone in English, here in Slovak and in Bratislava: `'20.08.2024 10:30 ut'` (Tuesday, not Universal Time) | `2024-08-20 12:30` | `2024-08-20 10:30` | Nothing for new texts. Correct what was stored |
+| A short weekday with the format `ddd`, when it is another day in a second language, here in Turkish: `new kk_date('Sa', 'ddd')` (Saturday in German) | `2026-08-22` | `2026-08-18` | Nothing: it is Tuesday, as `format('dd')` prints it |
 
 ### An Error
+
+The first rows are about texts, which can fail at any time. The others are about code, and the first run shows them.
 
 | You use | 5.2.0 | 6.0.0 | What to do |
 |---------|-------|-------|------------|
@@ -49,24 +53,23 @@ and the language English. An example that is only a text stands for `new kk_date
 | Ranges: `'23.08.2024 19:00-21:00'`, `'May 5-10'`, `'Jan - Mar 2024'` | `2024-08-24 16:00`, `2010-05-05`, `2024-03-01` | `Invalid Date` | Read both ends on their own |
 | Remarks between parentheses with a part of the date, or a timezone that is not that of the text (here in Istanbul): `'2024-08-23 10:30 (CEST)'`, `'10 August (1955)'`, `'23 August 2024 10:30 (PM)'` | `2024-08-23 10:30`, `2026-08-10`, `2024-08-23 10:30` | `Invalid Date` | Give the timezone as an option, `{ timezone: 'Europe/Berlin' }`; write the other parts without parentheses |
 | Texts with a part too much, too little or too short: `'2024 10:30'`, `'August 2024 10:30'`, `'2024-08-23 10::30'`, `'5 Jan 3'`, `'2024 08'` | `2024-01-01 10:30`, `2024-08-01 10:30`, `2024-08-23 10:00:30`, `2003-01-05`, `2024-08-01` | `Invalid Date` | A year and a month alone are written `2024-08` |
-| Dates with slashes and the day first, behind their weekday: `'Tuesday, 06/08/2024'` (it was 6 August) | `2024-06-08` | `Invalid Date` | Without the weekday, it still is 8 June. Cut it off and give the format `DD/MM/YYYY` |
-| Dates with slashes when both numbers can be the month, and the text says that the day is first, with a part of the day that is not English (here in Turkish) or a weekday: `'ÖS 14:30 5/8/2024'`, `'05/08/2024 (Monday)'` (both 5 August) | `2024-05-08 14:30`, `2024-05-08` | `Invalid Date` | Read it with its format, which is `DD/MM/YYYY` for the date, or write it with periods: `'5.8.2024 14:30'` |
+| Dates with slashes when both numbers can be the month, and a weekday or a part of the day that is not English (here in Turkish) says that the day is first: `'Tuesday, 06/08/2024'` (6 August), `'05/08/2024 (Monday)'`, `'ÖS 14:30 5/8/2024'` (both 5 August) | `2024-06-08`, `2024-05-08`, `2024-05-08 14:30` | `Invalid Date` | Cut the weekday off and give the format, which is `DD/MM/YYYY` for the date (without it, this still is 8 June), or write it with periods: `'5.8.2024 14:30'` |
 | A label in front of a date whose month is neither English nor a number, or whose numbers have only spaces between them, and a colon behind a time: `'Last update Tháng 1 13, 2024'`, `'Tarih: 23 08 2024'`, `'23.08.2024 14:30:'` | `2024-01-13`, `2024-08-23`, `2024-08-23 14:30` | `Invalid Date` | Cut the label or the sign off |
 | `strict`, and the name of another weekday between parentheses: `new kk_date('2024-08-23 (Monday)', { strict: true })` | `2024-08-23` | `Invalid Date` | Nothing: it was a Friday |
 | Dates before Christ: `'-2020-01-01'`, `'BC 1200-08-23'` | `2020-01-01`, `1200-08-23` | `Invalid Date` | With a sign, the year has six digits: `-002020-01-01` |
 | A format and a text that is too short for it: `new kk_date('201011', 'YYYYMMDD')` (November 2010) | `2020-10-11` | `Invalid format ! YYYYMMDD !` | Nothing if you catch the error. With six digits for the whole date (`240823`), it still is read |
 | An option in other letters: `new kk_date('2024-08-23 10:30', { timeZone: 'Asia/Tokyo' })` | `2024-08-23 10:30` | `Unknown option 'timeZone': did you mean 'timezone'?` | Correct the name, and look at what was calculated: the option had no effect |
-| An option in the wrong place: `new kk_date('2024-08-23', { locale: 'tr' })`, `date.config({ strict: true })` | `2024-08-23`, `2024-08-19 10:30` | `Option 'locale' belongs to config(), not to the constructor`, `Option 'strict' belongs to the constructor or kk_date.config(), not to an instance` | The same |
+| An option in the wrong place: `new kk_date('2024-08-23', { locale: 'tr' })`, `date.config({ strict: true })` | `2024-08-23`, `2024-08-19 10:30` | `Option 'locale' belongs to config(), not to the constructor`, `Option 'strict' belongs to the constructor or kk_date.config(), not to an instance` | Put the option where it belongs: it had no effect |
 | An empty text as the timezone or language, as from an empty environment variable: `kk_date.config({ timezone: '' })` | `true` | `Invalid timezone: …` | `process.env.APP_TIMEZONE \|\| undefined` |
 | Settings of the wrong type: `kk_date.caching({ status: 'true' })`, `kk_date.caching({ status: true, defaultTtl: 0 })`, `kk_date.prepare('tr')` | `true` | `status must be a boolean`, `defaultTtl must be a number of seconds above 0`, `prepare() takes an object of settings, …` | Correct them: they were ignored |
-| The language of Moment.js as the third argument: `new kk_date('2024-08-23', 'YYYY-MM-DD', 'tr', true)` | `2024-08-23` | `Invalid arguments: the order is new kk_date(date, format, options), …` | `new kk_date(text, format, true)`. It was not strict |
+| Wrong arguments: `new kk_date('2024-08-23', 'YYYY-MM-DD', 'tr', true)` (the language of Moment.js), `new kk_date(2024, 7)` (year and month) | `2024-08-23`, `1970-01-01 00:33:44` | `Invalid arguments: the order is new kk_date(date, format, options), …` | `new kk_date(text, format, true)`: it was not strict. `new kk_date(new Date(2024, 7))`: only the first number counted, as seconds |
 | Lists: `new kk_date([2024, 7, 23])` | `2024-07-23` | `Invalid Date` | Write a text, or `new Date(2024, 6, 23)` |
 | `set()` with nothing: `date.set('days', null)`, `date.set('days', '')` | `2024-07-31 10:30` | `Invalid Date` | Ask for the value before. It counted as 0 |
 | A list as the unit: `date.add(1, ['days'])` | `2024-09-19 10:30` | `Invalid unit for add: days (object). …` | Give the text. It added a month |
 | Frozen dates, as in a store: `Object.freeze(date).add(1, 'days')` | `2024-08-19 10:30` | `TypeError` | `date.clone().add(1, 'days')`. Nothing was added |
 | A language with an underscore: `date.toLocaleDateString('en_US')` | `8/19/2024` | `RangeError` | `'en-US'`. `Date` throws the same |
 | The messages of errors: `date.add(1, 'day')`, `date.add('1', 'days')`, `date.diff(date, 'day')`, `kk_date.duration(1.5, 'hours')` | `type is wrong`, `amount is wrong`, `invalid type for diff`, `Invalid time` | `Invalid unit for add: day. Must be one of: …`, `Invalid amount for add: 1 (string)`, `Invalid unit for diff: day. Must be one of: …`, `Invalid amount for duration: 1.5` | Compare the beginning of the new ones. `'Invalid Date'` is the same |
-| Files inside the package: `require('kk-date/functions').isDST('Europe/Berlin', new Date(0))` | `false` | `Cannot find module 'kk-date/functions'` | Only `require('kk-date')` is public. Take the static functions, which do the same: `kk_date.isDST()`, `kk_date.getTimezoneInfo()`, `kk_date.getTimezoneOffset()`, `kk_date.getTimezoneAbbreviation()`, `kk_date.getAvailableTimezones()`, `kk_date.convertToTimezone()`, `kk_date.checkTimezone()`, `kk_date.duration()`. Nothing takes the place of the other functions. `kk-date/constants` and `kk-date/nope-redis` are parts of the library, and change without notice |
+| Files inside the package: `require('kk-date/functions').isDST('Europe/Berlin', new Date(0))` | `false` | `Cannot find module 'kk-date/functions'` | Only `require('kk-date')` is public. These do the same: `kk_date.isDST()`, `kk_date.getTimezoneInfo()`, `kk_date.getTimezoneOffset()`, `kk_date.getTimezoneAbbreviation()`, `kk_date.getAvailableTimezones()`, `kk_date.convertToTimezone()`, `kk_date.checkTimezone()`, `kk_date.duration()`. Nothing takes the place of the other functions. `kk-date/constants` and `kk-date/nope-redis` change without notice |
 
 ### Printed Differently
 
@@ -85,9 +88,10 @@ and the language English. An example that is only a text stands for `new kk_date
 |---------|-------|-------|------------|
 | `temp_config` of a date to change it: `(date.tz('UTC').temp_config.timezone = 'Asia/Tokyo', date.format('HH:mm'))` | `19:30` | `10:30` | `tz()` and `config()`. In strict code (modules, classes), the assignment throws |
 | The fields of a date, as in snapshots of a test: `Object.keys(date).join()` | `detected_format,temp_config,_fmt_sig,_fmt_sig_v,date` | `detected_format,temp_config,date` | Write the snapshots again. Two equal dates are equal now, also after `format()` |
-| The sources in `node_modules`, to read them or to patch them (`patch-package`) | with comments | without comments and superfluous white space; the files and all names in them are the same | Read them in the [repository](https://github.com/kentkartlab/kk-date), at the tag of the version. Make a patch again |
+| The sources in `node_modules`, to read them or to patch them (`patch-package`) | with comments | without comments and superfluous white space; the files and the names in them are those of the repository | Read them in the [repository](https://github.com/kentkartlab/kk-date), at the tag of the version. Make a patch again |
 
-The package is larger than that of 5.2.0 (in an application for browsers 93 KB instead of 34, minified and compressed), and takes longer to load. More numbers are in the [changelog](../CHANGELOG.md), and so is everything that is new or was corrected.
+The package is larger than that of 5.2.0 (in an application for browsers 93 KB instead of 34, minified and compressed), and takes longer to load
+(50 ms instead of 30). What is new or was corrected is in the [changelog](../CHANGELOG.md#v600).
 
 ## Negative Numbers
 
@@ -96,23 +100,15 @@ milliseconds. They are seconds now, as `format('X')` prints them:
 
 | Digits | Number | 5.2.0 | 6.0.0 |
 |--------|--------|-------|-------|
-| 9 | `999999999` | `2001-09-09 01:46:39` | the same |
 | 9 | `-999999999` | `1938-04-24 22:13:21` | the same |
-| 10 | `1000000000` | `2001-09-09 01:46:40` | the same |
-| 10 | `9999999999` | `2286-11-20 17:46:39` | the same |
 | 10 | `-1000000000` | `1969-12-20 10:13:20` | **`1938-04-24 22:13:20`** |
 | 10 | `-9999999999` | `1969-09-07 06:13:20.001` | **`1653-02-10 06:13:21`** |
-| 11 | `10000000000` | `1970-04-26 17:46:40` | the same |
 | 11 | `-10000000000` | `1969-09-07 06:13:20` | the same |
-| 12 | `100000000000` | `1973-03-03 09:46:40` | the same |
-| 12 | `-100000000000` | `1966-10-31 14:13:20` | the same |
+| 10 | `1000000000` | `2001-09-09 01:46:40` | the same |
 
 So exactly the numbers from -9999999999 to -1000000000 are another date, decades apart and without an error. As milliseconds they are the time from
 7 September to 20 December 1969, as seconds from 10 February 1653 to 24 April 1938. That is the same for every argument that is a date, as in
-`isBefore()` and `diff()`, and with all options.
-
-**What never changes**: positive numbers, 0, negative ones with up to 9 or with 11 and more digits, and a `Date`. As a text, such a number is no
-date in either version (`'-1262304000'`).
+`isBefore()` and `diff()`, and with all options. As a text, such a number is no date in either version (`'-1262304000'`).
 
 **Say the unit**, and the number of digits does not matter. This is right in both versions, and can be changed before the upgrade:
 
@@ -122,7 +118,7 @@ new kk_date(new Date(number * 1000)).toISOString(); // '1930-01-01T00:00:00.000Z
 new kk_date(new Date(number)).toISOString();        // '1969-12-17T09:21:36.000Z' (it is milliseconds)
 ```
 
-For milliseconds this is needed anyway: those from 20 December 1969 to 26 April 1970 have ten digits or less, and were seconds for 5.2.0 as well.
+For milliseconds this is needed anyway: those from 20 December 1969 to 26 April 1970 have ten digits or less, and were seconds in 5.2.0, too.
 
 **Find the rows** that are concerned, in SQL or in MongoDB:
 
@@ -189,11 +185,10 @@ Take the values of a column as they are, above all where people type a date, and
 
 Both versions gave the same in all comparisons for
 
-- dates in numbers with a year of four digits, with and without a time, in ISO 8601 and in the [predefined formats](FORMATTING-GUIDE.md#predefined-formats);
+- dates in numbers with a year of four digits, with and without a time, in ISO 8601 and in the
+  [predefined formats](FORMATTING-GUIDE.md#predefined-formats);
 - what `format()` and `Intl` print with the names of months, as far as 5.2.0 read it, but for the rows above. In Sesotho and a few other rare
   languages, a short month that is another one in English can now be that of the language;
 - `set()`, `add()` with whole numbers, `startOf()`, `endOf()` and `diff()` but for the days in the table above. The last digit of a decimal result of
   `diff()` can differ: 8.4 hours are 0.05 weeks, and were 0.049999999999999996;
 - every token of `format()` but `dd` and the names in the languages above.
-
-From 5.1 or older, read also what has changed [with 5.2](../README.md#upgrading), and from 5.0 or 4 the [changelog](../CHANGELOG.md).

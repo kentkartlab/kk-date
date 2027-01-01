@@ -42,6 +42,7 @@ kk_date.setTimezone('UTC');
 new kk_date('2024-08-23 10:30').format('DD MMMM YYYY');     // '23 August 2024'
 new kk_date('23.08.2024 10:30').format('YYYY-MM-DD HH:mm'); // '2024-08-23 10:30'
 new kk_date('23 Ağustos 2024').format('dddd');              // 'Friday'
+new kk_date('03/08/2024', 'DD/MM/YYYY').format('D MMMM');   // '3 August' (slashes are month first, unless you give the format)
 
 // Format: any combination of tokens, which are those of moment with few exceptions
 const date = new kk_date('2024-08-23 10:30');
@@ -91,12 +92,15 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 
 ## Upgrading
 
-**To 6:** some calls give another result without an error, and some more texts and options throw.
-[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom it concerns, and what to do. Check these first:
+**To 6:** the constructor takes every combination of tokens as its format, `'quarters'` is a unit of every method, and many more texts
+are read, such as `'2:30 pm'`, `'2024-W34'` and dates as `Intl` writes them in other languages. But some calls give another result
+without an error, and some more texts and options throw. [Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom it concerns, and
+what to do. Check these first:
 
 | Code | Before | Now |
 |------|--------|-----|
 | `new kk_date(-1262304000)`, seconds of ten digits with a minus | milliseconds: 17 December 1969 | 1 January 1930 |
+| `process.env.TZ`, set after kk-date was loaded (by `dotenv`), and no global timezone | the timezone of the start | the new one, like `Date` |
 | `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |
 | `'23.08.2024 19:00-21:00'`, `'2024-08-23 09:00-17:30'` | 19:00 with the offset -21:00, on the next day | `Invalid Date` |
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
@@ -144,8 +148,9 @@ to run them.
 | Luxon | ~680 bytes | 58 KB |
 <!-- /BENCH:readme-memory -->
 
-The size is that of all files Node.js loads, compressed. kk-date is published without comments, but in its own files and with its own names. In an application for
-browsers, minified and in one piece, it has 93 KB compressed (Day.js with these plugins 6 KB, Luxon 22 KB, Moment.js with its timezones 57 KB).
+The size is that of all files Node.js loads, compressed. In an application for browsers, where a bundler puts them together and shortens the
+names, kk-date has about 93 KB compressed (Day.js with its plugins for timezones and formats 6 KB, Luxon 22 to 25 KB, Moment.js with
+its timezones 57 KB).
 
 ## React Native
 

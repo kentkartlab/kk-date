@@ -343,11 +343,13 @@ describe('numbers and lengths', () => {
 		expect(rows.map(([text, expected]) => [text.length, read(text) === expected])).toEqual(rows.map(([text]) => [text.length, true]));
 	});
 
-	test('a text of 256 characters in isValid()', () => {
-		expect(isSaid('docs/PERFORMANCE.md', '`isValid()` takes texts of up to 256 characters.')).toBe(true);
+	test('a text of 256 characters in isValid() and with a format', () => {
+		expect(isSaid('docs/PERFORMANCE.md', '`isValid()` takes texts of up to 256 characters. So does the constructor with a format.')).toBe(true);
 		for (const is_strict of [false, true]) {
-			const isValid = (length) => kk_date.isValid(`2024-08-23${'x'.repeat(length - 10)}`, `YYYY-MM-DD[${'x'.repeat(length - 10)}]`, is_strict);
-			expect([128, 129, 255, 256, 257, 300].map(isValid)).toEqual([true, true, true, true, false, false]);
+			const ofLength = (length) => [`2024-08-23${'x'.repeat(length - 10)}`, `YYYY-MM-DD[${'x'.repeat(length - 10)}]`, is_strict];
+			const lengths = [128, 129, 255, 256, 257, 300];
+			expect(lengths.map((length) => kk_date.isValid(...ofLength(length)))).toEqual([true, true, true, true, false, false]);
+			expect(lengths.map((length) => read(...ofLength(length)) === iso(AUGUST))).toEqual([true, true, true, true, false, false]);
 		}
 	});
 

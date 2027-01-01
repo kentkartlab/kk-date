@@ -4,8 +4,8 @@
  *
  * Usage: node scripts/build-package.js
  *
- * It has the files of the source under the same names. The code is without comments and without the space nobody needs, which are half
- * of its size. Everything else stays as it is written: the names, the texts, and the line each piece of code is in, so that an error in
+ * It has the files of the source under the same names. The code is without comments and without the space nobody needs, which are nearly
+ * half of its size. Everything else stays as it is written: the names, the texts, and the line each piece of code is in, so that an error in
  * an application names the line of the source, and Node.js prints that line and not a whole file. index.d.ts keeps its comments, which
  * editors show.
  */

@@ -54,7 +54,7 @@ You can start with one of them: an instant moves from one to the other, [to the 
 | Comparing | `compare()`, `equals()`; `<` throws | `isBefore()`, `isSame()`, `<`, `-` |
 | Months | 1 to 12 | 0 to 11 in `get()` and `set()`, as in `Date` |
 | Texts that are no date | throw a `RangeError` | throw `'Invalid Date'` |
-| Download | none, or a polyfill (44 KB) | [see the README](../README.md#benchmarks) (more) |
+| Download | none, or a polyfill (20 to 50 KB) | [see the README](../README.md#benchmarks) (more) |
 
 ## The Same Task in Both
 
@@ -81,8 +81,8 @@ new kk_date(skipped, { timezone: zone, disambiguation: 'earlier' }).toISOString(
 
 ## Where Results Differ
 
-**Texts of days and times that do not exist** are an error for Temporal. kk-date lets days and the hours 24 to 29 roll over
-(days only without a format or with a predefined one) unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
+**Texts of days and times that do not exist** are an error for Temporal. kk-date lets days (without a format or with a predefined one) and the hours
+24 to 29 (only 24:00 behind a `T`) roll over unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
 
 ```javascript
 Temporal.PlainDate.from('2026-02-30');                         // throws

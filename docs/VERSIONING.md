@@ -1,8 +1,10 @@
 # Versioning & Releases
 
-kk-date uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`) and publishes to npm as [`kk-date`](https://www.npmjs.com/package/kk-date).
+kk-date uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`) and is published on npm as
+[`kk-date`](https://www.npmjs.com/package/kk-date).
 
-Releases are **developer-driven**: you bump the version in your PR, and CI publishes when it is merged to `main`. You never run `npm publish` by hand (in the repository it fails: what is published is made by `npm run build`), and nothing is published from `dev`.
+You change the version in your PR, and CI publishes when it is merged to `main`. Nobody runs `npm publish` by hand (in the repository it
+fails: what is published is made by `npm run build`), and nothing is published from `dev`.
 
 ## Bump the version
 
@@ -50,7 +52,8 @@ exists.
 
 ## Custom release notes
 
-Add a `## Release Notes` section to the **PR description**; everything under it becomes the GitHub Release body. Omit it to auto-generate notes from PR titles.
+Everything in the section `## Release Notes` of the **PR description**, up to the next heading of this level, becomes the text of the GitHub
+Release. Without this section, it is made of the titles of the PRs.
 
 ## Release checklist (`dev` → `main`)
 
@@ -63,15 +66,15 @@ Add a `## Release Notes` section to the **PR description**; everything under it 
    trigger the PR checks, so a PR whose head is the bot's commit waits forever for
    `All checks passed`.
 3. Open the PR `dev` → `main` and add a `## Release Notes` section to its description.
-4. When `All checks passed` is green, a code owner other than the last pusher approves (an approval
-   given before your last push is dismissed); then merge with **Create a merge commit**. A squash
-   merge puts every commit message of the PR into the commit on `main`; if one of them contains a
-   CI-skip directive such as `[skip ci]`, no workflow starts and nothing is published. If it happens:
-   merge `main` into `dev`, open a new PR and merge it with a merge commit.
-5. `publish.yml` makes the package, runs the tests again, on the source and on the package, and then, in a job of its own, publishes the
-   package to npm (trusted publishing
-   with provenance — the npm configuration is bound to the file name `publish.yml`, don't rename it),
-   tags `vX.Y.Z` and creates the GitHub Release. Check with `npm view kk-date version`
-   (`npm view kk-date@next version` for a prerelease). Only that job has the right to publish, so it must
-   not install or run anything of the development dependencies.
+4. When `All checks passed` is green and every conversation is resolved, a code owner other than the
+   last pusher approves (an approval given before your last push is dismissed). Then merge with
+   **Create a merge commit**. A squash merge puts every commit message of the PR into the commit on
+   `main`; if one of them contains a CI-skip directive such as `[skip ci]`, no workflow starts and
+   nothing is published. If it happens: merge `main` into `dev`, open a new PR and merge it with a merge
+   commit.
+5. `publish.yml` has three jobs: one makes the package, one runs the tests again, on the source and on
+   this package, and one publishes it on npm (trusted publishing with provenance: npm knows the workflow
+   by its file name, so don't rename it), tags `vX.Y.Z` and creates the GitHub Release. Only the last one
+   has the right to publish, so it must not install or run anything of the development dependencies.
+   Check with `npm view kk-date version` (`npm view kk-date@next version` for a prerelease).
 6. Merge `main` back into `dev`.
