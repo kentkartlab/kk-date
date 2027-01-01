@@ -1,7 +1,7 @@
 name: Update Benchmark Docs
 
 on:
-  # Pushes to dev (direct commits and PR merges) refresh the numbers when they change JS.
+  # Pushes to dev (direct commits and PR merges) refresh the numbers when they change the library or the benchmarks.
   push:
     branches: [dev]
   # Manual rerun from the Actions tab. Dispatch benchmarks the chosen ref and leaves
@@ -30,8 +30,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Benchmark numbers can only move when JavaScript changes. Docs-only pushes skip the
-  # long benchmark entirely (and don't produce a bot commit that races local work).
+  # Numbers can only change with the code they measure. A push of documents or tests alone skips the long benchmark (and
+  # makes no commit of the bot that gets in the way of other work).
   changes:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -45,17 +45,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Detect JS changes
+      - name: Detect changes of the code
         id: filter
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
           # Files changed by this push; fail open on force-push/new-branch edges.
-          changed=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null) || changed="diff-unavailable-fail-open.js"
+          changed=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null) || changed="src/unknown.js"
           echo "Changed files:"
           echo "$changed"
-          if echo "$changed" | grep -q '\.js$'; then
+          if echo "$changed" | grep -qE '^((src|benchmarks)/.*|index|constants|nope-redis)\.js$'; then
             echo "js=true" >> "$GITHUB_OUTPUT"
           else
             echo "js=false" >> "$GITHUB_OUTPUT"
@@ -64,7 +64,7 @@ jobs:
   # Runs the code of all development packages, so it can only read the repository.
   benchmark:
     needs: changes
-    # Run when manually dispatched, or when the push touched at least one .js file.
+    # Run when manually dispatched, or when the push has changed the code.
     # If the detection job itself failed, fail open and benchmark anyway.
     if: >-
       always() &&

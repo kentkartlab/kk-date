@@ -21,8 +21,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A change of the documents alone does not need the tests of the code again, which take half an hour: the last commit that has passed
+  # everything has the same code. What counts is the change since that commit, not the whole pull request. (A filter for paths at the top of this
+  # file would not do: without a run there is no "All checks passed", and the pull request waits for it forever.)
+  scope:
+    name: What has changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for the last commit that has passed
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # (when nobody knows, and when this was started by hand, everything is tested)
+          code=true
+          if [ -n "$HEAD" ]; then
+            for commit in $(git rev-list --skip=1 --max-count=30 "$HEAD"); do
+              passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?check_name=All%20checks%20passed" \
+                --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length' || echo 0)
+              if [ "$passed" -gt 0 ]; then
+                changed=$(git diff --name-only "$commit" "$HEAD" || echo unknown)
+                echo "Changed since $commit, which has passed:"
+                echo "$changed"
+                if [ "$(echo "$changed" | grep -v '^$' | grep -cv '\.md$')" -eq 0 ]; then
+                  code=false
+                fi
+                break
+              fi
+            done
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # Their examples are run, and their tables and sentences compared with the code: by every test that reads one.
+  document-tests:
+    name: Tests of the documents
+    needs: scope
+    if: needs.scope.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+          cache: 'npm'
+      - name: Install packages
+        run: npm ci
+      - name: Run the tests that read a document
+        run: grep -lE '\.md\b|guide-tables' test/*.test.js | xargs npx jest
+
   lint:
     name: Lint
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check Out Repository
@@ -43,6 +109,8 @@ jobs:
 
   unit-tests:
     name: Unit tests (Node ${{ matrix.node-version }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     strategy:
@@ -74,6 +142,8 @@ jobs:
   # the newest Node.js.
   package-tests:
     name: Tests of the package (Node ${{ matrix.node-version }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     strategy:
@@ -97,6 +167,8 @@ jobs:
 
   timezone-tests:
     name: Multi-Timezone Tests
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
@@ -149,6 +221,8 @@ jobs:
   # LC_ALL), other paths and other line endings.
   windows-tests:
     name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.language }}, ${{ matrix.timezone }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 60
     runs-on: windows-latest
     strategy:
@@ -187,11 +261,20 @@ jobs:
   all-checks:
     name: All checks passed
     if: always()
-    needs: [lint, unit-tests, package-tests, windows-tests, timezone-tests]
+    needs: [scope, document-tests, lint, unit-tests, package-tests, windows-tests, timezone-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs succeeded
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        # (either the tests of the documents or all others are skipped, and nothing else may be)
+        if: >-
+          needs['scope'].result != 'success' ||
+          (needs['scope'].outputs.code == 'false' && needs['document-tests'].result != 'success') ||
+          (needs['scope'].outputs.code != 'false' &&
+           (needs['lint'].result != 'success' ||
+            needs['unit-tests'].result != 'success' ||
+            needs['package-tests'].result != 'success' ||
+            needs['windows-tests'].result != 'success' ||
+            needs['timezone-tests'].result != 'success'))
         run: |
           echo "One or more PR checks did not pass."
           exit 1

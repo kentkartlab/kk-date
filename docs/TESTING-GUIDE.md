@@ -21,7 +21,7 @@ npx jest --randomize                       # the tests of each file in random or
 Every test has to pass in every timezone and language of the system, on every day of the year, in any order and alone (`-t`). (`TZ` has to be
 the id of a timezone, `Asia/Tokyo`: with `JST`, `Date` is in UTC, and `Intl`, from which the tests take the name, says otherwise.) Pull
 requests run all of them in 18 timezones, on Node.js 22.0.0, 22, 24 and 26, on Windows, and with the code of the package
-(`.github/workflows/pr-checks.yml`).
+(`.github/workflows/pr-checks.yml`). When only documents (`*.md`) have changed since the last commit that has passed, only the tests that read one run.
 
 A new test most often fails there for one of three reasons: the clocks of a timezone change between its dates (Chile in September), Node.js 22.0.0
 has other names and signs for some languages, or a text has the name of a timezone in the language of the system (`toString()`). Run the

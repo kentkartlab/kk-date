@@ -248,35 +248,38 @@ describe('publishing', () => {
 	});
 });
 
+/**
+ * Runs a step with stand-ins for programs, and returns how it called them and what it gives to other steps.
+ *
+ * @param {string} file - of the workflow
+ * @param {string} name - of the step
+ * @param {Object<string, string>} programs - what each does instead
+ * @param {Object<string, string>} variables - of the environment
+ * @returns {{status: number, calls: string[], output: string[]}}
+ */
+function runStepWith(file, name, programs, variables) {
+	// (functions: the bash of Git for Windows looks for programs in its own folders first, where git is)
+	const standIns = Object.entries(programs).map(([program, code]) => `${program}() (\n\techo "${program} $*" >> "$CALLS"\n\t${code}\n)\n`);
+	const [calls, output] = ['calls', 'output'].map((kind) => path.join(directory, kind));
+	for (const empty of [calls, output]) {
+		fs.writeFileSync(empty, '');
+	}
+	const { status, error } = spawnSync(BASH, ['-e', '-c', standIns.join('') + blockOf(file, name, 'run')], {
+		cwd: directory,
+		encoding: 'utf8',
+		env: { PATH: isWindows ? process.env.PATH : '/usr/bin:/bin', CALLS: calls, GITHUB_OUTPUT: output, ...variables },
+	});
+	if (error) {
+		throw error;
+	}
+	const linesOf = (kind) => fs.readFileSync(kind, 'utf8').split('\n').slice(0, -1);
+	return { status, calls: linesOf(calls), output: linesOf(output) };
+}
+
 describe('the benchmarks after a push', () => {
 	const FILE = 'update-benchmarks.yml';
 
-	/** Runs a step with a stand-in for git, which answers with `code`, and returns how it called git and what it gives to other steps. */
-	function runStep(name, code) {
-		// (a function: the bash of Git for Windows looks for programs in its own folders first, where git is)
-		const git = `git() (\n\techo "git $*" >> "$CALLS"\n\t${code}\n)\n`;
-		const [calls, output] = ['calls', 'output'].map((file) => path.join(directory, file));
-		for (const file of [calls, output]) {
-			fs.writeFileSync(file, '');
-		}
-		const { status, error } = spawnSync(BASH, ['-e', '-c', git + blockOf(FILE, name, 'run')], {
-			cwd: directory,
-			encoding: 'utf8',
-			env: {
-				PATH: isWindows ? process.env.PATH : '/usr/bin:/bin',
-				CALLS: calls,
-				GITHUB_OUTPUT: output,
-				BEFORE: 'c0ffee',
-				AFTER: 'decade',
-				BRANCH: 'dev',
-			},
-		});
-		if (error) {
-			throw error;
-		}
-		const linesOf = (file) => fs.readFileSync(file, 'utf8').split('\n').slice(0, -1);
-		return { status, calls: linesOf(calls), output: linesOf(output) };
-	}
+	const runStep = (name, code) => runStepWith(FILE, name, { git: code }, { BEFORE: 'c0ffee', AFTER: 'decade', BRANCH: 'dev' });
 
 	test('to dev, not to main, where a release is made', () => {
 		const branchesOf = (file) => /^ {2}push:\n {4}branches: \[(.*)\]$/m.exec(read(file))[1];
@@ -285,11 +288,14 @@ describe('the benchmarks after a push', () => {
 
 	test.each([
 		['src/kk-date.js', 'true'],
+		['src/parse/detect.js', 'true'],
+		['test/a.test.js\\nconstants.js', 'true'],
 		['README.md\\nbenchmarks/operations.js\\ndocs/PERFORMANCE.md', 'true'],
 		['README.md\\ndocs/PERFORMANCE.md', 'false'],
+		['test/docs.test.js\\nscripts/coverage.js', 'false'],
 		['package.json\\nindex.d.ts\\ndocs/some.js.md', 'false'],
-	])('are run when it changes JavaScript (%s: %s)', (changed, expected) => {
-		expect(runStep('Detect JS changes', `printf '${changed}\\n'`)).toEqual({
+	])('are run when it changes the library or the benchmarks (%s: %s)', (changed, expected) => {
+		expect(runStep('Detect changes of the code', `printf '${changed}\\n'`)).toEqual({
 			status: 0,
 			calls: ['git diff --name-only c0ffee decade'],
 			output: [`js=${expected}`],
@@ -297,7 +303,7 @@ describe('the benchmarks after a push', () => {
 	});
 
 	test('are run when nobody knows what it changes: after a forced push, the commit before it can be gone', () => {
-		expect(runStep('Detect JS changes', 'exit 128')).toMatchObject({ status: 0, output: ['js=true'] });
+		expect(runStep('Detect changes of the code', 'exit 128')).toMatchObject({ status: 0, output: ['js=true'] });
 	});
 
 	test('their numbers go to the branch they are of, without a word that would keep a release from being made', () => {
@@ -380,6 +386,99 @@ describe('the workflow for pull requests', () => {
 		const [concurrency] = /^concurrency:\n(?: {2}.*\n)+/m.exec(workflow);
 		expect(concurrency).toMatch(/^ {2}group: .*github\.event\.pull_request\.number/m);
 		expect(concurrency).toMatch(/^ {2}cancel-in-progress: true$/m);
+	});
+
+	describe('a change of the documents alone', () => {
+		const FILE = 'pr-checks.yml';
+		// head, and the three commits before it, the newest first
+		const COMMITS = 'printf "three\\ntwo\\none\\n"';
+		const lookFor = (passed, changed, head = 'head') =>
+			runStepWith(
+				FILE,
+				'Look for the last commit that has passed',
+				{
+					git: `if [ "$1" = rev-list ]; then ${COMMITS}; else ${changed === null ? 'exit 128' : `printf '${changed}'`}; fi`,
+					gh: `case "$*" in ${passed.map((commit) => `*/commits/${commit}/*`).join(' | ') || 'none'}) echo 1;; *) ${passed.length === 0 ? 'exit 1' : 'echo 0'};; esac`,
+				},
+				{ HEAD: head, GITHUB_REPOSITORY: 'kentkartlab/kk-date' },
+			);
+
+		test.each([
+			['one document', 'README.md\\n', 'false'],
+			['several', 'README.md\\ndocs/API-REFERENCE.md\\nCHANGELOG.md\\n', 'false'],
+			['nothing, as in an empty commit', '', 'false'],
+			['the code', 'src/kk-date.js\\n', 'true'],
+			['a document and the code', 'README.md\\nsrc/parse/detect.js\\n', 'true'],
+			['a test', 'docs/API-REFERENCE.md\\ntest/prose/readme.js\\n', 'true'],
+			['the types', 'index.d.ts\\n', 'true'],
+			['a workflow', '.github/workflows/pr-checks.yml\\n', 'true'],
+			['the packages', 'package-lock.json\\n', 'true'],
+			['a file that only looks like a document', 'src/some.md.js\\n', 'true'],
+		])('needs the tests of the code only when it is none: %s', (_, changed, code) => {
+			expect(lookFor(['three', 'one'], changed)).toMatchObject({ status: 0, output: [`code=${code}`] });
+		});
+
+		test('is measured from the last commit that has passed, not from the last one', () => {
+			const { calls } = lookFor(['one'], 'README.md\\n');
+			expect(calls.at(-1)).toBe('git diff --name-only one head');
+			expect(calls.filter((call) => call.startsWith('gh ')).map((call) => /commits\/(\w+)\//.exec(call)[1])).toEqual(['three', 'two', 'one']);
+			expect(blockOf(FILE, 'Look for the last commit that has passed', 'run')).toMatch(/app\.slug == "github-actions" and \.conclusion == "success"/);
+		});
+
+		test('everything is tested when nobody knows: no commit has passed, GitHub or git does not answer, or it was started by hand', () => {
+			expect(lookFor([], 'README.md\\n').output).toEqual(['code=true']);
+			expect(lookFor(['three'], null).output).toEqual(['code=true']);
+			expect(lookFor(['three'], 'README.md\\n', '')).toMatchObject({ calls: [], output: ['code=true'] });
+		});
+
+		test('each other job asks for it', () => {
+			const { scope, 'document-tests': documents, 'all-checks': last, ...others } = jobsOf(FILE);
+			expect(scope).not.toMatch(/^ {4}(?:if|needs):/m);
+			expect(documents).toMatch(/^ {4}needs: scope\n {4}if: needs\.scope\.outputs\.code == 'false'$/m);
+			for (const job of Object.values(others)) {
+				expect(job).toMatch(/^ {4}needs: scope\n {4}if: needs\.scope\.outputs\.code == 'true'$/m);
+			}
+			expect(last).toContain('exit 1');
+		});
+
+		test('the pull request is only free when all that had to run has passed', () => {
+			const { 'all-checks': last, ...others } = jobsOf(FILE);
+			// (an expression of GitHub that is one of JavaScript, too)
+			const [, condition] = /^ {8}if: >-\n((?: {10}.*\n)+)/m.exec(last);
+			const isBlocked = (results, code) => {
+				const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result, outputs: {} }]));
+				needs.scope.outputs.code = code;
+				return new Function('needs', `return ${condition};`)(needs);
+			};
+			const names = Object.keys(others);
+			const all = (result) => Object.fromEntries(names.map((name) => [name, result]));
+			const ofCode = { ...all('success'), 'document-tests': 'skipped' };
+			const ofDocuments = { ...all('skipped'), scope: 'success', 'document-tests': 'success' };
+			expect([isBlocked(ofCode, 'true'), isBlocked(ofDocuments, 'false')]).toEqual([false, false]);
+			for (const result of ['failure', 'cancelled', 'skipped']) {
+				for (const name of names.filter((other) => other !== 'document-tests')) {
+					expect([name, result, isBlocked({ ...ofCode, [name]: result }, 'true')]).toEqual([name, result, true]);
+				}
+				for (const name of ['scope', 'document-tests']) {
+					expect([name, result, isBlocked({ ...ofDocuments, [name]: result }, 'false')]).toEqual([name, result, true]);
+				}
+			}
+			// the answer is missing, or is another one than the jobs had
+			expect([isBlocked(ofDocuments, 'true'), isBlocked(ofDocuments, ''), isBlocked(ofDocuments, undefined)]).toEqual([true, true, true]);
+			expect(isBlocked(ofCode, 'false')).toBe(true);
+		});
+
+		test('the tests of the documents are all that read one', () => {
+			const [, pattern] = /grep -lE '(.*)' test\/\*\.test\.js/.exec(jobsOf(FILE)['document-tests']);
+			const tests = fs.readdirSync(__dirname).filter((file) => file.endsWith('.test.js'));
+			const chosen = tests.filter((file) => new RegExp(pattern).test(fs.readFileSync(path.join(__dirname, file), 'utf8')));
+			const reads = tests.filter((file) =>
+				/README\.md|CHANGELOG\.md|'docs'|'docs\/|guide-tables/.test(fs.readFileSync(path.join(__dirname, file), 'utf8')),
+			);
+			expect(reads.filter((file) => !chosen.includes(file))).toEqual([]);
+			expect(chosen).toEqual(expect.arrayContaining(['docs.test.js', 'prose.test.js', 'upgrading-to-6.test.js', 'migration-tables.test.js']));
+			expect(chosen.length).toBeLessThan(tests.length / 4);
+		});
 	});
 
 	// The first change of the clocks in 2024: midnight is skipped or comes twice, or the clocks move by half an hour

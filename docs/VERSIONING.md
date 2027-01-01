@@ -57,14 +57,15 @@ Release. Without this section, it is made of the titles of the PRs.
 
 ## Release checklist (`dev` → `main`)
 
-1. If you pushed JavaScript changes to `dev`, wait for its **Update Benchmark Docs** run to finish:
+1. If you pushed changes of the library or the benchmarks to `dev`, wait for its **Update Benchmark Docs** run to finish:
    it commits refreshed numbers back to `dev`. Don't open the release PR before that.
 2. Bring `dev` up to date with `main` (`git merge origin/main`; `main` only accepts an up-to-date
    branch), bump the version, make sure the CHANGELOG has a section for exactly that version (write
    the version in the heading from the start, not "Unreleased"), commit and push.
    The PR's head must be a commit pushed by a person: commits pushed by the benchmark bot never
    trigger the PR checks, so a PR whose head is the bot's commit waits forever for
-   `All checks passed`.
+   `All checks passed`. (An empty commit is enough: when nothing but documents has changed since the
+   last commit that has passed, the checks take a minute or two.)
 3. Open the PR `dev` → `main` and add a `## Release Notes` section to its description.
 4. When `All checks passed` is green and every conversation is resolved, a code owner other than the
    last pusher approves (an approval given before your last push is dismissed). Then merge with
