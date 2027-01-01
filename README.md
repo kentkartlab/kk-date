@@ -2,7 +2,7 @@
 
 [![npm version](https://badge.fury.io/js/kk-date.svg)](https://badge.fury.io/js/kk-date)
 [![CI](https://img.shields.io/github/actions/workflow/status/kentkartlab/kk-date/publish.yml?branch=main&label=CI)](https://github.com/kentkartlab/kk-date/actions/workflows/publish.yml)
-[![Tests](https://img.shields.io/badge/tests-7022%20passed-brightgreen)](docs/TESTING-GUIDE.md)
+[![Tests](https://img.shields.io/badge/tests-7026%20passed-brightgreen)](docs/TESTING-GUIDE.md)
 [![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](docs/TESTING-GUIDE.md)
 [![Downloads](https://img.shields.io/npm/dm/kk-date)](https://www.npmjs.com/package/kk-date)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
@@ -14,7 +14,7 @@ is right also on the days when the clocks change. No dependencies, no plugins, n
 - **🎯 Right when the clocks change** - No wrong answer around 1,042 changes of the clocks in all timezones, where Moment.js, Day.js and Luxon have
   some: [see the examples](#when-the-clocks-change)
 <!-- BENCH:readme-why -->
-- **⚡ Fast** - The fastest library, or within 5% of it, in 31 of 32 single operations and 4 of 4 sequential scenarios of our benchmarks
+- **⚡ Fast** - The fastest library, or within 5% of it, in 32 of 32 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
 - **🛡️ No guessing** - A text that is no date throws: `'Marketing 2024'` and `'May 5-10'` are dates for `Date`, Moment.js and Day.js. And
   none is another date in another engine
@@ -160,10 +160,10 @@ to run them.
 <!-- BENCH:readme-seq -->
 | Operation | kk-date | Moment.js | Day.js | Luxon | vs Fastest Competitor |
 |-----------|---------|-----------|--------|-------|-----------------------|
-| **Date Creation & Formatting** | **48ms** | 554ms | 359ms | 417ms | **7.5x faster** than Day.js |
-| **Time Operations** | **45ms** | 568ms | 241ms | 1188ms | **5.4x faster** than Day.js |
-| **Timezone Conversions** | **221ms** | 1196ms | 8171ms | 2642ms | **5.4x faster** than Moment.js |
-| **Complex Operations** | **80ms** | 1145ms | 533ms | 1324ms | **6.7x faster** than Day.js |
+| **Date Creation & Formatting** | **97ms** | 1079ms | 641ms | 765ms | **6.6x faster** than Day.js |
+| **Time Operations** | **94ms** | 1097ms | 440ms | 2115ms | **4.7x faster** than Day.js |
+| **Timezone Conversions** | **222ms** | 2282ms | 22026ms | 4210ms | **10.3x faster** than Moment.js |
+| **Complex Operations** | **144ms** | 2331ms | 999ms | 2498ms | **6.9x faster** than Day.js |
 <!-- /BENCH:readme-seq -->
 
 <!-- BENCH:readme-memory -->
