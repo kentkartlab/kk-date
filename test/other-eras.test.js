@@ -182,6 +182,9 @@ describe('the calendars that are not Gregorian', () => {
 	});
 });
 
+// (The data of Node.js 22.0 has no name for the years of the Copts: a label there, like any other word)
+const COPTIC = eraOf('en', 'coptic', 'short', TODAY) === 'AM' ? 'Invalid Date' : '1749-08-28';
+
 // (dates of birth and of death in church registers. "AM" is the sign of the Coptic calendar, "AB" that of the Buddhist one in Breton)
 test('a preposition and a weekday are no eras: "am 28. August 1749"', () => {
 	const texts = [
@@ -201,7 +204,7 @@ test('a preposition and a weekday are no eras: "am 28. August 1749"', () => {
 		expect(texts.map(([text]) => [locale, text, read(text)])).toEqual(texts.map(([text, date]) => [locale, text, date]));
 		// (as Intl prints them)
 		for (const text of ['AM 1749-08-28', 'A.M. 1749-08-28', 'a.M. 1749-08-28']) {
-			expect([locale, text, read(text)]).toEqual([locale, text, 'Invalid Date']);
+			expect([locale, text, read(text)]).toEqual([locale, text, COPTIC]);
 		}
 	}
 });
@@ -243,7 +246,7 @@ test('a word that belongs to the date is no era: "am 28.08.1749" in German, "ma 
 				expect([locale, text, year, read(text.replace('Y', year))]).toEqual([locale, text, year, `${year}-08-28`]);
 			}
 		}
-		expect(['AM 28.08.1749', 'A.M. 28.08.1749', 'a.M. 28.08.1749'].map(read)).toEqual(Array(3).fill('Invalid Date'));
+		expect(['AM 28.08.1749', 'A.M. 28.08.1749', 'a.M. 28.08.1749'].map(read)).toEqual(Array(3).fill(COPTIC));
 	}
 
 	// a name of a weekday in every common language, in front of a day of that name

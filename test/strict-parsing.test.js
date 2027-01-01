@@ -499,6 +499,7 @@ describe('strict: a weekday behind a label', () => {
 
 describe('strict: a weekday in parentheses', () => {
 	test('has to be that of the date, like one without them', () => {
+		kk_date.config({ timezone: 'UTC' }); // (one has an offset: in Honolulu, 10:30 +03:00 is the evening before)
 		const spellings = [
 			(name) => `2024-08-23 (${name})`,
 			(name) => `23.08.2024(${name})`,

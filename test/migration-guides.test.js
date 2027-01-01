@@ -64,7 +64,7 @@ const SETTINGS = [
 
 /**
  * Runs both sides of all rows. `library` makes the scope of the old side; one that cannot set a timezone for all dates is only run in
- * that of the system.
+ * that of the system. `canCalculate`: one that has not all offsets is not asked about dates with another one.
  */
 function differences(rows, library, Class) {
 	jest.useFakeTimers({ now: NOW });
@@ -77,6 +77,9 @@ function differences(rows, library, Class) {
 		kk_date.config({ timezone: global });
 		for (const [index, [first, second]] of PAIRS.entries()) {
 			const [ms, otherMs] = [Date.parse(first), Date.parse(second)];
+			if (library.canCalculate !== undefined && ![ms, otherMs].every(library.canCalculate)) {
+				continue;
+			}
 			const [low, high] = [Math.min(ms, otherMs), Math.max(ms, otherMs)];
 			// (every second time, date lies on one of the ends)
 			const [start, end] = index % 2 === 0 ? [low, high] : [low - 90000000, high + 90000000];
@@ -121,8 +124,9 @@ describe('both sides of the tables give the same', () => {
 	test('Day.js', () => {
 		const rows = rowsOf('MIGRATING-FROM-DAYJS.md', '| Day.js | kk-date |');
 		expect(rows.length).toBeGreaterThan(60);
-		// (it has no timezone for all dates)
-		expect(differences(rows, { names: { dayjs }, make: (ms) => dayjs(ms) }, kk_date.immutable)).toEqual([]);
+		// (it has no timezone for all dates, and rounds offsets to quarters of an hour: Kiritimati was 10:40 behind UTC until 1979)
+		const canCalculate = (ms) => new Date(ms).getTimezoneOffset() % 15 === 0;
+		expect(differences(rows, { names: { dayjs }, make: (ms) => dayjs(ms), canCalculate }, kk_date.immutable)).toEqual([]);
 		// the comparisons also with dates in two timezones (it calculates wrong with those, see "Timezones" in the guide)
 		const comparisons = rows.filter(([before]) => /^date\.is(?!o|Today)/.test(before));
 		expect(comparisons.length).toBeGreaterThan(8);
