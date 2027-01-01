@@ -18,11 +18,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The exact commit that is about to be published must pass the test suite. That runs code of a few
-  # hundred development packages (some of it already while they are installed), so this job can neither
-  # publish nor change the repository.
+  # What is published is made here, once: the source without comments. Of the development packages only
+  # Babel runs, which does that (none of the others, not even while they are installed), and the job can
+  # neither publish nor change the repository.
+  build:
+    name: Build the package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Build the package
+        run: npm run build
+      - name: Hand over the package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: package
+          path: build/package
+          if-no-files-found: error
+
+  # The exact commit that is about to be published must pass the test suite, and so must the package. That
+  # runs code of a few hundred development packages (some of it already while they are installed), so this
+  # job can neither publish nor change the repository.
   test:
     name: Test
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,8 +68,17 @@ jobs:
         run: npm ci
       - name: Run tests
         run: npm test
+      - name: Get the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - name: Run tests on the package
+        env:
+          PACKAGE: ${{ runner.temp }}/package
+        run: npm run test:package -- --package "$PACKAGE"
 
-  # Nothing is installed here: the package has no dependencies and no build.
+  # Nothing is installed or built here: the package is the one that was tested.
   publish:
     name: Publish to npm
     needs: test
@@ -60,16 +98,23 @@ jobs:
           node-version: 26
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
+      - name: Get the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: package
+          # not into the repository: a job that runs the code of others has made it
+          path: ${{ runner.temp }}/package
       - name: Publish and release if the version is new
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE: ${{ runner.temp }}/package
         # Idempotent: publish and release are guarded independently, so a re-run
         # after a partial failure (published, but the release step failed) still
         # creates the missing tag + GitHub Release.
         run: |
           VERSION=$(node -p "require('./package.json').version")
 
-          # A prerelease (5.3.0-beta.0) gets the npm tag "next", so that `npm install kk-date` keeps
+          # A prerelease (6.1.0-beta.0) gets the npm tag "next", so that `npm install kk-date` keeps
           # installing the last release. A release gets no --tag: npm makes it "latest" by itself, but
           # refuses to when a higher version is published already.
           PUBLISH_ARGS=()
@@ -86,7 +131,8 @@ jobs:
             echo "kk-date@$VERSION is already published on npm, skipping publish."
           else
             echo "Publishing kk-date@$VERSION ..."
-            npm publish --provenance --access public "${PUBLISH_ARGS[@]}"
+            # (a path that does not start with "/" or "./" would be the name of a repository on GitHub)
+            npm publish "$PACKAGE" --provenance --access public "${PUBLISH_ARGS[@]}"
           fi
 
           # Create the tag + release only if it does not exist yet.

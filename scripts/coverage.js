@@ -19,7 +19,8 @@ const { createCoverageMap } = require('istanbul-lib-coverage');
 
 const ROOT = path.resolve(__dirname, '..');
 const TIMEZONES = ['America/St_Johns', 'UTC', 'America/Recife'];
-const THRESHOLDS = { statements: 99, branches: 98.5, functions: 100, lines: 99 };
+// All of it is covered: below a lower limit, what a change leaves without a test would not be noticed
+const THRESHOLDS = { statements: 100, branches: 100, functions: 100, lines: 100 };
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-coverage-'));
 // (not in a `finally`, which process.exit() does not run)

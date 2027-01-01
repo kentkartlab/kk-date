@@ -9,7 +9,7 @@
  * Usage: node benchmarks/consecutive-days.js [--json]
  */
 
-const KkDate = require('../index');
+const KkDate = require(require('./package'));
 const moment = require('moment-timezone');
 const dayjs = require('dayjs');
 const { DateTime } = require('luxon');

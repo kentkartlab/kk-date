@@ -22,6 +22,7 @@ const fs = require('node:fs');
 const v8 = require('node:v8');
 const vm = require('node:vm');
 const zlib = require('node:zlib');
+const publishedPackage = require('./package');
 
 /**
  * Loads a library and notes its size, for all of them the same way: the sum of the gzipped sizes of every
@@ -36,7 +37,7 @@ function load(library, files) {
 		.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0);
 	return loaded;
 }
-const [KkDate] = load('kk-date', ['../index']);
+const [KkDate] = load('kk-date', [publishedPackage]);
 const [moment] = load('Moment', ['moment-timezone']);
 // (without customParseFormat, dayjs(text, format) ignores the format)
 const [dayjs, ...plugins] = load('Day.js', ['dayjs', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/customParseFormat']);

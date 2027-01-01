@@ -83,7 +83,6 @@ jobs:
           # push: the pushed branch; workflow_dispatch: the supplied ref (defaults to
           # the branch the dispatch ran from).
           ref: ${{ inputs.ref || github.ref_name }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js

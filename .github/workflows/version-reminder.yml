@@ -50,7 +50,7 @@ jobs:
             const docsUrl = `${context.payload.repository.html_url}/blob/${defaultBranch}/docs/VERSIONING.md`;
 
             // Precompute the three bump results from the base version, for copy-paste. Like npm does it:
-            // after a prerelease comes the version it was made for (5.3.0-beta.1 -> 5.3.0).
+            // after a prerelease comes the version it was made for (6.1.0-beta.1 -> 6.1.0).
             const bumps = (v) => {
               const [numbers, prerelease] = v.split('+')[0].split(/-(.*)/);
               const [a, b, c] = numbers.split('.').map(Number);
