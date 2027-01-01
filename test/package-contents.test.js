@@ -3,13 +3,15 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { buildPackage } = require('../scripts/build-package');
 
 // What npm publishes: `files` in package.json is a whitelist, so a new source file that it does not
 // cover breaks the published package while every other test still passes, and a pattern that is too
-// wide ships development files. These tests look at the real tarball.
+// wide ships development files. These tests look at the real tarball of what scripts/build-package.js makes.
 const ROOT = path.join(__dirname, '..');
 const METADATA = ['LICENSE', 'README.md', 'THIRD-PARTY-LICENSES.txt', 'index.d.ts', 'package.json'];
-const ENTRY_POINTS = ['index.js', 'functions.js', 'constants.js', 'nope-redis.js'];
+// (only the first one is public: docs/CONTRIBUTING.md)
+const ENTRY_POINTS = ['index.js', 'constants.js', 'nope-redis.js'];
 
 let directory;
 let packed;
@@ -25,9 +27,11 @@ function loadedFiles(root) {
 
 beforeAll(() => {
 	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-pack-')));
+	const built = path.join(directory, 'built');
+	buildPackage(built);
 	// (npm is a script on Windows, which only a shell starts, and a shell would divide a path with a space)
 	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--loglevel=error'], {
-		cwd: ROOT,
+		cwd: built,
 		encoding: 'utf8',
 		env: { ...process.env, npm_config_pack_destination: directory },
 		shell: process.platform === 'win32',
@@ -68,7 +72,7 @@ describe('the npm package', () => {
 		expect(JSON.parse(read('package.json')).license).toBe('MIT'); // (that of kk-date itself)
 	});
 
-	// The README names Chrome 80, Firefox 78 and Safari 14. There is no build that would translate newer syntax: one
+	// The README names Chrome 80, Firefox 78 and Safari 14. The build does not translate newer syntax: one
 	// "??=" (Chrome 85) and those browsers do not load the package at all
 	test('is written in JavaScript the oldest supported browsers read', () => {
 		const NEWER = {
@@ -152,7 +156,8 @@ describe('the npm package', () => {
 		const files = {
 			'module.mjs': `import kk_date, { immutable } from 'kk-date'; ${show}`,
 			'common.cjs': `const kk_date = require('kk-date'); const { immutable } = kk_date; ${show}`,
-			'parts.cjs': `const { format_types } = require('kk-date/constants'); console.log(JSON.stringify([typeof require('kk-date/functions'), typeof require('kk-date/nope-redis'), typeof format_types]));`,
+			// (docs/UPGRADING-TO-6.md)
+			'gone.cjs': `try { require('kk-date/functions'); } catch (error) { console.log(JSON.stringify([error.code, error.message.split('\\n')[0]])); }`,
 		};
 		const output = {};
 		for (const [name, code] of Object.entries(files)) {
@@ -160,7 +165,11 @@ describe('the npm package', () => {
 			output[name] = JSON.parse(execFileSync(process.execPath, [name], { cwd: project, encoding: 'utf8' }));
 		}
 		const expected = [true, '1970-01-01T00:00:00.000Z', '1970-01-02T00:00:00.000Z'];
-		expect(output).toEqual({ 'module.mjs': expected, 'common.cjs': expected, 'parts.cjs': ['object', 'object', 'object'] });
+		expect(output).toEqual({
+			'module.mjs': expected,
+			'common.cjs': expected,
+			'gone.cjs': ['MODULE_NOT_FOUND', "Cannot find module 'kk-date/functions'"],
+		});
 	});
 
 	test('every file in src/ is used', () => {
@@ -187,97 +196,4 @@ describe('the npm package', () => {
 			1,
 		]);
 	});
-});
-
-// What other programs may load. A name that is gone is a change for them: it belongs in the changelog
-test.each([
-	[
-		'functions',
-		[
-			'ABSOLUTE_FORMATS',
-			'absFloor',
-			'boundedSet',
-			'captureWallForParse',
-			'checkTimezone',
-			'compileFormat',
-			'compileValidator',
-			'configuredLanguage',
-			'convertToTimezone',
-			'daysInMonth',
-			'duration',
-			'ensureToday',
-			'format_validators',
-			'getAvailableTimezones',
-			'getCompiledTemplate',
-			'getDayOfWeek',
-			'getDayOfYear',
-			'getIsoWeekInfo',
-			'getLocaleWeekInfo',
-			'getMonthNumber',
-			'getOrdinal',
-			'getTimezoneAbbreviation',
-			'getTimezoneInfo',
-			'getTimezoneLongName',
-			'getTimezoneOffset',
-			'getWeekdayIndex',
-			'isDST',
-			'isNameOfForm',
-			'isRealDate',
-			'isUtcZone',
-			'isValidDayName',
-			'keepSystemOffset',
-			'localFromFields',
-			'num2',
-			'num4',
-			'offsetAt',
-			'parseTemplateFields',
-			'parseToday',
-			'parseWithTimezone',
-			'resetParseCapture',
-			'setWallCapture',
-			'strictTemplateCheck',
-			'systemOffsetAt',
-			'takeLocaleNamesUsed',
-			'takeParsedToday',
-			'takeParsedWall',
-			'toWallClock',
-			'tryParseTextDate',
-			'validateDynamicTemplate',
-			'wallClockToInstant',
-		],
-	],
-	['nope-redis', ['SERVICE_KILL_SYNC', 'SERVICE_START', 'config', 'countAsMiss', 'flushAll', 'getItem', 'setItemSync', 'stats']],
-	[
-		'constants',
-		[
-			'COMMON_TIMEZONES',
-			'compiled_templates',
-			'dateTimezone',
-			'day_numbers',
-			'displayed_names',
-			'fallback_formatters',
-			'format_derived_flags',
-			'format_part_types',
-			'format_types',
-			'format_types_regex',
-			'format_types_regex_cache',
-			'global_config',
-			'iso6391_languages',
-			'long_timezone_cache',
-			'month_numbers',
-			'ordinal_suffix',
-			'other_languages',
-			'systemTimezone',
-			'timeInMilliseconds',
-			'timezone_abbreviation_cache',
-			'timezone_cache',
-			'timezone_check_cache',
-			'timezone_long_name_cache',
-			'zonesWithShortPeriods',
-		],
-	],
-])('kk-date/%s has all of its names', (file, names) => {
-	const exported = require(`../${file}`);
-	expect(Object.keys(exported).sort()).toEqual(names);
-	expect(names.filter((name) => exported[name] === undefined)).toEqual([]);
 });

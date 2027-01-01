@@ -41,7 +41,8 @@ describe('constructor parse cache', () => {
 	test('a cached text still validates a forced template', () => {
 		new kk_date('15.01.2024');
 		new kk_date('15.01.2024');
-		expect(() => new kk_date('15.01.2024', 'BOGUS')).toThrow('Unsupported Format! BOGUS !');
+		expect(() => new kk_date('15.01.2024', '[BOGUS]')).toThrow('Unsupported Format! [BOGUS] !');
+		expect(() => new kk_date('15.01.2024', 'BOGUS')).toThrow('Invalid format ! BOGUS !'); // (S is a token)
 		expect(() => new kk_date('15.01.2024', 'YYYY-MM-DD')).toThrow('Invalid format ! YYYY-MM-DD !');
 	});
 
@@ -243,7 +244,7 @@ describe('constructor parse cache', () => {
 			kk_date.config({ locale: 'en', timezone: SYSTEM_TIMEZONE, strict: false, weekStartDay: 0, disambiguation: 'compatible' });
 		}
 		expect(wrong).toEqual([]);
-		expect(valid).toBeGreaterThan(700);
+		expect(valid).toBeGreaterThan(2300);
 		expect(kk_date.caching_status().totalHits - hits).toBeGreaterThan(300);
 	});
 
@@ -414,7 +415,7 @@ describe('caches stay bounded', () => {
 		// each day is looked up once per pass: after the first pass no Intl call is needed (the cache
 		// used to thrash here, clearing itself every pass: 15,000 Intl calls). Counted rather than
 		// timed, since a time budget fails at random on a busy machine.
-		const { getTimezoneOffset } = require('../functions');
+		const { getTimezoneOffset } = kk_date;
 		const dates = Array.from({ length: 5000 }, (_, i) => new Date(Date.UTC(2000, 0, 1, 10, 30) + i * 86400000));
 		for (const date of dates) {
 			getTimezoneOffset('America/New_York', date);
@@ -435,7 +436,7 @@ describe('caches stay bounded', () => {
 	const offsetEntries = () => [...constants.timezone_cache.values()].reduce((sum, zone) => sum + zone.blocks.size + zone.edges.size, 0);
 
 	test('not more than 120,000 offsets are kept', () => {
-		const { getTimezoneOffset } = require('../functions');
+		const { getTimezoneOffset } = kk_date;
 		constants.timezone_cache.clear();
 		const zones = kk_date.getAvailableTimezones().filter((zone) => zone !== 'UTC');
 		let largest = 0;
@@ -460,7 +461,7 @@ describe('caches stay bounded', () => {
 	});
 
 	test('prepare() for every timezone leaves nothing to ask for, and a timezone in every century does not undo it', () => {
-		const { getTimezoneOffset } = require('../functions');
+		const { getTimezoneOffset } = kk_date;
 		const DAY = 86400000;
 		const zones = kk_date.getAvailableTimezones().filter((zone) => zone !== 'UTC');
 		expect(zones.length).toBeGreaterThan(400);
@@ -496,7 +497,7 @@ describe('caches stay bounded', () => {
 	});
 
 	test('neighbouring days share what was asked for, in every order', () => {
-		const { getTimezoneOffset } = require('../functions');
+		const { getTimezoneOffset } = kk_date;
 		const BLOCK = 4 * 86400000;
 		const start = Math.floor(Date.UTC(2024, 0, 1) / BLOCK) * BLOCK; // (without a change: Istanbul)
 		for (const order of [
@@ -523,7 +524,7 @@ describe('caches stay bounded', () => {
 	});
 
 	test('days without an offset change are answered from their two ends', () => {
-		const { getTimezoneOffset } = require('../functions');
+		const { getTimezoneOffset } = kk_date;
 		const start = Date.UTC(2024, 6, 15);
 		getTimezoneOffset('America/New_York', new Date(start)); // (the first use of a name asks Intl whether it knows it)
 		constants.timezone_cache.clear();
@@ -715,7 +716,7 @@ describe('caches stay bounded', () => {
 	});
 });
 
-// A server hands over what its visitors send. (The test of this in cache-state-fixes.test.js has fewer names than fit into the caches)
+// A server hands over what its visitors send: here each name is another timezone or language, and not another spelling of one
 describe('the formatters of Intl for names from outside', () => {
 	let own;
 	let constants;

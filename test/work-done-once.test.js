@@ -18,6 +18,7 @@ afterEach(() => {
 	jest.dontMock('../src/parse/iso');
 	jest.dontMock('../src/timezone/wall-clock');
 	jest.dontMock('../src/parse/word-order');
+	jest.dontMock('../src/locale/names');
 });
 
 /**
@@ -28,10 +29,10 @@ afterEach(() => {
  */
 function loadCounting(name) {
 	const calls = {};
-	const actual = jest.requireActual(name);
+	// (the module is loaded with the copy: it has to record what a parse finds where the rest of this copy looks for it)
 	jest.doMock(name, () =>
 		Object.fromEntries(
-			Object.entries(actual).map(([key, value]) => {
+			Object.entries(jest.requireActual(name)).map(([key, value]) => {
 				if (typeof value !== 'function') {
 					return [key, value];
 				}
@@ -512,7 +513,102 @@ describe('calculations in another timezone than that of the system make no Date 
 	});
 });
 
+// Most texts that are no dates are refused behind everything else, so what is looked at twice there is the time of each
+describe('a text that is no date', () => {
+	const UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+	const refuse = (library, text) => expect(() => new library(text)).toThrow('Invalid Date');
+	/** How often a method of a text or a map is called for `text`. */
+	const callsOf = (method, library, text, prototype = String.prototype) => {
+		const spy = jest.spyOn(prototype, method);
+		try {
+			new library(text);
+		} catch {
+			// (it is none)
+		}
+		const { length } = spy.mock.calls;
+		spy.mockRestore();
+		return length;
+	};
+
+	// (the twelve templates with names of several words were compared with every text, twice)
+	test('is only compared with the templates that have as many words', () => {
+		const { kk_date, called } = loadCounting('../src/validate/template-fields');
+		const comparedWith = (text) => called(['matchesWithKnownNames'], () => refuse(kk_date, text));
+		for (const text of [UUID, 'AB-12345', 'Lorem ipsum dolor sit amet, 12', '12 x 30 x 50 x 70 cm']) {
+			expect([text, comparedWith(text)]).toEqual([text, 0]);
+		}
+		expect(comparedWith('abcdef 1234')).toBe(1); // (MMMM YYYY)
+		expect(comparedWith('abcdef ghijk 1234')).toBe(0); // (all with three words start with a number)
+		// (the counter works: "de febr." is the name of a month in Catalan, and has two words)
+		const count = called(['matchesWithKnownNames'], () => expect(new kk_date('15 de febr. 2024').format('YYYY-MM-DD')).toBe('2024-02-15'));
+		expect(count).toBeGreaterThan(0);
+	});
+
+	test('is brought into its plain form once, not for every group of languages', () => {
+		const { kk_date, called } = loadCounting('../src/locale/date-patterns');
+		refuse(kk_date, 'klmno Jan pqrst 7'); // (the names of all languages, once)
+		for (const text of [UUID, 'abcdef 1234', '15 March Street 7', 'klmno Jan pqrst 12', 'Kartınız 45 gün']) {
+			expect([text, called(['plainText'], () => refuse(kk_date, text))]).toEqual([text, 1]);
+		}
+	});
+
+	test('the common languages with its month are looked for once', () => {
+		const { kk_date, called } = loadCounting('../src/locale/names');
+		const lookedFor = called(['languagesOfMonths'], () => refuse(kk_date, 'klmno Jan pqrst 12'));
+		expect(lookedFor).toBe(2); // (and the rare ones)
+	});
+
+	// "Jan" is a month in more than twenty languages, and each of them was asked for a hundred names: a quarter of a millisecond
+	test('takes hardly longer when its month is one in many languages', () => {
+		const kk_date = require('../index');
+		const { languagesOfMonths } = require('../src/locale/names');
+		kk_date.config({ timezone: 'UTC', locale: 'tr' });
+		const [many, one] = ['Jan', 'Ocak'].map((month) => {
+			refuse(kk_date, `klmno ${month} pqrst 7`); // (the names of the languages, once)
+			return { languages: languagesOfMonths(month, true).length, searches: callsOf('includes', kk_date, `klmno ${month} pqrst 12`) };
+		});
+		expect(one.languages).toBe(1);
+		expect(many.languages).toBeGreaterThan(15);
+		expect(one.searches).toBeGreaterThan(5); // (the counter works)
+		expect((many.searches - one.searches) / (many.languages - one.languages)).toBeLessThan(10);
+	});
+
+	test('the names are looked for once at each of its places, without a new text for it', () => {
+		const kk_date = require('../index');
+		const text = `${UUID} ${UUID} ${UUID}`;
+		refuse(kk_date, `${text}-7`); // (the names of the languages, once)
+		expect(callsOf('slice', kk_date, text)).toBeLessThan(text.length / 4);
+		expect(callsOf('slice', kk_date, '23. August 2024, 10:30 (x)')).toBeGreaterThan(0); // (the counter works)
+		// (in the tables of the global language, of the common ones and of the rare ones)
+		const searches = callsOf('get', kk_date, `${text}-8`, Map.prototype);
+		expect(searches).toBeGreaterThan(2 * text.length);
+		expect(searches).toBeLessThan(4 * text.length);
+	});
+});
+
 // "5. Okt. 2024" was looked for in all languages that have "okt.", and then read by a template: 11 times as long as in 5.2.0
+test('an English date with its month in front is read once, together with its time', () => {
+	const DATES = [
+		['January 15, 2024 10:30', 'MMMM D, YYYY H:mm'],
+		['May 5 2024 23:59:58', 'MMMM D YYYY H:mm:ss'],
+		['Sep. 30, 1999 0:05', 'MMM[.] D, YYYY H:mm'],
+		['Feb 29, 2024, 10:30', 'MMM D, YYYY, H:mm'],
+	];
+	const { kk_date, called } = loadCounting('../src/parse/date-text');
+	kk_date.config({ timezone: 'UTC' });
+	for (const [text, format] of DATES) {
+		const dates = [];
+		expect([text, called(['readDateText'], () => dates.push(new kk_date(text)))]).toEqual([text, 1]);
+		expect(dates[0].toISOString()).toBe(moment.utc(text, format, true).toISOString());
+	}
+});
+
+test('a month no language has is looked for once in a date of three words', () => {
+	const { kk_date, called } = loadCounting('../src/locale/names');
+	const look = (text) => called(['monthOfDate'], () => expect(() => new kk_date(text)).toThrow('Invalid Date'));
+	expect(['12 Xyzzy 2024', '05 Quux 1999'].map(look)).toEqual([1, 1]);
+});
+
 test('a period behind the day is no reason to try the orders of all languages', () => {
 	const { kk_date: own, called } = loadCounting('../src/parse/word-order');
 	own.config({ timezone: 'UTC', locale: 'en' });

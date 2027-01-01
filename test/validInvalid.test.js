@@ -73,8 +73,9 @@ describe('kk_date valid / invalid', () => {
 		expect(() => new kk_date('2025-01-31', 'DD.MM.YYYY')).toThrow('Invalid format ! DD.MM.YYYY !');
 	});
 
-	test('a template that is not one of the predefined formats is rejected, also when the value matches it', () => {
-		expect(() => new kk_date('2025/01/31', 'YYYY/MM/DD')).toThrow('Unsupported Format! YYYY/MM/DD !');
-		expect(() => new kk_date('2025-01-31', 'YYYY/MM/DD')).toThrow('Unsupported Format! YYYY/MM/DD !');
+	// (up to 5.2.0 both threw 'Unsupported Format!')
+	test('a value has to match a template that is not one of the predefined formats as well', () => {
+		expect(new kk_date('2025/01/31', 'YYYY/MM/DD').format('YYYY-MM-DD')).toBe('2025-01-31');
+		expect(() => new kk_date('2025-01-31', 'YYYY/MM/DD')).toThrow('Invalid format ! YYYY/MM/DD !');
 	});
 });

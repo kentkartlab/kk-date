@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 const { hasDivision } = require('../src/validate/ambiguous');
 const { runInZone } = require('./helpers/run-in-zone');
 
@@ -212,7 +212,7 @@ test('numbers in any order: valid when one of all divisions is a date', () => {
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(Math.min(counts.valid, counts.invalid)).toBeGreaterThan(1000);
+	expect(Math.min(counts.valid, counts.invalid)).toBeGreaterThan(1600);
 });
 
 // Azeri: "bazar" is Sunday, "bazar ertəsi" Monday, "çərşənbə" Wednesday, "çərşənbə axşamı" Tuesday
@@ -584,10 +584,10 @@ describe('no name of a timezone begins with a digit', () => {
 			'Etc/GMT+5',
 			'Asia/Kathmandu',
 		];
-		const names = [...Object.keys(iso6391_languages), ...other_languages].flatMap((locale) =>
+		const names = [...common_languages, ...other_languages].flatMap((locale) =>
 			timezones.flatMap((timeZone) => ['short', 'long'].map((timeZoneName) => zoneIn(locale, timeZone, timeZoneName))),
 		);
-		expect(names.length).toBeGreaterThan(3000);
+		expect(names.length).toBeGreaterThan(3900);
 		expect(names.filter((name) => /^\p{Nd}/u.test(name))).toEqual([]);
 	});
 

@@ -138,6 +138,47 @@ declare const date: kk, other: kk, start: kk, end: kk;`;
 		const { 'rows.ts': errors } = errorsOf({ 'globals.d.ts': GLOBALS, 'rows.ts': code });
 		expect(errors.map(([number, message]) => [rows[number - 1], message])).toEqual([]);
 	});
+
+	// What compiled with the types of 5.2.0, by the start of its row in docs/UPGRADING-TO-6.md, and what to write instead
+	const SINCE_5_2 = {
+		'`new kk_date(maybe)`': ['new kk_date(maybe);', 'maybe === undefined ? new kk_date() : new kk_date(maybe);'],
+		'`const labels: Record<kk_date.TimeUnit, string>`': [
+			"{ const labels: Record<kk_date.TimeUnit, string> = { seconds: 's', minutes: 'm', hours: 'h', days: 'd', months: 'M', years: 'y' }; }",
+			"{ const labels: Record<kk_date.TimeUnit, string> = { seconds: 's', minutes: 'm', hours: 'h', days: 'd', months: 'M', years: 'y', quarters: 'Q', milliseconds: 'ms' }; }",
+		],
+		'`const list: string[]': [
+			"{ const list: string[] = date.diff_range(end, 'days', 'X'); }",
+			"{ const list: number[] = date.diff_range(end, 'days', 'X'); }",
+		],
+		'`date.temp_config.timezone': ["date.temp_config.timezone = 'Asia/Tokyo';", "date.tz('Asia/Tokyo');"],
+		'A `kk_date.DurationResult` written by hand': [
+			'{ const own: kk_date.DurationResult = { ...PARTS }; }',
+			'{ const own: kk_date.DurationResult = { ...PARTS, asQuarters: () => 0, valueOf: () => 0 }; }',
+		],
+		'A subclass with a `toLocaleDateString(options)`': [
+			"{ class Own extends kk_date { toLocaleDateString(options?: Intl.DateTimeFormatOptions) { return ''; } } }",
+			"{ class Own extends kk_date { toLocaleDateString(locales?: kk_date.Locales | Intl.DateTimeFormatOptions | null, options?: Intl.DateTimeFormatOptions | null) { return ''; } } }",
+		],
+		'A subclass with a constructor of its own': [
+			'{ class Own extends kk_date { constructor(date: kk_date.DateInput) { super(date); } } const own: typeof kk_date = Own; }',
+			'{ class Own extends kk_date { constructor(date: kk_date.DateInput) { super(date); } } const own: new (date: string) => kk_date = Own; }',
+		],
+	};
+
+	test('UPGRADING-TO-6.md: what no longer compiles, and what to write instead', () => {
+		const rows = rowsOf('UPGRADING-TO-6.md', '| Code | What to do |');
+		expect(rows.length).toBe(Object.keys(SINCE_5_2).length);
+		const text = fs.readFileSync(path.join(ROOT, 'docs', 'UPGRADING-TO-6.md'), 'utf8');
+		const given = `import kk_date = require('../../index'); declare const maybe: string | undefined, date: kk_date, end: kk_date, PARTS: Omit<kk_date.DurationResult, 'asQuarters' | 'valueOf'>; export {};`;
+		const [refused, right] = [0, 1].map((side) => {
+			const lines = Object.values(SINCE_5_2).map((pair) => pair[side]);
+			const errors = errorsOf({ 'globals.d.ts': GLOBALS, 'since.ts': [given, ...lines].join('\n') })['since.ts'];
+			return new Set(errors.map(([number]) => Object.keys(SINCE_5_2)[number - 1]));
+		});
+		for (const start of Object.keys(SINCE_5_2)) {
+			expect([start, text.includes(`\n| ${start}`), refused.has(start), right.has(start)]).toEqual([start, true, true, false]);
+		}
+	});
 });
 
 describe('what the guides say about the compiler', () => {

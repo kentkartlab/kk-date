@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { ORDINARY_DAY, pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 // Texts next to those of the earlier test reports: the same rules with another sign, another language or another program. What they mean is known
 // from the program that writes them, or from how they are made.
@@ -23,6 +24,8 @@ const expectAll = (rows) => {
 };
 
 describe('digits behind a comma', () => {
+	pinToOrdinaryDay(); // (a time alone is one of today)
+
 	test('that are a date are no fraction of a second', () => {
 		expectAll([
 			['10:30:15,20240823', INVALID], // (was today, with 202 milliseconds)
@@ -32,7 +35,6 @@ describe('digits behind a comma', () => {
 			['23 Aug 2024 10:30:15,123', '2024-08-23T08:30:15.123Z'],
 			['2024-08-23 10:30:15,12345678', '2024-08-23T08:30:15.123Z'],
 		]);
-		const today = new Date(Date.now()).setHours(0, 0, 0, 0);
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 		for (const [text, ms] of [
 			['10:30:15,99999999', 999],
@@ -40,8 +42,7 @@ describe('digits behind a comma', () => {
 			['10:30:15,20241399', 202],
 			['10:30:15,2024', 202],
 		]) {
-			const date = new kk_date(text);
-			expect([text, date.format('HH:mm:ss.SSS'), date.isSame(new Date(today))]).toEqual([text, `10:30:15.${ms}`, false]);
+			expect([text, new kk_date(text).getTime()]).toEqual([text, new Date(ORDINARY_DAY).setHours(10, 30, 15, ms)]);
 		}
 	});
 });

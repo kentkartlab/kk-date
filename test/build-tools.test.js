@@ -6,10 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const typescript = require('typescript');
 
-// What bundlers, minifiers and pages do to the source. The package is published as it is written, so each of them gets these files.
+// What bundlers, minifiers and pages do to the code. The package has the same files as the source, without the comments, and
+// scripts/test-package.js runs these tests with its code as well.
 const ROOT = path.join(__dirname, '..');
 const sources = [
-	...['index.js', 'functions.js', 'constants.js', 'nope-redis.js'],
+	...['index.js', 'constants.js', 'nope-redis.js'],
 	...fs
 		.readdirSync(path.join(ROOT, 'src'), { recursive: true })
 		.filter((name) => name.endsWith('.js'))

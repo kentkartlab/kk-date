@@ -4,7 +4,6 @@ const kk_date = require('../index');
 // "23RD AUGUST 2024": names and AM/PM are taken in any case, and so is what stands behind the number of an ordinal.
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const INVALID = 'Invalid Date';
 
 beforeEach(() => {
 	kk_date.config({ timezone: 'UTC', locale: 'en' });
@@ -17,8 +16,8 @@ afterAll(() => {
 const read = (...args) => {
 	try {
 		return new kk_date(...args).format('YYYY-MM-DD');
-	} catch {
-		return INVALID;
+	} catch (error) {
+		return error.message;
 	}
 };
 

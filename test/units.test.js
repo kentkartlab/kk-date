@@ -50,7 +50,8 @@ describe('every method knows the same units', () => {
 			try {
 				call(new kk_date('2024-08-23 10:30'), unit);
 				return true;
-			} catch {
+			} catch ({ message }) {
+				expect(message).toMatch(/^Invalid unit for \w+: .*\. Must be one of: milliseconds, /);
 				return false;
 			}
 		});

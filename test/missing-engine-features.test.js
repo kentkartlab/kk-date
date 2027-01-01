@@ -1,5 +1,6 @@
 const { describe, test, expect, afterEach } = require('@jest/globals');
 const moment = require('moment-timezone');
+const { runInZone } = require('./helpers/run-in-zone');
 
 // Engines like Hermes and older browsers do not have all of Intl. Every test loads kk-date anew without one part of
 // it: the results have to be the same, or a clear error.
@@ -23,6 +24,15 @@ function load() {
 	return kk_date;
 }
 
+// The modules below the class, which ask no question about the timezone of the system or a name first
+function loadTimezones() {
+	let modules;
+	jest.isolateModules(() => {
+		modules = { ...require('../src/timezone/offset'), ...require('../src/timezone/info') };
+	});
+	return modules;
+}
+
 const ZONES = ['America/New_York', 'Asia/Kolkata', 'Europe/Istanbul', 'Australia/Lord_Howe', 'America/St_Johns', 'UTC'];
 const INSTANTS = [Date.UTC(1999, 0, 15, 12), Date.UTC(2010, 6, 15, 23, 59, 59), Date.UTC(2024, 2, 10, 7), Date.UTC(2024, 10, 3, 5, 30)];
 
@@ -40,13 +50,7 @@ function expectRightOffsets(kk_date) {
 describe('offsets', () => {
 	test('without the function `format`, from the parts', () => {
 		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
-		const { offsetAt } = (() => {
-			let functions;
-			jest.isolateModules(() => {
-				functions = require('../functions');
-			});
-			return functions;
-		})();
+		const { offsetAt } = loadTimezones();
 		for (const zone of ZONES) {
 			for (const ms of INSTANTS) {
 				expect(`${zone} ${offsetAt(zone, ms) / 60000}`).toBe(`${zone} ${moment.tz(ms, zone).utcOffset()}`);
@@ -104,13 +108,10 @@ describe('offsets', () => {
 			const offset = /^GMT([+-])(\d\d):(\d\d)$/.exec(name ?? '');
 			return offset === null ? parts : split(...offset.slice(1)).map(([type, value]) => ({ type, value }));
 		};
-		let functions;
-		jest.isolateModules(() => {
-			functions = require('../functions');
-		});
+		const { offsetAt } = loadTimezones();
 		for (const zone of ZONES) {
 			for (const ms of INSTANTS) {
-				expect(`${zone} ${functions.offsetAt(zone, ms) / 60000}`).toBe(`${zone} ${moment.tz(ms, zone).utcOffset()}`);
+				expect(`${zone} ${offsetAt(zone, ms) / 60000}`).toBe(`${zone} ${moment.tz(ms, zone).utcOffset()}`);
 			}
 		}
 	});
@@ -136,12 +137,9 @@ describe('offsets', () => {
 		Intl.DateTimeFormat.prototype.formatToParts = function () {
 			return split(...TIMES[this.resolvedOptions().timeZone]).map(([type, value]) => ({ type, value }));
 		};
-		let functions;
-		jest.isolateModules(() => {
-			functions = require('../functions');
-		});
-		expect(functions.offsetAt('Europe/Istanbul', Date.UTC(1870, 0, 15))).toBe((3600 + 55 * 60 + 52) * 1000);
-		expect(functions.offsetAt('Africa/Monrovia', Date.UTC(1971, 0, 15))).toBe(-(44 * 60 + 30) * 1000);
+		const { offsetAt } = loadTimezones();
+		expect(offsetAt('Europe/Istanbul', Date.UTC(1870, 0, 15))).toBe((3600 + 55 * 60 + 52) * 1000);
+		expect(offsetAt('Africa/Monrovia', Date.UTC(1971, 0, 15))).toBe(-(44 * 60 + 30) * 1000);
 	});
 
 	// There, the clock shows a time in the east that no Date can hold
@@ -201,13 +199,10 @@ describe('offsets', () => {
 	});
 
 	test('a timezone nobody knows is an error, a date that is none has no offset', () => {
-		let functions;
-		jest.isolateModules(() => {
-			functions = require('../functions');
-		});
-		expect(() => functions.offsetAt('Mars/Olympus', 0)).toThrow('Invalid timezone: Mars/Olympus');
-		expect(functions.offsetAt('Asia/Tokyo', Number.NaN)).toBeNaN();
-		expect(() => functions.getTimezoneOffset('Asia/Tokyo', new Date(Number.NaN))).toThrow('Invalid Date');
+		const { offsetAt, getTimezoneOffset } = loadTimezones();
+		expect(() => offsetAt('Mars/Olympus', 0)).toThrow('Invalid timezone: Mars/Olympus');
+		expect(offsetAt('Asia/Tokyo', Number.NaN)).toBeNaN();
+		expect(() => getTimezoneOffset('Asia/Tokyo', new Date(Number.NaN))).toThrow('Invalid Date');
 	});
 });
 
@@ -291,15 +286,23 @@ describe('names of timezones', () => {
 	const summer = Date.UTC(2024, 7, 23);
 
 	test('without `format`, and without a name in the parts', () => {
-		let functions;
-		jest.isolateModules(() => {
-			functions = require('../functions');
-		});
-		functions.checkTimezone('America/New_York');
+		const { checkTimezone, getTimezoneAbbreviation } = loadTimezones();
+		checkTimezone('America/New_York');
 		Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', { configurable: true, get: () => undefined });
-		expect(functions.getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('EDT');
+		expect(getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('EDT');
 		Intl.DateTimeFormat.prototype.formatToParts = () => [{ type: 'weekday', value: 'F' }];
-		expect(functions.getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('America/New_York');
+		expect(getTimezoneAbbreviation('America/New_York', new Date(summer))).toBe('America/New_York');
+	});
+
+	// (an offset says what it is, and a name has to be compared with that of the timezone)
+	test('of the system, when Intl does not say which it is', () => {
+		expect(loadTimezones().timezoneName('en', undefined, 'long', summer)).toBeUndefined();
+		const before = `const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+			Intl.DateTimeFormat.prototype.resolvedOptions = function () { return { ...resolvedOptions.call(this), timeZone: undefined }; };`;
+		const body = `const read = (text) => { try { return new kk_date(text).toISOString(); } catch (error) { return error.message; } };
+			return [kk_date.getTimezone() === undefined, ...['(CEST)', '(UTC+2)', '(Central European Summer Time)'].map((zone) => read('2024-08-23 10:30 ' + zone))];`;
+		const instant = '2024-08-23T08:30:00.000Z';
+		expect(runInZone('Europe/Berlin', body, undefined, before)).toEqual([true, instant, instant, 'Invalid Date']);
 	});
 
 	test('zzz is the short name when there is no long one', () => {

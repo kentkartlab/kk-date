@@ -2,7 +2,7 @@ const { describe, test, expect } = require('@jest/globals');
 const moment = require('moment-timezone');
 const { DateTime } = require('luxon');
 const { runInZone } = require('./helpers/run-in-zone');
-const { zonesWithShortPeriods } = require('../constants');
+const { zonesWithShortPeriods } = require('../src/timezone/system');
 const { zonesWithBriefChanges } = require('../src/timezone/system');
 
 // V8 (Node.js 24 and later, Chrome 136) assumes that the offset of a timezone does not change twice in 19 days. Once it

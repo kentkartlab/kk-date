@@ -858,7 +858,7 @@ describe('the notations of other systems', () => {
 				expect(`${text} ${other} ${otherSpelling(other)}`).toBe(`${text} ${other} null`);
 			}
 		}
-		expect(changed).toBeGreaterThan(5000);
+		expect(changed).toBeGreaterThan(11000);
 		expect(read('1:00:00,'.repeat(20000))).toBe('Invalid Date');
 	});
 

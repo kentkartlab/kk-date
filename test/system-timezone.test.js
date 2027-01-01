@@ -1,7 +1,5 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const moment = require('moment-timezone');
-const { spawnSync } = require('node:child_process');
-const { pathToFileURL } = require('node:url');
 const { runInZone } = require('./helpers/run-in-zone');
 const { isWindows, languageOf } = require('./helpers/system');
 
@@ -133,10 +131,6 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 			convertToTimezone: "kk_date.convertToTimezone(AT, 'Asia/Tokyo').toISOString()",
 			'set the first timezone': `(kk_date.setTimezone('Europe/Istanbul'), new kk_date('${TEXT}').toISOString())`,
 			'config with the first timezone': `(kk_date.config({ timezone: 'Europe/Istanbul' }), new kk_date('${TEXT}').toISOString())`,
-			'functions.toWallClock': "functions.toWallClock('Europe/Istanbul', AT)",
-			'functions.wallClockToInstant': 'functions.wallClockToInstant(undefined, AT)',
-			'constants.systemTimezone': "(kk_date.getTimezone(), require('./constants').systemTimezone)",
-			'constants.dateTimezone': "(kk_date.getTimezone(), require('./constants').dateTimezone)",
 		};
 		// One process, with a copy of the library for each call: the first one after the change is what matters
 		// (it is 1 July in New York, and already the 2nd in Istanbul)
@@ -151,7 +145,7 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 					process.env.TZ = '${start}';
 					for (const file of Object.keys(require.cache)) { delete require.cache[file]; }
 					const load = (file) => require(join(root, file));
-					out[name] = new Function('kk_date', 'require', \`const AT = ${AT}; const functions = require('./functions');
+					out[name] = new Function('kk_date', 'require', \`const AT = ${AT};
 						const date = new kk_date(AT); const fresh = new kk_date(AT); const autumn = new kk_date(Date.UTC(2026, 9, 20, 12));
 						date.format('${FULL}'); date.format(); date.toLocaleString();
 						const inTokyo = () => { kk_date.setTimezone('Asia/Tokyo'); return date; };
@@ -171,7 +165,7 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 		expect(after.format).toBe(moment.tz(AT, 'America/New_York').format(FULL));
 		expect(after['read a time']).toBe(iso(moment.tz('2026-07-01 14:30', 'America/New_York')));
 		expect(after['set the first timezone']).toBe(iso(moment.tz(TEXT, 'Europe/Istanbul')));
-		expect(after['constants.systemTimezone']).toBe('America/New_York');
+		expect(after.getTimezone).toBe('America/New_York');
 	});
 
 	test('a timezone that was set stays, also when it was the one of the system', () => {
@@ -470,14 +464,6 @@ test('as long as the timezone stays, neither Intl nor the environment is asked f
 			COUNTING,
 		),
 	).toEqual([true, 0, 0]);
-});
-
-test('the constants are still named exports of an ES module', () => {
-	const file = JSON.stringify(pathToFileURL(require.resolve('../constants')).href);
-	const script = `import { systemTimezone, dateTimezone } from ${file}; process.stdout.write(systemTimezone + ' ' + dateTimezone);`;
-	const run = (TZ) => spawnSync(process.execPath, ['--input-type=module', '-e', script], { env: { ...process.env, TZ }, encoding: 'utf8' }).stdout;
-	expect(run('Asia/Tokyo')).toBe('Asia/Tokyo Asia/Tokyo');
-	expect(run('Asia/Gaza')).toBe('Asia/Gaza null');
 });
 
 describe('Hermes, whose Date does not tell', () => {
@@ -1084,9 +1070,9 @@ describe('a simulated engine', () => {
 		['InternalError', 'Pacific/Kiritimati'],
 	])('with %s, Intl tells the new timezone', (engine, dateTimezone) => {
 		globalThis[engine] = {};
-		const { kk_date, constants } = load('Pacific/Kiritimati');
+		const { kk_date, system } = load('Pacific/Kiritimati');
 		const kept = new kk_date(AT);
-		const read = () => [kept.format(FULL), kk_date.getTimezone(), kk_date.getUserTimezone(), constants.systemTimezone, constants.dateTimezone];
+		const read = () => [kept.format(FULL), kk_date.getTimezone(), kk_date.getUserTimezone(), system.timezone, system.dateTimezone];
 		// (Date is in the timezone of this process all the time, as in Firefox before the change is noticed: what is calculated now
 		// must not be kept. It is 23:30 there, and a later day in Kiritimati, 14 hours ahead of UTC.)
 		device.now = new Date(2026, 6, 1, 23, 30).getTime();

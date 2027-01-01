@@ -1,6 +1,7 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { ORDINARY_DAY } = require('./helpers/ordinary-day');
+const { common_languages } = require('../constants');
 
 // "23.08.2024 Cuma" is how a date is written in Turkey, and what format('DD.MM.YYYY dddd') prints. The weekday was only read in front of a date in
 // numbers. It says nothing new, and strict compares it. The expected dates are those the texts are made from, the names those of Intl.
@@ -207,7 +208,7 @@ describe('what is no weekday', () => {
 });
 
 test('each notation, all weekdays of a language', () => {
-	const LANGUAGES = Object.keys(iso6391_languages).filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+	const LANGUAGES = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
 	const NOTATIONS = [
 		(date, name) => [`${date.slice(8)}.${date.slice(5, 7)}.${date.slice(0, 4)} ${name}`, 0],
 		(date, name) => [`${date} ${name}`, 0],
@@ -287,7 +288,8 @@ test('the sign of Monday behind the number of a day does not make a month of it'
 	expect(wrong).toEqual([]);
 	expect(count).toBe(5 * 3 * 366 * NOTATIONS.length);
 	// Without a year, as it is written in Japan: the 12th of August, or nothing, but not the 8th of December
-	const year = new Date().getUTCFullYear();
+	jest.useFakeTimers({ now: ORDINARY_DAY });
+	const year = new Date(ORDINARY_DAY).getUTCFullYear();
 	for (const [locale, sign] of [
 		['ja', '月'],
 		['ko', '월'],
@@ -305,6 +307,7 @@ test('the sign of Monday behind the number of a day does not make a month of it'
 			}
 		}
 	}
+	jest.useRealTimers();
 	expect(wrong).toEqual([]);
 	// months stay what they are
 	kk_date.config({ locale: 'en' });

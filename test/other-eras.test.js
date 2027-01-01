@@ -1,12 +1,12 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // "MÖ 23.08.1200" is a day before Christ, and "Hicri 01.09.1447" one of the Islamic calendar, in February 2026. A label in front of a date is
 // skipped, but these are none: the date would be thousands of years away from the one the text names. kk-date does not calculate them, so they are
 // invalid. The names are those Intl prints, in the global language and in English: in another one, such a word can mean anything.
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const COMMON = Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages));
+const COMMON = Intl.DateTimeFormat.supportedLocalesOf(common_languages);
 const LANGUAGES = [...COMMON, ...Intl.DateTimeFormat.supportedLocalesOf(other_languages)];
 const STYLES = ['short', 'long', 'narrow'];
 

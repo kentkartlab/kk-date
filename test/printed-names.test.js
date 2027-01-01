@@ -411,7 +411,8 @@ describe('dd', () => {
 		const TEMPLATE = 'dd DD.MM.YYYY';
 		for (const [locale, text, expected] of [
 			['tr', 'Pz 26.08.2024', true], // Monday
-			['tr', 'Pz 25.08.2024', false],
+			['tr', 'Pz 25.08.2024', true], // (what it is for everybody else: Sunday)
+			['tr', 'Pz 27.08.2024', false],
 			['tr', 'Cm 31.08.2024', true],
 			['hi', 'रव 25.08.2024', true],
 			['pt', 'qu 28.08.2024', true], // Wednesday or Thursday

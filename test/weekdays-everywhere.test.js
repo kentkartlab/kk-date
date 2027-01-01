@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // A weekday says nothing a date does not say already. So wherever it stands, the right one changes nothing, and a strict parse refuses a wrong
 // one. The names are those of Intl, and which day a date is comes from the calendar: 18 August 2024 was a Sunday.
@@ -16,7 +16,7 @@ afterAll(() => {
 	kk_date.caching({ status: false });
 });
 
-const COMMON = Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages));
+const COMMON = Intl.DateTimeFormat.supportedLocalesOf(common_languages);
 const RARE = Intl.DateTimeFormat.supportedLocalesOf(other_languages);
 // (their names are not those of the language)
 const VARIANTS = Intl.DateTimeFormat.supportedLocalesOf(['de-AT', 'es-MX', 'zh-TW', 'sr-Latn', 'az-Cyrl', 'uz-Cyrl', 'pa-Arab']);
@@ -165,6 +165,8 @@ describe('the short names of the weekdays, in their own language', () => {
 		const { value } = august.formatToParts(Date.UTC(2024, 7, 18)).find(({ type }) => type === 'month');
 		daysInAll.set(plain(value), new Set([0, 1, 2, 3, 4, 5, 6]));
 	}
+	// (the short name of Thursday for Moment.js and Day.js, see weekdays-of-other-libraries.test.js)
+	daysInAll.get(plain('ကြာ')).add(4);
 
 	test.each(['ddd', 'dd'])('all seven days are read, and a wrong one is refused in strict (%s)', (token) => {
 		const wrong = [];

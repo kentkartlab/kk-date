@@ -410,8 +410,8 @@ describe('an instant and a format', () => {
 	});
 
 	test('also one the constructor does not take for texts', () => {
-		expect(new kk_date(new Date(MS), 'MM-YYYY').getTime()).toBe(MS);
-		expect(() => new kk_date('08-2024', 'MM-YYYY')).toThrow('Unsupported Format! MM-YYYY !');
+		expect(new kk_date(new Date(MS), 'YYYY-[W]WW').getTime()).toBe(MS);
+		expect(() => new kk_date('2024-W34', 'YYYY-[W]WW')).toThrow('Unsupported Format! YYYY-[W]WW !');
 	});
 
 	test('the global strict setting does not matter either', () => {

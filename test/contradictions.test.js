@@ -111,7 +111,7 @@ describe('a part that is said twice', () => {
 			return [`09:05 ${a} ${b}`, isOne || first === second ? at(9, 5) - second : null];
 		});
 		expect(cases.filter(([, minutes]) => minutes === null).length).toBeGreaterThan(100);
-		expect(cases.filter(([, minutes]) => minutes !== null).length).toBeGreaterThan(40);
+		expect(cases.filter(([, minutes]) => minutes !== null).length).toBeGreaterThan(53);
 		expect(misread(cases)).toEqual(NONE);
 	});
 
@@ -247,14 +247,8 @@ describe('what is said, but not where kk-date looks for it', () => {
 		expect(read('09:05 5 January 2024 (CEST)')).toBe('Invalid Date');
 	});
 
-	test('without a time it is a remark like every other one, which some spellings do not take at all', () => {
-		for (const date of DATES) {
-			const zones = ['UTC', 'EST', '+03:00', 'GMT+3', '-7'];
-			expect(zones.map((zone) => `${date} (${zone}): ${read(`${date} (${zone})`)}`)).toEqual(
-				zones.map((zone) => `${date} (${zone}): ${read(`${date} (x)`)}`),
-			);
-		}
-		expect(DATES.filter((date) => read(`${date} (x)`) === DAY).length).toBeGreaterThan(10);
+	test('without a time it is a remark like every other one', () => {
+		expect(misread(['x', 'UTC', 'EST', '+03:00', 'GMT+3', '-7'].map((remark) => [`(${remark})`, 0]))).toEqual(NONE);
 	});
 
 	// With the name of the timezone, some have it between parentheses (Uzbek), some in front of the time (Chinese)
@@ -285,7 +279,7 @@ describe('what is said, but not where kk-date looks for it', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(known.size).toBeGreaterThan(40);
+		expect(known.size).toBeGreaterThan(45);
 		expect([...known]).toEqual(expect.arrayContaining(['uz', 'zh', 'en', 'tr']));
 	});
 
@@ -422,8 +416,7 @@ describe('a NUL character in what languages print', () => {
 	});
 });
 
-// "Due: 05.01.2024 (CET)" has no time that could be one of another timezone: such a remark, like every other one, changes nothing. (An
-// assertion of contradictions.test.js about this cannot fail, as it looks for the texts among the first eight examples only)
+// "Due: 05.01.2024 (CET)" has no time that could be one of another timezone: such a remark, like every other one, changes nothing.
 test('the colon of a label is not that of a time: a remark behind the date is skipped', () => {
 	const dates = ['Due: 05.01.2024', 'Due: 5 January 2024', 'Date: 2024-01-05', 'Son tarih: 05.01.2024', 'Deadline: January 5, 2024'];
 	const remarks = ['x', 'CET', 'UTC', 'GMT+3', 'Europe/Berlin', 'London time', 'hora de Madrid', 'PM'];

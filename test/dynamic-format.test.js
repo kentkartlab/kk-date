@@ -1,6 +1,6 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
-const { compileFormat, getCompiledTemplate } = require('../functions');
+const { compileFormat, getCompiledTemplate } = require('../src/format/compile');
 const { format_part_types } = require('../constants');
 
 const test_datetime = '2024-08-19 23:50:59';

@@ -177,7 +177,9 @@ describe('a time, a weekday and a date with slashes, which are read month first'
 						} else {
 							readable++;
 						}
-						if (slashes.startsWith(`${month}/`) && result !== usual) {
+						// (when a weekday that is not English fits both orders, nobody knows the month: see slashes-in-two-orders.test.js)
+						const isInBoth = locale !== 'en' && month !== date && new Date(Date.UTC(2024, date - 1, month)).getUTCDay() === weekday;
+						if (slashes.startsWith(`${month}/`) && result !== (isInBoth ? 'Invalid Date' : usual)) {
 							wrong.push([text, result]);
 						}
 					}
@@ -185,7 +187,8 @@ describe('a time, a weekday and a date with slashes, which are read month first'
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(readable).toBeGreaterThan(288);
+		// (by the calendar: 120 days whose weekday fits one order only, in two texts, and 12 with the same number twice, in four)
+		expect(locale === 'en' ? readable > 288 : readable === 288).toBe(true);
 		expect(refused).toBeGreaterThan(200);
 	});
 
@@ -500,7 +503,7 @@ describe('a weekday in front of a date with slashes says when the day is the fir
 		}
 		expect(wrong).toEqual([]);
 		expect(counts.other).toBeGreaterThan(600);
-		expect(counts.right).toBeGreaterThan(900);
+		expect(counts.right).toBeGreaterThan(1500);
 	});
 
 	test('a label that is a weekday somewhere, and one that fits neither order, change nothing', () => {

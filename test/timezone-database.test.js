@@ -1,7 +1,7 @@
 const { beforeAll, describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
 const { daylightException } = require('../src/timezone/daylight-exceptions');
-const { zones: ZONES } = require('./fixtures/iana-periods.json');
+const { ZONES, periodsForUsers, namesInEngine, isKnownToEngine } = require('./helpers/iana-periods');
 const { offsetInIntl } = require('./helpers/offset-in-intl');
 
 const HOUR = 3600000;
@@ -9,28 +9,6 @@ const DAY = 24 * HOUR;
 const YEAR = 366 * DAY;
 const iso = (ms) => new Date(ms).toISOString();
 const day = (ms) => iso(ms).slice(0, 10);
-// (the last day of 2027 is already one of 2028 somewhere)
-const END = Date.UTC(2027, 11, 31);
-
-/** The periods of a row of the fixture: from (inclusive) and until in ms, offset and standard offset in ms, whether it is daylight saving time. */
-function periodsOf({ types, times }) {
-	let seconds = Date.UTC(1900, 0, 1) / 1000;
-	const periods = times.split(' ').map((entry) => {
-		const [after, type] = entry.split(':');
-		seconds += Number.parseInt(after, 36);
-		const [offset, standard, isDaylight] = types[type];
-		return { from: seconds * 1000, offset: offset * 1000, standard: standard * 1000, isDaylight: isDaylight === 1 };
-	});
-	return periods.map((period, i) => ({ ...period, until: periods[i + 1]?.from ?? END }));
-}
-
-// (docs/TIMEZONE-GUIDE.md: the hour less in Ramadan is no standard time, and the rest of the year no daylight time)
-const MOROCCO = Date.UTC(2018, 9, 28, 2);
-const ofMorocco = (period) => {
-	const before = period.from < MOROCCO ? [{ ...period, until: Math.min(period.until, MOROCCO) }] : [];
-	const since = { ...period, from: Math.max(period.from, MOROCCO), standard: period.offset, isDaylight: false };
-	return period.until > MOROCCO ? [...before, since] : before;
-};
 
 /**
  * The largest offset with daylight saving time in the year the clocks show at `ms`, which is in the period `index`: of the same standard time, or
@@ -55,15 +33,6 @@ function daylightOffsetAt(periods, index, ms) {
 	}
 	return own > offset ? own : largestOf(daylight);
 }
-
-const isKnownToEngine = (timeZone) => {
-	try {
-		new Intl.DateTimeFormat('en', { timeZone });
-		return true;
-	} catch {
-		return false;
-	}
-};
 
 /** The first and the last moment of a period, and between them the middle and 1 July of every year. */
 function instantsOf({ from, until }) {
@@ -96,10 +65,9 @@ function monthlyInstantsOf({ from, until }) {
 function compare() {
 	const result = { compared: 0, monthly: 0, names: 0, wrong: [], otherOffsets: new Set(), otherAnswers: [] };
 	for (const row of ZONES) {
-		const common = periodsOf(row);
-		for (const [nameIndex, timezone] of row.names.split(' ').filter(isKnownToEngine).entries()) {
+		const periods = periodsForUsers(row);
+		for (const [nameIndex, timezone] of namesInEngine(row).entries()) {
 			result.names++;
-			const periods = /Casablanca|El_Aaiun/.test(timezone) ? common.flatMap(ofMorocco) : common;
 			const others = [];
 			const isOther = (ms, { from, until, offset }) => {
 				const actual = kk_date.getTimezoneOffset(timezone, new Date(ms));
@@ -217,7 +185,7 @@ describe('a short name of the engine has the answers of the timezone it stands f
 			return expect(() => kk_date.isDST(short)).toThrow('Invalid timezone'); // (another engine)
 		}
 		let daylight = 0;
-		for (const period of periodsOf(ZONES.find(({ names }) => names.split(' ').includes(name)))) {
+		for (const period of periodsForUsers(ZONES.find(({ names }) => names.split(' ').includes(name)))) {
 			for (const ms of [period.from, Math.floor((period.from + period.until) / 2), period.until - 1]) {
 				const [actual, expected] = [short, name].map((timezone) => {
 					const { isDST, offset, standardOffset, daylightOffset } = kk_date.getTimezoneInfo(timezone, new Date(ms));
@@ -273,7 +241,7 @@ test('no timezone has a daylight saving time before 1900', () => {
 	for (let year = 1880; year < 1900; year++) {
 		changes.add(Date.UTC(year, 0, 1, 12)).add(Date.UTC(year, 6, 1, 12));
 	}
-	for (const timezone of ZONES.flatMap(({ names }) => names.split(' ')).filter(isKnownToEngine)) {
+	for (const timezone of ZONES.flatMap(namesInEngine)) {
 		for (const ms of changes) {
 			const { isDST, offset, standardOffset, daylightOffset } = kk_date.getTimezoneInfo(timezone, new Date(ms));
 			if (isDST || standardOffset !== offset || daylightOffset !== offset) {

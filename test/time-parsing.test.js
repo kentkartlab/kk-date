@@ -31,7 +31,6 @@ describe('Time Parsing Tests', () => {
 			const time2 = new kk_date('00:00:00.000');
 			const time3 = new kk_date('23:59:59.999');
 
-			// kk_date milliseconds'ı .000 olarak formatlar
 			expect(time1.format('HH:mm:ss.SSS')).toBe('12:30:45.123');
 			expect(time2.format('HH:mm:ss.SSS')).toBe('00:00:00.000');
 			expect(time3.format('HH:mm:ss.SSS')).toBe('23:59:59.999');
@@ -64,7 +63,6 @@ describe('Time Parsing Tests', () => {
 			const time2 = new kk_date('00:00:00.000', 'HH:mm:ss.SSS');
 			const time3 = new kk_date('23:59:59.999', 'HH:mm:ss.SSS');
 
-			// kk_date milliseconds'ı .000 olarak formatlar
 			expect(time1.format('HH:mm:ss.SSS')).toBe('12:30:45.123');
 			expect(time2.format('HH:mm:ss.SSS')).toBe('00:00:00.000');
 			expect(time3.format('HH:mm:ss.SSS')).toBe('23:59:59.999');
@@ -251,7 +249,7 @@ describe('Time Parsing Tests', () => {
 			const time3 = new kk_date('12:30');
 
 			expect(time1.detected_format).toBe('HH:mm:ss');
-			expect(time2.detected_format).toBe('HH:mm:ss.SSS'); // kk_date milliseconds'ı ayrı format olarak algılamıyor
+			expect(time2.detected_format).toBe('HH:mm:ss.SSS');
 			expect(time3.detected_format).toBe('HH:mm');
 		});
 	});

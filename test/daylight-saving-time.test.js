@@ -3,8 +3,8 @@ const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { timezone_cache } = require('../constants');
 const { countIntlCalls } = require('./helpers/count-intl-calls');
+const { ZONES, END, periodsForUsers, namesInEngine } = require('./helpers/iana-periods');
 const { runInZone } = require('./helpers/run-in-zone');
-const { zones: FLAGS } = require('./fixtures/iana-isdst.json');
 
 const HOUR = 3600000;
 const DAY = 86400000;
@@ -163,74 +163,39 @@ describe('isDST() and getTimezoneInfo() are those of the IANA database', () => {
 	});
 });
 
-test('isDST() is the flag of the database, in summer and winter from 1970 to 2022, without an exception', () => {
-	const zones = Object.entries(FLAGS);
-	expect(zones.length).toBeGreaterThan(100);
+// (timezone-database.test.js has the first, the middle and the last moment of every period, for all names and since 1900)
+test('isDST() is the flag of the database, every second week and at every change from 1970 to 2027, without an exception', () => {
 	const wrong = [];
 	let compared = 0;
 	let withOtherData = 0;
-	for (const [timezone, { types, times }] of zones) {
-		let minutes = 0;
-		const changes = times.split(' ').map((entry) => {
-			const [after, type] = entry.split(':');
-			minutes += Number.parseInt(after, 36);
-			return [minutes * 60000, ...types[type]];
-		});
-		// Days for which the engine has other data. isDST() also looks at the years around a day, up to the third January after its
-		// year: near such a day it cannot be compared either.
-		const otherData = [];
-		const hasOtherData = (ms, [, offset]) => kk_date.getTimezoneOffset(timezone, new Date(ms)) !== offset * 60000;
-		const check = (ms, current) => {
-			const [, , isdst, rearguard = isdst] = current;
-			if (otherData.some((other) => Math.abs(other - ms) < 4 * 366 * DAY)) {
+	// (Node.js 22.0.0 does not know Coyhaique yet)
+	const places = ZONES.filter((row) => namesInEngine(row).length > 0);
+	expect(places.length).toBeGreaterThanOrEqual(ZONES.length - 1);
+	for (const row of places) {
+		const [timezone] = namesInEngine(row);
+		const periods = periodsForUsers(row);
+		const instants = periods.flatMap(({ from }) => [from - 1000, from]); // (to the second)
+		// about every second week, at another time of the day each time
+		for (let ms = DAY / 2; ms < END; ms += 13 * DAY + 5 * HOUR) {
+			instants.push(ms);
+		}
+		const moments = instants.filter((ms) => ms >= 0).map((ms) => [ms, periods.findLast(({ from }) => from <= ms)]);
+		// Where the engine has other data. isDST() also looks at the years around a day, up to the third January after its year: near such a day it
+		// cannot be compared either.
+		const otherData = moments.filter(([ms, { offset }]) => kk_date.getTimezoneOffset(timezone, new Date(ms)) !== offset);
+		for (const [ms, { isDaylight }] of moments) {
+			if (otherData.some(([other]) => Math.abs(other - ms) < 4 * 366 * DAY)) {
 				withOtherData++;
-				return;
+				continue;
 			}
 			compared++;
-			const actual = kk_date.isDST(timezone, new Date(ms)) ? 1 : 0;
-			if (actual !== isdst && actual !== rearguard) {
-				wrong.push(`${timezone} ${new Date(ms).toISOString()}: ${actual === 1}, database ${isdst} ${rearguard}`);
+			if (kk_date.isDST(timezone, new Date(ms)) !== isDaylight) {
+				wrong.push(`${timezone} ${new Date(ms).toISOString()}: ${!isDaylight}, database ${isDaylight}`);
 			}
-		};
-		// about every second week, at another time of the day each time
-		const days = [];
-		for (let ms = DAY / 2; ms < Date.UTC(2023, 0, 1); ms += 13 * DAY + 5 * HOUR) {
-			days.push(ms);
-		}
-		for (let i = 0, next = 0; next < days.length; next++) {
-			while (i + 1 < changes.length && changes[i + 1][0] <= days[next]) {
-				i++;
-			}
-			if (hasOtherData(days[next], changes[i])) {
-				otherData.push(days[next]);
-			}
-		}
-		for (let j = 1; j < changes.length; j++) {
-			for (const [ms, current] of [
-				[changes[j][0] - 1000, changes[j - 1]],
-				[changes[j][0], changes[j]],
-			]) {
-				if (hasOtherData(ms, current)) {
-					otherData.push(ms);
-				}
-			}
-		}
-		let i = 0;
-		for (const ms of days) {
-			while (i + 1 < changes.length && changes[i + 1][0] <= ms) {
-				i++;
-			}
-			check(ms, changes[i]);
-		}
-		// and to the second
-		for (let j = 1; j < changes.length; j++) {
-			const ms = changes[j][0];
-			check(ms - 1000, changes[j - 1]);
-			check(ms, changes[j]);
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(compared).toBeGreaterThan(170000);
+	expect(compared).toBeGreaterThan(560000);
 	expect(withOtherData).toBeLessThan(0.02 * compared); // (Node.js 22.0.0 has the data of early 2024)
 });
 

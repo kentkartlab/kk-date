@@ -59,6 +59,9 @@ const OTHER_TIMES = [
 	['12:05:09am', '00:05:09.000', 'hh:mm:ss'],
 	['2:30 p.m.', '14:30:00.000', 'HH:mm'],
 	['2:30 A.M.', '02:30:00.000', 'HH:mm'],
+	['2:30 p.m', '14:30:00.000', 'HH:mm'], // (without the last period, it was only read behind an English date)
+	['2:30A.M', '02:30:00.000', 'HH:mm'],
+	['2:30:15 p. m', '14:30:15.000', 'hh:mm:ss'],
 	['2:30 p. m.', '14:30:00.000', 'HH:mm'],
 	['T14:30', '14:30:00.000', 'HH:mm'],
 	['T09:30:15', '09:30:15.000', 'HH:mm:ss'],
@@ -128,7 +131,7 @@ describe('a time alone', () => {
 			'13:30 pm',
 			'14:30PM',
 			'2:30 p',
-			'2:30 p.m',
+			'2:30 p.mx',
 			'2:30 pm.',
 			'2:30 xm',
 			'2:30  pm x',
@@ -196,7 +199,7 @@ describe('with a format, like moment', () => {
 	const momentFormat = (format) => (format.startsWith('hh') ? `${format} A` : format);
 
 	test.each([
-		['hh:mm', ['2:30 pm', '02:30 pm', '2:30 PM', '2:30PM', '02:30am', '2:30 p.m.', '12:05 am']],
+		['hh:mm', ['2:30 pm', '02:30 pm', '2:30 PM', '2:30PM', '02:30am', '2:30 p.m.', '2:30 p.m', '12:05 am']],
 		['hh:mm:ss', ['2:30:15 pm', '02:30:15pm', '12:00:15 A.M.']],
 		['hh:mm:ss.SSS', ['2:30:15.123 pm', '02:30:15.123pm']],
 		['HH:mm', ['9:30', '0:05']],
@@ -224,6 +227,29 @@ describe('with a format, like moment', () => {
 
 	test('of toLocaleTimeString(), which has a narrow space', () => {
 		expect(read('2:30:15\u202fPM', 'hh:mm:ss')).toBe('2024-08-23 14:30:15.000');
+	});
+
+	// (as it is written in Spanish)
+	test('"p. m." is the same with and without "A" in the format', () => {
+		for (const half of ['p. m.', 'P. M.', 'p.\u00a0m.', 'p. m', 'p.m.', 'p.m']) {
+			const answers = ['hh:mm', 'hh:mm A', 'hh:mm a'].map((format) => read(`02:30 ${half}`, format));
+			expect([half, ...answers]).toEqual([half, ...Array(3).fill('2024-08-23 14:30:00.000')]);
+			expect([half, read(`23.08.2024 02:30 ${half}`, 'DD.MM.YYYY hh:mm A')]).toEqual([half, '2024-08-23 14:30:00.000']);
+			expect([half, kk_date.isValid(`02:30 ${half}`, 'hh:mm A'), kk_date.isValid(`02:30 ${half}`, 'hh:mm a')]).toEqual([half, true, true]);
+			expect(moment(`02:30 ${half}`, 'hh:mm A').format('HH:mm')).toBe('14:30');
+			// strict, it is none with a space
+			const isStrict = moment(`02:30 ${half}`, 'hh:mm A', true).isValid();
+			expect(isStrict).toBe(!/\s/.test(half));
+			expect([half, kk_date.isValid(`02:30 ${half}`, 'hh:mm A', true)]).toEqual([half, isStrict]);
+			expect([half, read(`02:30 ${half}`, 'hh:mm A', true)]).toEqual([half, isStrict ? '2024-08-23 14:30:00.000' : 'Invalid Date']);
+		}
+		for (const half of ['p m', 'p. x', 'p. ', 'p.. m.', 'p. m.m']) {
+			expect([half, kk_date.isValid(`02:30 ${half}`, 'hh:mm A'), read(`02:30 ${half}`, 'hh:mm A')]).toEqual([
+				half,
+				false,
+				'Invalid format ! hh:mm A !',
+			]);
+		}
 	});
 
 	test('the rest of the text still has to match', () => {

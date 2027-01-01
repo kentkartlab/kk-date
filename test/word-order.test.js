@@ -2,7 +2,7 @@ const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@je
 const moment = require('moment-timezone');
 const { runInZone } = require('./helpers/run-in-zone');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // Dates with the name of a month, in the order and with the words of each language. The expected instants are those the texts were
 // made from; the texts are the output of Intl and of the locale files of moment, or were written by hand.
@@ -32,7 +32,7 @@ const read = (text, options) => {
 	}
 };
 const isSupported = (language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
-const COMMON = Object.keys(iso6391_languages).filter(isSupported);
+const COMMON = common_languages.filter(isSupported);
 const LANGUAGES = [...COMMON, ...other_languages.filter(isSupported)];
 
 describe('the order and the words of a language', () => {
@@ -141,6 +141,8 @@ describe('the order and the words of a language', () => {
 		['da', 'torsdag den 1. januar 2026 kl. 14.30', '2026-01-01 14:30:00'],
 		['fi', '1. tammikuuta 2026 klo 14.30', '2026-01-01 14:30:00'],
 		['vi', 'lúc 14:30 Thứ Năm, 1 tháng 1, 2026', '2026-01-01 14:30:00'],
+		// a month with a number in a rare language (Bafia)
+		['en', 'sam, 9 ŋ6 2001, 9:48 PM UTC', '2001-06-09 21:48:00'],
 		['ko', '2026년 1월 1일 목요일 14:30', '2026-01-01 14:30:00'], // (the names of AM and PM are not the same in all engines)
 		['ja', '2026年1月1日 14:30', '2026-01-01 14:30:00'],
 		['zh', '2026年1月1日 下午2:30', '2026-01-01 14:30:00'],
@@ -165,6 +167,15 @@ describe('the order and the words of a language', () => {
 			['23 de agosto de 2024 às 14:30', '2024-08-23T05:30:00.000Z'],
 		]) {
 			expect(`${text} ${new kk_date(text).toISOString()}`).toBe(`${text} ${expected}`);
+		}
+	});
+
+	// A time with seconds, a day and a year, and in Vietnamese a weekday and a month with a number
+	test('a text with as many numbers as there can be', () => {
+		kk_date.config({ locale: 'vi' });
+		for (const strict of [false, true]) {
+			expect(read('10:30:15 T6, 23 tháng 8, 2024', { strict })).toBe('2024-08-23 10:30:15');
+			expect(read('1, 10:30:15 T6, 23 tháng 8, 2024', { strict })).toBe('Invalid Date');
 		}
 	});
 
@@ -301,7 +312,7 @@ describe('what Intl prints is read back', () => {
 		expect(others.read.size).toBeGreaterThan(hasYear ? 100 : 3);
 	});
 
-	// "jan. de 2024" was read by 5.2.0, and refused for a week of 5.3.0 like "2024 MET", which is no month. (A month and a year with only a space
+	// "jan. de 2024" was read by 5.2.0, and refused for a week before 6.0.0 like "2024 MET", which is no month. (A month and a year with only a space
 	// between them can be anything: 'eka. 2024' is not read, but with Basque as the global language)
 	test('a month and a year with more than a space between them or a period behind them', () => {
 		const wrong = [];
@@ -392,7 +403,7 @@ describe('what the locale files of moment print is read back', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(texts).toBeGreaterThan(300);
+		expect(texts).toBeGreaterThan(340);
 	});
 });
 
@@ -441,7 +452,7 @@ test('what format() prints with a name is read back in the global language', () 
 	expect(texts).toBeGreaterThan(50000);
 });
 
-// (Vietnamese has "tháng 8" for August: 'Tháng 8 23, 2024 10:30 AM' was refused for a week of 5.3.0, as it has three numbers)
+// (Vietnamese has "tháng 8" for August: 'Tháng 8 23, 2024 10:30 AM' was refused for a week before 6.0.0, as it has three numbers)
 test('what format() prints with a name and a time is read back in the global language', () => {
 	const DATES_IN_WORDS = ['MMMM D, YYYY', 'D MMMM YYYY', 'dddd, D MMMM YYYY', 'YYYY MMMM D', 'DD MMM YYYY'];
 	const TIMES = ['HH:mm', 'HH:mm:ss', 'hh:mm A', 'h:mm a', 'HH:mm Z', 'hh:mm A Z', 'HH:mm:ss ZZ'];
@@ -452,9 +463,6 @@ test('what format() prints with a name and a time is read back in the global lan
 		for (const date of DATES_IN_WORDS) {
 			for (const time of TIMES) {
 				for (const month of language === 'vi' ? Array.from({ length: 12 }, (_, index) => index) : [0, 4, 7, 9]) {
-					if (language === 'kw' && month === 7) {
-						continue; // ("Est", August in Cornish, is a timezone next to an offset)
-					}
 					const instant = Date.UTC(YEAR, month, 14 + month, 9, 30);
 					const text = new kk_date(instant).format(`${date} ${time}`);
 					count++;
@@ -646,6 +654,25 @@ describe('a name that is another month in a second language', () => {
 		expect([read('st 5. lis 2025'), read('5. lis 2025 v 14:30')]).toEqual(['2025-11-05 00:00:00', '2025-11-05 14:30:00']);
 	});
 
+	// (what is kept of a language that was not the global one yet does not have them: 21 August 2024 was a Wednesday, which "չք" is in Armenian)
+	test('and they count from the moment on in which it is the global language', () => {
+		let copy;
+		jest.isolateModules(() => {
+			copy = require('../index');
+		});
+		const inBoth = (text) =>
+			['en', 'hy'].map((locale) => {
+				copy.config({ timezone: 'UTC', locale });
+				try {
+					return new copy(text).format('YYYY-MM-DD');
+				} catch ({ message }) {
+					return message;
+				}
+			});
+		expect(inBoth('օգոստոս 21, 2024')).toEqual(['2024-08-21', '2024-08-21']);
+		expect(inBoth('չք, օգոստոս 21, 2024')).toEqual(['Invalid Date', '2024-08-21']);
+	});
+
 	test('what format() prints is read back in the same language, with every weekday', () => {
 		const wrong = [];
 		const refused = new Set();
@@ -743,8 +770,8 @@ test('the cache changes no result', () => {
 		}
 	}
 	expect(different).toEqual([]);
-	expect(valid).toBeGreaterThan(3000);
-	expect(copies[0].caching_status().totalHits).toBeGreaterThan(1000);
+	expect(valid).toBeGreaterThan(4300);
+	expect(copies[0].caching_status().totalHits).toBeGreaterThan(1400);
 });
 
 describe('what Intl is asked for', () => {
@@ -821,6 +848,36 @@ describe('what Intl is asked for', () => {
 				expect([text, isRead, asked.filter((name) => other_languages.includes(name))]).toEqual([text, true, []]);
 			}
 		}
+	});
+
+	// (the first sentence of a visitor took a fifth of a second: all languages were asked whether one of its words is a month)
+	test('no language for a text without a number, which is no date in any of them', () => {
+		const texts = [
+			'hello world',
+			'This is a sentence, and no date at all.',
+			'name.surname@example.com',
+			'Ağustos',
+			'Pazartesi, Ağustos',
+			'mardi, mai',
+			'木曜日',
+			'Bealtaine',
+			'Ⅷ. ½ ㉓',
+		];
+		for (const locale of ['tr', 'vi', 'ja']) {
+			expect(languagesFor(texts, `kk_date.config({ locale: '${locale}' });`)).toEqual(texts.map(() => [false, []]));
+		}
+		// (the numbers of any script are some)
+		const dates = ['5 Ağustos', 'mardi, mai 14, 2024', '2026年1月1日木曜日', '5 Bealtaine 2024', '٢٣ أغسطس ٢٠٢٤', '２３ August 2024'];
+		const results = languagesFor(dates);
+		expect(results.map(([isRead]) => isRead)).toEqual(dates.map(() => true));
+		expect(results[0][1].length).toBeGreaterThan(0); // (the counter works)
+	});
+
+	test('no rare language for an id, which has more numbers than any date', () => {
+		const texts = ['3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'a1b2c3d4e5f6a7b8c9d0', '10:20:3a:4b:5c:6d:7e:8f'];
+		const results = languagesFor(texts);
+		expect(results.map(([isRead, asked]) => [isRead, asked.filter((name) => other_languages.includes(name))])).toEqual(texts.map(() => [false, []]));
+		expect(languagesFor(['5 Bealtaine 2024'])[0][1]).toEqual(expect.arrayContaining(['ga'])); // (the counter works)
 	});
 
 	test('the rare languages are only asked when no common one has the name', () => {

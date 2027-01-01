@@ -2,10 +2,10 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { monthAlone, monthInDate, weekdayInDate } = require('./helpers/month-in-date');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const LANGUAGES = Object.keys(iso6391_languages).filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+const LANGUAGES = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
 
 beforeEach(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });

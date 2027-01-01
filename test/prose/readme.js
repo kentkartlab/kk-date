@@ -7,7 +7,7 @@ const JANUARY = '2024-01-04';
 module.exports = [
 	["`import kk_date from 'kk-date'` works in Node.js and with a bundler", OTHER], // (build-tools.test.js, module.mts)
 
-	// Upgrading to 5.3
+	// Upgrading to 6
 	[
 		"| `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |",
 		...Array(6).fill(INVALID),

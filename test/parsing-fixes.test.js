@@ -106,7 +106,8 @@ describe('constructor format argument (every predefined template)', () => {
 	});
 
 	test('validation still runs first (unsupported template, shape mismatch, unknown names)', () => {
-		expect(() => new kk_date('2024-05-03', 'NOPE')).toThrow('Unsupported Format! NOPE !');
+		expect(() => new kk_date('2024-05-03', '[NOPE]')).toThrow('Unsupported Format! [NOPE] !');
+		expect(() => new kk_date('2024-05-03', 'NOPE')).toThrow('Invalid format ! NOPE !'); // (E is a token)
 		expect(() => new kk_date('2024/05/03', 'YYYY-MM-DD')).toThrow('Invalid format ! YYYY-MM-DD !');
 		expect(() => new kk_date('03 Foo 2024', 'DD MMMM YYYY')).toThrow('Invalid Date');
 		expect(() => new kk_date('Someday', 'dddd')).toThrow('Invalid format ! dddd !');

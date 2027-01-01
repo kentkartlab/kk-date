@@ -109,7 +109,7 @@ describe('the short year of a week', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(valid).toBeGreaterThan(50);
+		expect(valid).toBeGreaterThan(86);
 	});
 
 	// (kk-date has refused some of the texts it had written)
@@ -153,7 +153,7 @@ describe('the week 53 of a date in January', () => {
 			}
 		}
 		expect(refused).toEqual([]);
-		expect(january).toBeGreaterThan(40); // (1, 2 or 3 January, of every fifth or sixth year)
+		expect(january).toBeGreaterThan(48); // (1, 2 or 3 January, of every fifth or sixth year)
 	});
 
 	test('it is none of another date of a year with 52 weeks', () => {

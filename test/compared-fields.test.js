@@ -110,7 +110,7 @@ describe('two tokens of a date', () => {
 		}
 		expect(wrong).toEqual([]);
 		expect(COMPARED.filter((fields) => !seen.has(fields))).toEqual([]);
-		expect(counts.refused).toBeGreaterThan(700);
+		expect(counts.refused).toBeGreaterThan(1400);
 		expect(counts.taken).toBeGreaterThan(5000);
 	});
 
@@ -132,8 +132,8 @@ describe('two tokens of a date', () => {
 			}
 		}
 		expect(others).toEqual([]);
-		expect(counts.true).toBeGreaterThan(200);
-		expect(counts.false).toBeGreaterThan(20);
+		expect(counts.true).toBeGreaterThan(270);
+		expect(counts.false).toBeGreaterThan(77);
 	});
 });
 

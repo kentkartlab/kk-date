@@ -38,7 +38,7 @@ describe('strict isValid(): a week number has to exist in its year, like moment'
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(valid53).toBeGreaterThan(10);
+		expect(valid53).toBeGreaterThan(29);
 		expect(valid53).toBeLessThan(3 * YEARS.length);
 	});
 

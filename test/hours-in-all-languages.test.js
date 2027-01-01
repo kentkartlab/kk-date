@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // What Intl writes for each hour of a day, in every language. A page in Taiwan could read its own toLocaleString() in the morning, and refused it at
 // night: Intl has two sets of names for the parts of the day there. So a spelling of a language is read at all 24 hours or at none, and
@@ -86,7 +86,7 @@ function check(language, spellings) {
 // Closed: one of the two halves of the day has the word of English in Breton ("A.M.", "G.M.") and Manipuri, and the afternoon is "UT" in Embu, which is
 // universal time everywhere else
 const HALVES = ['br', 'mni', 'ebu'];
-const COMMON = Object.keys(iso6391_languages).filter((language) => isSupported(language) && !HALVES.includes(language));
+const COMMON = common_languages.filter((language) => isSupported(language) && !HALVES.includes(language));
 // (Toki Pona writes no day and no time: "#2026 la tenpo mun #8")
 const OTHERS = other_languages.filter((language) => isSupported(language) && ![...HALVES, 'tok'].includes(language));
 

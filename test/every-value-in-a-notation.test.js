@@ -1,6 +1,6 @@
 const { test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 const { comparisons } = require('./helpers/compare-with-model');
 
 // The notations of programs, with every day of a year, every hour, and the first and last value of each field with the ones next to it. Whether a
@@ -203,7 +203,7 @@ test('the years at the ends of the centuries and of the formats', () => {
 test('hours and minutes all over the day, as Intl writes them behind a date in the words of each language', () => {
 	const checks = comparisons();
 	// (and Yoruba, which has one digit for the minutes up to nine: "9:5")
-	const languages = [...Object.keys(iso6391_languages), 'yo'].filter((language) => Intl.DateTimeFormat.supportedLocalesOf(language).length > 0);
+	const languages = [...common_languages, 'yo'].filter((language) => Intl.DateTimeFormat.supportedLocalesOf(language).length > 0);
 	for (const locale of languages) {
 		kk_date.config({ locale });
 		const format = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC', calendar: 'gregory' });

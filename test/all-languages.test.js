@@ -4,7 +4,7 @@ const path = require('node:path');
 const kk_date = require('../index');
 const { monthInDate, weekdayInDate } = require('./helpers/month-in-date');
 const { languageOf } = require('./helpers/system');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -94,7 +94,7 @@ test('what format() prints in the global language is read back and valid, in eve
 
 // (Bun has no names for "tl", the former code of Filipino: Node.js makes "fil" of it)
 test('every language has the code it has today', () => {
-	const codes = [...Object.keys(iso6391_languages), ...other_languages];
+	const codes = [...common_languages, ...other_languages];
 	expect(codes.length).toBeGreaterThan(250);
 	expect(codes.filter((code) => Intl.getCanonicalLocales(code)[0] !== code)).toEqual([]);
 	expect(new Set(codes).size).toBe(codes.length);
@@ -108,7 +108,7 @@ test('names are read whatever the global language is, unless they have different
 			meanings.set(key, (meanings.get(key) ?? new Set()).add(month));
 		}
 	}
-	const common = new Set(Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages)));
+	const common = new Set(Intl.DateTimeFormat.supportedLocalesOf(common_languages));
 	const commonNames = new Set([...common].flatMap((language) => NAMES.get(language).map(({ name }) => name.toLowerCase())));
 	const problems = [];
 	let unambiguous = 0;

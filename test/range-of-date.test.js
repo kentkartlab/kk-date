@@ -351,7 +351,7 @@ describe('a text on the last days is a date where it is one 400 years nearer', (
 		const wanted = expectedOf(read(kk_date, nearerTexts, { timezone }));
 		// (some are dates and some are none, or there would be nothing to compare)
 		expect(wanted.filter(Number.isFinite).length).toBeGreaterThan(100);
-		expect(wanted.filter((answer) => answer === 'Invalid Date').length).toBeGreaterThan(500);
+		expect(wanted.filter((answer) => answer === 'Invalid Date').length).toBeGreaterThan(1800);
 		expect(wrong(read(kk_date, texts, { timezone }), wanted)).toEqual([]);
 		kk_date.setTimezone(timezone);
 		expect(wrong(read(kk_date, texts), wanted)).toEqual([]);

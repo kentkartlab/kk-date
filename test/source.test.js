@@ -12,19 +12,21 @@ describe('the source', () => {
 			.filter((file) => file.endsWith('.js'))
 			.map((file) => `${folder}/${file.split(path.sep).join('/')}`);
 	const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
-	const SOURCES = [...filesIn('src'), 'functions.js', 'nope-redis.js', 'index.js'];
+	const SOURCES = [...filesIn('src'), 'nope-redis.js', 'index.js'];
 	const withoutComments = (code) => code.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
 
-	// (what nothing uses any more is still loaded by everybody, and has to be kept right)
-	test('every name a file of src/ exports is used by another file', () => {
-		const texts = new Map([...SOURCES, 'constants.js', ...filesIn('test'), ...filesIn('scripts')].map((file) => [file, read(file)]));
+	// What the library does not use itself is still loaded by everybody, and has to be kept right: no file of it is there for others. (What only a test
+	// takes from a file is used in it, besides being declared and exported)
+	test('every name a file exports is used by the library', () => {
+		const texts = new Map([...SOURCES, 'constants.js'].map((file) => [file, withoutComments(read(file))]));
 		const unused = [];
 		let count = 0;
-		for (const file of filesIn('src').filter((name) => name !== 'src/kk-date.js')) {
+		for (const file of [...texts.keys()].filter((name) => !['index.js', 'src/kk-date.js'].includes(name))) {
 			for (const name of Object.keys(require(path.join(ROOT, file)))) {
 				count++;
-				const word = new RegExp(`\\b${name}\\b`);
-				if (![...texts].some(([other, text]) => other !== file && word.test(text))) {
+				const uses = (text) => text.match(new RegExp(`\\b${name}\\b`, 'g'))?.length ?? 0;
+				const own = uses(texts.get(file)) - (file === 'constants.js' ? 3 : 2);
+				if (own <= 0 && ![...texts].some(([other, text]) => other !== file && uses(text) > 0)) {
 					unused.push(`${file} ${name}`);
 				}
 			}
@@ -33,9 +35,28 @@ describe('the source', () => {
 		expect(count).toBeGreaterThan(200);
 	});
 
+	// (two changes that were right alone: one took a function away, the other called it in a text of Sesotho. Git merged them without a conflict)
+	test('every name a file takes from another one is there', () => {
+		const missing = [];
+		let count = 0;
+		for (const file of SOURCES) {
+			for (const [, names, other] of withoutComments(read(file)).matchAll(/\{([^{}]*)\}\s*=\s*require\('(\.[^']+)'\)/g)) {
+				const exported = require(path.resolve(ROOT, path.dirname(file), other));
+				for (const name of names.split(',').map((part) => part.split(':')[0].trim())) {
+					count += name === '' ? 0 : 1;
+					if (name !== '' && !(name in exported)) {
+						missing.push(`${file}: ${name} of ${other}`);
+					}
+				}
+			}
+		}
+		expect(missing).toEqual([]);
+		expect(count).toBeGreaterThan(500);
+	});
+
 	// docs/CONTRIBUTING.md: names are written likeThis; names like_this are only those of constants.js and of what other programs can reach
 	test('the names of variables are written in one way', () => {
-		const PUBLIC = [...Object.keys(require('../constants')), 'format_validators', 'caching_status'];
+		const PUBLIC = [...Object.keys(require('../constants')), 'caching_status'];
 		const wrong = [];
 		let count = 0;
 		for (const file of SOURCES) {

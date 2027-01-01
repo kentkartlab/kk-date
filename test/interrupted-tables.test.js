@@ -56,11 +56,7 @@ const EVERY_POSITION = `
 			delete require.cache[file];
 		}
 		const constants = require(CONSTANTS);
-		for (const language of Object.keys(constants.iso6391_languages)) {
-			if (!['de', 'tr'].includes(language)) {
-				delete constants.iso6391_languages[language];
-			}
-		}
+		constants.common_languages.splice(0, Infinity, 'de', 'tr');
 		constants.other_languages.splice(0, Infinity, 'ga');
 		const setTimeout = globalThis.setTimeout;
 		globalThis.setTimeout = undefined; // (nothing in the background)

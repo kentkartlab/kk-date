@@ -138,7 +138,7 @@ describe('numeric inputs outside the templates follow the engine', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(engineOnly).toBeGreaterThan(20);
+		expect(engineOnly).toBeGreaterThan(92);
 	});
 
 	test('UTC strings are detected as ISO8601 whatever their precision', () => {

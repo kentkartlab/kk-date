@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // "14:30" is "2:30 PM" in English, "PM 2:30" in Korean and "2:30 ch" in Vietnamese. In the global language, a text with the word for a part of the
 // day is the hour Intl has printed that way, or it is invalid: a word that is skipped is a time twelve hours off.
@@ -8,7 +8,7 @@ const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 // The common languages, some of their variants, every third of the others, and those whose words are a weekday, a timezone or a choice elsewhere
 const OTHERS = ['es-MX', 'es-CO', 'fr-CA', 'ar-EG', 'sr-Latn', 'uz-Cyrl', 'ak', 'ebu', 'fur', 'guz', 'gsw', 'ksh', 'ku', 'nn', 'uz', 'wo', 'xnr'];
 const LANGUAGES = Intl.DateTimeFormat.supportedLocalesOf([
-	...new Set([...Object.keys(iso6391_languages), ...OTHERS, ...other_languages.filter((_, i) => i % 3 === 0)]),
+	...new Set([...common_languages, ...OTHERS, ...other_languages.filter((_, i) => i % 3 === 0)]),
 ]);
 
 beforeEach(() => {
@@ -162,10 +162,23 @@ describe('some of them one by one', () => {
 			['23 August 2024 PM 2:30', '2024-08-23 14:30'],
 			['23 August 2024 AM 12:30', '2024-08-23 00:30'],
 			['23 August 2024 AM 14:30', 'Invalid Date'],
+			['23 August 2024, PM 2:30', '2024-08-23 14:30'],
+			['Friday, 23 August 2024, PM 2:30:15', '2024-08-23 14:30'],
+			['23 août 2024, PM 2:30', '2024-08-23 14:30'],
+			['23 August, 2024, AM 14:30', 'Invalid Date'],
 			['23 August 2024 Fri 2:30', '2024-08-23 02:30'],
 			['23 August 2024 Mon 2:30', '2024-08-23 02:30', 'Invalid Date'],
 		]);
 		inLanguage('sv', [['23 augusti 2024 em 2:30', '2024-08-23 14:30']]);
+		// ("am" is "at" in Welsh, and written small: "12 Mai 2012 AM 12:46 EST" was three quarters past noon)
+		for (const locale of ['de', 'fr', 'en', 'cy']) {
+			inLanguage(locale, [
+				['12 Mai 2012 AM 12:46 EST', 'Invalid Date'],
+				['12 mai 2012 AM 12:46 UTC', 'Invalid Date'],
+				['12 Mai 2012 AM 12:46', '2012-05-12 00:46'],
+			]);
+		}
+		inLanguage('cy', [['12 Mai 2012 am 12:46 UTC', '2012-05-12 18:31']]);
 		inLanguage('tr', [
 			['23 Ağustos 2024 ÖS 2:30', '2024-08-23 14:30'],
 			['23 Ağustos 2024 Cuma 2:30', '2024-08-23 02:30'],

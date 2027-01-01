@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 // A notation that is read with the English name of a month is read with the names of the other languages: "14:30, 23 August 2024" and "14:30, 23
 // Ağustos 2024", "2024-Aug-23" and "2024-Ağu-23". Names that start like the English ones always were, so that a text was read in some months of a
@@ -47,10 +47,8 @@ const namesOf = (language, style) =>
 		};
 	});
 
-const COMMON = Object.keys(iso6391_languages).filter(
-	(language) => language !== 'kw' && Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0,
-);
-// (Chinese and Japanese have numbers, and so have the short dates of some others. "Est" is August in Cornish, and a timezone behind a time)
+const COMMON = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+// (Chinese and Japanese have numbers, and so have the short dates of some others)
 const LONG = COMMON.map((language) => [language, namesOf(language, 'long')]).filter(([, names]) => names.every(({ month }) => /\p{L}/u.test(month)));
 const SHORT = COMMON.map((language) => [language, namesOf(language, 'short')]).filter(([, names]) =>
 	names.every(({ month }) => /\p{L}/u.test(month)),
@@ -249,9 +247,11 @@ describe('what is no date', () => {
 	});
 
 	test('a time in front with another word, which belongs to it', () => {
-		// ("ÖS" and "SA" are PM in Turkish and AM in Vietnamese: such a text must not be half past two in the morning, or half past twelve)
-		expectInvalid('tr', ['2:30 ÖS, 23 Ağustos 2024', '10:30 CEST, 23 Ağustos 2024', '10:30-12:00, 23 Ağustos 2024', '10:30 11:30, 23 Ağustos 2024']);
-		expectInvalid('en', ['12:30 SA, 23 Ağustos 2024', '2:30 م، 23 أغسطس 2024', '3:2 5 Ağustos 2024']);
+		// ("ÖS" and "SA" are PM in Turkish and AM in Vietnamese: such a text must not be half past two in the morning, or half past twelve. With other
+		// letters than those of English, they are read in every language: see part-of-the-day-behind-a-time.test.js)
+		expectInvalid('tr', ['14:30 ÖS, 23 Ağustos 2024', '10:30 CEST, 23 Ağustos 2024', '10:30-12:00, 23 Ağustos 2024', '10:30 11:30, 23 Ağustos 2024']);
+		expectInvalid('en', ['12:30 SA, 23 Ağustos 2024', '14:30 م، 23 أغسطس 2024', '3:2 5 Ağustos 2024']);
+		expect([read('2:30 ÖS, 23 Ağustos 2024'), read('2:30 م، 23 أغسطس 2024')]).toEqual(Array(2).fill(iso(2024, 7, 23, 14, 30)));
 		expect(read('12:30 SA, 23 thg 8, 2024')).toBe(iso(2024, 7, 23, 0, 30));
 		expectInvalid('vi', ['12:30, 23 August 2024 SA', '12:30 23 Ağustos 2024 SA', '2:30, 23 August 2024 CH']);
 		expect([read('12:30 SA, 23 thg 8, 2024'), read('23 thg 8, 2024 12:30 SA')]).toEqual([iso(2024, 7, 23, 0, 30), iso(2024, 7, 23, 0, 30)]);
@@ -309,6 +309,22 @@ describe('what is no date', () => {
 		expectInvalid('vi', ['Thứ 6 tháng 8-2024', 'Thứ 6 Tháng 8-2024 17:30', 'Thứ 6 2024-tháng 8', 'T6 Tháng 8/2024']);
 		kk_date.config({ locale: 'ja' });
 		expect([read('2025-12月-01'), read('2025/2月/11')]).toEqual([iso(2025, 11, 1), iso(2025, 1, 11)]);
+	});
+
+	// (strftime("%c") has the year behind the time. 5.2.0 read these, as it skipped "Tháng")
+	test('the year behind the time, and a month with a number', () => {
+		for (const locale of ['vi', 'en']) {
+			kk_date.config({ locale });
+			expect([
+				read('Tháng 5 24 05:30:15 1998'),
+				read('CN Tháng 5 24 05:30:15 1998'),
+				read('tháng 12 9 10:30 UTC 2024'),
+				read('Ağu 23 10:30:00 2024'),
+			]).toEqual([iso(1998, 4, 24, 5, 30, 15), iso(1998, 4, 24, 5, 30, 15), iso(2024, 11, 9, 10, 30), iso(2024, 7, 23, 10, 30)]);
+		}
+		// two numbers behind another name can be anything
+		expectInvalid('en', ['Room 5 24 05:30:15 1998', 'M5 24 10:30 2024', 'Tháng 5 32 10:30 2024']);
+		expectInvalid('vi', ['Thứ 6 12 05 10:30 1998', 'T6 12 05 10:30 1998', 'Tháng 2 5 24 10:30 2024']);
 	});
 
 	// "Jan" is June in Sesotho, "May" November in Basaa: the English names say nothing there

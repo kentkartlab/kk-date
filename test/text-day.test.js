@@ -2,7 +2,7 @@ const { describe, test, expect, afterEach } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
-const { zonesWithShortPeriods } = require('../constants');
+const { zonesWithShortPeriods } = require('../src/timezone/system');
 
 const iso = (ms) => new Date(ms).toISOString();
 

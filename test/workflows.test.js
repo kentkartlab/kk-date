@@ -63,7 +63,7 @@ describe('what runs on GitHub', () => {
 	test('a job that may write unpacks the results of others outside of the repository', () => {
 		const writers = files.flatMap((file) => Object.values(jobsOf(file))).filter((job) => job.includes('contents: write'));
 		const downloads = writers.flatMap((job) => job.split(/^ {6}- /m)).filter((step) => step.includes('actions/download-artifact@'));
-		expect(downloads.length).toBe(1);
+		expect(downloads.length).toBe(2);
 		expect(downloads.filter((step) => !/^ +path: \$\{\{ runner\.temp \}\}\/\w+$/m.test(step))).toEqual([]);
 	});
 
@@ -98,7 +98,7 @@ describe('what runs on GitHub', () => {
 		const jobs = files.flatMap((file) => Object.values(jobsOf(file)));
 		const installing = jobs.flatMap((job) => job.match(/\bnpm (?:ci|i|install|add|update)\b.*/g) ?? []);
 		expect(installing.length).toBeGreaterThan(6);
-		expect(installing.filter((command) => command !== 'npm ci')).toEqual([]);
+		expect(installing.filter((command) => command !== 'npm ci' && command !== 'npm ci --ignore-scripts')).toEqual([]);
 	});
 
 	test('no workflow gives rights to all of its jobs', () => {
@@ -120,6 +120,24 @@ describe('what runs on GitHub', () => {
 		expect([testJob, publish].map((job) => /\bref:/.test(job))).toEqual([false, false]);
 	});
 
+	// The job that makes the package has not run the code of the other packages before, and nobody makes another one later
+	test('what is published was made once, by Babel alone, and has passed the tests', () => {
+		const { build, test: testJob, publish } = jobsOf('publish.yml');
+		expect(build.match(/^ {8}run: .*$/gm).map((line) => line.trim())).toEqual(['run: npm ci --ignore-scripts', 'run: npm run build']);
+		expect(build).toMatch(
+			/uses: actions\/upload-artifact@.*\n {8}with:\n {10}name: package\n {10}path: build\/package\n {10}if-no-files-found: error\n/,
+		);
+		expect(testJob).toMatch(/^ {4}needs: build$/m);
+		for (const job of [testJob, publish]) {
+			expect(job).toMatch(/uses: actions\/download-artifact@.*\n {8}with:\n {10}name: package\n {10}path: \$\{\{ runner\.temp \}\}\/package\n/);
+			expect(job).toMatch(/^ {10}PACKAGE: \$\{\{ runner\.temp \}\}\/package$/m);
+			expect(job).not.toMatch(/npm run build|build-package/);
+		}
+		expect(testJob).toMatch(/^ {8}run: npm run test:package -- --package "\$PACKAGE"$/m);
+		const { scripts } = JSON.parse(fs.readFileSync(path.join(WORKFLOWS, '..', '..', 'package.json'), 'utf8'));
+		expect([scripts.build, scripts['test:package']]).toEqual(['node scripts/build-package.js', 'node scripts/test-package.js']);
+	});
+
 	test('a pull request can only be merged when every job has passed', () => {
 		const { 'all-checks': last, ...others } = jobsOf('pr-checks.yml');
 		const [, needs] = /^ {4}needs: \[(.*)\]$/m.exec(last);
@@ -131,8 +149,12 @@ describe('what runs on GitHub', () => {
 	test('the tests also run on the oldest Node.js that package.json allows', () => {
 		const [, oldest] = /^>=(\d+(?:\.\d+)*)$/.exec(engines.node);
 		const [major, minor = '0', patch = '0'] = oldest.split('.');
-		const [, versions] = /node-version: \[(.*)\]/.exec(jobsOf('pr-checks.yml')['unit-tests']);
-		expect(versions.split(', ')[0]).toBe(`'${major}.${minor}.${patch}'`);
+		const jobs = jobsOf('pr-checks.yml');
+		const [versions, ofPackage] = ['unit-tests', 'package-tests'].map((name) => /node-version: \[(.*)\]/.exec(jobs[name])[1].split(', '));
+		expect(versions[0]).toBe(`'${major}.${minor}.${patch}'`);
+		// (and with the code of the package on this one and the newest)
+		expect(ofPackage).toEqual([versions[0], versions.at(-1)]);
+		expect(jobs['package-tests']).toMatch(/^ {8}run: npm ci$[\s\S]*^ {8}run: npm run test:package$/m);
 	});
 });
 
@@ -163,6 +185,7 @@ describe('publishing', () => {
 					path.delimiter,
 				),
 				RUNNER_TEMP: path.join(directory, 'temp'),
+				PACKAGE: path.join(directory, 'temp', 'package'),
 				GITHUB_REPOSITORY: 'owner/repo',
 				GITHUB_SHA: 'c0ffee',
 				CALLS: calls,
@@ -181,17 +204,17 @@ describe('publishing', () => {
 			status: 0,
 			stderr: '',
 			// (without --tag, npm itself refuses to make a version "latest" that is older than the published one)
-			writes: ['npm publish --provenance --access public', 'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes'],
+			writes: ['npm publish /temp/package --provenance --access public', 'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes'],
 			calls: [
 				'npm view kk-date@5.3.0 version',
-				'npm publish --provenance --access public',
+				'npm publish /temp/package --provenance --access public',
 				'gh release view v5.3.0',
 				'gh api repos/owner/repo/commits/c0ffee/pulls --jq .[0].body // ""',
 				'gh release create v5.3.0 --title v5.3.0 --target c0ffee --generate-notes',
 			],
 		});
 		// what follows a "+" only describes the build
-		expect(release('5.3.0+build-7').writes[0]).toBe('npm publish --provenance --access public');
+		expect(release('5.3.0+build-7').writes[0]).toBe('npm publish /temp/package --provenance --access public');
 	});
 
 	test.each(['5.3.0-beta.0', '6.0.0-rc.1', '5.3.0-0', '5.3.0-beta.0+build.7'])('a prerelease never becomes "latest": %s', (version) => {
@@ -199,7 +222,7 @@ describe('publishing', () => {
 			status: 0,
 			stderr: '',
 			writes: [
-				'npm publish --provenance --access public --tag next',
+				'npm publish /temp/package --provenance --access public --tag next',
 				`gh release create v${version} --title v${version} --target c0ffee --prerelease --generate-notes`,
 			],
 		});
@@ -213,7 +236,7 @@ describe('publishing', () => {
 	});
 
 	test('no release of a version that npm did not take', () => {
-		expect(release('5.3.0', { publishFails: true })).toMatchObject({ status: 1, writes: ['npm publish --provenance --access public'] });
+		expect(release('5.3.0', { publishFails: true })).toMatchObject({ status: 1, writes: ['npm publish /temp/package --provenance --access public'] });
 	});
 
 	test.each(['5.3.0', '5.3.0-beta.0'])('the section "Release Notes" of the pull request: %s', (version) => {
@@ -384,8 +407,7 @@ describe('the workflow for pull requests', () => {
 			.exec(fs.readFileSync(path.join(WORKFLOWS, '..', '..', 'scripts', 'coverage.js'), 'utf8'))[1]
 			.match(/[\d.]+/g)
 			.map(Number);
-		expect(thresholds).toHaveLength(4);
-		expect(Math.min(...thresholds)).toBeGreaterThan(98);
+		expect(thresholds).toEqual([100, 100, 100, 100]);
 	});
 
 	// (trusted publishing needs npm 11.5.1. Node.js 22 comes with npm 10, and Node.js 24 came with 11.3 at first)

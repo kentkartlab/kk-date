@@ -80,8 +80,8 @@ describe('texts are read like V8 reads them', () => {
 		);
 		expect(wrong).toEqual([]);
 		// both answers have to occur often, otherwise the comparison proves nothing
-		expect(valid).toBeGreaterThan(8000);
-		expect(invalid).toBeGreaterThan(8000);
+		expect(valid).toBeGreaterThan(11000);
+		expect(invalid).toBeGreaterThan(26000);
 	});
 
 	// (a text of 128 characters and more is read with buffers of its own)

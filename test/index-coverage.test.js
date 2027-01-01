@@ -4,12 +4,12 @@ const { isWindows, SYSTEM_LANGUAGE, longName } = require('./helpers/system');
 const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('Index.js Coverage Tests', () => {
-	describe('Unix Timestamp handling (lines 88-89)', () => {
+	describe('Unix Timestamp handling', () => {
 		test('should handle Unix timestamp (seconds)', () => {
 			// Unix timestamp for 2024-01-15 00:00:00 UTC
 			const unixTimestamp = 1705276800;
 			const date = new kk_date(unixTimestamp);
-			// Timestamp sonucu sistem timezone'una göre değişir, bu yüzden UTC'de kontrol ediyoruz
+			// (toISOString() is in UTC, whatever the timezone of the system is)
 			expect(date.isValid()).toBe(true);
 			expect(date.toISOString()).toBe('2024-01-15T00:00:00.000Z');
 		});
@@ -37,7 +37,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('Native Date methods (lines 556-655)', () => {
+	describe('Native Date methods', () => {
 		test('toDateString should return date string', () => {
 			const date = new kk_date('2024-01-15');
 			expect(date.toDateString()).toBe('Mon Jan 15 2024');
@@ -104,7 +104,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('Time-only formats (line 161)', () => {
+	describe('Time-only formats', () => {
 		pinToOrdinaryDay(); // (a day that has a midnight in the timezone of the system)
 
 		test('should handle hh:mm AM format', () => {
@@ -132,7 +132,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('Format cases (lines 1559-1886)', () => {
+	describe('Format cases', () => {
 		test('should format D MMMM YYYY (no leading zero)', () => {
 			const date = new kk_date('2024-01-05');
 			const result = date.format('D MMMM YYYY');
@@ -323,7 +323,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('config error handling (lines 1975-1981)', () => {
+	describe('config error handling', () => {
 		test('should throw for invalid locale', () => {
 			// (the error is that of the engine)
 			expect(() => kk_date.config({ locale: 'invalid-locale-xyz' })).toThrow(/locale/i);

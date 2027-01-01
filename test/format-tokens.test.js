@@ -1,7 +1,8 @@
 const { describe, test, expect, afterEach, beforeAll, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, compileFormat } = require('../functions');
+const { getDayOfWeek, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo } = require('../src/calendar/fields');
+const { compileFormat } = require('../src/format/compile');
 const { format_part_types, format_derived_flags, timezone_long_name_cache } = require('../constants');
 
 // Monday, day-of-year 232, ISO week 34 of 2024, Q3.

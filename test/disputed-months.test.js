@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 // "listopada" is October in Croatian and November in Polish. With a weekday, a text says which one it is: by its language, or else by the day it
 // is on. It must never be read as the month the weekday contradicts.
@@ -21,12 +21,12 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const read = (...args) => {
 	try {
 		return new kk_date(...args).format('YYYY-MM-DD');
-	} catch {
-		return INVALID;
+	} catch (error) {
+		return error.message;
 	}
 };
 const intl = (language, options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });
-const COMMON = Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages));
+const COMMON = Intl.DateTimeFormat.supportedLocalesOf(common_languages);
 
 /** The names of the months that two common languages have for different ones: name -> language -> month (1-12) */
 const DISPUTED = new Map();
@@ -120,7 +120,7 @@ describe('next to a weekday of its language', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(count).toBeGreaterThan(5000);
+		expect(count).toBeGreaterThan(7900);
 		expect(refused).toBeLessThan(0.1 * count);
 	});
 
@@ -256,6 +256,65 @@ test('with a period none of the languages prints, the name is refused, as nothin
 	expect(['27 lip. 2024', '20 lis. 2024'].map((text) => read(text))).toEqual(['2024-06-27', '2024-10-20']); // (moment writes them so)
 });
 
+// Abbreviations of timezones that are a weekday or a month somewhere: "UT" is Tuesday in Croatian, "MST" Wednesday in Lingala, "EST" August in Cornish. In
+// capitals, or where the global language does not have the weekday, they say nothing about the month when there is a time. (The offsets are those of the
+// United States; with "UTC", it is the same text)
+test('a timezone never decides which month it is', () => {
+	const OFFSETS = { UT: 0, GMT: 0, Z: 0, EST: -5, EDT: -4, CST: -6, CDT: -5, MST: -7, MDT: -6, PST: -8, PDT: -7 };
+	const TWO_MEANINGS = [
+		['bas', 'may'],
+		['dua', 'may'],
+		['teo', 'mar'],
+	];
+	const instant = (text, strict) => {
+		try {
+			return new kk_date(text, { strict }).getTime();
+		} catch {
+			return INVALID;
+		}
+	};
+	const names = [...DISPUTED].flatMap(([name, languages]) =>
+		['en', 'tr', 'cs', 'pl', 'hr', 'sk', 'ln', 'kw'].map((locale) => [locale, name, languages]),
+	);
+	const wrong = [];
+	let count = 0;
+	for (const [locale, name, languages] of [...names, ...TWO_MEANINGS]) {
+		kk_date.config({ locale });
+		for (const day of [1, 5, 6, 10, 14]) {
+			for (const textOf of [
+				(zone) => `${day} ${name} 2024 07:14 ${zone}`,
+				(zone) => `${day}. ${name} 2024, 7:14 AM ${zone}`,
+				(zone) => `${day} ${name} 2024 ${zone} 07:14`,
+				(zone) => `07:14 ${zone}, ${day} ${name} 2024`,
+				(zone) => `${name} ${day}, 2024 07:14:00 ${zone}`,
+				(zone) => `${day} ${name} 2024 07:14 (${zone})`,
+				(zone) => `${day} ${name} 2024 07:14 ${locale === 'hr' || locale === 'sk' || locale === 'ln' ? zone : zone.toLowerCase()}`,
+			]) {
+				const expected = [false, true].map((strict) => instant(textOf('UTC'), strict));
+				const month = languages?.get(locale);
+				if (month !== undefined && expected[0] !== INVALID && expected[0] !== Date.UTC(2024, month - 1, day, 7, 14)) {
+					wrong.push(`${locale} ${textOf('UTC')}: ${isoDay(expected[0])}`);
+				}
+				for (const [zone, hours] of Object.entries(OFFSETS)) {
+					const results = [false, true].map((strict) => instant(textOf(zone), strict));
+					count += results[0] === INVALID ? 0 : 1;
+					results.forEach((result, strict) => {
+						const right = expected[strict] === INVALID ? INVALID : expected[strict] - hours * 3600000;
+						if (result !== right) {
+							wrong.push(`${locale} ${textOf(zone)}${strict ? ' (strict)' : ''}: ${result === INVALID ? result : isoDay(result)}`);
+						}
+					});
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(count).toBeGreaterThan(8000);
+	// (without a time, it is the weekday: 8 October 2024 was a Tuesday)
+	kk_date.config({ locale: 'en' });
+	expect([read('8 lis 2024 (ut)'), read('8 lis 2024 (wt)')]).toEqual(['2024-10-08', '2024-11-08']);
+});
+
 test('the weekday can be between parentheses, too', () => {
 	const wrong = [];
 	let count = 0;
@@ -289,7 +348,7 @@ test('the weekday can be between parentheses, too', () => {
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(count).toBeGreaterThan(800);
+	expect(count).toBeGreaterThan(1700);
 
 	// any other remark says nothing about the month, and a weekday that is wrong in both makes the text invalid
 	kk_date.config({ locale: 'en' });

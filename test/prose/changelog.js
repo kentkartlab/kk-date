@@ -14,13 +14,46 @@ const printed = (locale, template, date) => (text) => show(locale, template, dat
 /** Code with something of an application in it is written out: its error starts like this. */
 const throwsError = (start, call) => is(true, () => String(resultOf(call)).startsWith(start) || resultOf(call));
 
+/** An instant for a text with a template, or the start of its error. */
+const wrongFor =
+	(template, start = INVALID) =>
+	(text) =>
+		String(resultOf(() => new kk_date(text, template).getTime())).startsWith(start);
+const thisWeek = (day) => read('ddd', `2026-08-${day}`); // (from Sunday, the 16th)
+
 module.exports = [
+	// Every format
+	[
+		"`new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')`, `D MMMM YYYY h:mm A`,",
+		is('2024-08-03 10:30:00.000', () => readAs('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')),
+	],
+	[
+		"There were 56, and `'Unsupported Format!'` for all others.",
+		(message) => String(resultOf(() => new kk_date('x', 'YYYY-[W]WW'))).startsWith(message),
+	],
+	[
+		"A text that says two different things (`'2024-08-23 1'` for `YYYY-MM-DD E`) or can be read in two ways (`'2024111'` for `YYYYMD`) is refused",
+		wrongFor('YYYY-MM-DD E'),
+		wrongFor('YYYYMD', 'Invalid format !'),
+	],
+	["so are a day that does not exist (`'30.2.2024'` for `D.M.YYYY`)", wrongFor('D.M.YYYY')],
+	// Names
+	[
+		"`'Sa'` with the format `ddd` is Tuesday in Turkish, for which `format('dd')` prints it",
+		inLocale('tr', thisWeek(18)),
+		is('Sa', () => show('tr', 'dd', '2026-08-18')),
+	],
+	["and `'su'` Saturday in Croatian", inLocale('hr', thisWeek(22))],
+	["`'18.08.2024 Mg'` in Indonesian, `'19.08.2024 BE'` in Azeri.", inLocale('id', strict('2024-08-18')), inLocale('az', strict('2024-08-19'))],
+	["`'Pz 18.08.2024'` in Turkish is right for Sunday", inLocale('tr', strict('2024-08-18'))],
+
 	// Texts that are no dates
 	[
-		"`'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year, `'mardi, mai 14, 2024'` 14 March (and is 14 May now).",
+		"`'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year, `'mardi, mai 14, 2024'` 14 March (and is 14 May now), `'mar ene 9 2024'` in Spanish 9 March (and is 9 January).",
 		X,
 		X,
 		'2024-05-14',
+		inLocale('es', '2024-01-09'),
 	],
 	["(`'Sept 5, 2024'`). Misspelled names (`'Januray 5, 2024'`) throw, too.", '2024-09-05', X],
 	["`'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of this year.", X],
@@ -98,11 +131,23 @@ module.exports = [
 		...Array(4).fill(X),
 	],
 	[
+		"`'ÖS 14:30 5/8/2024'` was 8 May, and is meant to be 5 August. So is `'05/08/2024 (Monday)'`, which was a Wednesday in May. `'8/23/2024'` has only one month,",
+		X,
+		X,
+		'2024-08-23',
+	],
+	[
 		"`'10 August (1955)'` and `'10 Ağustos 10:30 (1955)'` were 10 August of this year, `'2024 (August)'` 1 January, `'23 August 2024 (10:30)'` was at midnight, `'23 August 2024 10:30 (PM)'` and `'23.08.2024 2:30 (ÖS)'` in the morning.",
 		...Array(6).fill(X),
 	],
 	["The same in the digits and words of other languages: `'2:30 (오후)'`.", behind('23.08.2024 ', X)],
-	["`'23 August 2024 10:30 (UTC)'` is UTC now.", within({ timezone: 'Asia/Tokyo' }, '2024-08-23 19:30')],
+	[
+		"`'23 August 2024 10:30 (UTC)'` is UTC now, and `'(GMT+2)'`, `'(UTC+5.30)'` and `'(EST)'` are an offset.",
+		within({ timezone: 'Asia/Tokyo' }, '2024-08-23 19:30'),
+		behind(WITH_TIME, within({ timezone: 'Asia/Tokyo' }, '2024-08-23 17:30')),
+		behind(WITH_TIME, within({ timezone: 'Asia/Tokyo' }, '2024-08-23 14:00')),
+		behind(WITH_TIME, within({ timezone: 'Asia/Tokyo' }, '2024-08-24 00:30')),
+	],
 	[
 		"`'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(hora de verano de Europa central)'` and `'(hora de Egipto)'`, as `Intl` writes it in Spanish",
 		onlyIn('Europe/Berlin', TIME),
@@ -110,8 +155,8 @@ module.exports = [
 	],
 	["in front of the date: `'UTC 2024-08-23 10:30'`.", within({ timezone: 'Asia/Tokyo' }, X)],
 	[
-		"but none that `Intl` knows or that exists, always throws: `'(W. Europe Standard Time)'`, `'(+15:00)'`, `'(GMT+15)'`.",
-		...Array(3).fill(behind(WITH_TIME, onlyIn('Europe/Berlin', X))),
+		"but none that `Intl` knows or that exists, always throws: `'(W. Europe Standard Time)'`, `'(+15:00)'`, `'(GMT+15)'`, `'(UTC+5.5)'`.",
+		...Array(4).fill(behind(WITH_TIME, onlyIn('Europe/Berlin', X))),
 	],
 	["also when it could be a timezone (`'(IST)'`).", behind(WITH_TIME, TIME)],
 	[
@@ -213,8 +258,8 @@ module.exports = [
 
 	// Added
 	[
-		"`'9:30'`, `'2:30 pm'`, `'2:30PM'`, `'2:30 p.m.'`, `'14:30:15.123456'`. Only `'09:30'` and `'02:30 PM'` were.",
-		...['09:30', '14:30', '14:30', '14:30', '14:30:15.123', '09:30', '14:30'].map((time) => `2026-08-19 ${time}`),
+		"`'9:30'`, `'2:30 pm'`, `'2:30PM'`, `'2:30 p.m.'`, `'2:30 p.m'`, `'14:30:15.123456'`. Only `'09:30'` and `'02:30 PM'` were.",
+		...['09:30', '14:30', '14:30', '14:30', '14:30', '14:30:15.123', '09:30', '14:30'].map((time) => `2026-08-19 ${time}`),
 	],
 	[
 		"(`new kk_date('2:30 pm', 'hh:mm')`), unless it is strict.",
@@ -223,18 +268,26 @@ module.exports = [
 	["(`'20240823T103000Z'`, as in iCalendar), weeks (`'2024-W34-5'`), days of the year with a time (`'2024-236T10:30'`)", TIME, AUGUST, TIME],
 	['offsets of hours (`+03`)', behind('2024-08-23T10:30', '2024-08-23 07:30')],
 	[
-		"(`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal)",
+		"(`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal;",
 		'2024-08-23 10:30:00.123',
 		'2016-12-31 23:59:59',
 	],
+	["at the end of a month in UTC, which is `'2017-01-01T02:59:60'` in Istanbul)", onlyIn('Europe/Istanbul', '2017-01-01 02:59:59')],
 	["(`'2024-08-23T10:30:00 UTC'`, as in Moment.js)", TIME],
 	["`'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`.", '2024-08-23 07:30'],
 	["(`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates (`'20240823103000Z'`)", '2024-08-23 07:30', TIME, TIME],
 	["(`'20240823103000.123456'`) and SQL Server (`'Aug 23 2024 10:30AM'`).", '2024-08-23 10:30:00.123', TIME],
 	["`'10NOV05:03:49:19'` was 10 November of the current year at 05:03:49, and is 03:49:19 in 2005.", '2005-11-10 03:49:19'],
+	["`'23/Aug/21:10:30:00'` was 23 August of this year, 21:10:30.", '2021-08-23 10:30'],
+	["Behind a date and for `A` in a format, `p. m.` with a space is read as well: `'23.8.2024, 2:05 p. m.'`.", '2024-08-23 14:05'],
+	["`'2/12/24, 2:05 p. m.'` is 2 December in Argentina, and invalid.", INVALID],
 	["(`'10:30, 23 August 2024 (UTC)'`), and dates in quotation marks or brackets (`'\"2024-08-23 10:30:15\"'`)", TIME, '2024-08-23 10:30:15'],
 	["with a comma behind them (`'ven. 23 août 2024,'`).", AUGUST],
-	["`'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there)", '2024-08-23 07:30:45'],
+	[
+		"`'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there, so that `'2024-08-23 15:30:45 +0800 CST'` was in Chicago and not in China)",
+		'2024-08-23 07:30:45',
+		'2024-08-23 07:30:45',
+	],
 	[
 		"`m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; and the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`.",
 		'2024-08-23 07:30:45.5',
@@ -263,8 +316,9 @@ module.exports = [
 	["the order of `ctime()` (in Turkish `'Cum Ağu 23 10:30:00 2024'`)", inLocale('tr', TIME)],
 	["`'Januar-2026'` was a date, because it starts like the English name, and `'März-2026'` was none.", '2026-01-01', '2026-03-01'],
 	[
-		"Without a year, the day has to be in front (`'24-août'`): `'août-24'`, which Excel writes for August 2024, stays invalid.",
+		"Without a year, the day has to be in front (`'24-août'`): `'août-24'`, which Excel writes for August 2024, stays invalid, and so is `'janv.-24'` now",
 		inLocale('fr', '2026-08-24'),
+		[X, inLocale('fr', X)],
 		[X, inLocale('fr', X)],
 	],
 	[
@@ -313,6 +367,12 @@ module.exports = [
 	["`'PM 2:30 23 August 2024'` and `'오후 2:30 2024-08-23'` were 02:30, and are 14:30.", '2024-08-23 14:30', '2024-08-23 14:30'],
 	["`'AM 14:30 2024-08-23'` is invalid.", X],
 	["`'SA 12:30 23.08.2024'` was half past twelve in Vietnamese, and is half past midnight.", inLocale('vi', '2024-08-23 00:30')],
+	[
+		"also where `Intl` writes it in front: `'23 Ağustos 2024 2:30 ÖS'`, `'2:30 오후'`, `'2024-08-23 2:30 下午'`.",
+		'2024-08-23 14:30',
+		'2026-08-19 14:30',
+		'2024-08-23 14:30',
+	],
 	[
 		"`'2024. 8. 23. 오후 2:30:05'` and `'2024/8/23 下午2:30:05'`, and such a time alone, `'오후 2:30'`.",
 		'2024-08-23 14:30:05',
@@ -376,7 +436,7 @@ module.exports = [
 	],
 	["and `'20. augusta 2024 ut'` in New York the day before.", within({ locale: 'sk', timezone: 'America/New_York' }, '2024-08-20')],
 	[
-		"and in capitals behind a time (`'2024-08-20 10:30 UT'`), it still is Universal Time.",
+		"and in capitals with a time (`'2024-08-20 10:30 UT'`), it still is Universal Time.",
 		within({ locale: 'sk', timezone: 'Europe/Bratislava' }, '2024-08-20 12:30'),
 	],
 	[
@@ -510,10 +570,40 @@ module.exports = [
 	],
 	["`new kk_date()` asks `Date.now()`, like `'14:30'` and `fromNow()`", '2026-08-19 14:30'],
 	["`'2024 Jan 3'` is 3 June in Sesotho.", whereCalled('Jan', 'st', { month: 'short' }, '2024-06-03', inLocale('st', '2024-06-03'))],
+	["`'2024 Ut 1'` and `'2024 Est 1'` were 1 January.", inLocale('wo', '2024-08-01'), inLocale('kw', '2024-08-01')],
+	[
+		"`'6 Jan 2024 13:25 UTC'` is read as an English date (6 January), and is invalid with `strict`, when no weekday says which month it is.",
+		whereCalled('Jan', 'st', { month: 'short' }, '2024-06-06', inLocale('st', ['2024-01-06 13:25', read({ strict: true }, X)])),
+	],
+	[
+		"`'Labone, 6 Jan 2024 13:25 UTC'` (Thursday) was 6 January, and is 6 June.",
+		whereCalled('Jan', 'st', { month: 'short' }, '2024-06-06', inLocale('st', ['2024-06-06 13:25', read({ strict: true }, '2024-06-06 13:25')])),
+	],
+	["`'ebyámu 2:30 6 may 2024'` was 6 May in Duala, 02:30, and is 6 October, 14:30.", inLocale('dua', '2024-10-06 14:30')],
+	[
+		"`'UTC PM 2:30 23 August 2024'` and `'UTC, 23 Ağustos 2024 2:30 PM'` were half past two in the timezone the text is read in.",
+		...Array(2).fill((text) => {
+			const results = ['UTC', 'Asia/Tokyo'].map((timezone) => {
+				kk_date.config({ timezone });
+				return readAs(text);
+			});
+			return results[0] === '2024-08-23 14:30:00.000' && results[1] === X;
+		}),
+	],
+	[
+		"`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid. They still are without `strict`. Names there are remarks (`'(EST)'`).",
+		...Array(2).fill(['2024-08-23 07:30', read({ strict: true }, X)]),
+		behind(`${WITH_TIME}+03:00 `, ['2024-08-23 07:30', read({ strict: true }, '2024-08-23 07:30')]),
+	],
+	["`'3 Ut 2024 01:25 PM'` and `'23 Ut 2024 13:25 +03:00'` in Wolof.", inLocale('wo', '2024-08-03 13:25'), inLocale('wo', '2024-08-23 10:25')],
+	["A timezone behind a date that has its time in front: `'14:30 23 Ağustos 2024 UTC'`.", '2024-08-23 14:30'],
 
 	['which has no `Float64Array`.', OTHER], // missing-engine-features.test.js
 	['print `Thu` and `M01` for them.', OTHER], // missing-languages.test.js
 	['`format()` gave `0000-03-00`.', OTHER], // hermes-fallback.test.js
+
+	// Package
+	["**Only `require('kk-date')` is public, and `kk-date/functions` is gone.**", OTHER], // package-contents.test.js
 
 	// Performance (the times are measured by the benchmarks)
 	["**Other spellings of a timezone need no memory of their own** (`'europe/BERLIN'`).", is(true, () => kk_date.checkTimezone('europe/BERLIN'))],

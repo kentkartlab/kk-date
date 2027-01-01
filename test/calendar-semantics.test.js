@@ -137,7 +137,7 @@ describe('diff()', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(fractions).toBeGreaterThan(6000);
+		expect(fractions).toBeGreaterThan(7400);
 	});
 
 	test('months are symmetric at month ends (moment swaps the anchor)', () => {
@@ -788,7 +788,7 @@ test('a difference in months to the hours behind a skipped one is that of Tempor
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(count).toBeGreaterThan(1500);
+	expect(count).toBeGreaterThan(2200);
 	expect(others).toBeGreaterThan(0);
 });
 
@@ -814,7 +814,7 @@ test('diff() in months and years reads the days of the month in the timezone of 
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(otherDays).toBeGreaterThan(500);
+	expect(otherDays).toBeGreaterThan(810);
 });
 
 // From 1 October 01:31 to 1 November 01:30 in New York it was a month when 01:30 was the second one of that night: more time had passed than to

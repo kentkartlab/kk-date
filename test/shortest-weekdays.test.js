@@ -1,6 +1,6 @@
 const { test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // dd prints the shortest name of a weekday. Intl does not have it: where the first letters of its other names are not the usual ones, or two days
 // would have the same, the names of CLDR are in a table (src/locale/min-weekdays.js). A row that is missing or a day off is nothing any other
@@ -72,7 +72,7 @@ test('in every language the seven are different, each belongs to its day, and is
 	};
 	const wrong = [];
 	let count = 0;
-	for (const locale of [...Object.keys(iso6391_languages), ...other_languages].filter(isSupported)) {
+	for (const locale of [...common_languages, ...other_languages].filter(isSupported)) {
 		const names = printed(locale);
 		if (new Set(names).size < 7) {
 			wrong.push(`${locale}: ${names}`);

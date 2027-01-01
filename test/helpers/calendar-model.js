@@ -96,11 +96,12 @@ class Model {
 	 * @param {string} timezone
 	 * @param {number} [firstYear]
 	 * @param {number} [lastYear]
+	 * @param {function(string, number, number): Array<{from: number, until: number, offset: number}>} [readPeriods] - where the offsets come from
 	 */
-	constructor(timezone, firstYear = 1900, lastYear = 2060) {
+	constructor(timezone, firstYear = 1900, lastYear = 2060, readPeriods = periodsOf) {
 		this.timezone = timezone;
 		const bound = (year) => Math.max(-MAX_DATE, Math.min(MAX_DATE, dayOf(year, 0, 1) * DAY));
-		this.periods = periodsOf(timezone, bound(firstYear), bound(lastYear + 1));
+		this.periods = readPeriods(timezone, bound(firstYear), bound(lastYear + 1));
 		/** When the offset changes */
 		this.changes = this.periods.slice(1).map((period) => period.from);
 	}

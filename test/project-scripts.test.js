@@ -24,13 +24,13 @@ afterEach(() => {
 const write = (file, content) => fs.writeFileSync(path.join(project, file), content);
 const read = (file) => fs.readFileSync(path.join(project, file), 'utf8');
 
-function runScript(name, args = []) {
+function runScript(name, args = [], temporary = path.join(project, 'temp')) {
 	fs.copyFileSync(path.join(ROOT, 'scripts', name), path.join(project, 'scripts', name));
-	const temporary = path.join(project, 'temp');
 	const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(project, 'scripts', name), ...args], {
 		cwd: project,
 		encoding: 'utf8',
-		env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary }, // (the last two: Windows)
+		// (the second and the third are for Windows; npm would leave its compiled code there)
+		env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary, NODE_DISABLE_COMPILE_CACHE: '1' },
 	});
 	return { status, stdout, stderr };
 }
@@ -193,8 +193,12 @@ describe('scripts/coverage.js', () => {
 		fs.appendFileSync('runs', process.env.TZ + '\\n');
 		if (process.env.TZ === fs.readFileSync('fails-in', 'utf8')) process.exit(1);
 		fs.writeFileSync(option('--outputFile'), JSON.stringify({ numPassedTests: 7 }));
-		const position = { start: { line: 1, column: 0 }, end: { line: 1, column: 1 } };
-		const file = { path: process.cwd() + '/index.js', statementMap: { 0: position }, fnMap: {}, branchMap: {}, s: { 0: 1 }, f: {}, b: {} };
+		const line = (number) => ({ start: { line: number, column: 0 }, end: { line: number, column: 1 } });
+		// (a line for each timezone, and one that only runs where the file says so)
+		const zones = ['America/St_Johns', 'UTC', 'America/Recife', fs.existsSync('runs-in') ? fs.readFileSync('runs-in', 'utf8') : 'UTC'];
+		const s = Object.fromEntries(zones.map((zone, i) => [i, zone === process.env.TZ ? 1 : 0]));
+		const statementMap = { 0: line(1), 1: line(2), 2: line(3), 3: line(4) };
+		const file = { path: process.cwd() + '/index.js', statementMap, fnMap: {}, branchMap: {}, s, f: {}, b: {} };
 		fs.writeFileSync(option('--coverageDirectory') + '/coverage-final.json', JSON.stringify({ [file.path]: file }));
 	`;
 	beforeEach(() => {
@@ -214,6 +218,14 @@ describe('scripts/coverage.js', () => {
 		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
 	});
 
+	test('fails when a line runs in none of them, and names it', () => {
+		write('fails-in', '');
+		write('runs-in', 'Asia/Tokyo');
+		const { status, stdout } = runScript('coverage.js', ['--json', 'coverage.json']);
+		expect(status).toBe(1);
+		expect(stdout.split('\n').slice(0, 2)).toEqual(['index.js: no test runs line 4', 'statements     75% (3 of 4, at least 100%)']);
+	});
+
 	test('stops at a failing test, writes no result and removes its files', () => {
 		write('fails-in', 'UTC');
 		expect(runScript('coverage.js', ['--json', 'coverage.json'])).toEqual({
@@ -224,6 +236,143 @@ describe('scripts/coverage.js', () => {
 		expect(read('runs')).toBe('America/St_Johns\nUTC\n');
 		expect(fs.existsSync(path.join(project, 'coverage.json'))).toBe(false);
 		expect(fs.readdirSync(path.join(project, 'temp'))).toEqual([]);
+	});
+});
+
+describe('the scripts of the package', () => {
+	const link = (name) => {
+		fs.mkdirSync(path.dirname(path.join(project, 'node_modules', name)), { recursive: true });
+		fs.symlinkSync(path.dirname(require.resolve(`${name}/package.json`)), path.join(project, 'node_modules', name), 'junction');
+	};
+	/** All files below a folder of the project. */
+	const filesIn = (folder) => {
+		const entries = fs.readdirSync(path.join(project, folder), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+		return entries.map((entry) => path.relative(path.join(project, folder), path.join(entry.parentPath, entry.name)).replaceAll('\\', '/')).sort();
+	};
+
+	let temporary; // (not in the project, which is copied there)
+	afterEach(() => {
+		fs.rmSync(temporary, { recursive: true, force: true });
+	});
+	beforeEach(() => {
+		temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-temporary-')));
+		link('@babel/core');
+		for (const folder of ['src/a', 'test', 'build/other', 'build/package/src']) {
+			fs.mkdirSync(path.join(project, folder), { recursive: true });
+		}
+		write(
+			'package.json',
+			JSON.stringify({ name: 'a', version: '1.2.3', private: true, files: ['index.js', 'src/**/*.js'], scripts: { test: 'jest' } }),
+		);
+		write('README.md', '# A\n');
+		write('index.js', "// The entry\nmodule.exports = require('./src/a/b');\n");
+		write('src/a/b.js', 'module.exports = {\n\t// one\n\tone: 1, // (that is it)\n};\n');
+		write('src/a/notes.txt', 'not for others');
+		write('test/a.test.js', '// A test\n');
+		write('build/other/file.txt', 'of somebody else');
+		write('build/package/src/old.js', '// of the last version\n');
+	});
+
+	test('scripts/build-package.js makes its folder anew, and touches no other one', () => {
+		const before = filesIn('.').filter((file) => !/^(?:build\/package|node_modules|scripts)\//.test(file));
+		const contents = before.map(read);
+		expect(runScript('build-package.js')).toEqual({ status: 0, stdout: `${path.join('build', 'package')}: 4 files, 0 KB\n`, stderr: '' });
+		expect(filesIn('build/package')).toEqual(['README.md', 'index.js', 'package.json', 'src/a/b.js']);
+		expect(read('build/package/index.js')).toBe("\nmodule.exports=require('./src/a/b');\n");
+		expect(read('build/package/src/a/b.js')).toBe('module.exports={\n\none:1\n};\n');
+		expect(read('build/package/README.md')).toBe('# A\n');
+		expect(JSON.parse(read('build/package/package.json'))).toEqual({ name: 'a', version: '1.2.3' });
+		expect(filesIn('.').filter((file) => !/^(?:build\/package|node_modules|scripts)\//.test(file))).toEqual(before);
+		expect(before.map(read)).toEqual(contents);
+	});
+
+	test('scripts/build-package.js leaves no half of a package behind', () => {
+		write('src/a/b.js', 'module.exports = {;\n');
+		const { status, stderr } = runScript('build-package.js');
+		expect(status).toBe(1);
+		expect(stderr).toMatch(/SyntaxError: .*src[\\/]a[\\/]b\.js: Unexpected token \(1:18\)/);
+		expect(fs.readdirSync(path.join(project, 'build'))).toEqual(['other']);
+	});
+
+	// In the place of Jest: notes where it was started, with what, and the files there, and fails when it is told to
+	const JEST = `
+		const fs = require('node:fs');
+		const path = require('node:path');
+		const files = ['index.js', 'src/a/b.js', 'src/a/notes.txt', 'test/a.test.js', 'package.json', 'build', 'node_modules/@babel/core/package.json'];
+		const contentOf = (file) => (fs.existsSync(file) ? (fs.statSync(file).isFile() ? fs.readFileSync(file, 'utf8') : 'a folder') : null);
+		const [, program, ...args] = process.argv;
+		fs.writeFileSync(path.join(path.dirname(program), '..', '..', '..', 'run.json'), JSON.stringify({
+			folder: process.cwd(), args, files: Object.fromEntries(files.map((file) => [file, contentOf(file)])),
+		}));
+		process.exit(args.includes('--fails') ? 3 : 0);
+	`;
+
+	test('scripts/test-package.js runs the tests with the code of the package', () => {
+		fs.copyFileSync(path.join(ROOT, 'scripts', 'build-package.js'), path.join(project, 'scripts', 'build-package.js'));
+		write('node_modules/jest/bin/jest.js', JEST);
+		const original = filesIn('.').map((file) => [file, read(file)]);
+
+		expect(runScript('test-package.js', ['test/a.test.js', '--silent'], temporary)).toEqual({ status: 0, stdout: '', stderr: '' });
+		const run = JSON.parse(read('run.json'));
+		expect(run.files).toEqual({
+			'index.js': "\nmodule.exports=require('./src/a/b');\n",
+			'src/a/b.js': 'module.exports={\n\none:1\n};\n',
+			'src/a/notes.txt': 'not for others',
+			'test/a.test.js': '// A test\n',
+			'package.json': read('package.json'), // (with the settings of Jest)
+			build: null,
+			'node_modules/@babel/core/package.json': fs.readFileSync(require.resolve('@babel/core/package.json'), 'utf8'),
+		});
+		// its folder is gone, and the project is as it was
+		expect(run.folder.startsWith(temporary)).toBe(true);
+		expect(fs.readdirSync(temporary)).toEqual([]);
+		expect(original.filter(([file, content]) => read(file) !== content)).toEqual([]);
+
+		// Jest gets the arguments, and the tests that are left out, which exist
+		expect(run.args.slice(1, 3)).toEqual(['test/a.test.js', '--silent']);
+		const [option, modules, ...leftOut] = run.args.slice(3);
+		expect([option, modules]).toEqual(['--testPathIgnorePatterns', '/node_modules/']);
+		const tests = fs.readdirSync(__dirname).map((name) => `/test/${name}`);
+		expect(leftOut.map((pattern) => tests.filter((name) => new RegExp(pattern).test(name)).length)).toEqual(leftOut.map(() => 1));
+		expect(leftOut.length).toBeLessThan(5);
+
+		expect(runScript('test-package.js', ['--fails'], temporary)).toEqual({ status: 3, stdout: '', stderr: '' });
+	});
+
+	// The code of the package has no comments and no space, so a text of the source is not found in it
+	test('scripts/test-package.js leaves out every test that changes the text of the source', () => {
+		const CHANGING = ['limits-of-the-tables', 'tables-of-the-library']; // (in test/helpers; others can use them in turn)
+		const helpers = fs.readdirSync(path.join(__dirname, 'helpers')).map((name) => path.basename(name, '.js'));
+		const textOf = (...names) => fs.readFileSync(path.join(__dirname, ...names), 'utf8');
+		const changes = (text) =>
+			helpers.some((name) => new RegExp(`\\b${name}(?:\\.js)?'`).test(text) && (CHANGING.includes(name) || changes(textOf('helpers', `${name}.js`))));
+		const found = fs
+			.readdirSync(__dirname)
+			.filter((name) => name.endsWith('.test.js') && name !== 'project-scripts.test.js' && changes(textOf(name)));
+		expect(found).toEqual(expect.arrayContaining(['limits-of-all-tables.test.js', 'small-caches.test.js']));
+		const [, list] = /^const LEFT_OUT = \[\n([\s\S]*?)^\];$/m.exec(readOf('scripts/test-package.js'));
+		const leftOut = [...list.matchAll(/^\t'([^']+)',/gm)].map(([, name]) => name);
+		expect(found.filter((name) => !leftOut.includes(name))).toEqual([]);
+	});
+
+	// publish.yml: the tests of one job say nothing of another package, which the job before it has made
+	test.each([
+		['is the same', () => {}, []],
+		['has another file', () => write('temp/given/src/a/b.js', 'module.exports={\n\none:2\n};\n'), ['src/a/b.js']],
+		['has one more', () => write('temp/given/install.js', 'more()'), ['install.js']],
+		['lacks one', () => fs.rmSync(path.join(project, 'temp', 'given', 'README.md')), ['README.md']],
+		['is of another version', () => write('temp/given/package.json', '{"name":"a","version":"1.2.2"}'), ['package.json']],
+	])('scripts/test-package.js --package takes a package only when it is what the source gives: one that %s', (_, change, expected) => {
+		expect(runScript('build-package.js')).toMatchObject({ status: 0 });
+		fs.renameSync(path.join(project, 'build', 'package'), path.join(project, 'temp', 'given'));
+		change();
+		write('node_modules/jest/bin/jest.js', JEST);
+		const { status, stderr } = runScript('test-package.js', ['--package', 'temp/given', '--silent'], temporary);
+		expect(fs.existsSync(path.join(project, 'run.json'))).toBe(expected.length === 0);
+		expect(status).toBe(expected.length === 0 ? 0 : 1);
+		const message = `This package is not what \`npm run build\` makes of this source. Other files: ${expected.map((file) => file.replaceAll('/', path.sep)).join(', ')}\n`;
+		expect(stderr).toBe(expected.length === 0 ? '' : message);
+		expect(fs.readdirSync(temporary)).toEqual([]);
 	});
 });
 
@@ -339,7 +488,7 @@ describe('the scripts that are started by name', () => {
 	const workflows = fs.readdirSync(path.join(ROOT, '.github', 'workflows')).map((name) => `.github/workflows/${name}`);
 
 	test.each([
-		['package.json', 3],
+		['package.json', 5],
 		['docs/PERFORMANCE.md', 0],
 		['benchmarks/operations.js', 1],
 		['benchmarks/consecutive-days.js', 1],
@@ -360,9 +509,28 @@ describe('the scripts that are started by name', () => {
 		const commands = ['docs/PERFORMANCE.md', 'docs/CONTRIBUTING.md', 'docs/TESTING-GUIDE.md'].flatMap((file) =>
 			[...read(file).matchAll(/npm run ([\w:-]+)/g)].map((match) => match[1]),
 		);
-		expect(commands).toEqual(expect.arrayContaining(['benchmark', 'benchmark:days', 'lint', 'test:coverage']));
+		expect(commands).toEqual(expect.arrayContaining(['benchmark', 'benchmark:days', 'build', 'lint', 'test:coverage', 'test:package']));
 		expect(commands.filter((name) => scripts[name] === undefined)).toEqual([]);
 	});
+});
+
+// The source has comments, which count for the size that the README shows, and which nobody gets
+test('the benchmarks measure the package, and not the source', () => {
+	const loading = ['operations.js', 'consecutive-days.js'].map((file) => readOf(`benchmarks/${file}`).match(/^const \[?KkDate\]? = .*$/gm));
+	expect(loading).toEqual([["const [KkDate] = load('kk-date', [publishedPackage]);"], ["const KkDate = require(require('./package'));"]]);
+	expect(readOf('benchmarks/operations.js')).toContain("\nconst publishedPackage = require('./package');\n");
+
+	// (the script that makes it is another one here, which does not take a second)
+	for (const [file, code] of Object.entries({
+		'benchmarks/package.js': readOf('benchmarks/package.js'),
+		'scripts/build-package.js': "console.log('not for the JSON of a benchmark'); require('node:fs').writeFileSync('made', __filename);",
+	})) {
+		fs.mkdirSync(path.join(project, path.dirname(file)), { recursive: true });
+		write(file, code);
+	}
+	const { stdout } = spawnSync(process.execPath, ['-p', "require('./benchmarks/package')"], { cwd: project, encoding: 'utf8' });
+	expect(stdout.trim()).toBe(path.join(project, 'build', 'package'));
+	expect(read('made')).toBe(path.join(project, 'scripts', 'build-package.js'));
 });
 
 // The benchmark called days new that every round formatted again, when the offsets had long been known. Now each run has
@@ -460,4 +628,20 @@ test('what the scripts of package.json start is one of the development packages'
 	const started = Object.values(scripts).map((script) => script.replace(/^npx /, '').split(' ')[0]);
 	expect(started).toEqual(expect.arrayContaining(['jest', 'biome', 'node']));
 	expect(started.filter((program) => program !== 'node' && !programs.includes(program))).toEqual([]);
+});
+
+// Only moment-timezone was listed: that it brings moment with it is its own affair
+test('the packages the tests, scripts and benchmarks load are development packages', () => {
+	const { devDependencies } = JSON.parse(readOf('package.json'));
+	const files = ['test', 'scripts', 'benchmarks'].flatMap((folder) =>
+		fs
+			.readdirSync(path.join(ROOT, folder), { recursive: true })
+			.filter((file) => file.endsWith('.js'))
+			.map((file) => path.join(folder, file)),
+	);
+	const loaded = files.flatMap((file) => Array.from(readOf(file).matchAll(/= require\('((?:@[\w-]+\/)?[\w-]+)(?:\/[^']*)?'\)/g), ([, name]) => name));
+	// (@jest/globals is a part of Jest, and some texts of the tests are code of users)
+	const names = [...new Set(loaded)].filter((name) => !['@jest/globals', 'kk-date'].includes(name));
+	expect(names).toEqual(expect.arrayContaining(['dayjs', 'luxon', 'moment', 'moment-timezone', 'typescript']));
+	expect(names.filter((name) => devDependencies[name] === undefined)).toEqual([]);
 });

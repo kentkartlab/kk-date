@@ -77,7 +77,7 @@ describe('the table of errors in the API reference', () => {
 		'Invalid Date: … occurs twice in …': () => new kk_date('2026-10-25 01:30', LONDON),
 		'… does not exist in …': () => new kk_date('2026-03-29 01:30', LONDON),
 		'Invalid format ! … !': () => new kk_date('2024-08-23', 'DD.MM.YYYY'),
-		'Unsupported Format! … !': () => new kk_date('08-2024', 'MM-YYYY'),
+		'Unsupported Format! … !': () => new kk_date('2024-W34', 'YYYY-[W]WW'),
 		'Invalid template !': () => kk_date.isValid('2024-08-23'),
 		'template is not right': () => new kk_date().format('[hello]'),
 		'Invalid timezone: …': () => new kk_date().tz('Mars/Olympus'),
@@ -225,7 +225,7 @@ describe('the table of errors in the API reference', () => {
 			}
 		}
 		expect(changed).toEqual([]);
-		expect(thrown).toBeGreaterThan(1000);
+		expect(thrown).toBeGreaterThan(1600);
 	});
 });
 

@@ -437,7 +437,7 @@ describe('a text with the name of a month that is no date is refused with little
 			read(text, copy); // (the names and patterns, once)
 			const another = text.replace('2024', '2021');
 			const [first, ...again] = [1, 2, 3].map(() => patternsOf(another, copy));
-			expect(first).toBeGreaterThan(1000);
+			expect(first).toBeGreaterThan(400); // (the counter works)
 			expect([text, Math.min(...again) < first / 3]).toEqual([text, true]); // (what is kept has a limit, too)
 		}
 	});

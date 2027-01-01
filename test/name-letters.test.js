@@ -26,8 +26,8 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const read = (...args) => {
 	try {
 		return new kk_date(...args).format('YYYY-MM-DD');
-	} catch {
-		return INVALID;
+	} catch (error) {
+		return error.message;
 	}
 };
 const intl = (language, options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });

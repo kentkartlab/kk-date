@@ -6,7 +6,7 @@ const path = require('node:path');
  *
  * It only has some of the languages, as every copy asks for the names of all it has when a text is no date: a quarter of a second for 250.
  *
- * @param {string[]} languages - of iso6391_languages
+ * @param {string[]} languages - of common_languages
  * @param {string[]} [others] - of other_languages
  * @returns {string}
  */
@@ -24,10 +24,8 @@ const loadWith = (languages, others = ['ga']) => `
 		for (const file of Object.keys(require.cache)) {
 			delete require.cache[file];
 		}
-		const { iso6391_languages, other_languages } = require(ROOT + 'constants.js');
-		for (const language of Object.keys(iso6391_languages)) {
-			if (!${JSON.stringify(languages)}.includes(language)) { delete iso6391_languages[language]; }
-		}
+		const { common_languages, other_languages } = require(ROOT + 'constants.js');
+		common_languages.splice(0, Infinity, ...common_languages.filter((language) => ${JSON.stringify(languages)}.includes(language)));
 		other_languages.splice(0, Infinity, ...${JSON.stringify(others)});
 		return require(ROOT + 'index.js');
 	};`;

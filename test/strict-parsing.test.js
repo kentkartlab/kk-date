@@ -51,6 +51,7 @@ describe('strict: a date that does not exist is invalid', () => {
 	};
 
 	test.each(Object.keys(SPELLINGS))('%s', (name) => {
+		kk_date.config({ timezone: 'UTC' });
 		const wrong = [];
 		for (const y of [1900, 2000, 2023, 2024]) {
 			for (let m = 1; m <= 12; m++) {
@@ -58,11 +59,13 @@ describe('strict: a date that does not exist is invalid', () => {
 					const text = SPELLINGS[name](y, m, d);
 					const date = new Date(Date.UTC(y, m - 1, d));
 					const exists = date.getUTCDate() === d;
+					// (one of the spellings is the midnight of +03:00)
+					const right = new Date(date - (name.includes('+03:00') ? 3 * 3600000 : 0)).toISOString().slice(0, 19).replace('T', ' ');
 					const lenient = outcome(text);
 					const strict = outcome(text, undefined, STRICT);
-					// the same date as without strict, or none
-					if (strict !== (exists ? lenient : 'Invalid Date')) {
-						wrong.push(`${text}: ${strict}`);
+					// the date in the text in both, or none when the parse is strict
+					if (strict !== (exists ? right : 'Invalid Date') || (exists && lenient !== right)) {
+						wrong.push(`${text}: ${strict}, ${lenient}`);
 					}
 				}
 			}
@@ -128,30 +131,27 @@ describe('strict: a weekday that is not that of the date is invalid', () => {
 			// ("dim.", Sunday, is only known with its period)
 			['ven. 23 août 2024', 'dim. 23 août 2024'],
 		]) {
-			expect(`${right} ${outcome(right, STRICT)}`).toBe(`${right} ${outcome(right)}`);
-			expect(outcome(right)).toMatch(/^2024-08-23/);
-			expect(`${wrong} ${outcome(wrong, STRICT)}`).toBe(`${wrong} Invalid Date`);
-			expect(outcome(wrong)).toMatch(/^2024-08-23/);
+			const date = `2024-08-23 ${/\d\d:\d\d/.exec(right)?.[0] ?? '00:00'}:00`; // (the clock in the text is that of UTC)
+			expect([right, outcome(right), outcome(right, STRICT)]).toEqual([right, date, date]);
+			expect([wrong, outcome(wrong), outcome(wrong, STRICT)]).toEqual([wrong, date, 'Invalid Date']);
 		}
 	});
 
 	// "mar" is Tuesday in Spanish, Italian, French and Romanian, and March in many more languages
 	test('one that is the name of a month as well, next to the name or the number of the month', () => {
-		for (const [right, wrong] of [
-			['mar, 2 jul 2024', 'mar, 3 jul 2024'],
-			['2 jul 2024 mar', '3 jul 2024 mar'],
-			['mar. 2 juil. 2024', 'mar. 3 juil. 2024'],
-			['mar 13.08.2024', 'mar 14.08.2024'],
-			['Mar 2 Jan 2024', 'Mar 5 Jan 2024'],
-			['2 Jan Mar 2024', '5 Jan Mar 2024'],
-			['mar, 2 jul 2024 10:30', 'mar, 3 jul 2024 10:30'],
-			['mar 12 mar 2024', 'mar 14 mar 2024'],
-			['12 mars 2024 mar', '14 mars 2024 mar'],
+		for (const [right, wrong, date, nextDate] of [
+			['mar, 2 jul 2024', 'mar, 3 jul 2024', '2024-07-02 00:00:00', '2024-07-03 00:00:00'],
+			['2 jul 2024 mar', '3 jul 2024 mar', '2024-07-02 00:00:00', '2024-07-03 00:00:00'],
+			['mar. 2 juil. 2024', 'mar. 3 juil. 2024', '2024-07-02 00:00:00', '2024-07-03 00:00:00'],
+			['mar 13.08.2024', 'mar 14.08.2024', '2024-08-13 00:00:00', '2024-08-14 00:00:00'],
+			['Mar 2 Jan 2024', 'Mar 5 Jan 2024', '2024-01-02 00:00:00', '2024-01-05 00:00:00'],
+			['2 Jan Mar 2024', '5 Jan Mar 2024', '2024-01-02 00:00:00', '2024-01-05 00:00:00'],
+			['mar, 2 jul 2024 10:30', 'mar, 3 jul 2024 10:30', '2024-07-02 10:30:00', '2024-07-03 10:30:00'],
+			['mar 12 mar 2024', 'mar 14 mar 2024', '2024-03-12 00:00:00', '2024-03-14 00:00:00'],
+			['12 mars 2024 mar', '14 mars 2024 mar', '2024-03-12 00:00:00', '2024-03-14 00:00:00'],
 		]) {
-			expect(`${right} ${outcome(right, STRICT)}`).toBe(`${right} ${outcome(right)}`);
-			expect(outcome(right)).toMatch(/^2024-/);
-			expect(`${wrong} ${outcome(wrong, STRICT)}`).toBe(`${wrong} Invalid Date`);
-			expect(outcome(wrong)).toMatch(/^2024-/);
+			expect([right, outcome(right), outcome(right, STRICT)]).toEqual([right, date, date]);
+			expect([wrong, outcome(wrong), outcome(wrong, STRICT)]).toEqual([wrong, nextDate, 'Invalid Date']);
 		}
 	});
 
@@ -248,7 +248,7 @@ describe('strict with a format follows moment strict', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(valid).toBeGreaterThan(100);
+		expect(valid).toBeGreaterThan(280);
 	});
 
 	test('a day the current month does not have is invalid without a month', () => {
@@ -564,9 +564,13 @@ describe('strict: a weekday in parentheses', () => {
 			const texts = remarks.split('|').map((remark) => `23.08.2024 (${remark})`);
 			expect(texts.map((text) => [text, outcome(text, STRICT)])).toEqual(texts.map((text) => [text, '2024-08-23 00:00:00']));
 			// (these months are the same in many languages, and one of them has the word)
-			for (const text of ['15. Jan. 2024 (son)', '15 april 2024 (min)', '15 november 2024 (to)', 'jan. de 2024 (son)']) {
-				expect([text, outcome(text, STRICT)]).toEqual([text, outcome(text)]);
-				expect(outcome(text)).toMatch(/^2024-/);
+			for (const [text, date] of [
+				['15. Jan. 2024 (son)', '2024-01-15 00:00:00'],
+				['15 april 2024 (min)', '2024-04-15 00:00:00'],
+				['15 november 2024 (to)', '2024-11-15 00:00:00'],
+				['jan. de 2024 (son)', '2024-01-01 00:00:00'],
+			]) {
+				expect([text, outcome(text), outcome(text, STRICT)]).toEqual([text, date, date]);
 			}
 		}
 	});
@@ -618,18 +622,17 @@ describe('strict: the short names of dd', () => {
 
 	// (13 August 2024 was a Tuesday: "torek" in Slovenian. "to" is Thursday in Finnish, and "do" in German)
 	test('those of the global language are right there', () => {
-		for (const [locale, right, wrong] of [
-			['sl', 'to 13 avg. 2024', 'to 14 avg. 2024'],
-			['gl', 'do 7 xan. 2024', 'do 8 xan. 2024'],
-			['hr', 'su, 14 prosinca 2024', 'su, 16 prosinca 2024'],
-			['fa', '۲ش 17.08.2026', '۳ش 17.08.2026'],
-			['kea', 'Marsu di 2024', null],
+		for (const [locale, right, date, wrong, otherDate] of [
+			['sl', 'to 13 avg. 2024', '2024-08-13 00:00:00', 'to 14 avg. 2024', '2024-08-14 00:00:00'],
+			['gl', 'do 7 xan. 2024', '2024-01-07 00:00:00', 'do 8 xan. 2024', '2024-01-08 00:00:00'],
+			['hr', 'su, 14 prosinca 2024', '2024-12-14 00:00:00', 'su, 16 prosinca 2024', '2024-12-16 00:00:00'],
+			['fa', '۲ش 17.08.2026', '2026-08-17 00:00:00', '۳ش 17.08.2026', '2026-08-17 00:00:00'],
+			['kea', 'Marsu di 2024', '2024-03-01 00:00:00'],
 		]) {
 			kk_date.config({ locale });
-			expect([right, outcome(right, STRICT)]).toEqual([right, outcome(right)]);
-			expect(outcome(right)).toMatch(/^20\d\d-/);
-			if (wrong !== null) {
-				expect([wrong, outcome(wrong).slice(0, 2), outcome(wrong, STRICT)]).toEqual([wrong, '20', 'Invalid Date']);
+			expect([right, outcome(right), outcome(right, STRICT)]).toEqual([right, date, date]);
+			if (wrong !== undefined) {
+				expect([wrong, outcome(wrong), outcome(wrong, STRICT)]).toEqual([wrong, otherDate, 'Invalid Date']);
 			}
 		}
 	});

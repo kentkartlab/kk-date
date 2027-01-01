@@ -81,7 +81,14 @@ const misread = (texts, options) =>
 
 describe('a date and a time', () => {
 	test('every pair of notations', () => {
-		const texts = ALL.flatMap((date) => TIMES.flatMap(([time, ms]) => [...JOINTS, ...JOINTS_IN_FRONT].map((joint) => [joint(date, time), DAY + ms])));
+		// (next to a Turkish word, nobody knows the month of "08/05/2024": see slashes-in-two-orders.test.js)
+		const isUnclear = (text) => /^\d{1,2}\/\d{1,2}\/\d+ saat/.test(text);
+		const texts = ALL.flatMap((date) =>
+			TIMES.flatMap(([time, ms]) =>
+				[...JOINTS, ...JOINTS_IN_FRONT].map((joint) => joint(date, time)).map((text) => [text, isUnclear(text) ? 'Invalid Date' : DAY + ms]),
+			),
+		);
+		expect(texts.filter(([text]) => isUnclear(text)).length).toBe(3 * TIMES.length);
 		expect(misread(texts)).toEqual([]);
 		expect(misread(texts, { strict: true })).toEqual([]);
 		expect(texts.length).toBe(ALL.length * TIMES.length * 5);
@@ -152,7 +159,7 @@ test('a text with a name is written in another way at most three times', () => {
 		}
 	}
 	expect(endless).toEqual([]);
-	expect(changed).toBeGreaterThan(3000);
+	expect(changed).toBeGreaterThan(6100);
 });
 
 describe('what is behind the time', () => {

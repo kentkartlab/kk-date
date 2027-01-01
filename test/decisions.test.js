@@ -1,9 +1,9 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 const { system } = require('../src/timezone/system');
-const { offsetAt, isSystemZone } = require('../src/timezone/offset');
+const { offsetAt } = require('../src/timezone/offset');
 const { wallClockToInstant, toWallClock } = require('../src/timezone/wall-clock');
 const { runInZone } = require('./helpers/run-in-zone');
 const { offsetInIntl } = require('./helpers/offset-in-intl');
@@ -155,7 +155,7 @@ describe('the name of a month that is two', () => {
 		const monthIn = (locale, month, style) => new Intl.DateTimeFormat(locale, { month: style, timeZone: 'UTC' }).format(Date.UTC(2024, month, 5));
 		const pad = (number) => String(number).padStart(2, '0');
 		const clashes = [];
-		for (const locale of [...Object.keys(iso6391_languages), ...other_languages].filter(isSupported)) {
+		for (const locale of [...common_languages, ...other_languages].filter(isSupported)) {
 			for (let month = 0; month < 12; month++) {
 				const own = monthIn(locale, month, 'short');
 				const english = MONTHS.findIndex((name) => name.slice(0, 3).toLowerCase() === own.toLowerCase());
@@ -207,14 +207,14 @@ test('a word behind something that is no month is no weekday', () => {
 });
 
 describe('words that name nothing', () => {
-	const { languagesOfMonths, canBeWeekday } = require('../src/locale/names');
+	const { languagesOfMonths, weekdaysInTemplate } = require('../src/locale/names');
 
 	test('no language and no weekday', () => {
 		expect(languagesOfMonths('23.08.2024', true)).toEqual([]);
 		expect(languagesOfMonths('23 August 2024', true)).toContain('en');
-		for (let weekday = 0; weekday < 7; weekday++) {
-			expect([weekday, canBeWeekday('Foo', weekday)]).toEqual([weekday, false]);
-			expect([weekday, canBeWeekday('Friday', weekday)]).toEqual([weekday, weekday === 5]);
+		for (const token of ['dddd', 'ddd', 'dd']) {
+			expect([token, weekdaysInTemplate('Foo', token)]).toEqual([token, 0]);
+			expect([token, weekdaysInTemplate('Friday', token)]).toEqual([token, 1 << 5]);
 		}
 	});
 });
@@ -340,19 +340,18 @@ describe('an engine whose Intl lacks something', () => {
 	});
 });
 
-describe('no timezone given', () => {
+describe('the timezone of the system', () => {
 	const INSTANTS = [Date.UTC(1950, 0, 15), Date.UTC(1999, 6, 1), Date.UTC(2024, 0, 15, 12), Date.UTC(2024, 6, 15, 12), Date.UTC(2009, 10, 1, 12)];
 
-	test('is that of the system, everywhere', () => {
+	test('has the offsets of Intl, by every way', () => {
 		for (const ms of INSTANTS) {
 			const offset = offsetInIntl(SYSTEM_TIMEZONE, ms);
 			// (0 or -0)
-			expect([ms, offsetAt(undefined, ms) === offset, offsetAt(system.timezone, ms) === offset]).toEqual([ms, true, true]);
+			expect([ms, offsetAt(system.timezone, ms) === offset]).toEqual([ms, true]);
 			const wall = ms + offset;
-			expect([ms, wallClockToInstant(undefined, wall), wallClockToInstant(system.timezone, wall)]).toEqual([ms, ms, ms]);
-			expect([ms, toWallClock(undefined, ms)]).toEqual([ms, wall]);
+			expect([ms, wallClockToInstant(system.timezone, wall)]).toEqual([ms, ms]);
+			expect([ms, toWallClock(system.timezone, ms)]).toEqual([ms, wall]);
 		}
-		expect(isSystemZone(undefined)).toBe(isSystemZone(system.timezone));
 	});
 });
 

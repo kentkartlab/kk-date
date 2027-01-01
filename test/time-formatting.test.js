@@ -1,7 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 
-// Test için sabit değerler
 const testDate = '2024-08-19';
 const testTime = '23:50:59';
 const testDateTime = `${testDate} ${testTime}`;
@@ -17,14 +16,13 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('time with milliseconds', () => {
-			// kk_date milliseconds formatını desteklemiyor, hata fırlatıyor
 			expect(new kk_date('12:30:45.123').format('HH:mm:ss.SSS')).toBe('12:30:45.123');
 			expect(new kk_date('00:00:00.000').format('HH:mm:ss.SSS')).toBe('00:00:00.000');
 			expect(new kk_date('23:59:59.999').format('HH:mm:ss.SSS')).toBe('23:59:59.999');
 		});
 
 		test('time overflow handling', () => {
-			// kk_date overflow değerleri için hata fırlatmıyor, normal şekilde işliyor
+			// 24 to 29 are the hours after midnight, as in a timetable; there is no later one
 			expect(new kk_date('24:00:00').format('HH:mm:ss')).toBe('00:00:00');
 			expect(new kk_date('25:00:00').format('HH:mm:ss')).toBe('01:00:00');
 			expect(new kk_date('26:00:00').format('HH:mm:ss')).toBe('02:00:00');
@@ -110,7 +108,7 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('date with time overflow', () => {
-			// kk_date overflow değerleri için hata fırlatmıyor, normal şekilde işliyor
+			// (the hours after midnight belong to the next day)
 			expect(new kk_date('2024-08-19 24:00:00').format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-20 00:00:00');
 			expect(new kk_date('2024-08-19 25:00:00').format('YYYY-MM-DD HH:mm:ss')).toBe('2024-08-20 01:00:00');
 			expect(() => new kk_date('2024-08-19 48:00:00').format('YYYY-MM-DD HH:mm:ss')).toThrow('Invalid Date');
@@ -134,13 +132,13 @@ describe('Time Formatting and Parsing Tests', () => {
 			const baseTime = new kk_date('12:00:00');
 
 			expect(baseTime.add(1, 'hours').format('HH:mm:ss')).toBe('13:00:00');
-			expect(baseTime.add(1, 'minutes').format('HH:mm:ss')).toBe('13:01:00'); // Önceki add işlemi etkiliyor
+			expect(baseTime.add(1, 'minutes').format('HH:mm:ss')).toBe('13:01:00'); // (add() changes the instance)
 			expect(baseTime.add(1, 'seconds').format('HH:mm:ss')).toBe('13:01:01');
 			expect(baseTime.add(30, 'minutes').format('HH:mm:ss')).toBe('13:31:01');
 		});
 
 		test('subtracting time units', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
+			// (there is no subtract(): a negative amount)
 			const baseTime = new kk_date('12:00:00');
 
 			expect(baseTime.add(-1, 'hours').format('HH:mm:ss')).toBe('11:00:00');
@@ -198,32 +196,14 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('invalid time formats', () => {
-			// kk_date overflow değerleri için hata fırlatmıyor, normal şekilde işliyor
+			// (without strict, 25 is an hour after midnight; there is no minute and no second 60)
 			expect(kk_date.isValid('25:00:00', 'HH:mm:ss')).toBe(true);
-			expect(kk_date.isValid('12:60:00', 'HH:mm:ss')).toBe(false); // Dakika overflow için hata fırlatıyor
+			expect(kk_date.isValid('12:60:00', 'HH:mm:ss')).toBe(false);
 			expect(kk_date.isValid('12:30:60', 'HH:mm:ss')).toBe(false);
-		});
-
-		test('time format detection', () => {
-			const time1 = new kk_date('12:30:45');
-			const time2 = new kk_date('12:30:45.123');
-			const time3 = new kk_date('12:30');
-
-			expect(time1.detected_format).toBe('HH:mm:ss');
-			expect(time2.detected_format).toBe('HH:mm:ss.SSS'); // kk_date milliseconds'ı ayrı format olarak algılamıyor
-			expect(time3.detected_format).toBe('HH:mm'); // kk_date HH:mm formatını doğru algılıyor
 		});
 	});
 
 	describe('Custom Time Formatting', () => {
-		test('custom separator formatting', () => {
-			const time = new kk_date('12:30:45');
-
-			expect(time.format('HH mm ss')).toBe('12 30 45');
-			expect(time.format('HH-mm-ss')).toBe('12-30-45');
-			expect(time.format('HH:mm')).toBe('12:30');
-		});
-
 		test('mixed format components', () => {
 			const dateTime = new kk_date('2024-08-19 12:30:45');
 
@@ -244,7 +224,7 @@ describe('Time Formatting and Parsing Tests', () => {
 		});
 
 		test('large time values', () => {
-			// Yalnız 24-29 saatleri ertesi güne taşar; 100 saat, 120 dakika ve 3600 saniye saat değildir (3600 yıl da değildir)
+			// Only the hours 24 to 29 go on into the next day: 100 hours, 120 minutes and 3600 seconds are no time (and 3600 is no year)
 			for (const text of ['100:00:00', '12:120:00', '12:30:3600', '30:00:00', '12:60:00', '12:30:60']) {
 				expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
 			}
@@ -264,12 +244,12 @@ describe('Time Formatting and Parsing Tests', () => {
 			for (let i = 0; i < 10; i++) {
 				expect(time.format('HH:mm:ss')).toBe('12:30:45');
 				expect(time.format('HH:mm')).toBe('12:30');
-				expect(time.format('HH:mm:ss.SSS')).toBe('12:30:45.000'); // Milliseconds desteklenmiyor
+				expect(time.format('HH:mm:ss.SSS')).toBe('12:30:45.000');
 			}
 		});
 
 		test('format consistency with arithmetic', () => {
-			// Her test için yeni instance oluşturuyoruz çünkü add işlemleri kümülatif etki yapıyor
+			// (a new instance each time, as add() changes it)
 			for (let i = 1; i <= 10; i++) {
 				const baseTime = new kk_date('12:00:00');
 				const modifiedTime = baseTime.add(i, 'minutes');

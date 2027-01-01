@@ -1,6 +1,6 @@
 const { test, expect, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 const { TOKENS, NAME_TOKENS } = require('./helpers/strict-model');
 
 // The name of a month or a weekday next to every kind of token and text, in every language of Intl: token-pairs.test.js does this in English. In 170
@@ -10,9 +10,7 @@ const { TOKENS, NAME_TOKENS } = require('./helpers/strict-model');
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 afterAll(() => kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' }));
 
-const LANGUAGES = [...Object.keys(iso6391_languages), ...other_languages, 'ff-Adlm'].filter(
-	(locale) => Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0,
-);
+const LANGUAGES = [...common_languages, ...other_languages, 'ff-Adlm'].filter((locale) => Intl.DateTimeFormat.supportedLocalesOf(locale).length > 0);
 // Azeri and Vietnamese: names of two words that begin alike. Estonian, Hungarian, Zulu: of one letter. Hawaiian: with a digit. Hebrew, Persian: signs.
 // Fula in Adlam: letters of two units
 const DIFFICULT = ['az', 'vi', 'et', 'hu', 'zu', 'haw', 'he', 'fa', 'ja', 'lt', 'bo', 'ff-Adlm'];

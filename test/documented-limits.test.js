@@ -231,10 +231,19 @@ describe('years', () => {
 	});
 
 	test('with a format 1700 to 2199', () => {
-		expect(isSaid(REFERENCE, 'With most formats, the year has to be from 1700 to 2199.')).toBe(true);
+		expect(isSaid(REFERENCE, 'With most predefined formats, and always with `strict`, a `YYYY` has to be from 1700 to 2199')).toBe(true);
 		const years = [1699, 1700, 2199, 2200, 9999];
 		const results = years.map((year) => read(`${year}-08-23`, 'YYYY-MM-DD'));
 		expect(results).toEqual(years.map((year) => (year < 1700 || year > 2199 ? 'Invalid format ! YYYY-MM-DD !' : date(year, 7, 23))));
+		// (any other template)
+		expect(years.map((year) => read(`${year}/8/23`, 'YYYY/M/D'))).toEqual(years.map((year) => date(year, 7, 23)));
+		expect(years.map((year) => read(`${year}/8/23`, 'YYYY/M/D', true))).toEqual(
+			years.map((year) => (year < 1700 || year > 2199 ? 'Invalid Date' : date(year, 7, 23))),
+		);
+		expect(isSaid(REFERENCE, '(the years of weeks, `GGGG` and `gggg`, do not)')).toBe(true);
+		// (4 January is always in the first ISO week, so that 1 July of 1600, a Saturday as in 2000, is in week 26)
+		expect(read('1600-W26-6', 'GGGG-[W]WW-E', true)).toBe(date(1600, 6, 1));
+		expect(read('4000-W26-6', 'GGGG-[W]WW-E', true)).toBe(date(4000, 6, 1));
 	});
 
 	test('of two digits: 49 is 2049 and 50 is 1950, with a format 68 is 2068 and 69 is 1969', () => {

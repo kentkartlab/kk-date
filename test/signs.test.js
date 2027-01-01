@@ -2,7 +2,7 @@ const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals'
 const kk_date = require('../index');
 const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 const { runInZone } = require('./helpers/run-in-zone');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // Digits, marks and signs that are not those of ASCII, and the parts of the day in front of a time. What the texts mean is known from how
 // they were made: from a date, with the digits and names Intl has.
@@ -83,7 +83,7 @@ describe('digits of another script', () => {
 		const right = new Date(at).toISOString();
 		const wrong = [];
 		let count = 0;
-		for (const language of Object.keys(iso6391_languages).filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
+		for (const language of common_languages.filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
 			kk_date.config({ timezone: 'Asia/Tokyo', locale: language });
 			const texts = new Set();
 			for (const numberingSystem of ['latn', 'fullwide']) {
@@ -143,7 +143,7 @@ describe('the part of the day in front of the time', () => {
 	pinToOrdinaryDay(); // (a time alone is one of today, which must not end in the middle of a test)
 	const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 	const isSupported = (language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0;
-	const COMMON = Object.keys(iso6391_languages).filter(isSupported);
+	const COMMON = common_languages.filter(isSupported);
 	const OTHERS = other_languages.filter(isSupported);
 	const partsOf = (language, hour) => {
 		const format = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12: true, timeZone: 'UTC', numberingSystem: 'latn' });
@@ -344,7 +344,7 @@ describe('marks and signs', () => {
 	test('but no numeric date of Intl becomes another one without them', () => {
 		const wrong = [];
 		let marked = 0;
-		for (const language of [...Object.keys(iso6391_languages), ...other_languages, 'ar-EG', 'ar-AE', 'ar-MA', 'he', 'ur', 'fa-AF']) {
+		for (const language of [...common_languages, ...other_languages, 'ar-EG', 'ar-AE', 'ar-MA', 'he', 'ur', 'fa-AF']) {
 			for (const numberingSystem of [undefined, 'latn']) {
 				for (const options of [{}, { dateStyle: 'medium' }, { dateStyle: 'short', timeStyle: 'short' }]) {
 					const format = new Intl.DateTimeFormat(language, { ...options, numberingSystem, calendar: 'gregory', timeZone: 'UTC' });

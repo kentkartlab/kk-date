@@ -51,6 +51,9 @@ const TESTED_TABLES = [
 	'| Input |',
 	'| Language | Template |',
 	'| Token | Luxon |',
+	'| You use |', // upgrading-to-6.test.js, and the next one
+	'| Digits |',
+	'| Code | What to do |', // types-of-the-documents.test.js
 ];
 
 /** The sentences of a document: without code, benchmarks and the tables above, each run of white space as one space. */
@@ -114,7 +117,7 @@ const NAMES = {
 	'Invalid Date': isMessageOf(() => new kk_date('foo')),
 	'Invalid template !': isMessageOf(() => kk_date.isValid('2024', '---')),
 	'template is not right': isMessageOf(() => new kk_date().format('---')),
-	'Unsupported Format!': isMessageOf(() => new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')),
+	'Unsupported Format!': isMessageOf(() => new kk_date('2024-W34', 'YYYY-[W]WW')),
 	'Invalid format ! … !': isMessageOf(() => new kk_date('2024-08-23', 'DD.MM.YYYY')),
 	"Unknown option '…': did you mean '…'?": () =>
 		resultOf(() => kk_date.config({ timeZone: 'UTC' })) === "Unknown option 'timeZone': did you mean 'timezone'?",

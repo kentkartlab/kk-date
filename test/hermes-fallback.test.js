@@ -1,5 +1,5 @@
 const moment = require('moment-timezone');
-const { getTimezoneOffset } = require('../functions');
+const { getTimezoneOffset } = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;

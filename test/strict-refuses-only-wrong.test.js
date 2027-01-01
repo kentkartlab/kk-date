@@ -1,11 +1,11 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // A strict parse refuses a text whose date does not exist or is another day of the week. What Intl and format() have written is neither: when a
 // text is read as the day it was written from, a strict parse reads it, too.
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const COMMON = Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages));
+const COMMON = Intl.DateTimeFormat.supportedLocalesOf(common_languages);
 // (every third of the others, some variants, and those that had such texts: a weekday that is a word or another day in a second language)
 const OTHERS = [
 	'de-AT',
@@ -28,7 +28,7 @@ const OTHERS = [
 	'mgh',
 ];
 const LANGUAGES = Intl.DateTimeFormat.supportedLocalesOf([
-	...new Set([...Object.keys(iso6391_languages), ...OTHERS, ...other_languages.filter((_, i) => i % 3 === 0)]),
+	...new Set([...common_languages, ...OTHERS, ...other_languages.filter((_, i) => i % 3 === 0)]),
 ]);
 
 beforeEach(() => {

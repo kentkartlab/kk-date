@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 // Texts that have a name or a number of a date and are none, or not the one they look like: ranges of months, codes, counted things, scores, and
 // labels in front of a date. In 5.2.0 all of them were refused, or (the labels) read. The twin next to each of them is a date and has to be read.
@@ -36,7 +36,7 @@ const readIn = (locale, texts, options) => {
 const allInvalid = (texts) => texts.map((text) => [text, INVALID]);
 
 const UNSPACED = /[\u0e00-\u109f\u1780-\u17ff\u2e80-\udfff]/;
-const COMMON = Object.keys(iso6391_languages).filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+const COMMON = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
 
 // The names of the months in a date, as Intl prints them
 const monthsOf = (language, month) => {

@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // Some words are the name of a weekday in one language and something else in another: a timezone ("ut" is Tuesday in Slovak), a part of the day ("Du."
 // is Thursday in Swiss German, and "du." the afternoon in Hungarian, "Sa" Saturday in German and "SA" the morning in Vietnamese), or a month
@@ -22,7 +22,7 @@ afterAll(() => {
 // (every second of the rare ones, and all whose words are known to be something else)
 const OTHERS = ['es-MX', 'zh-TW', 'sr-Latn', 'uz-Cyrl', 'gsw', 'ksh', 'guz', 'ln', 'naq', 'rm', 'se-FI', 'nds', 'kab'];
 const LANGUAGES = Intl.DateTimeFormat.supportedLocalesOf([
-	...new Set([...Object.keys(iso6391_languages), ...OTHERS, ...other_languages.filter((_, i) => i % 2 === 0)]),
+	...new Set([...common_languages, ...OTHERS, ...other_languages.filter((_, i) => i % 2 === 0)]),
 ]);
 const read = (text, options) => {
 	try {
@@ -142,7 +142,7 @@ describe('a weekday that is a timezone elsewhere', () => {
 		}
 	});
 
-	test('in capitals behind a time it stays a timezone, and in other languages it always was one', () => {
+	test('in capitals it stays a timezone when there is a time, and in other languages it always was one', () => {
 		for (const locale of [...LOCALES, 'en', 'tr', 'cs']) {
 			kk_date.config({ locale });
 			const texts = [
@@ -153,6 +153,16 @@ describe('a weekday that is a timezone elsewhere', () => {
 				['2024-08-21 10:30 UT', '2024-08-21 19:30'],
 				['2024-08-21 10:30 (UT)', '2024-08-21 19:30'],
 				['2024-08-21 10:30 utc', '2024-08-21 19:30'],
+				// behind the date, when the time is in front of it
+				['10:30 20 August 2024 UT', '2024-08-20 19:30'],
+				['10:30 21.08.2024 UT', '2024-08-21 19:30'],
+				['10:30 AM, 21 August 2024 (UT)', '2024-08-21 19:30'],
+				['10:30 AM Wednesday, August 21, 2024 UT', '2024-08-21 19:30'],
+				['10:30 20 August 2024 UT', '2024-08-20 19:30'],
+				['20 August 2024 UT 10:30', '2024-08-20 19:30'],
+				['21.08.2024 UT, 10:30', '2024-08-21 19:30'],
+				['21 August 2024 (UT) 10:30 AM', '2024-08-21 19:30'],
+				['10:30, UT 20.08.2024', '2024-08-20 19:30'],
 			];
 			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
 		}
@@ -178,6 +188,7 @@ describe('a weekday that is a timezone elsewhere', () => {
 				['Est 23.08.2024', '2024-08-23 00:00', 'Invalid Date'],
 				['24.08.2024 10:30 (Est)', '2024-08-24 10:30'],
 				['24 August 2024 10:30 EST', '2024-08-25 00:30'],
+				['10:30 AM Saturday, August 24, 2024 (EST)', '2024-08-25 00:30'],
 			],
 			[
 				'ln',
@@ -185,9 +196,24 @@ describe('a weekday that is a timezone elsewhere', () => {
 				['mst 22.08.2024', '2024-08-22 00:00', 'Invalid Date'],
 				['21.08.2024 10:30 (mst)', '2024-08-21 10:30'],
 				['21 August 2024 10:30 MST', '2024-08-22 02:30'],
+				// (and behind the part of the day of the language. 21 August 2024 was a Wednesday)
+				['21.08.2024 10:30 ntɔ́ngɔ́ MST', '2024-08-22 02:30'],
+				['2024-08-22 10:30 ntɔ́ngɔ́ (MST)', '2024-08-23 02:30'],
+				['22 August 2024 2:30 mpókwa MST', '2024-08-23 06:30'],
+				['2:30 mpókwa, 21 August 2024 MST', '2024-08-22 06:30'],
 			],
 		]) {
 			kk_date.config({ locale });
+			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
+		}
+		// a remark that is the timezone the text is read in anyway. (23 August 2024 was a Friday, and no day of this name)
+		for (const [locale, zone, timezone] of [
+			['guz', 'EST', 'America/Panama'],
+			['ln', 'MST', 'America/Phoenix'],
+			['sk', 'UT', 'UTC'],
+		]) {
+			kk_date.config({ locale, timezone });
+			const texts = ['2024-08-23 10:30', '2024/08/23, 10:30', '23 August 2024, 10:30'].map((text) => [`${text} (${zone})`, '2024-08-23 10:30']);
 			expect([locale, ...results(texts)]).toEqual([locale, ...expected(texts)]);
 		}
 	});
@@ -246,7 +272,7 @@ describe('a weekday that is a part of the day elsewhere', () => {
 	// Nothing but the global language can tell whether "Du." or "du." are the one or the other: there is no second word like these two
 	test('no other weekday is a part of the day in a language that is not the global one', () => {
 		const periods = new Set();
-		for (const language of Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages))) {
+		for (const language of Intl.DateTimeFormat.supportedLocalesOf(common_languages)) {
 			const format = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
 			for (const hour of [2, 14]) {
 				const name = format

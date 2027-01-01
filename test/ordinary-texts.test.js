@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { iso6391_languages, other_languages } = require('../constants');
+const { common_languages, other_languages } = require('../constants');
 
 // Texts of ordinary data that look a little like a date: versions, units, fractions, titles; and dates as programs export them.
 
@@ -296,7 +296,7 @@ test('isValid() and the strict constructor agree about the months of all languag
 	const different = [];
 	const templates = ['MMM YYYY', 'MMMM YYYY'];
 	const names = new Set(['Est', 'EST', 'PM', 'Foo']);
-	for (const language of [...Object.keys(iso6391_languages), ...other_languages]) {
+	for (const language of [...common_languages, ...other_languages]) {
 		for (const month of ['long', 'short']) {
 			const format = new Intl.DateTimeFormat(language, { month, timeZone: 'UTC' });
 			for (let i = 0; i < 12; i++) {
@@ -309,8 +309,9 @@ test('isValid() and the strict constructor agree about the months of all languag
 			let isRead = true;
 			try {
 				new kk_date(`${name} 1947`, template, { strict: true });
-			} catch {
+			} catch ({ message }) {
 				isRead = false;
+				expect(['Invalid Date', `Invalid format ! ${template} !`]).toContain(message);
 			}
 			if (isRead !== kk_date.isValid(`${name} 1947`, template, true)) {
 				different.push([name, template, isRead]);

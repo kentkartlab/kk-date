@@ -149,6 +149,7 @@ describe('the code in the documentation runs and gives what it says', () => {
 			'docs/MIGRATING-FROM-MOMENT.md': 20,
 			'docs/PERFORMANCE.md': 2,
 			'docs/TIMEZONE-GUIDE.md': 30,
+			'docs/UPGRADING-TO-6.md': 2,
 		};
 		const counts = FILES.map((file) => [
 			file,

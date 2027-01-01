@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeAll, afterAll, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 const constants = require('../constants');
-const { getTimezoneOffset } = require('../functions');
+const { getTimezoneOffset } = kk_date;
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 

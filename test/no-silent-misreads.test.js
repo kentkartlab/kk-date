@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -222,8 +222,8 @@ test('one wrong character in a date with a 2-digit year never gives a date it do
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect(read).toBeGreaterThan(200);
-	expect(rejected).toBeGreaterThan(200);
+	expect(read).toBeGreaterThan(380);
+	expect(rejected).toBeGreaterThan(560);
 });
 
 // The same day and time with something the engine reads as well: a sign in front ("-4.01.24"), a timezone
@@ -1104,7 +1104,7 @@ describe('texts that are no dates', () => {
 	// the number of a month
 	test('two days next to the name of a month, in every common language', () => {
 		const names = new Set();
-		for (const language of Object.keys(iso6391_languages).filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
+		for (const language of common_languages.filter((name) => Intl.DateTimeFormat.supportedLocalesOf([name]).length > 0)) {
 			for (const month of ['long', 'short']) {
 				const formats = [{ month }, { month, day: 'numeric' }].map(
 					(options) => new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC', calendar: 'gregory' }),
@@ -1190,7 +1190,7 @@ describe('texts that are no dates', () => {
 		}
 	});
 
-	// Quicken writes "3/27'21", and Go "08/23 07:30:45AM '24 +0000" (time.Layout). (Refused for a week of 5.3.0, as the two signs are not the same)
+	// Quicken writes "3/27'21", and Go "08/23 07:30:45AM '24 +0000" (time.Layout). (Refused for a week before 6.0.0, as the two signs are not the same)
 	test('such a year behind a slash needs no other sign, as in QIF files', () => {
 		kk_date.config({ timezone: 'UTC' });
 		for (let i = 0; i < 400; i++) {
@@ -1246,7 +1246,7 @@ describe('texts that are no dates', () => {
 				}
 			}
 		}
-		expect(count).toBeGreaterThan(500);
+		expect(count).toBeGreaterThan(650);
 	});
 
 	test('the century of a year with two digits does not depend on the spelling of the month', () => {
@@ -1438,7 +1438,7 @@ describe('texts that are no dates', () => {
 		}
 		expect(wrong).toEqual([]);
 		expect(counts.en).toBe(122 * 2 * 2 * 4);
-		expect(counts.others).toBeGreaterThan(5000);
+		expect(counts.others).toBeGreaterThan(18000);
 		// "mar" is Tuesday as well: these are days of January and May
 		expectRejected(['enero 2 martes 2024', 'ene 2 mar 2024', 'enero 2 mar 2024', 'mai 14 mar. 2024', 'mars, mai 14, 2024']);
 	});

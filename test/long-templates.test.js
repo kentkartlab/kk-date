@@ -1,6 +1,6 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
-const { compileFormat } = require('../functions');
+const { compileFormat } = require('../src/format/compile');
 const { format_part_types } = require('../constants');
 const { matchParts } = require('../src/validate/ambiguous');
 const { runInZone } = require('./helpers/run-in-zone');
@@ -167,7 +167,7 @@ describe('matchParts()', () => {
 			expect([parts, text, actual]).toEqual([parts, text, expected === null ? null : [...expected]]);
 			matched[expected === null ? 0 : 1]++;
 		}
-		expect(Math.min(...matched)).toBeGreaterThan(1000);
+		expect(Math.min(...matched)).toBeGreaterThan(1300);
 	});
 });
 

@@ -1,12 +1,12 @@
 const { describe, test, expect, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 
-// Locks for audited logic fixes in index.js. Each describe block documents the
+// Locks for audited logic fixes. Each describe block documents the
 // pre-fix wrong behavior in its comments; assertions state the correct behavior.
 
 describe('add() accepts duration objects', () => {
-	// Pre-fix: the condition at index.js:1077 threw 'amount is wrong' for every
-	// non-number, making the documented add(DurationObject) branch dead code.
+	// Pre-fix: add() threw 'amount is wrong' for every non-number, making the documented
+	// add(DurationObject) branch dead code.
 	test('adds a minutes duration', () => {
 		const d = new kk_date('2024-01-01 00:00:00');
 		expect(d.add(kk_date.duration(90, 'minutes')).format('YYYY-MM-DD HH:mm:ss')).toBe('2024-01-01 01:30:00');

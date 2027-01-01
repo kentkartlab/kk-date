@@ -398,17 +398,15 @@ describe('prepare() on its own', () => {
 			new kk_date().add(-100, 'days').format('ddd DD MMM');
 			new kk_date().fromNow();
 		}`;
-		const [loading, steps, prepared, asked, rare] = run(`${COUNTING}${BY_HAND}
+		const [loading, steps, asked, rare] = run(`${COUNTING}${BY_HAND}
 			const kk_date = require(${INDEX});
 			const loading = counts.created + counts.asked;
 			kk_date.config({ timezone: 'America/New_York', locale: 'tr' });
 			const steps = runTimers();
-			const { isPrepared } = require(${PREPARE});
 			const rare = () => createdBy(() => new kk_date('15 қаңтар 2024'));
-			process.stdout.write(JSON.stringify([loading, steps, isPrepared(), usedBy(${work}), rare()]));`);
+			process.stdout.write(JSON.stringify([loading, steps, usedBy(${work}), rare()]));`);
 		expect(loading).toBeLessThan(20); // loading does not wait for it
 		expect(steps).toBeGreaterThan(150); // (two for each of the common languages)
-		expect(prepared).toBe(true);
 		expect(asked).toBe(0);
 		expect(rare).toBeGreaterThan(500); // the 170 other languages are left to the text that needs them
 	});
@@ -433,10 +431,10 @@ describe('prepare() on its own', () => {
 
 	// The names of the months in every language of the engine, read before, during and after it
 	test('no result depends on it', () => {
-		const { iso6391_languages, other_languages } = require('../constants');
+		const { common_languages, other_languages } = require('../constants');
 		const read = `
 			const results = [];
-			for (const language of ${JSON.stringify([...Object.keys(iso6391_languages), ...other_languages])}) {
+			for (const language of ${JSON.stringify([...common_languages, ...other_languages])}) {
 				for (const day of [undefined, 'numeric']) {
 					const month = new Intl.DateTimeFormat(language, { calendar: 'gregory', month: 'long', day, timeZone: 'UTC' });
 					for (let i = 0; i < 12; i++) {
@@ -452,15 +450,21 @@ describe('prepare() on its own', () => {
 				${read}
 				process.stdout.write(JSON.stringify(results));`),
 		);
-		expect(readings[0].length).toBe(24 * (Object.keys(iso6391_languages).length + other_languages.length));
+		expect(readings[0].length).toBe(24 * (common_languages.length + other_languages.length));
 		expect(readings[0].filter((result) => typeof result === 'number').length).toBeGreaterThan(4000);
 		expect(readings[1]).toEqual(readings[0]);
 		expect(readings[2]).toEqual(readings[0]);
 	});
 
 	test('does not keep a program running', () => {
-		const prepared = run(`require(${INDEX}); process.on('exit', () => process.stdout.write(JSON.stringify(require(${PREPARE}).isPrepared())));`);
-		expect(prepared).toBe(false);
+		// (one that keeps it running would also be run)
+		const [started, steps] = run(`
+			let [started, steps] = [0, 0];
+			const original = setTimeout;
+			globalThis.setTimeout = Object.assign((run, pause) => { started++; return original(() => { steps++; run(); }, pause); }, { ${FORM} });
+			require(${INDEX});
+			process.on('exit', () => process.stdout.write(JSON.stringify([started, steps])));`);
+		expect([started, steps]).toEqual([1, 0]);
 	});
 
 	// (with the timers of Node.js) `asked`: how often Intl was asked for a text, `first`: ms after the first timer was started. On a busy computer
@@ -632,12 +636,7 @@ describe('the steps in the background', () => {
 	});
 
 	const load = (settings = {}) => {
-		let prepare;
-		jest.isolateModules(() => {
-			prepare = require('../src/prepare');
-			require('../index').config(settings);
-		});
-		return prepare;
+		jest.isolateModules(() => require('../index').config(settings));
 	};
 
 	// Runs the next timer `late` ms after its time. Its step takes `duration` ms on the clock.
@@ -657,18 +656,16 @@ describe('the steps in the background', () => {
 	};
 
 	test('one step after the other, the first after a second, with pauses of 30 times what a step took', () => {
-		const { isPrepared } = load();
+		load();
 		expect(waiting[0].delay).toBe(1000);
 		let steps = 0;
 		while (waiting.length > 0) {
-			expect(isPrepared()).toBe(false);
 			next(0, steps % 3);
 			if (waiting.length > 0) {
 				expect(waiting[0].delay).toBe([30, 30, 60][steps % 3]);
 			}
 			steps++;
 		}
-		expect(isPrepared()).toBe(true);
 		expect(steps).toBeGreaterThan(150);
 		expect(unrefs).toBe(steps);
 	});
@@ -688,38 +685,37 @@ describe('the steps in the background', () => {
 	});
 
 	test('a timer that comes late does nothing: the process is busy, or was asleep', () => {
-		const { isPrepared } = load();
+		load();
 		next();
 		for (let i = 0; i < 50; i++) {
 			expect(next(21)).toBe(0);
 			expect(waiting[0].delay).toBe(1000);
 		}
-		expect(isPrepared()).toBe(false);
+		let steps = 0;
 		while (waiting.length > 0) {
 			next(20);
+			steps++;
 		}
-		expect(isPrepared()).toBe(true);
+		expect(steps).toBeGreaterThan(150);
 	});
 
 	test('an Intl that a test has replaced meanwhile is not asked', () => {
-		const { isPrepared } = load();
+		load();
 		next();
 		const replaced = jest
 			.spyOn(Intl, 'DateTimeFormat')
 			.mockImplementation(() => ({ format: () => 'x', formatToParts: () => [{ type: 'month', value: 'x' }] }));
 		waiting.pop().run();
 		expect(replaced).not.toHaveBeenCalled();
-		expect(isPrepared()).toBe(false);
 		expect(waiting).toEqual([]);
 	});
 
 	test('an error ends it', () => {
-		const { isPrepared } = load();
+		load();
 		jest.spyOn(Intl.DateTimeFormat.prototype, 'format', 'get').mockImplementation(() => {
 			throw new Error('broken');
 		});
 		waiting.pop().run();
-		expect(isPrepared()).toBe(false);
 		expect(waiting).toEqual([]);
 	});
 

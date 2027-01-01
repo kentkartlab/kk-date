@@ -291,9 +291,70 @@ describe('a timezone in front of the time', () => {
 		}
 	});
 
+	// The name of a month in another language, and a part of the day: the timezone was lost without a word
+	test('in front of the date as well, it is the one the text is read in, or the text is invalid', () => {
+		const problems = [];
+		let count = 0;
+		for (const [locale, periods] of [
+			['en', ['AM', 'PM']],
+			['tr', ['ÖÖ', 'ÖS']],
+			['ko', ['오전', '오후']],
+			['bas', ['I bikɛ̂glà', 'I ɓugajɔp']],
+		]) {
+			for (const timezone of ['Asia/Kolkata', 'UTC']) {
+				kk_date.config({ locale, timezone });
+				for (const zone of ['UTC ', 'UTC, ', 'GMT ', '[UTC] ', 'UTC: ']) {
+					for (const date of ['12 Ağustos 2027', '12 August 2027', '12 août 2027', '2027-08-12', '12.08.2027', 'Thursday, 12 August 2027']) {
+						for (const [time, period] of [
+							['13:31', ''],
+							['1:31', 'PM'],
+							['1:31', periods[1]],
+						]) {
+							for (const text of [`${zone}${date} ${time} ${period}`, `${zone}${date} ${period} ${time}`, `${zone}${period} ${time} ${date}`]) {
+								const result = read(text.trim().replace('  ', ' '));
+								count += result === '2027-08-12T13:31:00.000Z' ? 1 : 0;
+								if (result !== 'Invalid Date' && (timezone !== 'UTC' || result !== '2027-08-12T13:31:00.000Z')) {
+									problems.push(`${locale} ${timezone} ${text} -> ${result}`);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(problems).toEqual([]);
+		expect(count).toBeGreaterThan(500);
+		kk_date.config({ locale: 'en', timezone: 'Asia/Kolkata' });
+		for (const front of ['Thursday UTC', 'Thursday, CET', 'PM UTC', 'time zone: Europe/Berlin Thursday', 'CET/CEST, Thursday']) {
+			expect([front, read(`${front} 2027-08-12 1:31`)]).toEqual([front, 'Invalid Date']);
+		}
+	});
+
 	test('a range of times stays none', () => {
 		for (const time of ['UTC 2:30PM-4:30PM', 'EST 9:00 AM-05:00 PM', 'GMT 9:00AM-0500PM', '2:30 UTC PM', 'UTC 2:30 PM AM', 'UTC 14:30 PM']) {
 			expect([time, read(`2024-08-23 ${time}`)]).toEqual([time, 'Invalid Date']);
 		}
 	});
+});
+
+// (the digits were only read without a timezone)
+test('what Intl prints with the digits of the language and a timezone', () => {
+	const DATE = Date.UTC(2027, 4, 16, 19, 22, 53);
+	for (const language of ['ar-EG', 'bn', 'ne']) {
+		const format = (options) =>
+			new Intl.DateTimeFormat(language, { calendar: 'gregory', timeZone: 'UTC', dateStyle: 'long', ...options }).format(DATE);
+		kk_date.config({ locale: language });
+		for (const timeStyle of ['medium', 'long']) {
+			const text = format({ timeStyle });
+			expect(text).not.toMatch(/\d/);
+			const isInUtc = timeStyle === 'long';
+			expect(`${text} ${read(text)}`).toBe(`${text} ${new Date(DATE - (isInUtc ? 0 : 3 * 3600000)).toISOString()}`);
+		}
+	}
+	// another day of the week, an hour that does not exist, and a timezone that is none
+	kk_date.config({ locale: 'ar' });
+	expect(read('الأحد، ١٦ مايو ٢٠٢٧ في ٧:٢٢:٥٣ م UTC', { strict: true })).toBe('2027-05-16T19:22:53.000Z');
+	expect(read('الاثنين، ١٦ مايو ٢٠٢٧ في ٧:٢٢:٥٣ م UTC', { strict: true })).toBe('Invalid Date');
+	expect(read('١٦ مايو ٢٠٢٧ في ٢٧:٢٢:٥٣ UTC')).toBe('Invalid Date');
+	expect(read('١٦ مايو ٢٠٢٧ في ٧:٢٢:٥٣ م XYZ')).toBe('Invalid Date');
 });

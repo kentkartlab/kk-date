@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 const { namesWrongWeekday } = require('../src/parse/weekday');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -18,7 +18,7 @@ afterAll(() => {
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 const CODES = LETTERS.flatMap((a) => LETTERS.flatMap((b) => [a + b, ...LETTERS.map((c) => a + b + c)]));
 const LANGUAGES = [...new Set(Intl.DateTimeFormat.supportedLocalesOf(CODES))];
-const COMMON = new Set(Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages)));
+const COMMON = new Set(Intl.DateTimeFormat.supportedLocalesOf(common_languages));
 
 const pad = (n) => String(n).padStart(2, '0');
 const HAS_LETTER = /\p{L}/u;
@@ -896,7 +896,7 @@ test('Tues, Weds, Thur and Thurs are weekdays with the format dddd, too', () => 
 test('the period of a short weekday behind a date can be missing, in every common language that has one', () => {
 	const wrong = [];
 	const names = new Set();
-	for (const language of Object.keys(iso6391_languages)) {
+	for (const language of common_languages) {
 		const namesOf = (options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });
 		const parts = namesOf({ day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(Date.UTC(2023, 7, 17));
 		const august = parts.find(({ type }) => type === 'month').value;
@@ -924,5 +924,5 @@ test('the period of a short weekday behind a date can be missing, in every commo
 	}
 	expect(wrong).toEqual([]);
 	expect([...names]).toEqual(expect.arrayContaining(['jeu.', 'sam.', 'dim.']));
-	expect(names.size).toBeGreaterThan(20);
+	expect(names.size).toBeGreaterThan(79);
 });

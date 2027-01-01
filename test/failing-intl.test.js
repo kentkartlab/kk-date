@@ -200,6 +200,41 @@ test('with a full stack, the long name of a timezone is not the short one', () =
 	]);
 });
 
+// "Invalid Date" would say that there is no such timezone, and the application would drop a right text. Nobody knows that while Intl fails, whatever
+// notation the timezone has. (Every formatter with a timezone fails here, also that for UTC: otherwise it is a no)
+test('a text whose timezone Intl cannot be asked about throws the error of Intl, in every notation', () => {
+	const TEXTS = ['2024-07-20T11:00[Asia/Tokyo]', '2024-07-20 11:00 (Asia/Tokyo)'];
+	const UNKNOWN = ['2024-07-20T11:00[Asia/Atlantis]', '2024-07-20T11:00+09:00[Asia/Atlantis]'];
+	const { during, later } = runInZone(
+		'UTC',
+		`const errorOf = (text) => { try { return new kk_date(text, { timezone: 'Asia/Seoul' }).toISOString(); } catch (error) { return error?.message ?? String(error); } };
+		const answers = () => ${JSON.stringify([...TEXTS, ...UNKNOWN])}.map(errorOf);
+		kk_date.checkTimezone('Asia/Seoul');
+		const during = [${Object.values(ERRORS).join()}].map((error) => { failure = [error]; return answers(); });
+		failure = [];
+		return { during, later: answers() };`,
+		SUMMER,
+		`let failure = [];
+		Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
+			construct: (target, [locale, options]) => {
+				if (options?.timeZone !== undefined) { for (const error of failure) { throw error; } }
+				return new target(locale, options);
+			},
+		});`,
+	);
+	const messages = [
+		'Maximum call stack size exceeded',
+		'Array buffer allocation failed',
+		'Internal error. Icu error.',
+		'x is not a function',
+		'',
+		'broken',
+	];
+	expect(during).toEqual(messages.map((message) => [message, message, message, message]));
+	// (Seoul and Tokyo have the same time)
+	expect(later).toEqual(['2024-07-20T02:00:00.000Z', '2024-07-20T02:00:00.000Z', 'Invalid Date', 'Invalid Date']);
+});
+
 // The real thing: a call is made with a little more room on the stack each time, so that it is full in every function it goes through
 test('a full stack, at every depth of a call', () => {
 	const result = runInZone(

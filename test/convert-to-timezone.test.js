@@ -1,6 +1,5 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
-const { convertToTimezone } = require('../functions');
 const { implementations } = require('./helpers/temporal');
 const { runInZone } = require('./helpers/run-in-zone');
 
@@ -107,7 +106,7 @@ describe('convertToTimezone(): the UTC fields of the date show the clock of the 
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(compared).toBeGreaterThan(4000);
+		expect(compared).toBeGreaterThan(5600);
 	});
 
 	// The timezone of the system is read from Date, not from Intl
@@ -131,7 +130,7 @@ describe('convertToTimezone(): the UTC fields of the date show the clock of the 
 		expect(kk_date.convertToTimezone(last, 'America/New_York', 'UTC').getTime()).toBe(8.64e15 - 4 * HOUR);
 		expect(() => kk_date.convertToTimezone(last, 'Asia/Tokyo', 'UTC')).toThrow('Failed to convert timezone: Invalid Date');
 		expect(() => kk_date.convertToTimezone(last, 'UTC', 'America/New_York')).toThrow('Failed to convert timezone: Invalid Date');
-		expect(() => convertToTimezone(new Date(Number.NaN), 'UTC', 'Asia/Tokyo')).toThrow('Failed to convert timezone: Invalid Date');
+		expect(() => kk_date.convertToTimezone(new Date(Number.NaN), 'UTC', 'Asia/Tokyo')).toThrow('Invalid Date');
 	});
 });
 
@@ -158,7 +157,6 @@ describe('the static timezone functions without a date: now', () => {
 		// now is an instant, which every source shows on its own clock: the result does not depend on the source
 		for (const source of [undefined, 'UTC', 'America/New_York', 'Asia/Tokyo', 'Pacific/Apia']) {
 			expect(kk_date.convertToTimezone(undefined, 'America/New_York', source).toISOString()).toBe(clock);
-			expect(convertToTimezone(undefined, 'America/New_York', source).toISOString()).toBe(clock);
 		}
 	});
 

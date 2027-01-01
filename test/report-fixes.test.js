@@ -1,8 +1,8 @@
 const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { format_types_regex, iso6391_languages } = require('../constants');
-const { format_validators } = require('../functions');
+const { format_types_regex, common_languages } = require('../constants');
+const { formatValidators } = require('../src/validate/numeric');
 const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('validator parity with legacy regexes (default mode is bit-for-bit identical)', () => {
@@ -112,7 +112,7 @@ describe('validator parity with legacy regexes (default mode is bit-for-bit iden
 
 	test('every hand-written validator matches its legacy regex over the corpus', () => {
 		const mismatches = [];
-		for (const [template, validator] of format_validators) {
+		for (const [template, validator] of formatValidators) {
 			const regex = format_types_regex[template];
 			expect(regex).toBeDefined();
 			for (const input of corpus) {
@@ -128,7 +128,7 @@ describe('validator parity with legacy regexes (default mode is bit-for-bit iden
 
 	test('strict mode only ever narrows the default mode (never widens)', () => {
 		const widened = [];
-		for (const [template, validator] of format_validators) {
+		for (const [template, validator] of formatValidators) {
 			for (const input of corpus) {
 				if (validator(input, true) && !validator(input, false)) {
 					widened.push(`${template} × ${JSON.stringify(input)}`);
@@ -202,7 +202,7 @@ describe('every character and every field of every hand-written validator', () =
 		return [...inputs];
 	}
 
-	const templates = [...format_validators.keys()];
+	const templates = [...formatValidators.keys()];
 
 	// moment reads a bare 'DD' in the CURRENT month, so it rejects '30' in February and '31' in April;
 	// kk-date validates the day on its own (1-31). Pin moment to a 31-day month.
@@ -257,7 +257,7 @@ describe('strict mode of text, unpadded and 12-hour templates equals moment stri
 	// kk-date knows the names of all languages of the engine, and those are not the same in every version: up to CLDR 46 (Node.js
 	// before 22.16) the short name of September in Estonian is "september", so that MMM takes it there.
 	const isShortNameSomewhere = (name, month) =>
-		Object.keys(iso6391_languages).some((language) =>
+		common_languages.some((language) =>
 			[{ month: 'short' }, { month: 'short', day: 'numeric', year: 'numeric' }].some((options) =>
 				new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory' })
 					.formatToParts(new Date(2024, month, 15))
@@ -297,7 +297,7 @@ describe('day-of-year and week tokens in isValid templates', () => {
 	});
 });
 
-describe('mm:ss template (report §3)', () => {
+describe('mm:ss template', () => {
 	pinToOrdinaryDay(); // (minutes after the midnight of today, which not every day has)
 
 	test('isValid accepts moment-strict mm:ss values', () => {
@@ -367,7 +367,7 @@ describe('default behavior locks (zero breaking change)', () => {
 	});
 });
 
-describe('strict mode (moment strict parity, report §4-§5)', () => {
+describe('strict mode (moment strict parity)', () => {
 	test('wall-clock hours with the 24:00 special case', () => {
 		expect(kk_date.isValid('25:00:00', 'HH:mm:ss', true)).toBe(false);
 		expect(kk_date.isValid('29:59:59', 'HH:mm:ss', true)).toBe(false);

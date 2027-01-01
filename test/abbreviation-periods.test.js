@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 // "janv." and "janv": Intl prints one of the two, and people write both. Every month and weekday of a language has to be treated like the others,
 // whichever question is asked: the constructor with and without a format, isValid(), and both in strict mode.
@@ -19,7 +19,7 @@ afterAll(() => {
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 const CODES = LETTERS.flatMap((a) => LETTERS.flatMap((b) => [a + b, ...LETTERS.map((c) => a + b + c)]));
 const LANGUAGES = [...new Set(Intl.DateTimeFormat.supportedLocalesOf(CODES))];
-const COMMON = Intl.DateTimeFormat.supportedLocalesOf(Object.keys(iso6391_languages));
+const COMMON = Intl.DateTimeFormat.supportedLocalesOf(common_languages);
 const HAS_LETTER = /\p{L}/u;
 const ONLY_LETTERS = /^[\p{L}\p{M}]+\.?$/u;
 
@@ -27,8 +27,8 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const read = (...args) => {
 	try {
 		return new kk_date(...args).format('YYYY-MM-DD');
-	} catch {
-		return INVALID;
+	} catch (error) {
+		return error.message;
 	}
 };
 const intl = (language, options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });

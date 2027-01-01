@@ -369,7 +369,7 @@ test('on a page with prototype.js, not more than 120,000 offsets are kept', () =
 	const zones = Intl.supportedValuesOf('timeZone').filter((zone) => zone !== 'UTC');
 	let library;
 	jest.isolateModules(() => {
-		library = { ...require('../functions'), ...require('../constants') };
+		library = { ...require('../src/timezone/offset'), ...require('../constants') };
 	});
 	const { getTimezoneOffset, timezone_cache } = library;
 	const entries = () => [...timezone_cache.values()].reduce((sum, { blocks, edges }) => sum + blocks.size + edges.size, 0);

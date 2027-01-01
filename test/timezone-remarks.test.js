@@ -1069,8 +1069,8 @@ describe('in every month of the year and at every hour', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(count).toBeGreaterThan(100);
-		expect(right).toBeGreaterThan(20);
+		expect(count).toBeGreaterThan(110);
+		expect(right).toBeGreaterThan(56);
 	});
 });
 

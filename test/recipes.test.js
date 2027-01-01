@@ -225,11 +225,13 @@ describe('dates that are read or counted', () => {
 			'DD.MM.YYYY',
 			(result) => result?.format('YYYY-MM-DD') ?? null,
 		],
-		['readAmerican', () => inAdvancedUsage('readAmerican'), 'MM-DD-YYYY', (result) => result.format('YYYY-MM-DD')],
+		// (the constructor has no recipe for it any more: it takes the format)
+		['MM-DD-YYYY', () => (text) => new kk_date(text, 'MM-DD-YYYY', true), 'MM-DD-YYYY', (result) => result.format('YYYY-MM-DD')],
 	];
 
 	test.each(READERS)('%s', (_, load, format, shownBy) => {
 		const readText = load();
+		const refused = ['Invalid Date', `Invalid format ! ${format} !`];
 		const wrong = [];
 		let valid = 0;
 		for (const fields of DAYS) {
@@ -238,8 +240,8 @@ describe('dates that are read or counted', () => {
 			let result;
 			try {
 				result = shownBy(readText(text));
-			} catch {
-				result = null;
+			} catch ({ message }) {
+				result = refused.includes(message) ? null : message;
 			}
 			const expected = exists(fields) ? `${year}-${pad(month)}-${pad(day)}` : null;
 			valid += expected === null ? 0 : 1;
@@ -254,10 +256,10 @@ describe('dates that are read or counted', () => {
 			let result;
 			try {
 				result = shownBy(readText(text));
-			} catch {
-				result = null;
+			} catch ({ message }) {
+				result = refused.includes(message) ? null : message;
 			}
-			expect([text, result]).toEqual([text, format === 'MM-DD-YYYY' && text === '1990-08-23' ? '1990-08-23' : null]);
+			expect([text, result]).toEqual([text, null]);
 		}
 	});
 
@@ -329,7 +331,7 @@ describe('dates that are read or counted', () => {
 		}
 		expect(wrong).toEqual([]);
 		// (what the guide warns of: without startOf() rows are missing)
-		expect(withoutStart).toBeGreaterThan(200);
+		expect(withoutStart).toBeGreaterThan(780);
 	});
 
 	test('steps from the first date keep its day, steps from the last one lose it', () => {
@@ -351,6 +353,6 @@ describe('dates that are read or counted', () => {
 			expect(list).toHaveLength(13);
 		}
 		expect(wrong).toEqual([]);
-		expect(lost).toBeGreaterThan(100);
+		expect(lost).toBeGreaterThan(350);
 	});
 });

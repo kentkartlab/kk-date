@@ -26,8 +26,8 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const read = (...args) => {
 	try {
 		return new kk_date(...args).format('YYYY-MM-DD');
-	} catch {
-		return INVALID;
+	} catch (error) {
+		return error.message;
 	}
 };
 const intl = (language, options) => new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory', timeZone: 'UTC' });
@@ -178,17 +178,17 @@ describe('the names other libraries write', () => {
 	// Every locale of the two that Intl has names for. A name is right or refused; the refused ones are of rarer languages, or no single word of letters
 	const NO_NAMES = ['x-pseudo', 'tlh', 'tzl', 'tet', 'me', 'bi', 'dv', 'cv']; // (made up, or not in Intl; and "me" is Montenegrin)
 	const TAGS = { 'gom-deva': 'gom', 'gom-latn': 'gom', 'tzm-latn': 'tzm', 'oc-lnc': 'oc', 'hy-am': 'hy', 'tl-ph': 'fil', no: 'nb', 'ku-kmr': 'ku' };
-	const isCommon = (tag) => Object.hasOwn(require('../constants').iso6391_languages, tag.split('-')[0]);
+	const isCommon = (tag) => require('../constants').common_languages.includes(tag.split('-')[0]);
 	const localeOf = (name) => {
 		const tag = TAGS[name] ?? name;
 		return NO_NAMES.includes(name) || Intl.DateTimeFormat.supportedLocalesOf([tag]).length === 0 ? null : tag;
 	};
 
 	/** The names of moment and Day.js for a locale: [token, name, ms] */
-	function* namesOfMoment(locale) {
+	function* namesOfMoment(locale, withShortest = false) {
 		for (const [tokens, days] of [
 			[['MMMM', 'MMM'], MONTHS],
-			[['dddd', 'ddd'], WEEKDAYS],
+			[['dddd', 'ddd', ...(withShortest ? ['dd'] : [])], WEEKDAYS],
 		]) {
 			for (const token of tokens) {
 				for (const ms of days) {
@@ -197,13 +197,14 @@ describe('the names other libraries write', () => {
 			}
 		}
 	}
-	function* namesOfDayjs(locale) {
-		const { months, monthsShort, weekdays, weekdaysShort } = require(`dayjs/locale/${locale}`);
+	function* namesOfDayjs(locale, withShortest = false) {
+		const { months, monthsShort, weekdays, weekdaysShort, weekdaysMin } = require(`dayjs/locale/${locale}`);
 		for (const [token, names, days] of [
 			['MMMM', months, MONTHS],
 			['MMM', monthsShort, MONTHS],
 			['dddd', weekdays, WEEKDAYS],
 			['ddd', weekdaysShort, WEEKDAYS],
+			['dd', withShortest ? weekdaysMin : null, WEEKDAYS],
 		]) {
 			for (const list of [names, names?.s, names?.f].filter(Array.isArray)) {
 				yield* list.map((name, i) => [token, name, days[i]]);
@@ -259,7 +260,7 @@ describe('the names other libraries write', () => {
 			[dayjsLocales, namesOfDayjs],
 		]) {
 			for (const locale of locales) {
-				for (const [token, name, ms] of names(locale)) {
+				for (const [token, name, ms] of names(locale, true)) {
 					const number = token[0] === 'M' ? new Date(ms).getUTCMonth() + 1 : new Date(ms).getUTCDay() || 7;
 					written.add(`${locale.split('-')[0]} ${token} ${String(name).normalize('NFC').toLowerCase().replace(/\.$/, '')} ${number}`);
 				}
@@ -285,6 +286,6 @@ describe('the names other libraries write', () => {
 			}
 		}
 		expect(unknown).toEqual([]);
-		expect(count).toBeGreaterThan(200);
+		expect(count).toBeGreaterThan(290);
 	});
 });

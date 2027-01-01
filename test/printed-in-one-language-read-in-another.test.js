@@ -1,6 +1,6 @@
 const { describe, test, expect, beforeEach, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
-const { iso6391_languages } = require('../constants');
+const { common_languages } = require('../constants');
 
 // A program writes its texts in one language, and another one reads them with other settings: a server in English gets what a page in Turkish has
 // shown. In each of the common languages every month and every weekday has to come back, in all templates with a name, whatever the global
@@ -8,7 +8,7 @@ const { iso6391_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const YEAR = 2026;
-const LANGUAGES = Object.keys(iso6391_languages).filter((language) => Intl.DateTimeFormat.supportedLocalesOf(language).length > 0);
+const LANGUAGES = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf(language).length > 0);
 const TEMPLATES = [
 	'DD MMMM YYYY',
 	'DD MMM YYYY',
@@ -52,7 +52,8 @@ function printed(language) {
 function read(text, strict) {
 	try {
 		return new kk_date(text, { strict }).getTime();
-	} catch {
+	} catch ({ message }) {
+		expect(message).toBe('Invalid Date');
 		return null;
 	}
 }

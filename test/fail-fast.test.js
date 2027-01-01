@@ -141,7 +141,10 @@ describe('names every object inherits are not units', () => {
 		expectRejected((date) => date.isBetween('2024-01-01', '2024-03-01', name), `Invalid unit for isBetween: ${name}. Must be`);
 		expectRejected((date) => date.diff('2024-03-01', name), `Invalid unit for diff: ${name}. Must be`);
 		expect(() => kk_date.duration(5, name)).toThrow(`Invalid unit for duration: ${name}. Must be`);
-		expect(() => new kk_date('2024-01-31', name)).toThrow(`Unsupported Format! ${name} !`);
+		// (a template like every other one: some have a token in them, as the s of 'constructor')
+		const reason = ['valueOf', '__proto__'].includes(name) ? 'Unsupported Format!' : 'Invalid format !';
+		expect(() => new kk_date('2024-01-31', name)).toThrow(`${reason} ${name} !`);
+		expect(() => new kk_date('2024-01-31', `[${name}]`)).toThrow(`Unsupported Format! [${name}] !`);
 	});
 
 	test('a wrong unit is reported before a wrong value', () => {

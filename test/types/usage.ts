@@ -23,6 +23,7 @@ new kk_date(new Date());
 new kk_date(new kk_date());
 new kk_date('23.08.2024', 'DD.MM.YYYY');
 new kk_date('23.08.2024', 'DD.MM.YYYY', true);
+new kk_date('23/08/2024 2:30 PM', 'DD/MM/YYYY h:mm A');
 new kk_date('23.08.2024', 'DD.MM.YYYY', { strict: true });
 new kk_date('2024-08-23', true);
 new kk_date('2024-08-23 14:00', { timezone: 'America/New_York', strict: false, disambiguation: 'reject' });

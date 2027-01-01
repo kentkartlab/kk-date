@@ -1,9 +1,10 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const functions = require('../functions');
 const { timezone_cache } = require('../constants');
+const { getWeekdayIndex } = require('../src/locale/names');
 const { readDateText, wallClockOfText } = require('../src/parse/date-text');
+const { wallClockToInstant } = require('../src/timezone/wall-clock');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -93,8 +94,8 @@ test('months in the years before 100', () => {
 // The hour that occurs twice: wallClockToInstant() takes the first one, unless told the offset of the second
 describe('a time that occurs twice in the timezone of the system', () => {
 	const body = `
-		const { wallClockToInstant } = require(${JSON.stringify(require.resolve('../functions'))});
-		return ROWS.map(([wall, offset]) => wallClockToInstant(undefined, wall, offset));`;
+		const { wallClockToInstant } = require(${JSON.stringify(require.resolve('../src/timezone/wall-clock'))});
+		return ROWS.map(([wall, offset]) => wallClockToInstant(process.env.TZ, wall, offset));`;
 
 	test('in New York', () => {
 		const wall = Date.UTC(2024, 10, 3, 1, 30);
@@ -134,8 +135,8 @@ describe('a time that occurs twice in the timezone of the system', () => {
 	});
 
 	test('a wall clock that is no number has no instant', () => {
-		expect(functions.wallClockToInstant(undefined, Number.NaN, 0)).toBeNaN();
-		expect(functions.wallClockToInstant('Asia/Tokyo', Number.NaN)).toBeNaN();
+		expect(wallClockToInstant(SYSTEM_TIMEZONE, Number.NaN, 0)).toBeNaN();
+		expect(wallClockToInstant('Asia/Tokyo', Number.NaN)).toBeNaN();
 	});
 });
 
@@ -210,6 +211,14 @@ describe('texts next to what is valid', () => {
 });
 
 describe('isValid() with less common tokens, like moment strict', () => {
+	// (docs/API-REFERENCE.md: hours go up to 29; with strict up to 24:00, and a token of one letter has no zero in front)
+	test('hours of one letter, and a name that is a number', () => {
+		const answers = (isStrict) => ['29:05', '30:05', '09:05', '9:5'].map((text) => kk_date.isValid(text, 'H:m', isStrict));
+		expect(answers()).toEqual([true, false, true, true]);
+		expect(answers(true)).toEqual([false, false, false, true]);
+		expect(['23 Ağustos, 2024', '23 08, 2024'].map((text) => kk_date.isValid(text, 'D MMMM, YYYY'))).toEqual([true, false]);
+	});
+
 	test.each([
 		['ss.S', ['07.4', '07.45', '07.']],
 		['ss.SS', ['07.45', '07.4', '07.456']],
@@ -272,66 +281,36 @@ describe('caches with keys from outside stay small', () => {
 			const spelling = [...name].map((letter, k) => ((i >> k) & 1 ? letter.toUpperCase() : letter)).join('');
 			timezone_cache.set(spelling, { blocks: new Map(), edges: new Map() });
 		}
-		expect(functions.offsetAt('America/Argentina/BUENOS_aires', Date.UTC(2024, 0, 1))).toBe(-3 * 3600000);
+		expect(kk_date.getTimezoneOffset('America/Argentina/BUENOS_aires', new Date(Date.UTC(2024, 0, 1)))).toBe(-3 * 3600000);
 		expect(timezone_cache.size).toBe(1);
 	});
 });
 
-describe('kk-date/functions', () => {
-	// (a day without a month is looked at nowhere else)
-	test('strictTemplateCheck() knows the days a month can have', () => {
-		const answers = (template, texts) => texts.map((text) => functions.strictTemplateCheck(template, text));
-		expect(answers('DD', ['00', '01', '31', '32', '99', '1'])).toEqual([false, true, true, false, false, false]);
-		expect(answers('D', ['0', '1', '31', '32', '01'])).toEqual([false, true, true, false, false]);
-		expect(answers('YYYY DD', ['2023 31', '2023 32', '2023 00'])).toEqual([true, false, false]);
+describe('names', () => {
+	test('weekdays', () => {
+		expect([getWeekdayIndex('Cuma'), getWeekdayIndex('Pazar'), getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});
 
-	test('compileValidator() takes any name, and is not strict, when only a template is given', () => {
-		const groups = (text, ...args) => {
-			const { regex } = functions.compileValidator(...args);
-			return regex.exec(text)?.slice(1);
-		};
-		expect(groups('23 Ağustos 2024', 'D MMMM YYYY')).toEqual(['23', 'Ağustos', '2024']);
-		expect(groups('23 08 2024', 'D MMMM YYYY')).toBeUndefined();
-		// (docs/API-REFERENCE.md: hours go up to 29; with strict up to 24:00, and a token of one letter has no leading zero)
-		const texts = ['29:05', '30:05', '09:05', '9:5'];
-		expect(texts.map((text) => groups(text, 'H:m') !== undefined)).toEqual([true, false, true, true]);
-		expect(texts.map((text) => groups(text, 'H:m', undefined, true) !== undefined)).toEqual([false, false, false, true]);
-	});
-
-	test('names of weekdays', () => {
-		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
-	});
-
-	test('getTimezoneLongName() is the name now, in English, when nothing else is given', () => {
-		expect(functions.getTimezoneLongName('Asia/Tokyo')).toBe('Japan Standard Time');
-		expect(functions.getTimezoneLongName('Asia/Tokyo', new Date(0), 'de')).toBe('Japanische Normalzeit');
-	});
-
-	// (Intl takes milliseconds as well as a Date, and so did these functions up to 5.2.0)
-	test('the functions for timezones take the milliseconds of a date', () => {
-		const [winter, summer] = [Date.UTC(2023, 10, 14), Date.UTC(2024, 6, 1)];
+	// (the expected names are those of Intl at the same instant)
+	test('timezones, in winter and in summer', () => {
 		const nameOf = (timeZoneName, ms) =>
 			new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName }).formatToParts(ms).find(({ type }) => type === 'timeZoneName')
 				.value;
-		for (const ms of [winter, summer]) {
-			for (const date of [ms, new Date(ms)]) {
-				expect(functions.getTimezoneAbbreviation('Europe/Berlin', date)).toBe(nameOf('short', ms));
-				expect(functions.getTimezoneLongName('Europe/Berlin', date)).toBe(nameOf('long', ms));
-				expect(functions.isDST('Europe/Berlin', date)).toBe(ms === summer);
-			}
+		const summer = Date.UTC(2024, 6, 1);
+		for (const ms of [Date.UTC(2023, 10, 14), summer]) {
+			expect(kk_date.getTimezoneAbbreviation('Europe/Berlin', new Date(ms))).toBe(nameOf('short', ms));
+			expect(new kk_date(new Date(ms)).tz('Europe/Berlin').format('zzz')).toBe(nameOf('long', ms));
+			expect(kk_date.isDST('Europe/Berlin', new Date(ms))).toBe(ms === summer);
 		}
-		for (const noDate of ['x', {}, new Date(Number.NaN), Number.NaN]) {
-			expect(functions.getTimezoneAbbreviation('Europe/Berlin', noDate)).toBe('Europe/Berlin');
-			expect(functions.getTimezoneLongName('Europe/Berlin', noDate)).toBe('Europe/Berlin');
-			expect(functions.isDST('Europe/Berlin', noDate)).toBe(false);
-		}
+		expect(new kk_date(0).config({ timezone: 'Asia/Tokyo', locale: 'de' }).format('zzz')).toBe('Japanische Normalzeit');
 	});
 
-	test('parseWithTimezone() without the wall clock reads it from the date', () => {
-		kk_date.setTimezone('Asia/Tokyo');
-		const date = new Date(2024, 7, 23, 10, 30);
-		const read = functions.parseWithTimezone({ date, detected_format: null, temp_config: {} });
-		expect(read.getTime()).toBe(moment.tz('2024-08-23 10:30', 'Asia/Tokyo').valueOf());
+	// (the Date of an instance is no copy)
+	test('a date without a time has none, and no daylight saving time', () => {
+		const date = new kk_date(0);
+		date.getDate().setTime(Number.NaN);
+		expect(date.getTimezoneAbbreviation('Europe/Berlin')).toBe('Europe/Berlin');
+		expect(date.isDST('Europe/Berlin')).toBe(false);
+		expect(() => date.getTimezoneInfo('Europe/Berlin')).toThrow('Failed to get timezone info for Europe/Berlin: Invalid Date');
 	});
 });
