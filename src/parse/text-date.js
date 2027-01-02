@@ -91,9 +91,10 @@ function isDayNameBehind(word, month, year = -1, day = 0) {
  * @param {string} monthToken - month name token, any supported language
  * @param {number} day
  * @param {string|null} [dayToken] - weekday name token
+ * @param {string} [written] - the text itself, where input is without a period of it
  * @returns {boolean} true when claimed (kkDate.date and kkDate.detected_format are set)
  */
-function claimTextDate(kkDate, input, template, year, monthToken, day, dayToken = null) {
+function claimTextDate(kkDate, input, template, year, monthToken, day, dayToken = null, written = input) {
 	if (day < 1 || day > 31 || !format_types_regex[template].test(input)) {
 		return false;
 	}
@@ -101,7 +102,7 @@ function claimTextDate(kkDate, input, template, year, monthToken, day, dayToken 
 	if (!monthNumber) {
 		return false;
 	}
-	if (isStrictParse() && namesWrongWeekday(input, year, monthNumber, day)) {
+	if (isStrictParse() && namesWrongWeekday(written, year, monthNumber, day)) {
 		noteMismatch();
 	}
 	kkDate.date = localFromDay(year, monthNumber - 1, day);
@@ -177,6 +178,16 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 }
 
 /**
+ * Whether the month of "Termin, 15 Okt. 2024" is an abbreviation with its period, which the patterns do not have: then the text is read like the one
+ * without it. Not when the word in front is a month as well ("Nov, 10 Okt. 2024"): text-rules.js looks at those ("mar" is Tuesday, too).
+ *
+ * @param {string} month
+ * @param {string} label
+ * @returns {boolean}
+ */
+const isBehindLabel = (month, label) => month.endsWith('.') && getMonthNumber(month) !== 0 && getMonthNumber(label) === 0;
+
+/**
  * tryParseTextDate() for a day, a month, a year and a weekday. Behind the day, a real weekday name is required; in front of it, with a
  * comma, any word counts as one ("Meeting, 15 January 2024").
  *
@@ -198,7 +209,9 @@ function claimFourWords(kkDate, input, [first, second, third, fourth]) {
 	}
 	if (endsWithComma(first)) {
 		// "Monday, 15 January 2024"
-		return claimTextDate(kkDate, input, 'dddd, DD MMMM YYYY', +fourth, third, +second, first.slice(0, -1));
+		const label = first.slice(0, -1);
+		const plain = isBehindLabel(third, label) ? `${first} ${second} ${third.slice(0, -1)} ${fourth}` : input;
+		return claimTextDate(kkDate, plain, 'dddd, DD MMMM YYYY', +fourth, third, +second, label, input);
 	}
 	if (endsWithComma(third)) {
 		// "15 January Monday, 2024"

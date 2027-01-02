@@ -38,9 +38,9 @@ function monthAlone(locale, date, style, timeZone) {
 }
 
 /**
- * The month as Intl writes it behind a day: "января" for "15 января", while the name alone is "январь". Where Intl
- * has only a number there ("1月" in two parts), or the name with a preposition ("de gener", "d’abril"), it is the name alone; so
- * it is for an abbreviation ("Jan", not "Jan.").
+ * The month as Intl writes it behind a day: "января" for "15 января", while the name alone is "январь", and "Okt." for "15. Okt." in German, where
+ * it is "Okt" alone. Where Intl has only a number there ("1月" in two parts), a part of the name ("སྤྱི་ཟླ་༡" in two parts), or the name with a
+ * preposition ("de gener", "d’abril"), it is the name alone.
  *
  * @param {string} locale
  * @param {Date} date
@@ -49,13 +49,31 @@ function monthAlone(locale, date, style, timeZone) {
  * @returns {string}
  */
 function monthInDate(locale, date, style, timeZone) {
-	const name = (month) => monthAlone(locale, date, month, timeZone);
-	const inDate = formatter(locale, { day: 'numeric', month: style, timeZone })
+	const name = monthAlone(locale, date, style, timeZone);
+	const parts = formatter(locale, { day: 'numeric', month: style, timeZone }).formatToParts(date);
+	const inDate = parts.find(({ type }) => type === 'month').value;
+	const text = parts.map(({ value }) => value).join('');
+	const isPart = text.includes(name) && !inDate.includes(name);
+	const isWord = /\p{L}/u.test(inDate) && !isPart && ![' ', '’'].some((end) => inDate.endsWith(end + name));
+	return isWord ? inDate : name;
+}
+
+/**
+ * The month in front of a day: in the form of a date where the language writes its dates in this order ("2024 m. sausio 15 d." in Lithuanian, "Sept
+ * 15, 2024" in Xhosa), and in Greek; else as it stands alone.
+ *
+ * @param {string} locale
+ * @param {Date} date
+ * @param {'long'|'short'} style
+ * @param {string} [timeZone]
+ * @returns {string}
+ */
+function monthBeforeDay(locale, date, style, timeZone) {
+	const order = formatter(locale, { day: 'numeric', month: 'long', year: 'numeric' })
 		.formatToParts(date)
-		.find(({ type }) => type === 'month').value;
-	const isWord = /\p{L}/u.test(inDate) && ![' ', '’'].some((end) => inDate.endsWith(end + name(style)));
-	const isAbbreviation = style === 'short' && name('short') !== name('long');
-	return isWord && !isAbbreviation ? inDate : name(style);
+		.map(({ type }) => type);
+	const isInDate = order.indexOf('month') < order.indexOf('day') || locale.split('-')[0] === 'el';
+	return (isInDate ? monthInDate : monthAlone)(locale, date, style, timeZone);
 }
 
 /**
@@ -75,4 +93,4 @@ function weekdayInDate(locale, date, timeZone) {
 	return inDate.toLowerCase() === alone.toLowerCase() ? inDate : alone;
 }
 
-module.exports = { monthAlone, monthInDate, weekdayInDate };
+module.exports = { monthAlone, monthInDate, monthBeforeDay, weekdayInDate };

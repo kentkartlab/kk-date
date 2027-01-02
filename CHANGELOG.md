@@ -5,9 +5,9 @@
 **[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom this concerns**: what you use, what 5.2.0 gave, what 6.0.0 gives, and what to do.
 
 It is a major version, because some calls give another result without an error: numbers of ten digits with a minus, some texts that were read
-wrong, `add()` with a duration, `diff()` in months from the end of one, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`,
-`isDST()` in some years, and `toLocaleDateString()` and the like with a language. Some texts are no dates any more, options that were ignored throw,
-the messages of some errors are others, and `kk-date/functions` is gone.
+wrong, `add()` with a duration, `diff()` in months from the end of one, `isSame()` with a unit, `format('dd')` in many languages,
+`format('D MMM')` in German and some others, `fromNow()`, `isDST()` in some years, and `toLocaleDateString()` and the like with a language.
+Some texts are no dates any more, options that were ignored throw, the messages of some errors are others, and `kk-date/functions` is gone.
 
 New are above all the formats of the constructor, which takes all of them now, and dates in the words of 250 languages.
 
@@ -194,6 +194,13 @@ text, check this list.**
   the languages that write it that way, such as Lithuanian and Mongolian.
 - **`dddd` next to other tokens has small letters in Latvian, Mongolian, Ossetian and Turkmen**, as `Intl` writes it in a date:
   `pirmdiena, 1. janvāris` (was `Pirmdiena, 1. janvāris`). Alone it is still `Pirmdiena`, and both are read.
+- **`MMM` behind a day is the abbreviation `Intl` writes in a date**: in German `3. März 2024`, `3. Juni 2024` and `3. Okt. 2024` (was `3. Mär 2024`,
+  `3. Jun 2024` and `3. Okt 2024`, with the abbreviations that stand alone), as in moment and Luxon. Also in Norwegian (`3. mars`, was `3. mar`),
+  Welsh, Faroese, Bengali, Kyrgyz, Uzbek and some rare languages, in Australia (`3 June 2024`) and in the Spanish of Chile, Colombia, Peru and
+  Uruguay. Alone it is the same as before (`Okt 2024`), and both forms are read.
+- **A period behind an abbreviation is never doubled**: `D MMM. YYYY` is `3 oct. 2024` in French (was `3 oct.. 2024`), and for `ddd.` and `dd.` it
+  is the same. So a template made for the abbreviations without a period, like `D. MMM. YYYY` in German, still prints one. Moment, Luxon and Day.js
+  print both.
 - **`MMM` in Bulgarian and Lithuanian is a name**: `15 авг 2024` (was `15 08 2024`).
 - **A language the engine does not have no longer prints in the language of the system.** With
   `config({ locale: 'jp' })` (Japanese is `'ja'`), names depended on the machine. An instance uses the global language
@@ -289,6 +296,8 @@ text, check this list.**
   `'15 janv. 2024'` in French. It depended on whether another language has the name that way: 17 of the common languages had such months. One of up
   to three letters from A to Z needs the global language or a format (`'16 out 2024'`, October in Portuguese), and so do some longer ones that are
   everyday words elsewhere: `'5 лист 2024'` is November in Ukrainian and five sheets in Russian.
+- **A word in front of a date whose month has its period**: `'Termin, 3 Okt. 2024'` in German, `'Réunion, 1 juil. 2024'` in French. Only
+  `'Termin, 3 Okt 2024'` was read.
 - **Names typed with the character another keyboard has for a letter**: `п'ятниця` and `п’ятниця` in Ukrainian, `marţi` with a cedilla in
   Romanian, `اغسطس` without the hamza in Arabic, `يكشنبه` with the Arabic yeh and `سه شنبه` in two words in Persian, `אוג'` in Hebrew, and names
   without U+200C (all weekdays in Malayalam).

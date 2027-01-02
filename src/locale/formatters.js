@@ -29,7 +29,7 @@ const displayedTokens = [...Object.keys(nameTokenOptions), ...Object.keys(IN_DAT
  * The name of a month or a weekday as format() prints it.
  *
  * @param {string} locale
- * @param {string} token - one of displayedTokens
+ * @param {string} token - see displayedNames()
  * @param {number} index - month 0-11, or weekday 0-6 (0 = Sunday)
  * @returns {string}
  */
@@ -41,7 +41,7 @@ function displayedName(locale, token, index) {
  * All names of a token. They depend on nothing but the language: Intl is asked once.
  *
  * @param {string} locale
- * @param {string} token - one of displayedTokens
+ * @param {string} token - one of displayedTokens, and with a period behind it: the names without theirs, which the template has
  * @returns {string[]}
  */
 function displayedNames(locale, token) {
@@ -52,7 +52,9 @@ function displayedNames(locale, token) {
 	}
 	let names = tables[token];
 	if (names === undefined) {
-		if (IN_DATE[token] !== undefined) {
+		if (token.endsWith('.')) {
+			names = displayedNames(locale, token.slice(0, -1)).map((name) => (name.endsWith('.') ? name.slice(0, -1) : name));
+		} else if (IN_DATE[token] !== undefined) {
 			names = token === 'dddd in date' ? weekdaysInDate(locale) : monthsInDate(locale, IN_DATE[token]);
 		} else if (BEFORE_DAY[token] !== undefined) {
 			tables.isInflected = tables.isInflected ?? isInflectedBeforeDay(locale);
@@ -66,11 +68,10 @@ function displayedNames(locale, token) {
 }
 
 /**
- * The months as they are written in a date. Most languages have no other form for that. The one Intl
- * prints is not taken when it is only a number ("1", with a separate "月"), nor when it only has a preposition
- * in front (Catalan "de gener", "d’abril": it belongs to the template). An abbreviation is the same everywhere, also
- * where Intl writes another one in a date ("15. Jan." in German, "Jan" alone): of the short names, only those that are
- * the full ones take the form of a date ("май", "15 мая").
+ * The months as they are written in a date: "15 мая" in Russian ("май" alone), "3. März" and "3. Okt." in German, where "Mär" and "Okt" are
+ * the abbreviations that stand alone. Most languages have no other form for that. What Intl prints is not taken when it is only a number
+ * ("1") or a part of the name that stands alone ("八", with a separate "月"), nor when it only has a preposition in front (Catalan "de gener",
+ * "d’abril": it belongs to the template).
  *
  * @param {string} locale
  * @param {string} token - MMMM or MMM
@@ -82,16 +83,11 @@ function monthsInDate(locale, token) {
 	if (typeof formatter.formatToParts !== 'function') {
 		return names;
 	}
-	const fullNames = displayedNames(locale, 'MMMM');
-	return monthsAmong(formatter).map(({ name, behind }, month) => {
+	return monthsAmong(formatter).map(({ name, front, behind }, month) => {
 		const alone = names[month];
-		if (alone !== fullNames[month] || !LETTER_REGEX.test(name)) {
-			return alone;
-		}
-		// (Japanese numbers can be letters, too: "八", with a separate "月")
-		const isNumber = alone === name + behind.slice(0, Math.max(alone.length - name.length, 0));
+		const isPart = !name.includes(alone) && (front + name + behind).includes(alone);
 		const hasPreposition = name.endsWith(alone) && /[\s'’]$/.test(name.slice(0, -alone.length));
-		return isNumber || hasPreposition ? alone : name;
+		return !LETTER_REGEX.test(name) || isPart || hasPreposition ? alone : name;
 	});
 }
 

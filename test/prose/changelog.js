@@ -23,8 +23,9 @@ const thisWeek = (day) => read('ddd', `2026-08-${day}`); // (from Sunday, the 16
 
 module.exports = [
 	[
-		"`diff()` in months from the end of one, `isSame()` with a unit, `format('dd')` in many languages",
+		"`isSame()` with a unit, `format('dd')` in many languages, `format('D MMM')` in German and some others",
 		is('Pt', () => show('tr', 'dd', '2024-08-19')),
+		is('3 März', () => show('de', 'D MMM', '2024-03-03')),
 	],
 	// Every format
 	[
@@ -255,6 +256,15 @@ module.exports = [
 		printed('el', 'D MMMM YYYY', '2024-01-15'),
 	],
 	['`pirmdiena, 1. janvāris` (was `Pirmdiena, 1. janvāris`).', printed('lv', 'dddd, D. MMMM', '2024-01-01'), OTHER],
+	[
+		'in German `3. März 2024`, `3. Juni 2024` and `3. Okt. 2024` (was `3. Mär 2024`, `3. Jun 2024` and `3. Okt 2024`, with the abbreviations that stand alone), as in moment and Luxon.',
+		...['2024-03-03', '2024-06-03', '2024-10-03'].map((day) => printed('de', 'D. MMM YYYY', day)),
+		...['2024-03-03', '2024-06-03', '2024-10-03'].map((day) => inLocale('de', read('D. MMM YYYY', day))),
+	],
+	['Also in Norwegian (`3. mars`, was `3. mar`),', printed('nb', 'D. MMM', '2024-03-03'), inLocale('nb', valid('D. MMM', true))],
+	['in Australia (`3 June 2024`)', printed('en-AU', 'D MMM YYYY', '2024-06-03')],
+	['Alone it is the same as before (`Okt 2024`), and both forms are read.', printed('de', 'MMM YYYY', '2024-10-03')],
+	['`D MMM. YYYY` is `3 oct. 2024` in French (was `3 oct.. 2024`)', printed('fr', 'D MMM. YYYY', '2024-10-03'), OTHER],
 	['`15 авг 2024` (was `15 08 2024`).', printed('bg', 'D MMM YYYY', '2024-08-15'), OTHER],
 	[
 		"With `config({ locale: 'jp' })` (Japanese is `'ja'`)",
@@ -349,6 +359,10 @@ module.exports = [
 	["`'23.08.2024 um 10:30 Uhr'`, `'8/23/2024 at 10:30'`.", TIME, TIME],
 	["`'August 23rd, 2024'`, `'23rd of August 2024'`, `'1º de janeiro de 2026'`.", AUGUST, AUGUST, '2026-01-01'],
 	["In capitals (`'23RD AUGUST 2024'`) also with a format and in `isValid()`", [read('Do MMMM YYYY', AUGUST), valid('Do MMMM YYYY', true)]],
+	[
+		"`'Termin, 3 Okt. 2024'` in German, `'Réunion, 1 juil. 2024'` in French. Only `'Termin, 3 Okt 2024'` was read.",
+		...['2024-10-03', '2024-07-01', '2024-10-03'].map((day) => [day, strict(day)]),
+	],
 	[
 		"also with a format and in `isValid()`: `'15 janv 2024'` like `'15 janv. 2024'` in French.",
 		...Array(2).fill(['2024-01-15', read('DD MMM YYYY', '2024-01-15'), valid('DD MMM YYYY', true)]),

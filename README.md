@@ -136,6 +136,7 @@ what to do. Check these first:
 | `'23.08.2024 19:00-21:00'`, `'2024-08-23 09:00-17:30'` | 19:00 with the offset -21:00, on the next day | `Invalid Date` |
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |
 | `format('dd')` in Turkish, Arabic, Portuguese and others | the first two letters, `Pz` for Monday | a name for each day, `Pt` |
+| `format('D. MMM YYYY')` in German, Norwegian and others | `3. Mär 2024`, `3. Okt 2024` | `3. März 2024`, `3. Okt. 2024`, as `Intl` writes it |
 | `fromNow()` 35 hours ago, when that was the day before yesterday | "yesterday" | "1 day ago" |
 | `error.message` of a wrong unit or amount, as in `add(1, 'day')` | `type is wrong` | `Invalid unit for add: day. Must be one of: …` |
 

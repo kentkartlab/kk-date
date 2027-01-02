@@ -39,6 +39,14 @@ module.exports = [
 		}),
 	],
 	[
+		"| `format('D. MMM YYYY')` in German, Norwegian and others | `3. Mär 2024`, `3. Okt 2024` | `3. März 2024`, `3. Okt. 2024`, as `Intl` writes it |",
+		is(['3. mars 2024', '3. okt. 2024'], () =>
+			['2024-03-03', '2024-10-03'].map((day) => new kk_date(day).config({ locale: 'nb' }).format('D. MMM YYYY')),
+		),
+		...Array(2).fill(OTHER),
+		...['2024-03-03', '2024-10-03'].map((day) => (text) => new kk_date(day).config({ locale: 'de' }).format('D. MMM YYYY') === text),
+	],
+	[
 		'`new kk_date(-1262304000)`, seconds of ten digits with a minus | milliseconds: 17 December 1969 | 1 January 1930 |',
 		['1930-01-01', is(['1969-12-17', '1930-01-01'], () => [1, 1000].map((unit) => new Date(-1262304000 * unit).toISOString().slice(0, 10)))],
 	],

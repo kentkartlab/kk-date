@@ -343,13 +343,18 @@ describe('sentences of the guides that were wrong once', () => {
 				expect(show('el', 'D MMMM')).toBe('15 Ιανουαρίου');
 			},
 		},
-		// ... and not for abbreviations
+		// ... and the same for abbreviations
 		'an abbreviation in a date': {
 			file: 'docs/FORMATTING-GUIDE.md',
-			says: ['**An abbreviation is the same everywhere**: `15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`.'],
+			says: [
+				'**The short name of a month has another form in a date** as well',
+				'`MMM` has it in the same places as `MMMM`, and it is what `Intl` writes there',
+			],
 			check: () => {
-				expect(show('de', 'D MMM YYYY')).toBe('15 Jan 2024');
+				expect(show('de', 'D. MMM YYYY')).toBe('15. Jan. 2024');
 				expect(inIntl('de', { day: 'numeric', month: 'short', year: 'numeric' })).toBe('15. Jan. 2024');
+				expect(show('de', 'MMM')).toBe(inIntl('de', { month: 'short' }));
+				expect(show('de', 'MMM')).toBe('Jan');
 			},
 		},
 		// ... and not with a preposition

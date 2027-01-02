@@ -335,7 +335,8 @@ tokens it never knows (`E`, `DDD`): put text in brackets. For the `date` from ab
   (most of Europe), Day.js counts from the one with 4 January: write `W` and `GGGG`.
 - **Ordinals (`Do`) and `A` are English in every language.**
 - **Names come from `Intl`** and can differ from the lists of Day.js, above all short ones: `Pzt` instead of `Pts` for Monday
-  in Turkish.
+  in Turkish. In German, `MMM` is the same behind a day (`3. Okt. 2024`), and has no period alone (`Okt 2024` instead of `Okt. 2024`). A period
+  in the template behind it is not printed twice: `D. MMM. YYYY` is `3. Okt.. 2024` in Day.js.
 - **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`,
   `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has
   none.

@@ -178,6 +178,16 @@ const PRINTED = [
 		["date.config({ locale: 'lv' }).format('dddd, D. MMMM')", 'Pirmdiena, 19. augusts', 'pirmdiena, 19. augusts'],
 	],
 	[
+		["date.config({ locale: 'de' }).format('D. MMM YYYY')", '19. Aug 2024', '19. Aug. 2024'],
+		["date.add(-2, 'months').config({ locale: 'de' }).format('D. MMM YYYY')", '19. Jun 2024', '19. Juni 2024'],
+		["date.config({ locale: 'nb' }).format('D MMM')", '19 aug', '19 aug.'],
+		["date.config({ locale: 'uz' }).format('D-MMM')", '19-Avg', '19-avg'],
+	],
+	[
+		["date.config({ locale: 'fr' }).format('ddd. D')", 'lun.. 19', 'lun. 19'],
+		["date.config({ locale: 'pt' }).format('D MMM. YYYY')", '19 ago.. 2024', '19 ago. 2024'],
+	],
+	[
 		["date.toLocaleDateString('tr-TR')", '8/19/2024', '19.08.2024'],
 		["date.toLocaleDateString('de-DE', { dateStyle: 'long' })", '8/19/2024', '19. August 2024'],
 	],

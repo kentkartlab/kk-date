@@ -283,8 +283,8 @@ both and print something else:
 | `ZZZZ` | `z` | EDT |
 | `X` | `X` | 1724423445 |
 
-- `EEEE` and `MMMM` are `dddd` and `MMMM`, and so are `cccc` and `LLLL`: the form some languages have inside of a date (`1 января`) comes from
-  the [place in the template](FORMATTING-GUIDE.md#languages).
+- `EEEE`, `MMMM` and `MMM` are `dddd`, `MMMM` and `MMM`, and so are `cccc`, `LLLL` and `LLL`: the form some languages have inside of a date
+  (`1 января`, and `3. Okt. 2024` in German, where `Okt` stands alone) comes from the [place in the template](FORMATTING-GUIDE.md#languages).
 - `h`, `hh` and `a` are `h`, `hh` and `A`; without `A`, kk-date adds AM or PM at the end. `A` is English in every language.
 - `YY` reads 00 to 68 as 2000 to 2068, as in Moment.js, and `yy` of Luxon only 00 to 60: `'23.08.65'` is 2065 here and 1965 there, unless
   `Settings.twoDigitCutoffYear` is another one.

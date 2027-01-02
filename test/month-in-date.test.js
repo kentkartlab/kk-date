@@ -73,12 +73,17 @@ test('only directly behind the day', () => {
 });
 
 test('languages without another form print what they printed', () => {
+	// (but for the short names: see short-month-in-date.test.js)
+	const withShortNames = ['de', 'nb'];
 	for (const locale of ['en', 'tr', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'sv', 'da', 'nb', 'hu', 'ro', 'ar', 'ja', 'zh', 'ko', 'he', 'fa', 'ca']) {
 		for (const date of DATES) {
 			for (const [token, month] of [
 				['MMMM', 'long'],
 				['MMM', 'short'],
 			]) {
+				if (token === 'MMM' && withShortNames.includes(locale)) {
+					continue;
+				}
 				const alone = new Intl.DateTimeFormat(locale, { month, calendar: 'gregory', timeZone: 'UTC' }).format(date);
 				expect(`${locale} ${show(date, locale, `DD ${token} YYYY`)}`).toBe(`${locale} 15 ${alone} 2024`);
 			}

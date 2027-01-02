@@ -50,6 +50,17 @@ const wholeMonths = (library, theirs) => [
 /** The example is what a template prints. */
 const printed = (locale, template, date) => (text) => resultOf(() => show(locale, template, date)) === text || show(locale, template, date);
 
+const MARCH_3 = '2024-03-03';
+const OCTOBER_3 = '2024-10-03';
+const inDayjs = (template) => {
+	require('dayjs/locale/de');
+	return dayjs(OCTOBER_3).locale('de').format(template);
+};
+const inLuxon = (template) => DateTime.fromISO(OCTOBER_3, { locale: 'de' }).toFormat(template);
+/** A date as Intl writes it with a short month. */
+const ofIntl = (locale, date) => (text) =>
+	new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date)) === text;
+
 // The texts with a time and no date are those of today, see ../prose.test.js
 const IN_THE_AFTERNOON = '2026-08-19 14:30';
 
@@ -128,11 +139,23 @@ module.exports = {
 		['Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.', printed('el', 'MMMM YYYY', '2024-01-15')],
 		['`Pirmdiena` alone, but `pirmdiena, 1. janvāris 2024`.', printed('lv', 'dddd, D. MMMM YYYY', '2024-01-01')],
 		[
-			'`15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`.',
-			printed('de', 'D MMM YYYY', '2024-01-15'),
-			(text) => new Intl.DateTimeFormat('de', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(2024, 0, 15)) === text,
+			'`Mär 2024` and `Okt 2024` in German, but `3. März 2024` and `3. Okt. 2024`.',
+			printed('de', 'MMM YYYY', MARCH_3),
+			printed('de', 'MMM YYYY', OCTOBER_3),
+			[printed('de', 'D. MMM YYYY', MARCH_3), ofIntl('de', MARCH_3)],
+			[printed('de', 'D. MMM YYYY', OCTOBER_3), ofIntl('de', OCTOBER_3)],
 		],
-		['(`май 2024`, but `15 мая 2024`).', printed('ru', 'MMM YYYY', '2024-05-15'), printed('ru', 'D MMM YYYY', '2024-05-15')],
+		[
+			"it is what `Intl` writes there (`{ day: 'numeric', month: 'short' }`).",
+			is(show('de', 'D. MMM', OCTOBER_3), () => new Intl.DateTimeFormat('de', { day: 'numeric', month: 'short' }).format(new Date(2024, 9, 3))),
+		],
+		['as in Czech, `MMM` is the name as it stands alone: `3 bře 2024`.', printed('cs', 'D MMM YYYY', MARCH_3)],
+		[
+			'`D. MMM. YYYY` is `3. Okt. 2024`, and not `3. Okt.. 2024` as in Moment.js. But then every month has it (`3. Mai. 2024`)',
+			printed('de', 'D. MMM. YYYY', OCTOBER_3),
+			(text) => moment.utc(OCTOBER_3).locale('de').format('D. MMM. YYYY') === text,
+			printed('de', 'D. MMM. YYYY', '2024-05-03'),
+		],
 		['`D [de] MMMM` for `15 de gener` in Catalan.', printed('ca', 'D [de] MMMM', '2024-01-15')],
 
 		// Reading dates in other languages
@@ -566,6 +589,19 @@ module.exports = {
 			is(TIME, () => moment.utc('23 Ağustos 2024 10:30', 'D MMMM YYYY HH:mm', 'tr', true).format('YYYY-MM-DD HH:mm')),
 		],
 		['`/Date(1198908717056)/`: take the number out.', (text) => readAs(text) === INVALID],
+		[
+			'(`3. Okt. 2024` in German; for September, `Intl` has `Sept.` and Moment.js `Sep.`).',
+			[printed('de', 'D. MMM YYYY', OCTOBER_3), (text) => moment.utc(OCTOBER_3).locale('de').format('D. MMM YYYY') === text],
+		],
+		[
+			'Alone, it can be another one: `Okt 2024`, where Moment.js has `Okt. 2024`.',
+			printed('de', 'MMM YYYY', OCTOBER_3),
+			(text) => moment.utc(OCTOBER_3).locale('de').format('MMM YYYY') === text,
+		],
+		[
+			'`D. MMM. YYYY` is `3. Okt.. 2024` in Moment.js.',
+			(text) => moment.utc(OCTOBER_3).locale('de').format('D. MMM. YYYY') === text && show('de', 'D. MMM. YYYY', OCTOBER_3) === '3. Okt. 2024',
+		],
 		["`format('MMMM')` or `Intl` has the names.", (_) => show('de', 'MMMM', '2024-03-01') === moment.localeData('de').months()[2]],
 	],
 
@@ -605,6 +641,16 @@ module.exports = {
 		["Those that only Day.js writes (`'Cts 17 Ağu 2024'`) are read in the global language", [INVALID, within({ locale: 'tr' }, '2024-08-17')]],
 		["`dayjs(text, format, 'tr')` is `new kk_date(text, format)`.", is('2024-08-23 00:00:00.000', () => readAs('23 Ağustos 2024', 'DD MMMM YYYY'))],
 		["`kk_date` is `require('kk-date').immutable` in every file", OTHER],
+		[
+			'In German, `MMM` is the same behind a day (`3. Okt. 2024`), and has no period alone (`Okt 2024` instead of `Okt. 2024`).',
+			[printed('de', 'D. MMM YYYY', OCTOBER_3), (text) => inDayjs('D. MMM YYYY') === text],
+			printed('de', 'MMM YYYY', OCTOBER_3),
+			(text) => inDayjs('MMM YYYY') === text,
+		],
+		[
+			'`D. MMM. YYYY` is `3. Okt.. 2024` in Day.js.',
+			(text) => inDayjs('D. MMM. YYYY') === text && show('de', 'D. MMM. YYYY', OCTOBER_3) === '3. Okt. 2024',
+		],
 	],
 
 	'docs/MIGRATING-FROM-LUXON.md': [
@@ -650,9 +696,12 @@ module.exports = {
 		["`date.diff(other, ['months', 'days'])` is a `diff()` for the months", OTHER], // (the block below it)
 		["text is in `[brackets]` instead of `'quotes'`.", OTHER],
 		[
-			'the form some languages have inside of a date (`1 января`)',
+			'the form some languages have inside of a date (`1 января`, and `3. Okt. 2024` in German, where `Okt` stands alone)',
 			(text) =>
 				[show('ru', 'D MMMM', '2024-01-01'), DateTime.fromISO('2024-01-01', { locale: 'ru' }).toFormat('d MMMM')].every((shown) => shown === text),
+			(text) =>
+				[show('de', 'D. MMM YYYY', OCTOBER_3), inLuxon('d. MMM yyyy')].join() === `${text},${text}` &&
+				[show('de', 'MMM', OCTOBER_3), inLuxon('LLL')].join() === 'Okt,Okt',
 		],
 		[
 			'as `2024-11-03 01:30` in New York, is the first one in kk-date',

@@ -104,17 +104,14 @@ function standAlone(locale, names) {
  * The months in the texts of a formatter that prints more than the month.
  *
  * @param {Intl.DateTimeFormat} formatter - of an engine that has formatToParts()
- * @returns {Array<{name: string, behind: string}>} January first. behind: the text up to the next part
+ * @returns {Array<{name: string, front: string, behind: string}>} January first. front, behind: the text up to the next part
  */
 function monthsAmong(formatter) {
+	const textOf = (part) => (part?.type === 'literal' ? part.value : '');
 	return MONTHS.map((date) => {
 		const parts = formatter.formatToParts(date);
 		const i = parts.findIndex(({ type }) => type === 'month');
-		const next = parts[i + 1];
-		return {
-			name: parts[i]?.value ?? '',
-			behind: next?.type === 'literal' ? next.value : '',
-		};
+		return { name: parts[i]?.value ?? '', front: textOf(parts[i - 1]), behind: textOf(parts[i + 1]) };
 	});
 }
 
@@ -173,7 +170,8 @@ function firstLetters(names) {
  * @returns {string[]}
  */
 function irregularMinWeekdays() {
-	const names = Object.values(minWeekdays).flatMap((text) => text.split(' '));
+	// (an abbreviation is read with and without its period)
+	const names = Object.values(minWeekdays).flatMap((text) => text.split(' ').flatMap((name) => [name, name.replace(/\.$/, '')]));
 	return [...new Set([...names, 'པ་'])].filter((name) => !/^[\p{L}\p{M}.]+$/u.test(name));
 }
 

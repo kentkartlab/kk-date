@@ -162,8 +162,12 @@ In some languages a name depends on its place:
   (`2024 m. sausio 15 d.` in Lithuanian) and in Greek. Everywhere else it is the name as it stands alone: `Ιανουάριος 2024`.
 - **The full name of a weekday has small letters next to other tokens** in Latvian, Mongolian, Ossetian and Turkmen: `Pirmdiena` alone,
   but `pirmdiena, 1. janvāris 2024`. Where `Intl` has another word in a date, as in Yoruba, `dddd` still is the name as it stands alone.
-- **An abbreviation is the same everywhere**: `15 Jan 2024` in German, where `Intl` writes `15. Jan. 2024`. `MMM` only has the form
-  of a date when the short name is the full one (`май 2024`, but `15 мая 2024`).
+- **The short name of a month has another form in a date** as well, in German, Norwegian, Russian, Bengali, in the English of Australia and others:
+  `Mär 2024` and `Okt 2024` in German, but `3. März 2024` and `3. Okt. 2024`. `MMM` has it in the same places as `MMMM`, and it is what `Intl`
+  writes there (`{ day: 'numeric', month: 'short' }`). Where that is only a number, as in Czech, `MMM` is the name as it stands alone: `3 bře 2024`.
+- **An abbreviation never has two periods**. Some have one of their own, others do not (`Okt.` and `Mai` in German, `oct.` and `mars` in French). When
+  the template has a period directly behind `MMM`, `ddd` or `dd`, that is the only one: `D. MMM. YYYY` is `3. Okt. 2024`, and not `3. Okt.. 2024` as
+  in Moment.js. But then every month has it (`3. Mai. 2024`): leave it out for the right form of each.
 - **A preposition is part of the template**: `D [de] MMMM` for `15 de gener` in Catalan.
 - **`dd`** is the first two letters of the short name (`ddd`). Where two days would be the same, a letter would be cut
   apart, or nobody would write the day that way, it is the shortest name [CLDR](https://cldr.unicode.org) has: `Pt` for
@@ -180,7 +184,7 @@ date.config({ locale: 'el' }).format('D MMMM YYYY');        // '23 Αυγούσ�
 date.config({ locale: 'lt' }).format('YYYY [m.] MMMM D [d.]'); // '2024 m. rugpjūčio 23 d.'
 date.config({ locale: 'lv' }).format('dddd');               // 'Piektdiena'
 date.config({ locale: 'lv' }).format('dddd, D. MMMM');      // 'piektdiena, 23. augusts'
-date.config({ locale: 'de' }).format('dd, DD MMM YYYY');    // 'Fr, 23 Aug 2024'
+date.config({ locale: 'de' }).format('dd, DD. MMM YYYY');   // 'Fr, 23. Aug. 2024'
 ```
 
 For the order and the punctuation a language uses, take

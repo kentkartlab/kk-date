@@ -336,6 +336,9 @@ something else, for the `date` from above:
   Moment.js counts from the one with 4 January: write `W` and `GGGG`.
 - **Ordinals (`Do`) and `A` are English in every language**, and digits are always 0 to 9 (Moment.js has others in Arabic,
   Persian and Hindi).
+- **Names come from `Intl`.** `MMM` behind a day is what you know from Moment.js in most languages (`3. Okt. 2024` in German; for September, `Intl`
+  has `Sept.` and Moment.js `Sep.`). Alone, it can be another one: `Okt 2024`, where Moment.js has `Okt. 2024`. A period in the template behind it is
+  not printed twice: `D. MMM. YYYY` is `3. Okt.. 2024` in Moment.js.
 - **`z`** is the short name of `Intl`: for Athens `GMT+3` instead of `EEST`.
 - **`L`, `LL`, `LT` and the like do not exist.** In the language of the user, take `toLocaleDateString()`,
   `toLocaleTimeString()` and `toLocaleString()` with the options of `Intl`. They have no leading zeros where the language has

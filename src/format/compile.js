@@ -157,6 +157,21 @@ function markWeekdaysInDate(parts) {
 	}
 }
 
+/**
+ * Marks the names with a period of the template directly behind them: "D. MMM. YYYY" has one period in every language, also where the abbreviation
+ * has one itself ("3. Okt. 2024" and "3. Mai. 2024" in German), as no language writes two.
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markNamesWithPeriod(parts) {
+	parts.forEach((part, i) => {
+		const behind = parts[i + 1];
+		if (part.t === format_part_types.NAME && behind?.t === format_part_types.LITERAL && behind.v[0] === '.') {
+			part.v += '.';
+		}
+	});
+}
+
 // Longer templates, and longer texts of short ones, are not kept: 8,000 texts of 10 KB would take 80 MB
 const MAX_KEPT_LENGTH = 256;
 // Every compiled template has a number of its own, also one that is compiled again
@@ -228,6 +243,7 @@ function compileFormat(template) {
 	}
 	markMonthsBeforeDay(parts);
 	markWeekdaysInDate(parts);
+	markNamesWithPeriod(parts);
 	return Object.freeze({
 		id: nextTemplateId++,
 		parts,
