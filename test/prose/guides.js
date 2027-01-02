@@ -349,14 +349,30 @@ module.exports = {
 			[within({ locale: 'hr' }, '2024-10-15'), within({ locale: 'pl' }, '2024-11-15')],
 		],
 		[
-			"The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isSame(…, 'weeks')`, `isBetween(…, 'weeks')`",
+			"The first day of the week for `startOf('weeks')`, `endOf('weeks')`, all comparisons with `'weeks'`,",
 			...['startOf', 'endOf'].map((method, i) =>
 				is([[18, 24][i], [19, 25][i]], () => [0, 1].map((weekStartDay) => new kk_date(FRIDAY).config({ weekStartDay })[method]('weeks').get('days'))),
 			),
-			...[['2024-08-18'], ['2024-08-18', '2024-08-18']].map((others, i) =>
-				is([true, false], () =>
-					[0, 1].map((weekStartDay) => new kk_date('2024-08-19').config({ weekStartDay })[['isSame', 'isBetween'][i]](...others, 'weeks')),
-				),
+			// (19 August was a Monday: [with the Sunday before it, and the one behind it] for both settings)
+			is(
+				[
+					['isSame', [true, false], [false, true]],
+					['isBefore', [false, true], [false, false]],
+					['isAfter', [false, false], [true, false]],
+					['isSameOrBefore', [true, true], [false, true]],
+					['isSameOrAfter', [true, false], [true, true]],
+					['isBetween', [true, false], [false, true]],
+				],
+				() =>
+					['isSame', 'isBefore', 'isAfter', 'isSameOrBefore', 'isSameOrAfter', 'isBetween'].map((method) => [
+						method,
+						...[0, 1].map((weekStartDay) =>
+							['2024-08-18', '2024-08-25'].map((sunday) => {
+								const others = method === 'isBetween' ? [sunday, sunday] : [sunday];
+								return new kk_date('2024-08-19').config({ weekStartDay })[method](...others, 'weeks');
+							}),
+						),
+					]),
 			),
 		],
 		[
@@ -373,6 +389,22 @@ module.exports = {
 	],
 
 	'docs/ADVANCED-USAGE.md': [
+		[
+			"here with `day.isSameOrBefore('2026-04-30', 'days')`. Then it has all 11.",
+			within(
+				{ timezone: 'Africa/Cairo' },
+				is([10, 11], () =>
+					[undefined, 'days'].map((unit) => {
+						const day = new kk_date('2026-04-20');
+						let count = 0;
+						for (; day.isSameOrBefore('2026-04-30', unit); day.add(1, 'days')) {
+							count++;
+						}
+						return count;
+					}),
+				),
+			),
+		],
 		[
 			"**The first moment of the next day**: `endOf('days').add(1, 'milliseconds')`.",
 			is('2026-04-24 01:00', () =>

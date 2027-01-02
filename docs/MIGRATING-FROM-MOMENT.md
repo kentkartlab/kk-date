@@ -50,8 +50,8 @@ then. If your application relies on that being read, leave it out and give `{ st
 This finds the calls to look at. The first line is for those that can change their result without an error:
 
 ```bash
-grep -rnE "\.(diff|isSame|isBefore|isAfter|isBetween|isSameOrBefore|isSameOrAfter|get|set|format|fromNow|toISOString|toDate|toString|days|weeks|tz|as(Months|Quarters|Years))\(" src
-grep -rnE "\.(add|subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|week|weekday|isoWeeks?|isoWeekday|quarters?|dayOfYear|locale|localeData|utc|utcOffset|local)\(" src
+grep -rnE "\.(diff|isBetween|get|set|format|fromNow|toISOString|toDate|toString|days|weeks|tz|as(Months|Quarters|Years))\(" src
+grep -rnE "\.(isSame|isBefore|isAfter|isSameOrBefore|isSameOrAfter|add|subtract|startOf|endOf|isValid|unix|years?|months?|date|day|hours?|minutes?|seconds?|milliseconds?|week|weekday|isoWeeks?|isoWeekday|quarters?|dayOfYear|locale|localeData|utc|utcOffset|local)\(" src
 grep -rnE "\.(daysInMonth|weekYear|isoWeekYear|weeksInYear|isoWeeksInYear|isLeapYear|isLocal|isUTC|isUtc|parseZone|zoneAbbr|zoneName|calendar|toNow|toArray|toObject|humanize)\(" src
 grep -rnE "['\"][^'\"]*(yyyy|\byy\b|\b[yY]\b)" src # the year in Moment.js, letters in kk-date
 grep -rnE "moment(\.\w+)*\(" src
@@ -59,9 +59,8 @@ grep -rnE "moment(\.\w+)*\(" src
 
 (`from()` and `to()` are not in them, because of `Array.from()`. Calling them throws.)
 
-With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isBefore()`,
-and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
-that names no date.
+With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, and a `diff()` without a unit.
+It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format that names no date.
 
 ## Same Call, Other Result
 
@@ -71,12 +70,8 @@ earlier.
 | Call | Moment.js | kk-date | Write instead |
 |------|-----------|---------|---------------|
 | `date.diff(other, 'days')` | `5` | `-5` | `-date.diff(other, 'days')` |
-| `date.isBefore('2026-12-29 17:00', 'days')` | `false` | `true` | `date.clone().endOf('days').isBefore('2026-12-29 17:00')` |
-| `date.isAfter('2026-12-29', 'days')` | `false` | `true` | `date.clone().startOf('days').isAfter('2026-12-29')` |
-| `date.isSameOrBefore('2026-12-29', 'days')` | `true` | `false` | `date.clone().startOf('days').isSameOrBefore('2026-12-29')` |
-| `date.isSameOrAfter('2026-12-29 17:00', 'days')` | `true` | `false` | `date.clone().endOf('days').isSameOrAfter('2026-12-29 17:00')` |
 | `other.isBetween(other, date)` | `false` | `true` | `other.isAfter(other) && other.isBefore(date)` |
-| `date.isBetween(other, date, 'days', '[)')` | `false` | `true` | `date.isBetween(other, date, 'days') && !date.isBetween(date, date, 'days')` |
+| `date.isBetween(other, date, 'days', '[)')` | `false` | `true` | `date.isSameOrAfter(other, 'days') && date.isBefore(date, 'days')` |
 | `date.get('days')` | `2` | `29` | `Number(date.format('d'))` |
 | `date.clone().set('days', 1).format('D MMM')` | `'28 Dec'` | `'1 Dec'` | `date.clone().add(1 - Number(date.format('d')), 'days').format('D MMM')` |
 | `date.format('h:mm')` | `'10:30'` | `'10:30 AM'` | `date.format('h:mm').slice(0, -3)` |
@@ -90,8 +85,7 @@ In words:
 - **`diff()` has the other sign.** Moment.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in front of it. When
   both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
   minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
-- **Of the comparisons, only `isSame()` and `isBetween()` take a unit.** The others compare instants, and ignore a second argument.
-  `isBetween()` includes both ends, and ignores a fourth argument.
+- **`isBetween()` includes both ends**, and ignores a fourth argument.
 - **`'days'` in `get()` and `set()` is the day of the month**, not the weekday.
 
 What an input is can differ as well. This is `moment(input)` and `new kk_date(input)`:
@@ -158,7 +152,7 @@ These are easier, because the first run shows them.
   [With a format](API-REFERENCE.md#with-a-format). The few that are another date are [above](#same-call-other-result).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **Amounts that are no number**: `add('1', 'days')`, `add({ days: 1 })`, `set({ hour: 9 })`.
-- **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isSame()` or `isBetween()`.
+- **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of a comparison (`isSame()`, `isBetween()`).
 - **A template without a token**: `format('[Closed]')` and `format('')` throw `'template is not right'`.
 
 ```javascript
@@ -224,10 +218,10 @@ new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 Marc
 | `date.diff(other, 'hours', true)` | `-date.diff(other, 'hours', true)` |
 | `date.isBefore(other)` | `date.isBefore(other)` |
 | `date.isSame(other, 'month')` | `date.isSame(other, 'months')` |
-| `date.isBefore(other, 'day')` | `date.clone().endOf('days').isBefore(other)` |
-| `date.isAfter(other, 'day')` | `date.clone().startOf('days').isAfter(other)` |
-| `date.isSameOrBefore(other, 'day')` | `date.clone().startOf('days').isSameOrBefore(other)` |
-| `date.isSameOrAfter(other, 'day')` | `date.clone().endOf('days').isSameOrAfter(other)` |
+| `date.isBefore(other, 'day')` | `date.isBefore(other, 'days')` |
+| `date.isAfter(other, 'day')` | `date.isAfter(other, 'days')` |
+| `date.isSameOrBefore(other, 'day')` | `date.isSameOrBefore(other, 'days')` |
+| `date.isSameOrAfter(other, 'day')` | `date.isSameOrAfter(other, 'days')` |
 | `date.isBetween(start, end)` | `date.isAfter(start) && date.isBefore(end)` |
 | `date.isBetween(start, end, null, '[)')` | `date.isSameOrAfter(start) && date.isBefore(end)` |
 | `date.isBetween(start, end, null, '[]')` | `date.isBetween(start, end)` |
@@ -292,12 +286,13 @@ new kk_date(noon).tz('America/Santiago').startOf('days').format('YYYY-MM-DD HH:m
 ```
 
   From such a day on, `add(1, 'days')` stays at 01:00, where `moment.tz()` goes back to 00:00. A loop over days with `isSameOrBefore()` can lose
-  its last one; how to avoid it is in [Advanced Usage](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
+  its last one, unless it has the unit `'days'`: see [Advanced Usage](ADVANCED-USAGE.md#dates-without-a-time-ages-passes-loops).
 
 - **`add()` and `set()` that lead to a time which occurs twice**: `moment()`, in the timezone of the computer, takes the first one, like `Date`.
   kk-date keeps the offset the date had before, like `moment.tz()`: a day before 01:30 on 4 November 2024 in New York is 01:30 in standard time.
 - **`startOf('day')` and `endOf('day')` where the clocks go back at midnight**: for `moment.tz()`, the day is over an hour too early (Egypt, Lebanon,
-  Chile), or begins an hour too late, at the second midnight (Cuba, the Azores). `moment()`, in the timezone of the computer, does it like kk-date.
+  Chile), or begins an hour too late, at the second midnight (Cuba, the Azores). The same in comparisons with `'day'`. `moment()`, in the
+  timezone of the computer, does it like kk-date.
 
 ```javascript
 const moment = require('moment-timezone');
@@ -419,7 +414,6 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 
 - [ ] `timezone`, `locale` and `weekStartDay` are set where the application starts, and `strict` is a decision.
 - [ ] Every `diff()` has a unit and the right sign.
-- [ ] `isBefore()`, `isAfter()`, `isSameOrBefore()` and `isSameOrAfter()` have no unit any more.
 - [ ] Every `isBetween()` may include its ends, or is written with `isAfter()` and `isBefore()`.
 - [ ] Small and negative numbers are given as a `Date`.
 - [ ] Every format of the constructor [names a date](API-REFERENCE.md#with-a-format), and none was left out.

@@ -79,24 +79,27 @@ declare class KkDate {
 	getTime(): number;
 
 	/**
-	 * Checks if this date is before another date
+	 * Checks if this date is before another date. With a unit other than 'milliseconds', the calendar periods in this instance's
+	 * timezone are compared that the two dates are in, as in all of these methods: of two times of one day, none is before the other.
+	 * @param date - The other date
+	 * @param unit - Unit for comparison (default: 'milliseconds')
 	 */
-	isBefore(date: KkDate.DateInput): boolean;
+	isBefore(date: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
-	 * Checks if this date is same or before another date
+	 * Checks if this date is same or before another date, or its calendar period with a unit: see isBefore()
 	 */
-	isSameOrBefore(date: KkDate.DateInput): boolean;
+	isSameOrBefore(date: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
-	 * Checks if this date is after another date
+	 * Checks if this date is after another date, or its calendar period with a unit: see isBefore()
 	 */
-	isAfter(date: KkDate.DateInput): boolean;
+	isAfter(date: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
-	 * Checks if this date is same or after another date
+	 * Checks if this date is same or after another date, or its calendar period with a unit: see isBefore()
 	 */
-	isSameOrAfter(date: KkDate.DateInput): boolean;
+	isSameOrAfter(date: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
 	 * Checks if this date is the same as another date. With a unit other than 'milliseconds', both have to be in the same
@@ -457,7 +460,7 @@ declare namespace KkDate {
 	type TimeUnit = 'milliseconds' | 'seconds' | 'minutes' | 'hours' | 'days' | 'months' | 'quarters' | 'years';
 
 	/**
-	 * Every unit: those that add(), diff(), diff_range(), isSame(), isBetween(), startOf(), endOf() and duration() take
+	 * Every unit: those that add(), diff(), diff_range(), startOf(), endOf(), duration() and the comparisons take
 	 */
 	type PeriodUnit = TimeUnit | 'weeks';
 

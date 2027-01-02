@@ -61,7 +61,10 @@ const OTHER_RESULTS = [
 		["new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))", '2024-03-12', '2024-03-10'],
 		["new kk_date('2024-02-10').add(kk_date.duration(1, 'years'))", '2025-02-09', '2025-02-10'],
 	],
-	[["date.isSame('2024-08-19', 'days')", 'false', 'true']],
+	[
+		["date.isSame('2024-08-19', 'days')", 'false', 'true'],
+		["date.isBefore('2024-08-19 17:00', 'days')", 'true', 'false'],
+	],
 	[
 		['new kk_date(1724457599.999999)', '2024-08-24', '2024-08-23 23:59:59.999'],
 		["new kk_date(moment('2024-08-23T10:30:45.123Z'))", '2024-08-23 10:30:45', '2024-08-23 10:30:45.123'],
@@ -158,7 +161,10 @@ const ERRORS = [
 		["date.set('days', '')", '2024-07-31 10:30', INVALID],
 	],
 	[["date.add(1, ['days'])", '2024-09-19 10:30', 'Invalid unit for add: days (object). …']],
-	[["date.isSame('2024-08-19 10:30', 'day')", 'true', 'Invalid unit for isSame: day. …']],
+	[
+		["date.isSame('2024-08-19 10:30', 'day')", 'true', 'Invalid unit for isSame: day. …'],
+		['[date].some(date.isSame, date)', 'true', 'Invalid unit for isSame: 0 (number). …'],
+	],
 	[["Object.freeze(date).add(1, 'days')", '2024-08-19 10:30', 'TypeError']],
 	[["date.toLocaleDateString('en_US')", '8/19/2024', 'RangeError']],
 	[

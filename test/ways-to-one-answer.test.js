@@ -55,11 +55,14 @@ const READING = {
 		]),
 	),
 	...Object.fromEntries(['toString', 'toDateString', 'toTimeString', 'toISOString', 'toJSON', 'toUTCString'].map((name) => [name, [[]]])),
+	_getTimestamp: [[OTHER], ['2024-06-15T10:00:00Z']],
 	...Object.fromEntries(
-		['isBefore', 'isAfter', 'isSameOrBefore', 'isSameOrAfter', '_getTimestamp'].map((name) => [name, [[OTHER], ['2024-06-15T10:00:00Z']]]),
+		['isBefore', 'isSameOrBefore', 'isSame', 'isSameOrAfter', 'isAfter'].map((name) => [
+			name,
+			[[OTHER], ['2024-06-15T10:00:00Z'], ...UNITS.map((unit) => [OTHER, unit]), [new Date('2024-03-10T01:00:00Z'), 'days'], [OTHER, 'day']],
+		]),
 	),
 	...Object.fromEntries(['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].map((name) => [name, [[], ['en-GB', { timeZone: 'UTC' }]]])),
-	isSame: [[OTHER], ['2024-06-15T10:00:00Z'], ...UNITS.map((unit) => [OTHER, unit]), [new Date('2024-03-10T01:00:00Z'), 'days'], [OTHER, 'day']],
 	isBetween: UNITS.map((unit) => [new Date(0), OTHER, unit]),
 	diff: UNITS.flatMap((unit) => [
 		[OTHER, unit],

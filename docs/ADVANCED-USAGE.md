@@ -30,6 +30,7 @@ days.length;                                                   // 10 (on 24 Apri
 new kk_date('2026-04-20').diff_range('2026-04-30', 'days').length; // 11
 ```
 
+- **A loop over days**: compare the days and not the instants, here with `day.isSameOrBefore('2026-04-30', 'days')`. Then it has all 11.
 - **The days between two dates**: `diff_range()`. **The first moment of the next day**: `endOf('days').add(1, 'milliseconds')`.
 - **Ages, and passes counted in days, months or years**: read both dates in UTC, where every day has a midnight. They have to be texts. An
   instance keeps its instant, and when it is 01:00 in Istanbul, UTC still has the day before.

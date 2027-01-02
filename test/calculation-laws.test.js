@@ -35,6 +35,7 @@ const HISTORIES = IANA_ZONES.map(({ names, times }) => {
 
 test('the laws of the calendar, next to changes of the clocks in every timezone', () => {
 	const { next, pick } = randomNumbers(21);
+	const ofOthers = randomNumbers(22);
 	const checks = comparisons();
 	const HOUR = 3600000;
 	const wallClock = (timezone, ms) => new Date(ms + offsetInIntl(timezone, ms));
@@ -77,9 +78,25 @@ test('the laws of the calendar, next to changes of the clocks in every timezone'
 				holds('isBetween() is true from the start to the end', unit, at().isBetween(new Date(start), new Date(end), unit));
 				holds('isBetween() is false for the periods next to it', unit, !at().isBetween(new Date(end + 1), new Date(end + 2 * DAY), unit));
 				holds('isBetween() is false for the periods next to it', unit, !at().isBetween(new Date(start - 2 * DAY), new Date(start - 1), unit));
-				const isSame = (time) => at().isSame(new Date(time), unit);
-				holds('isSame() is true from the start to the end', unit, isSame(start) && isSame(end));
-				holds('isSame() is false for the periods next to it', unit, !isSame(start - 1) && !isSame(end + 1));
+				const ask = (method, time) => at()[method](new Date(time), unit);
+				holds('isSame() is true from the start to the end', unit, ask('isSame', start) && ask('isSame', end));
+				holds('isBefore() is true for the period behind it', unit, ask('isBefore', end + 1) && !ask('isBefore', end));
+				holds('isAfter() is true for the period before it', unit, ask('isAfter', start - 1) && !ask('isAfter', start));
+				const away = (ofOthers.next() - 0.5) * 3 * (LENGTHS[unit] ?? { days: 1, weeks: 7, months: 31, quarters: 92, years: 366 }[unit] * DAY);
+				const times = [start - 1, start, end, end + 1, Math.floor(ms + away)];
+				for (const time of times) {
+					const [isBefore, isSame, isAfter] = ['isBefore', 'isSame', 'isAfter'].map((method) => ask(method, time));
+					holds('of isBefore(), isSame() and isAfter() one is true', unit, Number(isBefore) + Number(isSame) + Number(isAfter) === 1);
+					holds('isSameOrBefore() is not isAfter()', unit, ask('isSameOrBefore', time) === !isAfter);
+					holds('isSameOrAfter() is not isBefore()', unit, ask('isSameOrAfter', time) === !isBefore);
+				}
+				const [from, to] = [ofOthers.pick(times), ofOthers.pick(times)];
+				const isBetween = at().isBetween(new Date(from), new Date(to), unit);
+				holds(
+					'isBetween() is neither before the first nor after the last one',
+					unit,
+					isBetween === (ask('isSameOrAfter', from) && ask('isSameOrBefore', to)),
+				);
 				holds('there is nothing between a date and itself', unit, Object.is(at().diff(at(), unit, true), 0) && Object.is(at().diff(at(), unit), 0));
 				if (unit !== 'weeks') {
 					holds('setting what it has changes nothing', unit, at().set(unit, at().get(unit)).getTime() === ms);

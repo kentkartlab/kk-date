@@ -28,6 +28,8 @@ function randomSequence(seed) {
 	};
 }
 
+const COMPARISONS = ['isBefore', 'isSameOrBefore', 'isSame', 'isSameOrAfter', 'isAfter'];
+
 describe('every method knows the same units', () => {
 	const ALL = ['milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'quarters', 'years'];
 	const others = [
@@ -66,7 +68,7 @@ describe('every method knows the same units', () => {
 		['diff', (date, unit) => date.diff('2024-08-24', unit)],
 		['diff_range', (date, unit) => date.diff_range('2024-08-23 10:29', unit)],
 		['isBetween', (date, unit) => date.isBetween('2024-08-20', '2024-08-24', unit)],
-		['isSame', (date, unit) => date.isSame('2024-08-24', unit)],
+		...COMPARISONS.map((method) => [method, (date, unit) => date[method]('2024-08-24', unit)]),
 		['startOf', (date, unit) => date.startOf(unit)],
 		['endOf', (date, unit) => date.endOf(unit)],
 		['duration', (_, unit) => kk_date.duration(1, unit)],
@@ -93,7 +95,7 @@ describe('every method knows the same units', () => {
 		['diff', (date, unit) => date.diff('2024-08-24', unit)],
 		['diff_range', (date, unit) => date.diff_range('2024-08-24', unit)],
 		['isBetween', (date, unit) => date.isBetween('2024-08-20', '2024-08-24', unit)],
-		['isSame', (date, unit) => date.isSame('2024-08-24', unit)],
+		...COMPARISONS.map((method) => [method, (date, unit) => date[method]('2024-08-24', unit)]),
 		['startOf', (date, unit) => date.startOf(unit)],
 		['endOf', (date, unit) => date.endOf(unit)],
 		['duration', (_, unit) => kk_date.duration(1, unit)],

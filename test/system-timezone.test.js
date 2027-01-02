@@ -111,7 +111,12 @@ describe('the timezone of the process changes after kk-date was loaded', () => {
 			'diff months': 'autumn.diff(new kk_date(Date.UTC(2027, 2, 31, 22, 30)), "months", true)',
 			diff_range: 'fresh.diff_range(new kk_date(AT + 3 * 864e5), "days", "DD HH")',
 			isBetween: 'date.isBetween(new kk_date(AT + 13 * 36e5), new kk_date(AT + 20 * 36e5), "days")',
-			isSame: '[2, 8, 14, 20].map((hours) => date.isSame(new kk_date(AT + hours * 36e5), "days"))',
+			...Object.fromEntries(
+				['isBefore', 'isSameOrBefore', 'isSame', 'isSameOrAfter', 'isAfter'].map((method) => [
+					method,
+					`[-10, -4, 2, 8, 14, 20].map((hours) => date.${method}(new kk_date(AT + hours * 36e5), "days"))`,
+				]),
+			),
 			valueOfLocal: 'date.valueOfLocal()',
 			'valueOfLocal with a global timezone': 'inTokyo().valueOfLocal()',
 			getTimezoneInfo: 'date.getTimezoneInfo()',

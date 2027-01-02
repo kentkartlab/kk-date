@@ -197,8 +197,8 @@ describe('the same call with another result', () => {
 	};
 
 	test.each([
-		['MIGRATING-FROM-MOMENT.md', 'Moment.js', 14],
-		['MIGRATING-FROM-DAYJS.md', 'Day.js', 12],
+		['MIGRATING-FROM-MOMENT.md', 'Moment.js', 10],
+		['MIGRATING-FROM-DAYJS.md', 'Day.js', 8],
 	])('%s', (file, library, count) => {
 		// (Day.js reads texts in the timezone of the system)
 		const isMoment = library === 'Moment.js';
@@ -303,8 +303,9 @@ describe('what throws', () => {
 		[
 			'Invalid unit for ',
 			() => date().isBetween(TEXT, TEXT, null),
-			() => date().isSame(TEXT, null),
-			() => date().isSame(TEXT, 'day'),
+			...['isBefore', 'isAfter', 'isSame', 'isSameOrBefore', 'isSameOrAfter'].flatMap((method) =>
+				[null, 'day'].map((unit) => () => date()[method](TEXT, unit)),
+			),
 			() => date().set({ hour: 9 }),
 		],
 		[

@@ -23,7 +23,7 @@ const thisWeek = (day) => read('ddd', `2026-08-${day}`); // (from Sunday, the 16
 
 module.exports = [
 	[
-		"`isSame()` with a unit, `format('dd')` in many languages, `format('D MMM')` in German and some others",
+		"comparisons with a unit, `format('dd')` in many languages, `format('D MMM')` in German and some others",
 		is('Pt', () => show('tr', 'dd', '2024-08-19')),
 		is('3 März', () => show('de', 'D MMM', '2024-03-03')),
 	],
@@ -239,7 +239,9 @@ module.exports = [
 	["no object of settings (`config('tr')`).", throwsError('config() takes an object of settings', () => kk_date.config('tr'))],
 	[
 		"`new kk_date('2024-08-23 10:00').isSame('2024-08-23 12:00', 'days')` was `false`, and is `true`",
-		is(true, () => new kk_date('2024-08-23 10:00').isSame('2024-08-23 12:00', 'days')),
+		is([true, false, false], () =>
+			['isSame', 'isBefore', 'isAfter'].map((method) => new kk_date('2024-08-23 10:00')[method]('2024-08-23 12:00', 'days')),
+		),
 	],
 	["`add(1, ['days'])` added a month.", throwsError('Invalid unit for add: ', () => new kk_date().add(1, ['days']))],
 	[

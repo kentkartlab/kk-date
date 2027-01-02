@@ -141,7 +141,9 @@ date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'x').map((value) => val
 // @ts-expect-error (numbers)
 const timestamps: string[] = date.diff_range('2024-08-25', 'days', 'X');
 const between: boolean = date.isBetween('2024-08-20', Temporal.PlainDate.from('2024-08-25'), 'weeks');
-const same: boolean[] = [date.isSame(moment()), date.isSame('2024-08-20', 'days'), date.isSame('2024-08-20', undefined)];
+type Comparison = 'isBefore' | 'isSameOrBefore' | 'isAfter' | 'isSameOrAfter' | 'isSame';
+declare const comparison: Comparison;
+const compared: boolean[] = [date[comparison](moment()), date[comparison]('2024-08-20', 'days'), date[comparison]('2024-08-20', undefined)];
 const milliseconds: number = date.toTemporalInstant().epochMilliseconds;
 const info: kk_date.TimezoneInfo = date.getTimezoneInfo('Europe/Istanbul');
 const localized: string = date.toLocaleDateString({ dateStyle: 'long' });
@@ -189,9 +191,6 @@ date.config({ strict: true });
 const notANumber: number = date.format('DD');
 
 // What takes a date takes neither undefined nor null: the code would throw
-type Comparison = 'isBefore' | 'isSameOrBefore' | 'isAfter' | 'isSameOrAfter' | 'isSame';
-declare const comparison: Comparison;
-date[comparison](moment());
 // @ts-expect-error
 date[comparison](undefined);
 // @ts-expect-error
@@ -201,11 +200,9 @@ date.isBetween(undefined, '2024-08-25');
 // @ts-expect-error
 date.isBetween('2024-08-25', null);
 // @ts-expect-error
-date.isSame('2024-08-25', 'day');
+date[comparison]('2024-08-25', 'day');
 // @ts-expect-error
-date.isSame('2024-08-25', null);
-// @ts-expect-error
-date.isBefore('2024-08-25', 'days');
+date[comparison]('2024-08-25', null);
 // @ts-expect-error
 date.diff(undefined, 'days');
 // @ts-expect-error
@@ -314,7 +311,7 @@ export {
 	difference,
 	range,
 	between,
-	same,
+	compared,
 	milliseconds,
 	info,
 	localized,

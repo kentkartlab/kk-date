@@ -625,18 +625,19 @@ date.isSame(new kk_date('2024-08-23 14:00', { timezone: 'America/New_York' })); 
 
 The same in `diff()` and [`diff_range()`](ADVANCED-USAGE.md#timezone-of-the-user-in-a-server), where a day can be missing for that reason.
 
-#### `isBefore(date)`
+#### `isBefore(date, unit?)`
 
-#### `isAfter(date)`
+#### `isAfter(date, unit?)`
 
 #### `isSame(date, unit?)`
 
-#### `isSameOrBefore(date)`
+#### `isSameOrBefore(date, unit?)`
 
-#### `isSameOrAfter(date)`
+#### `isSameOrAfter(date, unit?)`
 
-Compare the instants, to the millisecond. With a [unit](#units), `isSame()` asks whether both dates are in the same period: in one hour, one
-day, one quarter. The calendar is that of this date, with its timezone and its `weekStartDay`.
+Compare the instants, to the millisecond. With a [unit](#units), the periods are compared that the two dates are in: their hours, days or
+quarters. So of two times of one day, neither is before the other with `'days'`. The calendar is that of this date, with its timezone and its
+`weekStartDay`.
 
 ```javascript
 const date = new kk_date('2024-08-23');
@@ -644,13 +645,14 @@ date.isBefore('2024-08-25');               // true
 date.isAfter(new Date());                  // false
 date.isSame('23.08.2024');                 // true
 date.isSame('2024-08-23 12:00', 'days');   // true
+date.isBefore('2024-08-23 12:00', 'days'); // false
 date.isSameOrBefore('2024-08-23 00:00');   // true
 date.isSameOrAfter('2024-08-24');          // false
 ```
 
 #### `isBetween(start, end, unit?)`
 
-Both ends count. With a [unit](#units), whole periods are compared, as in `isSame()`: hours, days, quarters.
+Both ends count. With a [unit](#units), whole periods are compared, as in the others: hours, days, quarters.
 
 ```javascript
 const afternoon = new kk_date('2024-08-25 15:00');

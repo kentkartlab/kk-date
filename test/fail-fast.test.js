@@ -139,7 +139,9 @@ describe('names every object inherits are not units', () => {
 		expectRejected((date) => date.startOf(name), `Invalid unit for startOf: ${name}. Must be`);
 		expectRejected((date) => date.endOf(name), `Invalid unit for endOf: ${name}. Must be`);
 		expectRejected((date) => date.isBetween('2024-01-01', '2024-03-01', name), `Invalid unit for isBetween: ${name}. Must be`);
-		expectRejected((date) => date.isSame('2024-01-31', name), `Invalid unit for isSame: ${name}. Must be`);
+		for (const method of ['isBefore', 'isSameOrBefore', 'isSame', 'isSameOrAfter', 'isAfter']) {
+			expectRejected((date) => date[method]('2024-01-31', name), `Invalid unit for ${method}: ${name}. Must be`);
+		}
 		expectRejected((date) => date.diff('2024-03-01', name), `Invalid unit for diff: ${name}. Must be`);
 		expect(() => kk_date.duration(5, name)).toThrow(`Invalid unit for duration: ${name}. Must be`);
 		// (a template like every other one: some have a token in them, as the s of 'constructor')

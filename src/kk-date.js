@@ -155,61 +155,68 @@ class KkDate {
 	}
 
 	/**
-	 * isBefore
+	 * isBefore: with a unit, whether its period comes before that of the other date
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean}
 	 */
-	isBefore(date) {
-		return this.getTime() < this._getTimestamp(date);
+	isBefore(date, unit = 'milliseconds') {
+		const time = this.getTime();
+		const other = this._getTimestamp(date);
+		return unit === 'milliseconds' ? time < other : comparePeriods(this, time, other, unit, 'isBefore') < 0;
 	}
 
 	/**
-	 * isSameOrBefore
+	 * isSameOrBefore: with a unit, whether its period is that of the other date, or comes before it
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean}
 	 */
-	isSameOrBefore(date) {
-		return this.getTime() <= this._getTimestamp(date);
+	isSameOrBefore(date, unit = 'milliseconds') {
+		const time = this.getTime();
+		const other = this._getTimestamp(date);
+		return unit === 'milliseconds' ? time <= other : comparePeriods(this, time, other, unit, 'isSameOrBefore') <= 0;
 	}
 
 	/**
-	 * isAfter
+	 * isAfter: with a unit, whether its period comes after that of the other date
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean}
 	 */
-	isAfter(date) {
-		return this.getTime() > this._getTimestamp(date);
+	isAfter(date, unit = 'milliseconds') {
+		const time = this.getTime();
+		const other = this._getTimestamp(date);
+		return unit === 'milliseconds' ? time > other : comparePeriods(this, time, other, unit, 'isAfter') > 0;
 	}
 
 	/**
-	 * isSameOrAfter
+	 * isSameOrAfter: with a unit, whether its period is that of the other date, or comes after it
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean}
 	 */
-	isSameOrAfter(date) {
-		return this.getTime() >= this._getTimestamp(date);
+	isSameOrAfter(date, unit = 'milliseconds') {
+		const time = this.getTime();
+		const other = this._getTimestamp(date);
+		return unit === 'milliseconds' ? time >= other : comparePeriods(this, time, other, unit, 'isSameOrAfter') >= 0;
 	}
 
 	/**
-	 * isSame
+	 * isSame: with a unit, whether both dates are in the same period
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds'] - whether both are
-	 * in the same period
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds']
 	 * @returns {boolean}
 	 */
 	isSame(date, unit = 'milliseconds') {
 		const time = this.getTime();
 		const other = this._getTimestamp(date);
-		if (unit === 'milliseconds') {
-			return time === other;
-		}
-		const periodOf = periodsOf(this, unit, 'isSame');
-		return periodOf(time) === periodOf(other);
+		return unit === 'milliseconds' ? time === other : comparePeriods(this, time, other, unit, 'isSame') === 0;
 	}
 
 	/**
@@ -814,6 +821,21 @@ function periodsOf(kk, unit, method) {
 	const timezone = effectiveTimezone(kk);
 	const weekStartDay = effectiveWeekStartDay(kk);
 	return (ms) => startOfPeriod(ms, unit, timezone, weekStartDay);
+}
+
+/**
+ * Which one of the periods comes first that two instants are in.
+ *
+ * @param {KkDate} kk - whose timezone and week start count
+ * @param {number} time
+ * @param {number} other
+ * @param {*} unit
+ * @param {string} method - that was called
+ * @returns {number} below 0 for that of `time`, 0 when it is the same one
+ */
+function comparePeriods(kk, time, other, unit, method) {
+	const periodOf = periodsOf(kk, unit, method);
+	return periodOf(time) - periodOf(other);
 }
 
 /**

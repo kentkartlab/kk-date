@@ -19,6 +19,9 @@ const ALL_TOKENS = `${Object.keys(tokensAt(0, 0, 0)).join('[|]')}[|]`;
 // Instants around a change of the clocks, from whole days before and after it: that is where add() and set() come back to it
 const DAYS_AWAY = [0, 0, 0, 1, -1, 2, 7, -7, 14, 30, 31, -31, 90, 365, -365, 730];
 
+// [-1 when the period of the date comes before that of the other one, 0 when it is the same, 1] for which each is true
+const COMPARISONS = { isBefore: [-1], isSameOrBefore: [-1, 0], isSame: [0], isSameOrAfter: [0, 1], isAfter: [1] };
+
 const iso = (ms) => (Math.abs(ms) <= MAX_DATE ? new Date(ms).toISOString() : String(ms));
 
 /** The answer, or the message of the error */
@@ -184,8 +187,11 @@ function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX
 			same('isBetween', [low, high, unit], isBetween, starts[0] <= start && start <= starts[1]);
 			for (const time of [other, pick([start, end, start - 1, end + 1])]) {
 				if (Math.abs(time) <= MAX_DATE && isKnown(time)) {
-					const isSame = answerOf(() => at().isSame(new Date(time), unit));
-					same('isSame', [new Date(time), unit], isSame, model.startOf(time, unit, weekStartDay) === start);
+					const order = Math.sign(start - model.startOf(time, unit, weekStartDay));
+					for (const [method, orders] of Object.entries(COMPARISONS)) {
+						const answer = answerOf(() => at()[method](new Date(time), unit));
+						same(method, [new Date(time), unit], answer, orders.includes(order));
+					}
 				}
 			}
 			if (Math.abs(difference) < 400) {
