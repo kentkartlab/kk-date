@@ -3,13 +3,15 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { buildPackage } = require('../scripts/build-package');
 
 // What npm publishes: `files` in package.json is a whitelist, so a new source file that it does not
 // cover breaks the published package while every other test still passes, and a pattern that is too
-// wide ships development files. These tests look at the real tarball.
+// wide ships development files. These tests look at the real tarball of what scripts/build-package.js makes.
 const ROOT = path.join(__dirname, '..');
-const METADATA = ['LICENSE', 'README.md', 'index.d.ts', 'package.json'];
-const ENTRY_POINTS = ['index.js', 'functions.js', 'constants.js', 'nope-redis.js'];
+const METADATA = ['LICENSE', 'README.md', 'THIRD-PARTY-LICENSES.txt', 'index.d.ts', 'package.json'];
+// (only the first one is public: docs/CONTRIBUTING.md)
+const ENTRY_POINTS = ['index.js', 'constants.js', 'nope-redis.js'];
 
 let directory;
 let packed;
@@ -25,22 +27,20 @@ function loadedFiles(root) {
 
 beforeAll(() => {
 	directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kk-date-pack-')));
-	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', directory], {
-		cwd: ROOT,
+	const built = path.join(directory, 'built');
+	buildPackage(built);
+	// (npm is a script on Windows, which only a shell starts, and a shell would divide a path with a space)
+	const output = execFileSync('npm', ['pack', '--json', '--ignore-scripts', '--loglevel=error'], {
+		cwd: built,
 		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'ignore'],
+		env: { ...process.env, npm_config_pack_destination: directory },
+		shell: process.platform === 'win32',
+		stdio: ['ignore', 'pipe', 'inherit'], // (npm says there why it fails)
 	});
 	const report = Object.values(JSON.parse(output))[0];
 	packed = report.files.map((file) => file.path).sort();
-	execFileSync('tar', [
-		'-xzf',
-		path.join(
-			directory,
-			fs.readdirSync(directory).find((name) => name.endsWith('.tgz')),
-		),
-		'-C',
-		directory,
-	]);
+	// (without a path: for some versions of tar, what stands in front of a colon is the name of another computer)
+	execFileSync('tar', ['-xzf', fs.readdirSync(directory).find((name) => name.endsWith('.tgz'))], { cwd: directory });
 	installed = path.join(directory, 'package');
 }, 60000);
 
@@ -56,7 +56,23 @@ describe('the npm package', () => {
 		expect(packed).toEqual([...METADATA, ...loaded].sort());
 	});
 
-	// The README names Chrome 80, Firefox 78 and Safari 14. There is no build that would translate newer syntax: one
+	// The licence of the data of CLDR wants its notice in every copy
+	test('has the licence of the data that others have made', () => {
+		const read = (file) => fs.readFileSync(path.join(installed, file), 'utf8');
+		const foreign = packed.filter((file) => file.endsWith('.js') && read(file).includes('©'));
+		expect(foreign).toEqual(['src/locale/min-weekdays.js']);
+		const licences = read('THIRD-PARTY-LICENSES.txt');
+		for (const file of foreign) {
+			expect(read(file)).toContain('see THIRD-PARTY-LICENSES.txt');
+			expect(licences).toContain(file);
+		}
+		expect(licences).toMatch(/^UNICODE LICENSE V3\n\nCOPYRIGHT AND PERMISSION NOTICE\n\nCopyright © 2004-2025 Unicode, Inc\.\n/m);
+		expect(licences).toContain('Permission is hereby granted, free of charge');
+		expect(licences).toMatch(/authorization of the copyright holder\.\n/);
+		expect(JSON.parse(read('package.json')).license).toBe('MIT'); // (that of kk-date itself)
+	});
+
+	// The README names Chrome 80, Firefox 78 and Safari 14. The build does not translate newer syntax: one
 	// "??=" (Chrome 85) and those browsers do not load the package at all
 	test('is written in JavaScript the oldest supported browsers read', () => {
 		const NEWER = {
@@ -85,15 +101,63 @@ describe('the npm package', () => {
 		expect(packed.length).toBeGreaterThan(30);
 	});
 
+	// For browsers, a bundler puts the files together. It has nothing to put in for a module of Node.js: it stops, or needs a setting
+	test('loads its own files and nothing else, no module of Node.js either', () => {
+		const LOADING = /\b(?:require|import|export\b[^'"`;]*\bfrom)\b[^'"`;]*(?:(['"`])(.*?)\1)?/g;
+		const namesIn = (source) => {
+			const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+			return [...code.matchAll(LOADING)].map((match) => match[2]);
+		};
+		for (const [code, ...names] of [
+			["const { a } = require('./a').b; const v8 = require('node:v8');", './a', 'node:v8'],
+			["import fs, { join } from 'fs'; import 'path'; export * from \"os\";", 'fs', 'path', 'os'],
+			["type A = import('url').URL; const b = await import('../b');\n\t// require('c')", 'url', '../b'],
+			['const load = require; require(name);', undefined, undefined],
+		]) {
+			expect(namesIn(code)).toEqual(names);
+		}
+
+		const others = [];
+		let count = 0;
+		for (const file of packed.filter((name) => /\.(?:js|d\.ts)$/.test(name))) {
+			for (const name of namesIn(fs.readFileSync(path.join(installed, file), 'utf8'))) {
+				count++;
+				const target = path.posix.join(path.posix.dirname(file), `${name}`);
+				if (!/^\.\.?\//.test(name) || ![target, `${target}.js`, `${target}/index.js`].some((own) => packed.includes(own))) {
+					others.push(`${file}: ${name}`);
+				}
+			}
+		}
+		expect(others).toEqual([]);
+		expect(count).toBeGreaterThan(100);
+	});
+
+	// Node.js reads the names of a CommonJS file without running it, and stops at the first value it does not understand
+	test('every name of an entry point can be imported on its own', () => {
+		const script = `
+			import { createRequire } from 'node:module';
+			import { pathToFileURL } from 'node:url';
+			const require = createRequire(import.meta.url);
+			const missing = {};
+			for (const file of ${JSON.stringify(ENTRY_POINTS)}) {
+				const names = Object.keys(await import(pathToFileURL(${JSON.stringify(installed)} + '/' + file)));
+				missing[file] = Object.keys(require(${JSON.stringify(installed)} + '/' + file)).filter((name) => !names.includes(name));
+			}
+			process.stdout.write(JSON.stringify(missing));`;
+		const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', cwd: directory });
+		expect(JSON.parse(output)).toEqual(Object.fromEntries(ENTRY_POINTS.map((file) => [file, []])));
+	});
+
 	test('can be imported by its name, from an ES module and from CommonJS', () => {
 		const project = path.join(directory, 'project');
 		fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
-		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'dir');
+		fs.symlinkSync(installed, path.join(project, 'node_modules', 'kk-date'), 'junction'); // (the kind that needs no rights on Windows)
 		const show = `console.log(JSON.stringify([kk_date.isValid('2024-08-23', 'YYYY-MM-DD'), new kk_date(0).toISOString(), new immutable(0).add(1, 'days').toISOString()]));`;
 		const files = {
 			'module.mjs': `import kk_date, { immutable } from 'kk-date'; ${show}`,
 			'common.cjs': `const kk_date = require('kk-date'); const { immutable } = kk_date; ${show}`,
-			'parts.cjs': `const { format_types } = require('kk-date/constants'); console.log(JSON.stringify([typeof require('kk-date/functions'), typeof require('kk-date/nope-redis'), typeof format_types]));`,
+			// (docs/UPGRADING-TO-6.md)
+			'gone.cjs': `try { require('kk-date/functions'); } catch (error) { console.log(JSON.stringify([error.code, error.message.split('\\n')[0]])); }`,
 		};
 		const output = {};
 		for (const [name, code] of Object.entries(files)) {
@@ -101,7 +165,11 @@ describe('the npm package', () => {
 			output[name] = JSON.parse(execFileSync(process.execPath, [name], { cwd: project, encoding: 'utf8' }));
 		}
 		const expected = [true, '1970-01-01T00:00:00.000Z', '1970-01-02T00:00:00.000Z'];
-		expect(output).toEqual({ 'module.mjs': expected, 'common.cjs': expected, 'parts.cjs': ['object', 'object', 'object'] });
+		expect(output).toEqual({
+			'module.mjs': expected,
+			'common.cjs': expected,
+			'gone.cjs': ['MODULE_NOT_FOUND', "Cannot find module 'kk-date/functions'"],
+		});
 	});
 
 	test('every file in src/ is used', () => {

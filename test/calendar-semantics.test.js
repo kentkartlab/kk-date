@@ -3,11 +3,39 @@ const { DateTime } = require('luxon');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const [[, Temporal]] = require('./helpers/temporal').implementations;
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 afterAll(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, weekStartDay: 0 });
+});
+
+// A sum of decimal hours is a little less than it should be: a hundred times 0.1 is 9.99999999999998
+test('add() takes a sum of decimal amounts for what it stands for', () => {
+	const wrong = [];
+	for (const [part, unit, unitMs] of [
+		[0.1, 'hours', 3600000],
+		[0.25, 'hours', 3600000],
+		[1.15, 'minutes', 60000],
+		[0.7, 'seconds', 1000],
+	]) {
+		let sum = 0;
+		for (let i = 1; i <= 200; i++) {
+			sum += part;
+			const expected = Math.round((i * Math.round(part * 100) * unitMs) / 100);
+			for (const start of [0, 1724407200000]) {
+				const result = new kk_date(start).add(sum, unit).getTime() - start;
+				if (result !== expected) {
+					wrong.push([sum, unit, start, result, expected]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	// parts of a millisecond that are meant are still cut off, as in moment
+	expect([2.5, 0.999].map((ms) => new kk_date(0).add(ms, 'milliseconds').getTime())).toEqual([2, 0]);
+	expect(new kk_date(0).add(2 / 3, 'seconds').getTime()).toBe(666);
 });
 
 describe('diff()', () => {
@@ -32,10 +60,170 @@ describe('diff()', () => {
 		expect(new kk_date('2024-03-03 00:00:00').diff(new kk_date('2024-03-20 12:00:00'), 'weeks', true)).toBeCloseTo(2.5, 10);
 	});
 
+	// From 25 January to 25 October 2026 it was 8 months in the Azores: at midnight, the clocks go back to 23:00 there, so that the 25th has two
+	// midnights, the first of which is the date without a time
+	test('months and years count to a day with two midnights like to every other one', () => {
+		const wrong = [];
+		let count = 0;
+		for (const [zone, end] of [
+			['Atlantic/Azores', '2025-10-26'],
+			['Atlantic/Azores', '2026-10-25'],
+			['America/Havana', '2024-11-03'],
+			['Asia/Gaza', '2017-10-28'],
+			['Asia/Amman', '2020-10-30'],
+			['America/Scoresbysund', '2022-10-30'],
+		]) {
+			kk_date.config({ timezone: zone });
+			const [first, second] = ['earlier', 'later'].map((disambiguation) => new kk_date(end, { disambiguation }));
+			expect([zone, second.getTime() - first.getTime()]).toEqual([zone, 3600000]);
+			for (let months = 1; months <= 36; months++) {
+				const start = Temporal.PlainDate.from(end).subtract({ months });
+				if (start.day !== Temporal.PlainDate.from(end).day) {
+					continue; // (30 October minus eight months is 28 February)
+				}
+				const from = new kk_date(start.toString());
+				if (from.format('HH:mm') !== '00:00') {
+					continue; // (26 March 2023 has no midnight, and begins at 01:00)
+				}
+				count++;
+				const results = [
+					from.diff(first, 'months'),
+					first.diff(from, 'months'),
+					from.diff(second, 'months'),
+					from.diff(first, 'months', true),
+					from.diff(first, 'years'),
+				];
+				const expected = [months, -months, months, months, start.until(end, { largestUnit: 'years' }).years];
+				if (results.join() !== expected.join()) {
+					wrong.push([zone, start.toString(), results, expected]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBeGreaterThan(190);
+		// with a time of day that occurs twice
+		kk_date.config({ timezone: 'America/New_York' });
+		expect(new kk_date('2026-01-01 01:30').diff('2026-11-01 01:30', 'months')).toBe(10);
+		expect(new kk_date('2026-01-01 01:30').diff('2026-11-01T06:30:00Z', 'months', true)).toBe(10);
+		expect(new kk_date('2026-01-01 01:31').diff('2026-11-01 01:30', 'months')).toBe(9);
+	});
+
+	// 8.4 hours are 0.05 weeks, and were 0.049999999999999996: every division is rounded, and there were three
+	test('a decimal result is the nearest number there is, as in moment', () => {
+		const start = new kk_date('2024-01-01T00:00:00Z').tz('UTC');
+		expect([
+			start.diff('2024-01-01T08:24:00Z', 'weeks', true),
+			start.diff('2024-01-02T09:36:00Z', 'weeks', true),
+			start.diff('2024-01-01T02:24:00Z', 'days', true),
+			start.diff('2024-01-01T00:06:00Z', 'hours', true),
+			start.diff('2024-01-01T00:00:00.900Z', 'minutes', true),
+		]).toEqual([0.05, 0.2, 0.1, 0.1, 0.015]);
+		const wrong = [];
+		let fractions = 0;
+		for (let i = 0; i < 2000; i++) {
+			const [a, b] = [1711000000000 + i * 7919 * 1000, 1711000000000 + ((i * 104729) % 90000000) * 1000 + (i % 3) * 77];
+			for (const [zone, unit] of [
+				['UTC', 'minutes'],
+				['Asia/Kolkata', 'hours'],
+				['America/New_York', 'days'],
+				['Europe/Istanbul', 'weeks'],
+			]) {
+				const result = new kk_date(a).tz(zone).diff(b, unit, true);
+				const expected = moment.tz(b, zone).diff(moment.tz(a, zone), unit, true);
+				fractions += Number.isInteger(result) ? 0 : 1;
+				if (result !== expected) {
+					wrong.push([a, b, zone, unit, result, expected]);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(fractions).toBeGreaterThan(7400);
+	});
+
 	test('months are symmetric at month ends (moment swaps the anchor)', () => {
 		expect(new kk_date('2024-02-29 09:00:00').diff('2023-01-30 00:00:00', 'months')).toBe(-13);
 		expect(new kk_date('2023-01-30 00:00:00').diff('2024-02-29 09:00:00', 'months')).toBe(13);
 		expect(new kk_date('2024-01-31 00:00:00').diff('2024-02-29 00:00:00', 'months')).toBe(1);
+	});
+
+	// Four months after 30 April, 12:00, it is 30 August, 12:00. Moment counts from the date with the later day of the month, back from 31 August, 11:00,
+	// and was one short there
+	test.each([
+		// [start, end, unit, whole number, that of moment]
+		['2024-04-30 12:00', '2024-08-31 11:00', 'months', 4, 3],
+		['2024-02-29 12:00', '2024-03-31 11:00', 'months', 1, 0],
+		['2023-02-28 23:59', '2023-03-29 00:00', 'months', 1, 0],
+		['2023-02-28 12:00', '2024-02-29 11:00', 'years', 1, 0],
+		['2023-02-28 12:00', '2024-02-29 11:00', 'quarters', 4, 3],
+		['2024-06-30 18:30', '2024-12-31 09:00', 'quarters', 2, 1],
+		['1999-11-30 12:00', '2024-12-31 11:59', 'months', 301, 300],
+		// one minute before the month is over, and the same day in a shorter month
+		['2024-04-30 12:00', '2024-08-30 11:59', 'months', 3, 3],
+		['2024-04-30 12:00', '2024-08-30 12:00', 'months', 4, 4],
+		['2024-01-30 12:00', '2024-02-29 11:00', 'months', 0, 0],
+		['2024-01-30 12:00', '2024-02-29 12:00', 'months', 1, 1],
+		['2024-08-31 12:00', '2024-09-30 11:00', 'months', 0, 0],
+		['2024-08-31 12:00', '2024-09-30 12:00', 'months', 1, 1],
+		// (the 29th is not the last day of this month: a month before 30 April is 30 March)
+		['2024-03-29 12:00', '2024-04-30 11:00', 'months', 1, 1],
+	])('from %s to %s in %s: %d, and the same back', (start, end, unit, whole, ofMoment) => {
+		for (const zone of ['UTC', 'Europe/Istanbul', 'Asia/Kathmandu']) {
+			kk_date.config({ timezone: zone });
+			const [from, to] = [start, end].map((text) => DateTime.fromSQL(text, { zone }));
+			expect(Math.trunc(to.diff(from, unit).get(unit))).toBe(whole);
+			expect(moment.tz(end, zone).diff(moment.tz(start, zone), unit)).toBe(ofMoment);
+			const [a, b] = [new kk_date(start), new kk_date(end)];
+			expect([a.diff(b, unit), b.diff(a, unit)]).toEqual([whole, -whole || 0]);
+			// by add(): so many do not pass the end, and one more does
+			expect([
+				a.clone().add(whole, unit).isSameOrBefore(b),
+				a
+					.clone()
+					.add(whole + 1, unit)
+					.isAfter(b),
+			]).toEqual([true, true]);
+			// the decimal number is that of moment, but never less than the whole one
+			for (const [one, other, first, second, sign] of [
+				[a, b, start, end, 1],
+				[b, a, end, start, -1],
+			]) {
+				const exact = -moment.tz(first, zone).diff(moment.tz(second, zone), unit, true);
+				expect(Math.trunc(exact) || 0).toBe(sign * ofMoment || 0);
+				expect(one.diff(other, unit, true)).toBeCloseTo(whole > ofMoment ? sign * whole : exact, 10);
+			}
+		}
+	});
+
+	// (every one of them where the whole number of the unit is not reached: 3.9989 months are 4, but 1.3330 quarters are no whole number)
+	test('only decimal numbers below the whole one are others than in moment', () => {
+		kk_date.config({ timezone: 'UTC' });
+		const [start, end] = ['2024-04-30 12:00', '2024-08-31 11:00'];
+		for (const [unit, expected] of [
+			['months', 4],
+			['quarters', moment.utc(end).diff(moment.utc(start), 'quarters', true)],
+			['years', moment.utc(end).diff(moment.utc(start), 'years', true)],
+		]) {
+			expect(new kk_date(start).diff(end, unit, true)).toBe(expected);
+			expect(new kk_date(end).diff(start, unit, true)).toBe(-expected);
+		}
+	});
+
+	// Temporal does not count a month to a day its month does not have; kk-date does, like moment and Luxon, because add() leads there
+	test('to the end of a shorter month it is a month, and not in Temporal', () => {
+		kk_date.config({ timezone: 'UTC' });
+		for (const [start, end, months] of [
+			['2024-01-30', '2024-02-29', 1],
+			['2024-01-31', '2024-04-30', 3],
+			['2024-02-29', '2025-02-28', 12],
+		]) {
+			expect(new kk_date(start).add(months, 'months').format('YYYY-MM-DD')).toBe(end);
+			const luxon = DateTime.fromISO(end).diff(DateTime.fromISO(start), 'months').months;
+			expect([new kk_date(start).diff(end, 'months'), luxon, moment(end).diff(start, 'months')]).toEqual([months, months, months]);
+			expect(Temporal.PlainDate.from(start).until(end, { largestUnit: 'months' }).months).toBe(months - 1);
+		}
+		// where there is that day, all count the same
+		const [from, to] = ['2024-04-30T12:00', '2024-08-31T11:00'].map((text) => Temporal.PlainDateTime.from(text));
+		expect(from.until(to, { largestUnit: 'months' }).months).toBe(4);
 	});
 
 	test('fractional months/years equal -moment(a).diff(b) (same receiver, kk sign convention)', () => {
@@ -297,10 +485,11 @@ describe('diff_range()', () => {
 		'2000-01-31',
 		'2023-10-31',
 		'2099-12-31',
-	])('system-timezone months and years from %s (moment as the reference)', (start) => {
+	])('system-timezone months, quarters and years from %s (moment as the reference)', (start) => {
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 		for (const [unit, steps] of [
 			['months', 27],
+			['quarters', 19],
 			['years', 9],
 		]) {
 			const expected = [];
@@ -338,7 +527,7 @@ describe('diff_range()', () => {
 			'2024-01-31',
 			'2024-03-30',
 		];
-		const spans = { days: 45, weeks: 200, months: 900, years: 3000 };
+		const spans = { days: 45, weeks: 200, months: 900, quarters: 1800, years: 3000 };
 		let seed = 20261019;
 		const random = () => {
 			seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -347,7 +536,9 @@ describe('diff_range()', () => {
 		const pick = (list) => list[Math.floor(random() * list.length)];
 		const text = (base, days) => {
 			const date = DateTime.fromISO(base, { zone: 'UTC' }).plus({ days }).toFormat('yyyy-MM-dd');
-			return random() < 0.5 ? date : `${date} ${DateTime.fromMillis(Math.floor(random() * 86400) * 1000, { zone: 'UTC' }).toFormat('HH:mm:ss')}`;
+			// (one in three in the last hour of the day, for the gap in Nuuk)
+			const second = random() < 0.33 ? 82800 + Math.floor(random() * 3600) : Math.floor(random() * 86400);
+			return random() < 0.5 ? date : `${date} ${DateTime.fromMillis(second * 1000, { zone: 'UTC' }).toFormat('HH:mm:ss')}`;
 		};
 		const LUXON_FORMAT = 'yyyy-MM-dd HH:mm:ss ZZ';
 		const luxonRange = (start, end, unit) => {
@@ -371,8 +562,8 @@ describe('diff_range()', () => {
 				out.push(step.toFormat(LUXON_FORMAT));
 			}
 		};
-		for (let index = 0; index < 250; index++) {
-			const unit = pick(['days', 'weeks', 'months', 'years']);
+		for (let index = 0; index < 300; index++) {
+			const unit = pick(['days', 'weeks', 'months', 'quarters', 'years']);
 			const base = pick(anchors);
 			const start = text(base, Math.floor(random() * 9) - 4);
 			const end = text(base, Math.floor(random() * spans[unit]) - 3);
@@ -417,6 +608,9 @@ describe('isBetween() with a unit compares calendar periods', () => {
 		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.2.0
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31')).toThrow('Invalid Date');
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31', 'days')).toThrow('Invalid Date');
+		for (const method of ['isBefore', 'isSameOrBefore', 'isSame', 'isSameOrAfter', 'isAfter']) {
+			expect(() => invalid[method]('2024-01-01', 'days')).toThrow('Invalid Date');
+		}
 	});
 });
 
@@ -430,6 +624,34 @@ describe('add() amounts', () => {
 		expect(new kk_date('2024-01-15 10:00:00').add(2.5, 'minutes').format('HH:mm:ss')).toBe('10:02:30');
 		expect(new kk_date('2024-01-15 10:00:00').add(0.25, 'seconds').format('ss.SSS')).toBe('00.250');
 		expect(new kk_date('2024-01-15 10:00:00').add(-1.5, 'hours').format('HH:mm')).toBe('08:30');
+	});
+
+	// 1.15 * 3600000 is 4139999.9999999995 for the processor. The sum of a date of today has no place for such a small part, but that of
+	// 1 January 1970 has, and lost a millisecond: 01:08. The expected values are calculated with whole numbers.
+	test('also next to 1 January 1970, where they are exact to the last digit', () => {
+		const units = { hours: 3600000, minutes: 60000, seconds: 1000 };
+		const wrong = [];
+		for (const [unit, length] of Object.entries(units)) {
+			for (let hundredths = 1; hundredths <= 6000; hundredths++) {
+				const expected = (hundredths * length) / 100; // (a whole number)
+				for (const sign of [1, -1]) {
+					for (const base of [0, 3600000, Date.UTC(2024, 0, 15, 10)]) {
+						const result = new kk_date(new Date(base)).add((sign * hundredths) / 100, unit).getTime();
+						if (result !== base + sign * expected) {
+							wrong.push(`${base} ${(sign * hundredths) / 100} ${unit}: ${result - base}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect([1.15, 0.29, 2.05, 4.6, 8.2].map((hours) => new kk_date(0).add(hours, 'hours').format('HH:mm'))).toEqual([
+			'01:09',
+			'00:17',
+			'02:03',
+			'04:36',
+			'08:12',
+		]);
 	});
 
 	test('calendar units round half away from zero like moment (weeks/years via days/months)', () => {
@@ -452,9 +674,9 @@ describe('add() amounts', () => {
 	});
 
 	test('invalid amounts throw', () => {
-		expect(() => new kk_date('2024-01-15').add(Number.NaN, 'days')).toThrow('amount is wrong');
-		expect(() => new kk_date('2024-01-15').add('1', 'days')).toThrow('amount is wrong');
-		expect(() => new kk_date('2024-01-15').add(1, 'decades')).toThrow('type is wrong');
+		expect(() => new kk_date('2024-01-15').add(Number.NaN, 'days')).toThrow('Invalid amount for add: NaN');
+		expect(() => new kk_date('2024-01-15').add('1', 'days')).toThrow('Invalid amount for add: 1 (string)');
+		expect(() => new kk_date('2024-01-15').add(1, 'decades')).toThrow('Invalid unit for add: decades');
 	});
 });
 
@@ -490,7 +712,7 @@ describe('fromNow() rounds like moment', () => {
 		[-36 * 3600000, '2 days ago'],
 		[36 * 3600000, 'in 2 days'],
 		[-45.48 * 86400000, '2 months ago'],
-		[46 * 86400000, 'next month'],
+		[46 * 86400000, 'in 1 month'], // moment's "in a month"; it is 4 December, and next month is November
 		[319.5 * 86400000, 'next year'],
 		[547.5 * 86400000, 'in 2 years'],
 		[-10 * 1000, '10 seconds ago'],
@@ -596,4 +818,217 @@ describe("the unit 'milliseconds' (moment)", () => {
 		expect(() => date.add(1, 'milliseconds')).toThrow('Invalid Date');
 		expect(date.getTime()).toBe(8.64e15);
 	});
+});
+
+// 10 March 2024 has no 02:30 in New York: a month after 10 February 02:30 is 03:30, as for Luxon
+test('a month that ends at a time the clocks skip is over when they show the time behind the gap', () => {
+	for (const [timezone, start, before, behind] of [
+		['America/New_York', '2024-02-10 02:30', '2024-03-10 03:29:59.999', '2024-03-10 03:30'],
+		['America/New_York', '2023-03-10 02:00', '2024-03-10 01:59:59.999', '2024-03-10 03:00'],
+		['Europe/Berlin', '2023-12-31 02:15', '2024-03-31 03:14', '2024-03-31 03:15'],
+	]) {
+		const months = (end) => new kk_date(start, { timezone }).tz(timezone).diff(new kk_date(end, { timezone }), 'months');
+		const luxon = (end) => {
+			const [from, to] = [start, end].map((text) => DateTime.fromSQL(text, { zone: timezone }));
+			return Math.floor(to.diff(from, 'months').months);
+		};
+		expect([start, months(before), months(behind)]).toEqual([start, luxon(before), luxon(behind)]);
+		expect([start, months(behind) - months(before)]).toEqual([start, 1]);
+	}
+});
+
+// 02:20 on 10 March 2024 does not exist in New York, and is 03:20 there: at 03:00, the month since 10 February is not over. moment says it is
+test('a difference in months to the hours behind a skipped one is that of Temporal, and not of moment', () => {
+	const wrong = [];
+	let count = 0;
+	let others = 0;
+	for (const [zone, day] of [
+		['America/New_York', '2024-03-10'],
+		['Europe/Berlin', '2024-03-31'],
+		['Africa/Cairo', '2024-04-26'],
+		['Australia/Lord_Howe', '2024-10-06'],
+	]) {
+		const midnight = Temporal.PlainDate.from(day).toZonedDateTime(zone);
+		for (const months of [1, 2, 7, 12]) {
+			const date = Temporal.PlainDate.from(day).subtract({ months });
+			if (date.day !== Temporal.PlainDate.from(day).day) {
+				continue; // (31 March minus a month is 29 February)
+			}
+			for (const time of ['00:20', '01:20', '02:20', '02:40', '03:20']) {
+				const from = date.toZonedDateTime({ timeZone: zone, plainTime: time });
+				for (let minutes = 0; minutes <= 300; minutes += 10) {
+					const to = midnight.add({ minutes });
+					const [a, b] = [from, to].map(({ epochMilliseconds }) => epochMilliseconds);
+					const results = [new kk_date(a).tz(zone).diff(new kk_date(b), 'months'), new kk_date(b).tz(zone).diff(new kk_date(a), 'months')];
+					const expected = [from.until(to, { largestUnit: 'months' }).months, to.until(from, { largestUnit: 'months' }).months];
+					count++;
+					others += -moment.tz(a, zone).diff(moment.tz(b, zone), 'months') === expected[0] ? 0 : 1;
+					if (results.join() !== expected.join()) {
+						wrong.push([from.toString(), to.toString(), results, expected]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(count).toBeGreaterThan(2200);
+	expect(others).toBeGreaterThan(0);
+});
+
+// From 1 February 2023, 05:00, to 29 February 2024, 05:00, in Tokyo it is 31 January and 28 February in UTC. The system can be in one of these
+// timezones, or in none
+test('diff() in months and years reads the days of the month in the timezone of the instance', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	let otherDays = 0;
+	for (const zone of ['Asia/Tokyo', 'America/Los_Angeles', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+		for (let start = Date.UTC(2023, 0, 30); start < Date.UTC(2023, 1, 2); start += 5 * HOUR) {
+			for (let end = Date.UTC(2024, 1, 28); end < Date.UTC(2024, 2, 2); end += 5 * HOUR) {
+				for (const unit of ['months', 'years']) {
+					const [from, to] = [moment.tz(start, zone), moment.tz(end, zone)];
+					const expected = -from.diff(to, unit, true); // (the sign of moment is the opposite one)
+					const result = new kk_date(start).tz(zone).diff(end, unit, true);
+					otherDays += from.date() === new Date(start).getUTCDate() ? 0 : 1;
+					if (Math.abs(result - expected) > 1e-10) {
+						wrong.push([zone, from.format(), to.format(), unit, result, expected]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(otherDays).toBeGreaterThan(810);
+});
+
+// From 1 October 01:31 to 1 November 01:30 in New York it was a month when 01:30 was the second one of that night: more time had passed than to
+// the first 01:31, which counted as the end of the month. (The other way around it was a month short)
+test('months and years to a time that occurs twice are those of the calendar, before its end and behind it', () => {
+	const wrong = [];
+	const counts = { all: 0, isWhole: 0, isShorter: 0 };
+	for (const [zone, change] of [
+		['America/New_York', '2026-11-01T06:00:00Z'],
+		['Europe/Berlin', '2024-10-27T01:00:00Z'],
+		['America/Havana', '2024-11-03T05:00:00Z'],
+		['Atlantic/Azores', '2026-10-25T01:00:00Z'],
+		['Australia/Lord_Howe', '2024-04-06T15:00:00Z'],
+	]) {
+		kk_date.config({ timezone: zone });
+		const [before, behind] = [-1, 0].map((ms) => moment.tz(Date.parse(change) + ms, zone).utcOffset());
+		expect([zone, before > behind]).toEqual([zone, true]); // (the clocks go back)
+		// 5, 10 and 15 minutes before they do, and behind it
+		for (const minutes of [-15, -10, -5, 5, 10, 15]) {
+			const end = moment.tz(Date.parse(change) + minutes * 60000, zone);
+			const wallOfEnd = Temporal.PlainDateTime.from(end.format('YYYY-MM-DDTHH:mm:ss'));
+			for (const months of [1, 2, 5, 11, 12, 13, 24, 36]) {
+				for (const difference of [-1, 0, 1]) {
+					const wallOfStart = wallOfEnd.subtract({ months }).add({ minutes: difference });
+					const start = moment.tz(wallOfStart.toString(), zone);
+					if (start.format('YYYY-MM-DDTHH:mm:ss') !== wallOfStart.toString({ smallestUnit: 'second' })) {
+						continue; // (skipped by the clocks on that day)
+					}
+					const from = new kk_date(start.valueOf());
+					const to = new kk_date(end.valueOf());
+					const results = [from.diff(to, 'months'), to.diff(from, 'months'), from.diff(to, 'years')];
+					const whole = wallOfStart.until(wallOfEnd, { largestUnit: 'months' }).months;
+					const { years } = wallOfStart.until(wallOfEnd, { largestUnit: 'years' });
+					counts.all++;
+					counts[whole === months ? 'isWhole' : 'isShorter']++;
+					if (results.join() !== [whole, whole === 0 ? 0 : -whole, years].join()) {
+						wrong.push([zone, start.format(), end.format(), results, [whole, years]]);
+					}
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(counts.isShorter).toBeGreaterThan(200);
+	expect(counts.isWhole).toBeGreaterThan(400);
+	kk_date.config({ timezone: 'America/New_York' });
+	expect(new kk_date('2026-10-01 01:31').diff('2026-11-01T06:30:00Z', 'months')).toBe(0);
+	expect(new kk_date('2026-10-01 01:30').diff('2026-11-01T06:30:00Z', 'months')).toBe(1);
+});
+
+// (the same for months and years: see above)
+test('quarters count to a day with two midnights, and to an hour that occurs twice, like to every other one', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	for (const [zone, end] of [
+		['Atlantic/Azores', '2026-10-25'],
+		['America/Havana', '2024-11-03'],
+		['Asia/Gaza', '2017-10-28'],
+	]) {
+		kk_date.config({ timezone: zone });
+		const to = new kk_date(end);
+		const midnights = [to.getTime(), to.getTime() + HOUR].map((ms) => moment.tz(ms, zone).format('YYYY-MM-DD HH:mm'));
+		expect(midnights).toEqual([`${end} 00:00`, `${end} 00:00`]);
+		for (let quarters = 1; quarters <= 8; quarters++) {
+			const start = Temporal.PlainDate.from(end).subtract({ months: 3 * quarters });
+			const from = new kk_date(start.toString());
+			const results = [from.diff(to, 'quarters'), from.diff(to, 'quarters', true), to.diff(from, 'quarters')];
+			if (results.join() !== [quarters, quarters, -quarters].join()) {
+				wrong.push([zone, start.toString(), results]);
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	kk_date.config({ timezone: 'America/New_York' });
+	expect(new kk_date('2026-08-01 01:30').diff('2026-11-01 01:30', 'quarters')).toBe(1);
+	expect(new kk_date('2026-08-01 01:31').diff('2026-11-01 01:30', 'quarters')).toBe(0);
+});
+
+// The five timezones that have skipped a date since 1990, on their way to the other side of the date line
+describe('diff_range() lists the dates a timezone has had, and each once', () => {
+	afterEach(() => {
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+	});
+
+	test.each([
+		['Pacific/Apia', '2011-12-30'],
+		['Pacific/Fakaofo', '2011-12-30'],
+		['Pacific/Kiritimati', '1994-12-31'],
+		['Pacific/Enderbury', '1994-12-31'],
+		['Pacific/Kwajalein', '1993-08-21'],
+	])('%s has had no %s', (zone, skipped) => {
+		const days = Array.from({ length: 9 }, (_, i) =>
+			DateTime.fromISO(skipped, { zone: 'UTC' })
+				.plus({ days: i - 4 })
+				.toISODate(),
+		);
+		const [first, last] = [days[0], days[8]];
+		// (noon of a date that does not exist is one of another date for Luxon)
+		const expected = days.filter((day) => DateTime.fromISO(`${day}T12:00`, { zone }).toISODate() === day);
+		expect(expected).toEqual(days.filter((day) => day !== skipped));
+		kk_date.config({ timezone: zone });
+		expect(new kk_date(first).diff_range(last, 'days')).toEqual(expected);
+		expect(new kk_date(`${first} 18:00`).diff_range(`${last} 09:00`, 'days')).toEqual(expected);
+		// in the timezone of the instance, too
+		kk_date.config({ timezone: SYSTEM_TIMEZONE });
+		const start = new kk_date(DateTime.fromISO(first, { zone }).toMillis()).tz(zone);
+		expect(start.diff_range(DateTime.fromISO(`${last}T09:00`, { zone }).toMillis(), 'days')).toEqual(expected);
+	});
+});
+
+// The last date is the one the end has in the timezone of the instance, whatever date it is then in UTC and in the timezone of the system
+test('diff_range() ends on the date the end has in the timezone of the instance', () => {
+	const HOUR = 3600000;
+	const wrong = [];
+	let others = 0;
+	for (const zone of ['Pacific/Kiritimati', 'Asia/Tokyo', 'America/New_York', 'Pacific/Pago_Pago']) {
+		for (let start = Date.UTC(2024, 0, 15); start < Date.UTC(2024, 0, 16); start += 5 * HOUR) {
+			for (let end = start; end < start + 72 * HOUR; end += 5 * HOUR) {
+				const [from, to] = [DateTime.fromMillis(start, { zone }), DateTime.fromMillis(end, { zone })];
+				const expected = [];
+				for (let day = from.startOf('day'); day <= to; day = day.plus({ days: 1 })) {
+					expected.push(day.toISODate());
+				}
+				const result = new kk_date(start).tz(zone).diff_range(end, 'days');
+				others += to.toISODate() === new Date(end).toISOString().slice(0, 10) ? 0 : 1;
+				if (result.join() !== expected.join()) {
+					wrong.push([zone, from.toISO(), to.toISO(), result]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(others).toBeGreaterThan(100);
 });

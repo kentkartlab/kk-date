@@ -21487,7 +21487,7 @@
 			"value": "2024-01-05 07:08:09"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "5th Jan 2024"
+		"expected": "5th Jan. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -21567,7 +21567,7 @@
 			"value": "2024-01-05 07:08:09"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "05 Jan 2024"
+		"expected": "05 Jan. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -21587,7 +21587,7 @@
 			"value": "2024-01-05 07:08:09"
 		},
 		"template": "DD MMM",
-		"expected": "05 Jan"
+		"expected": "05 Jan."
 	},
 	{
 		"timezone": "UTC",
@@ -21607,7 +21607,7 @@
 			"value": "2024-01-05 07:08:09"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "05 Jan 2024 07:08"
+		"expected": "05 Jan. 2024 07:08"
 	},
 	{
 		"timezone": "UTC",
@@ -21697,7 +21697,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "19th Aug 2024"
+		"expected": "19th Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -21777,7 +21777,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "19 Aug 2024"
+		"expected": "19 Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -21797,7 +21797,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "DD MMM",
-		"expected": "19 Aug"
+		"expected": "19 Aug."
 	},
 	{
 		"timezone": "UTC",
@@ -21817,7 +21817,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "19 Aug 2024 23:50"
+		"expected": "19 Aug. 2024 23:50"
 	},
 	{
 		"timezone": "UTC",
@@ -21907,7 +21907,7 @@
 			"value": "2024-12-31 00:00:00"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "31st Dez 2024"
+		"expected": "31st Dez. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -21987,7 +21987,7 @@
 			"value": "2024-12-31 00:00:00"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "31 Dez 2024"
+		"expected": "31 Dez. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -22007,7 +22007,7 @@
 			"value": "2024-12-31 00:00:00"
 		},
 		"template": "DD MMM",
-		"expected": "31 Dez"
+		"expected": "31 Dez."
 	},
 	{
 		"timezone": "UTC",
@@ -22027,7 +22027,7 @@
 			"value": "2024-12-31 00:00:00"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "31 Dez 2024 00:00"
+		"expected": "31 Dez. 2024 00:00"
 	},
 	{
 		"timezone": "UTC",
@@ -22117,7 +22117,7 @@
 			"value": "2024-02-29 12:00:00"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "29th Feb 2024"
+		"expected": "29th Feb. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -22197,7 +22197,7 @@
 			"value": "2024-02-29 12:00:00"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "29 Feb 2024"
+		"expected": "29 Feb. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -22217,7 +22217,7 @@
 			"value": "2024-02-29 12:00:00"
 		},
 		"template": "DD MMM",
-		"expected": "29 Feb"
+		"expected": "29 Feb."
 	},
 	{
 		"timezone": "UTC",
@@ -22237,7 +22237,7 @@
 			"value": "2024-02-29 12:00:00"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "29 Feb 2024 12:00"
+		"expected": "29 Feb. 2024 12:00"
 	},
 	{
 		"timezone": "UTC",
@@ -22327,7 +22327,7 @@
 			"value": "2023-11-01 13:05:00"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "1st Nov 2023"
+		"expected": "1st Nov. 2023"
 	},
 	{
 		"timezone": "UTC",
@@ -22407,7 +22407,7 @@
 			"value": "2023-11-01 13:05:00"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "01 Nov 2023"
+		"expected": "01 Nov. 2023"
 	},
 	{
 		"timezone": "UTC",
@@ -22427,7 +22427,7 @@
 			"value": "2023-11-01 13:05:00"
 		},
 		"template": "DD MMM",
-		"expected": "01 Nov"
+		"expected": "01 Nov."
 	},
 	{
 		"timezone": "UTC",
@@ -22447,7 +22447,7 @@
 			"value": "2023-11-01 13:05:00"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "01 Nov 2023 13:05"
+		"expected": "01 Nov. 2023 13:05"
 	},
 	{
 		"timezone": "UTC",
@@ -22537,7 +22537,7 @@
 			"value": "2025-06-01 04:00:00"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "1st Jun 2025"
+		"expected": "1st Juni 2025"
 	},
 	{
 		"timezone": "UTC",
@@ -22617,7 +22617,7 @@
 			"value": "2025-06-01 04:00:00"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "01 Jun 2025"
+		"expected": "01 Juni 2025"
 	},
 	{
 		"timezone": "UTC",
@@ -22637,7 +22637,7 @@
 			"value": "2025-06-01 04:00:00"
 		},
 		"template": "DD MMM",
-		"expected": "01 Jun"
+		"expected": "01 Juni"
 	},
 	{
 		"timezone": "UTC",
@@ -22657,7 +22657,7 @@
 			"value": "2025-06-01 04:00:00"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "01 Jun 2025 04:00"
+		"expected": "01 Juni 2025 04:00"
 	},
 	{
 		"timezone": "UTC",
@@ -22747,7 +22747,7 @@
 			"value": "2024-03-07T09:04:05.007Z"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "7th Mär 2024"
+		"expected": "7th März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -22827,7 +22827,7 @@
 			"value": "2024-03-07T09:04:05.007Z"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "07 Mär 2024"
+		"expected": "07 März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -22847,7 +22847,7 @@
 			"value": "2024-03-07T09:04:05.007Z"
 		},
 		"template": "DD MMM",
-		"expected": "07 Mär"
+		"expected": "07 März"
 	},
 	{
 		"timezone": "UTC",
@@ -22867,7 +22867,7 @@
 			"value": "2024-03-07T09:04:05.007Z"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "07 Mär 2024 09:04"
+		"expected": "07 März 2024 09:04"
 	},
 	{
 		"timezone": "UTC",
@@ -22957,7 +22957,7 @@
 			"value": "2024-03-07T09:04:05.045Z"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "7th Mär 2024"
+		"expected": "7th März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23037,7 +23037,7 @@
 			"value": "2024-03-07T09:04:05.045Z"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "07 Mär 2024"
+		"expected": "07 März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23057,7 +23057,7 @@
 			"value": "2024-03-07T09:04:05.045Z"
 		},
 		"template": "DD MMM",
-		"expected": "07 Mär"
+		"expected": "07 März"
 	},
 	{
 		"timezone": "UTC",
@@ -23077,7 +23077,7 @@
 			"value": "2024-03-07T09:04:05.045Z"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "07 Mär 2024 09:04"
+		"expected": "07 März 2024 09:04"
 	},
 	{
 		"timezone": "UTC",
@@ -23167,7 +23167,7 @@
 			"value": "2024-03-07T21:04:05.345Z"
 		},
 		"template": "Do MMM YYYY",
-		"expected": "7th Mär 2024"
+		"expected": "7th März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23247,7 +23247,7 @@
 			"value": "2024-03-07T21:04:05.345Z"
 		},
 		"template": "DD MMM YYYY",
-		"expected": "07 Mär 2024"
+		"expected": "07 März 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23267,7 +23267,7 @@
 			"value": "2024-03-07T21:04:05.345Z"
 		},
 		"template": "DD MMM",
-		"expected": "07 Mär"
+		"expected": "07 März"
 	},
 	{
 		"timezone": "UTC",
@@ -23287,7 +23287,7 @@
 			"value": "2024-03-07T21:04:05.345Z"
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "07 Mär 2024 21:04"
+		"expected": "07 März 2024 21:04"
 	},
 	{
 		"timezone": "UTC",
@@ -23377,7 +23377,7 @@
 			"value": 1724111459
 		},
 		"template": "Do MMM YYYY",
-		"expected": "19th Aug 2024"
+		"expected": "19th Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23457,7 +23457,7 @@
 			"value": 1724111459
 		},
 		"template": "DD MMM YYYY",
-		"expected": "19 Aug 2024"
+		"expected": "19 Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23477,7 +23477,7 @@
 			"value": 1724111459
 		},
 		"template": "DD MMM",
-		"expected": "19 Aug"
+		"expected": "19 Aug."
 	},
 	{
 		"timezone": "UTC",
@@ -23497,7 +23497,7 @@
 			"value": 1724111459
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "19 Aug 2024 23:50"
+		"expected": "19 Aug. 2024 23:50"
 	},
 	{
 		"timezone": "UTC",
@@ -23587,7 +23587,7 @@
 			"value": 1724111459345
 		},
 		"template": "Do MMM YYYY",
-		"expected": "19th Aug 2024"
+		"expected": "19th Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23667,7 +23667,7 @@
 			"value": 1724111459345
 		},
 		"template": "DD MMM YYYY",
-		"expected": "19 Aug 2024"
+		"expected": "19 Aug. 2024"
 	},
 	{
 		"timezone": "UTC",
@@ -23687,7 +23687,7 @@
 			"value": 1724111459345
 		},
 		"template": "DD MMM",
-		"expected": "19 Aug"
+		"expected": "19 Aug."
 	},
 	{
 		"timezone": "UTC",
@@ -23707,7 +23707,7 @@
 			"value": 1724111459345
 		},
 		"template": "DD MMM YYYY HH:mm",
-		"expected": "19 Aug 2024 23:50"
+		"expected": "19 Aug. 2024 23:50"
 	},
 	{
 		"timezone": "UTC",
@@ -28397,7 +28397,7 @@
 			"value": "2024-08-19 23:50:59"
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",
@@ -28477,7 +28477,7 @@
 			"value": 1724111459
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",
@@ -28487,7 +28487,7 @@
 			"value": 1724111459345
 		},
 		"template": "dd ddd dddd",
-		"expected": "Pz Pzt Pazartesi"
+		"expected": "Pt Pzt Pazartesi"
 	},
 	{
 		"timezone": "UTC",

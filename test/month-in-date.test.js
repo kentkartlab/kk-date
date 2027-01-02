@@ -73,12 +73,17 @@ test('only directly behind the day', () => {
 });
 
 test('languages without another form print what they printed', () => {
+	// (but for the short names: see short-month-in-date.test.js)
+	const withShortNames = ['de', 'nb'];
 	for (const locale of ['en', 'tr', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'sv', 'da', 'nb', 'hu', 'ro', 'ar', 'ja', 'zh', 'ko', 'he', 'fa', 'ca']) {
 		for (const date of DATES) {
 			for (const [token, month] of [
 				['MMMM', 'long'],
 				['MMM', 'short'],
 			]) {
+				if (token === 'MMM' && withShortNames.includes(locale)) {
+					continue;
+				}
 				const alone = new Intl.DateTimeFormat(locale, { month, calendar: 'gregory', timeZone: 'UTC' }).format(date);
 				expect(`${locale} ${show(date, locale, `DD ${token} YYYY`)}`).toBe(`${locale} 15 ${alone} 2024`);
 			}
@@ -91,9 +96,6 @@ test('what is printed is read back and valid', () => {
 		for (const date of DATES) {
 			for (const template of ['DD MMMM YYYY', 'DD MMM YYYY', 'dddd, DD MMMM YYYY']) {
 				const text = show(date, locale, template);
-				if (!/\p{L}/u.test(text)) {
-					continue; // (cs, fi, lt and sk print the short month as a number)
-				}
 				kk_date.config({ locale });
 				expect(`${text} ${new kk_date(text).format('YYYY-MM-DD')}`).toBe(`${text} ${date.toISOString().slice(0, 10)}`);
 				expect(`${text} ${kk_date.isValid(text, template, true)}`).toBe(`${text} true`);

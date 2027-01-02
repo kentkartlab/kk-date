@@ -16,7 +16,7 @@ const GENERATOR = `
 	};
 	const pick = (list) => list[Math.floor(random() * list.length)];
 	const NUMBERS = ['0', '1', '01', '7', '12', '13', '15', '24', '31', '32', '46', '58', '59', '60', '99', '123', '0530', '2024', '1999', '002024', '000000', '20240115', '000000000060', '1234567890'];
-	const WORDS = ['Jan', 'January', 'sept', 'MAY', 'Marraskuu', 'Mon', 'Monday', 'GMT', 'gmt', 'UTC', 'UT', 'Z', 'z', 'EST', 'pdt', 'CET', 'AM', 'pm', 'T', 't', 'foo', 'ağu', '年', '_'];
+	const WORDS = ['Jan', 'January', 'sept', 'MAY', 'Marraskuu', 'Mon', 'Monday', 'GMT', 'gmt', 'UTC', 'UT', 'Z', 'z', 'EST', 'pdt', 'CET', 'AM', 'pm', 'T', 't', 'foo', 'ağu', '年', '_', 'J\u6a61\u616e', '\u6d61\u7279'];
 	const SYMBOLS = ['-', '-', '+', ':', ':', '.', '/', ',', ' ', ' ', ' ', '\\t', '\\n', '\\v', '\\f', '\\r', '\\u00a0', '\\u2028', '\\ufeff', '\\u0000', '(', ')', '(x)', '(a (b) 5)', '::', '#'];
 	const SHAPES = [
 		'2024-01-15', '2024-01-15T10:30', '2024-01-15T10:30:00.123Z', '2024-01-15T10:30:00+03:00', '2024-01-15T10:30-0530', '2024-01-15T24:00:00', '2024-01-15 10:30:15',
@@ -80,8 +80,8 @@ describe('texts are read like V8 reads them', () => {
 		);
 		expect(wrong).toEqual([]);
 		// both answers have to occur often, otherwise the comparison proves nothing
-		expect(valid).toBeGreaterThan(8000);
-		expect(invalid).toBeGreaterThan(8000);
+		expect(valid).toBeGreaterThan(11000);
+		expect(invalid).toBeGreaterThan(26000);
 	});
 
 	// (a text of 128 characters and more is read with buffers of its own)
@@ -127,8 +127,70 @@ describe('texts are read like V8 reads them', () => {
 		expect(valid).toBeGreaterThan(400);
 	});
 
+	test('times at the limits of their fields: 24:00 is the end of a day, 24:01 is none', () => {
+		const texts = [];
+		for (const hour of ['00', '23', '24', '25']) {
+			for (const minute of ['00', '01', '59']) {
+				for (const rest of ['', ':00', ':01', ':59', ':00.000', ':00.001', ':00.999', ':59.999']) {
+					for (const date of ['23 Aug 2024 ', '8/23/2024 ', '2024-08-23T']) {
+						texts.push(`${date}${hour}:${minute}${rest}`, `${date}${hour}:${minute}${rest}Z`);
+					}
+				}
+			}
+		}
+		const out = runInZone('Asia/Kolkata', `${INSTANT} return ${JSON.stringify(texts)}.map((text) => [text, instant(text), Date.parse(text)]);`);
+		expect(out.filter(([, actual, expected]) => actual !== expected)).toEqual([]);
+		// the hours 0 and 23 with three minutes and eight seconds each, and 24:00 with three ways to write no seconds, in six notations
+		expect(out.filter(([, , expected]) => expected !== null).length).toBe((2 * 3 * 8 + 3) * 6);
+	});
+
+	// V8 takes the 60 for a year behind "23 Aug 2024": the reader does, too, and kk-date rejects such a date
+	test('minutes and seconds end at 59', () => {
+		const kk_date = require('../index');
+		for (const date of ['23 Aug 2024 ', 'Aug 23, 2024 ', '8/23/2024 ', '2024-08-23T', '2024-08-23 ', '23.08.2024 ']) {
+			for (const time of ['00:60', '23:60', '24:60', '00:00:60', '23:59:60', '24:00:60', '00:60Z', '10:30:60 GMT']) {
+				expect(() => new kk_date(date + time)).toThrow('Invalid Date');
+			}
+			expect(new kk_date(`${date}23:59:59Z`).toISOString()).toBe('2024-08-23T23:59:59.000Z');
+		}
+	});
+
+	test('characters above ASCII are not mistaken for the letters of a month, a zone or PM', () => {
+		// (the last eight bits of the second and the third one are those of "an" in "Jan", of "tc" in "UTC")
+		const texts = ['J\u6a61\u616e 5 2024', '5 J\u6a61\u616e 2024', '1/5/2024 10:30 U\u6074\u6063', '1/5/2024 10:30 P\u606d'];
+		// and what is behind milliseconds is no time
+		texts.push('1/2 10:30:45:0.10:30:2024', '1/2/2024 10:30:45:0.10');
+		const out = runInZone('UTC', `${INSTANT} return ${JSON.stringify(texts)}.map((text) => [instant(text), Date.parse(text)]);`);
+		const time = Date.UTC(2024, 0, 2, 10, 30, 45);
+		expect(out).toEqual([...Array(5).fill([null, null]), [time, time]]); // (null: NaN in JSON)
+	});
+
+	// (V8 leaves the 60 out: it reads this one as 10:30 +03:00)
+	test('an offset ends at 59 minutes', () => {
+		const kk_date = require('../index');
+		for (const offset of ['+03:60', '-03:60', '+03:99', 'GMT+3:60']) {
+			expect(() => new kk_date(`5 Aug 2024 10:30 ${offset}`)).toThrow(new Error('Invalid Date'));
+		}
+		expect(new kk_date('5 Aug 2024 10:30 +03:59').toISOString()).toBe('2024-08-05T06:31:00.000Z');
+	});
+
+	// "10:15:2024" and the like. A number behind a colon is the minute or the second, and no year
+	test.each([
+		'10:99 5 5 GMT 5',
+		'2:2024 August 24 23',
+		'15:99(x) 10:30 23 Aug',
+		'12:1990 23 am 5 August',
+		' 11:99, 24 24 May',
+	])('a text that begins with a time that does not exist is no date: %j', (text) => {
+		const kk_date = require('../index');
+		const { readDateText } = require('../src/parse/date-text');
+		expect(readDateText(text)).toMatchObject({ hasWrongTime: true });
+		expect(() => new kk_date(text)).toThrow(new Error('Invalid Date'));
+	});
+
 	test('an offset of more than 99 hours is none', () => {
 		const kk_date = require('../index');
+		expect(() => new kk_date('15 Jan 2024 10:00 +100:00')).toThrow('Invalid Date');
 		expect(() => new kk_date('15 Jan 2024 10:00 +123:00')).toThrow('Invalid Date');
 		expect(() => new kk_date('15 Jan 2024 10:00 +0300:00')).toThrow('Invalid Date');
 		expect(new kk_date('15 Jan 2024 10:00 +03:00').toISOString()).toBe('2024-01-15T07:00:00.000Z');

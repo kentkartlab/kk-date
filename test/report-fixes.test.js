@@ -1,8 +1,9 @@
 const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { format_types_regex } = require('../constants');
-const { format_validators } = require('../functions');
+const { format_types_regex, common_languages } = require('../constants');
+const { formatValidators } = require('../src/validate/numeric');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('validator parity with legacy regexes (default mode is bit-for-bit identical)', () => {
 	// Every template that gained a hand-written validator must accept/reject exactly what its
@@ -111,7 +112,7 @@ describe('validator parity with legacy regexes (default mode is bit-for-bit iden
 
 	test('every hand-written validator matches its legacy regex over the corpus', () => {
 		const mismatches = [];
-		for (const [template, validator] of format_validators) {
+		for (const [template, validator] of formatValidators) {
 			const regex = format_types_regex[template];
 			expect(regex).toBeDefined();
 			for (const input of corpus) {
@@ -127,7 +128,7 @@ describe('validator parity with legacy regexes (default mode is bit-for-bit iden
 
 	test('strict mode only ever narrows the default mode (never widens)', () => {
 		const widened = [];
-		for (const [template, validator] of format_validators) {
+		for (const [template, validator] of formatValidators) {
 			for (const input of corpus) {
 				if (validator(input, true) && !validator(input, false)) {
 					widened.push(`${template} × ${JSON.stringify(input)}`);
@@ -201,7 +202,7 @@ describe('every character and every field of every hand-written validator', () =
 		return [...inputs];
 	}
 
-	const templates = [...format_validators.keys()];
+	const templates = [...formatValidators.keys()];
 
 	// moment reads a bare 'DD' in the CURRENT month, so it rejects '30' in February and '31' in April;
 	// kk-date validates the day on its own (1-31). Pin moment to a 31-day month.
@@ -253,12 +254,31 @@ describe('strict mode of text, unpadded and 12-hour templates equals moment stri
 		),
 	};
 
+	// kk-date knows the names of all languages of the engine, and those are not the same in every version: up to CLDR 46 (Node.js
+	// before 22.16) the short name of September in Estonian is "september", so that MMM takes it there.
+	const isShortNameSomewhere = (name, month) =>
+		common_languages.some((language) =>
+			[{ month: 'short' }, { month: 'short', day: 'numeric', year: 'numeric' }].some((options) =>
+				new Intl.DateTimeFormat(language, { ...options, calendar: 'gregory' })
+					.formatToParts(new Date(2024, month, 15))
+					.some(({ type, value }) => type === 'month' && value.toLowerCase() === name.toLowerCase()),
+			),
+		);
+	const takesNameOfAnotherLanguage = (input, template) => {
+		const [name] = /[A-Z][a-z]+/.exec(input) ?? [''];
+		const month = moment.months().indexOf(name);
+		const inEnglish = input.replace(name, name.slice(0, 3));
+		return template.includes(' MMM ') && month !== -1 && moment(inEnglish, template, true).isValid() && isShortNameSomewhere(name, month);
+	};
+
 	test.each(Object.keys(CASES))('%s', (template) => {
 		const inputs = CASES[template];
 		const accepted = inputs.filter((input) => moment(input, template, true).isValid());
 		expect(accepted.length).toBeGreaterThan(0);
 		expect(accepted.length).toBeLessThan(inputs.length);
-		expect(inputs.filter((input) => kk_date.isValid(input, template, true))).toEqual(accepted);
+		const actual = inputs.filter((input) => kk_date.isValid(input, template, true));
+		const names = new Set(actual.filter((input) => !accepted.includes(input) && takesNameOfAnotherLanguage(input, template)));
+		expect(actual.filter((input) => !names.has(input))).toEqual(accepted);
 	});
 });
 
@@ -277,7 +297,9 @@ describe('day-of-year and week tokens in isValid templates', () => {
 	});
 });
 
-describe('mm:ss template (report §3)', () => {
+describe('mm:ss template', () => {
+	pinToOrdinaryDay(); // (minutes after the midnight of today, which not every day has)
+
 	test('isValid accepts moment-strict mm:ss values', () => {
 		expect(kk_date.isValid('03:45', 'mm:ss')).toBe(true);
 		expect(kk_date.isValid('00:00', 'mm:ss')).toBe(true);
@@ -296,7 +318,7 @@ describe('mm:ss template (report §3)', () => {
 	test('forced-format constructor parses minutes:seconds on today', () => {
 		expect(new kk_date('03:45', 'mm:ss').format('HH:mm:ss')).toBe('00:03:45');
 		expect(new kk_date('59:01', 'mm:ss').format('mm:ss')).toBe('59:01');
-		expect(() => new kk_date('60:00', 'mm:ss')).toThrow();
+		expect(() => new kk_date('60:00', 'mm:ss')).toThrow('Invalid format ! mm:ss !');
 	});
 
 	test('bare auto-detection is unchanged (03:45 still parses as HH:mm)', () => {
@@ -309,6 +331,8 @@ describe('mm:ss template (report §3)', () => {
 });
 
 describe('default behavior locks (zero breaking change)', () => {
+	pinToOrdinaryDay();
+
 	test('deliberate leniencies stay accepted by default', () => {
 		expect(kk_date.isValid('25:00:00', 'HH:mm:ss')).toBe(true);
 		expect(kk_date.isValid('29:59:59', 'HH:mm:ss')).toBe(true);
@@ -322,7 +346,7 @@ describe('default behavior locks (zero breaking change)', () => {
 	});
 
 	test('default rejections stay rejected', () => {
-		expect(kk_date.isValid('1600-01-01', 'YYYY-MM-DD')).toBe(false);
+		expect(kk_date.isValid('160-01-01', 'YYYY-MM-DD')).toBe(false); // (1600-01-01 is a date since 6.0.0)
 		expect(kk_date.isValid('2021-13-01', 'YYYY-MM-DD')).toBe(false);
 		expect(kk_date.isValid('2024-8-23', 'YYYY-MM-DD')).toBe(false);
 		expect(kk_date.isValid('12:60:00', 'HH:mm:ss')).toBe(false);
@@ -343,7 +367,7 @@ describe('default behavior locks (zero breaking change)', () => {
 	});
 });
 
-describe('strict mode (moment strict parity, report §4-§5)', () => {
+describe('strict mode (moment strict parity)', () => {
 	test('wall-clock hours with the 24:00 special case', () => {
 		expect(kk_date.isValid('25:00:00', 'HH:mm:ss', true)).toBe(false);
 		expect(kk_date.isValid('29:59:59', 'HH:mm:ss', true)).toBe(false);
@@ -411,7 +435,7 @@ describe('dynamic templates (universal isValid)', () => {
 		expect(kk_date.isValid('2024/02/29', 'YYYY/MM/DD', true)).toBe(true);
 		expect(kk_date.isValid('31/12/2024 25:00', 'DD/MM/YYYY HH:mm', true)).toBe(false);
 		expect(kk_date.isValid('31/12/2024 24:00', 'DD/MM/YYYY HH:mm', true)).toBe(true);
-		expect(kk_date.isValid('1000/12/31', 'YYYY/MM/DD', true)).toBe(false);
+		expect(kk_date.isValid('100/12/31', 'YYYY/MM/DD', true)).toBe(false);
 	});
 
 	test('dynamic compilation is memoized and repeatable', () => {

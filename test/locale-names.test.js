@@ -1,11 +1,11 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const { monthInDate } = require('./helpers/month-in-date');
-const { iso6391_languages } = require('../constants');
+const { monthInDate, monthBeforeDay, weekdayInDate } = require('./helpers/month-in-date');
+const { common_languages } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const LANGUAGES = Object.keys(iso6391_languages).filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
+const LANGUAGES = common_languages.filter((language) => Intl.DateTimeFormat.supportedLocalesOf([language]).length > 0);
 
 beforeEach(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en' });
@@ -37,33 +37,27 @@ const DATES = Array.from({ length: 12 }, (_, month) => [new Date(2024, month, 4 
 describe.each(Object.keys(TEMPLATES))('%s in every supported language', (template) => {
 	test('format() prints it, the constructor reads it, isValid() accepts it', () => {
 		const problems = [];
-		const numbers = new Set();
 		for (const language of LANGUAGES) {
 			kk_date.config({ locale: language });
 			for (const date of DATES) {
 				const text = TEMPLATES[template](date, {
-					// (behind a day, a month has another form in some languages)
-					month: template.startsWith('YYYY') ? name(language, date, { month: 'long' }) : monthInDate(language, date, 'long'),
-					shortMonth: template.startsWith('YYYY') ? name(language, date, { month: 'short' }) : monthInDate(language, date, 'short'),
-					weekday: name(language, date, { weekday: 'long' }),
+					// (next to a day, a month has another form in some languages)
+					month: (template.startsWith('YYYY') ? monthBeforeDay : monthInDate)(language, date, 'long'),
+					shortMonth: (template.startsWith('YYYY') ? monthBeforeDay : monthInDate)(language, date, 'short'),
+					// (and next to anything, a weekday has small letters in Latvian)
+					weekday: weekdayInDate(language, date),
 				});
 				const report = (what) => problems.push(`${language} ${what}: ${text}`);
 				if (new kk_date(date).format(template) !== text) {
 					report('format');
 				}
-				// Two languages print the short month as a number: "04 01 2024" is a date, and read as one, but
-				// a number is no name, so it does not match MMM (see the test of numbers below)
-				const isNumber = !/\p{L}/u.test(text);
-				if (isNumber) {
-					numbers.add(language);
-				}
-				if (kk_date.isValid(text, template) === isNumber) {
+				if (!kk_date.isValid(text, template)) {
 					report('isValid');
 				}
-				if (kk_date.isValid(text, template, true) === isNumber) {
+				if (!kk_date.isValid(text, template, true)) {
 					report('strict isValid');
 				}
-				for (const args of isNumber ? [[text]] : [[text], [text, template]]) {
+				for (const args of [[text], [text, template]]) {
 					let read;
 					try {
 						read = new kk_date(...args).getTime();
@@ -78,7 +72,6 @@ describe.each(Object.keys(TEMPLATES))('%s in every supported language', (templat
 		}
 		expect(problems.slice(0, 10)).toEqual([]);
 		expect(LANGUAGES.length).toBeGreaterThan(60);
-		expect([...numbers].sort()).toEqual(template.includes('MMMM') ? [] : ['bg', 'lt']);
 	});
 });
 
@@ -90,9 +83,7 @@ test('single name templates and two-letter weekdays in every language', () => {
 			const kk = new kk_date(date);
 			for (const template of ['MMMM', 'MMM', 'dddd', 'ddd', 'dd DD.MM.YYYY', 'ddd DD/MM/YYYY', 'MMMM D, YYYY', 'D/MMM/YYYY']) {
 				const text = kk.format(template);
-				// valid, unless the language prints a number for the name
-				const isName = /\p{L}/u.test(text);
-				if (kk_date.isValid(text, template) !== isName || kk_date.isValid(text, template, true) !== isName) {
+				if (!kk_date.isValid(text, template) || !kk_date.isValid(text, template, true)) {
 					problems.push(`${language} ${template} ${text}`);
 				}
 			}
@@ -109,7 +100,7 @@ test('names that are not known are still told apart', () => {
 		['15 13月 2024', 'DD MMMM YYYY'],
 		['32 févr. 2024', 'DD MMM YYYY'],
 		['15  févr. 2024', 'DD MMM YYYY'],
-		['15 févr. 1600', 'DD MMM YYYY'],
+		['15 févr. 160', 'DD MMM YYYY'], // (1600 is a year since 6.0.0)
 	]) {
 		expect(`${text} ${kk_date.isValid(text, template)}`).toBe(`${text} false`);
 		expect(() => new kk_date(text, template)).toThrow('Invalid format');
@@ -168,8 +159,8 @@ test('Greek capitals, which are written without accents', () => {
 	}
 });
 
-test('a number is no name, though some languages print months as numbers', () => {
-	// Bulgarian and Lithuanian have "05" for the short name of May
+test('a number is no name, though Intl prints months as numbers in some languages', () => {
+	// Bulgarian and Lithuanian: "05" for the short name of May
 	expect(name('lt', new Date(2024, 4, 15), { month: 'short' })).toMatch(/^\d+$/);
 	for (const [text, format] of [
 		['05', 'MMM'],

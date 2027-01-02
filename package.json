@@ -1,15 +1,16 @@
 {
 	"name": "kk-date",
-	"version": "5.2.0",
+	"version": "6.0.0",
 	"description": "Fast JavaScript date library without dependencies: parses, validates, formats, compares and calculates with dates in every timezone. Familiar to users of Moment.js and Day.js.",
+	"private": true,
 	"main": "index.js",
 	"types": "index.d.ts",
 	"files": [
 		"index.js",
-		"functions.js",
 		"constants.js",
 		"nope-redis.js",
 		"index.d.ts",
+		"THIRD-PARTY-LICENSES.txt",
 		"src/**/*.js"
 	],
 	"engines": {
@@ -18,20 +19,27 @@
 	"scripts": {
 		"test": "jest",
 		"test:coverage": "node scripts/coverage.js",
+		"build": "node scripts/build-package.js",
+		"test:package": "node scripts/test-package.js",
+		"prepublishOnly": "node -e \"console.error('This is the source, not the package. A merge to main publishes kk-date: see docs/VERSIONING.md'); process.exit(1)\"",
 		"lint": "npx biome lint",
 		"lint:fix": "npx biome check --write",
 		"format": "npx biome format",
-		"benchmark2": "node benchmark2.js",
-		"benchmark": "node benchmark.js"
+		"benchmark": "node benchmarks/operations.js",
+		"benchmark:days": "node benchmarks/consecutive-days.js"
 	},
 	"jest": {
 		"testEnvironment": "node",
+		"workerIdleMemoryLimit": "512MB",
+		"transform": {},
+		"modulePathIgnorePatterns": [
+			"<rootDir>/build/"
+		],
 		"setupFilesAfterEnv": [
 			"<rootDir>/test/helpers/require-assertions.js"
 		],
 		"collectCoverageFrom": [
 			"index.js",
-			"functions.js",
 			"constants.js",
 			"nope-redis.js",
 			"src/**/*.js"
@@ -81,16 +89,18 @@
 	},
 	"homepage": "https://github.com/kentkartlab/kk-date#readme",
 	"overrides": {
-		"glob": "^15.0.9",
-		"minimatch": "^11.0.21"
+		"glob": "^15.0.20",
+		"minimatch": "^11.0.31"
 	},
 	"devDependencies": {
+		"@babel/core": "7.29.7",
 		"@biomejs/biome": "2.4.6",
 		"@js-temporal/polyfill": "^0.5.1",
 		"dayjs": "^1.11.19",
 		"istanbul-lib-coverage": "^3.2.2",
 		"jest": "^30.5.2",
 		"luxon": "^3.7.2",
+		"moment": "^2.31.0",
 		"moment-timezone": "^0.6.0",
 		"typescript": "^5.9.3"
 	}

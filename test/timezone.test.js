@@ -147,8 +147,8 @@ describe('KkDate Enhanced Timezone Tests', () => {
 
 	describe('Global Timezone Functions', () => {
 		test('should check timezone validity', () => {
-			expect(() => kk_date.checkTimezone('Europe/London')).not.toThrow();
-			expect(() => kk_date.checkTimezone('Invalid/Timezone')).toThrow();
+			expect(kk_date.checkTimezone('Europe/London')).toBe(true);
+			expect(() => kk_date.checkTimezone('Invalid/Timezone')).toThrow('Invalid timezone: Invalid/Timezone');
 		});
 
 		test('should convert dates between timezones globally', () => {
@@ -240,7 +240,30 @@ describe('KkDate Enhanced Timezone Tests', () => {
 		});
 
 		test('should handle empty string timezone', () => {
-			expect(() => kk_date.checkTimezone('')).toThrow();
+			expect(() => kk_date.checkTimezone('')).toThrow('Invalid timezone: ');
+		});
+
+		// (ECMA-402 calls it an "offset time zone identifier"; every engine that is supported here knows it)
+		test('an offset is a timezone, too', () => {
+			kk_date.setTimezone('+05:45');
+			expect(kk_date.getTimezone()).toBe('+05:45');
+			const date = new kk_date('2024-07-15 12:00:00');
+			expect(date.toISOString()).toBe('2024-07-15T06:15:00.000Z');
+			expect(date.format('YYYY-MM-DD HH:mm Z')).toBe('2024-07-15 12:00 +05:45');
+			expect(new kk_date('2024-07-15 12:00:00', { timezone: '-03:30' }).toISOString()).toBe('2024-07-15T15:30:00.000Z');
+			expect(date.tz('-03:30').startOf('days').add(1, 'months').format()).toBe('2024-08-15T00:00:00-03:30');
+			expect(date.getTimezoneInfo()).toEqual({
+				timezone: '-03:30',
+				offset: -3.5 * HOUR,
+				isDST: false,
+				abbreviation: 'GMT-3:30',
+				standardOffset: -3.5 * HOUR,
+				daylightOffset: -3.5 * HOUR,
+			});
+			for (const unknown of ['+3', '+24:00', 'UTC+3', '03:00']) {
+				expect(() => kk_date.setTimezone(unknown)).toThrow(`Invalid timezone: ${unknown}`);
+			}
+			expect(kk_date.getTimezone()).toBe('+05:45');
 		});
 
 		test('dates before standard time use the local mean time of the zone', () => {

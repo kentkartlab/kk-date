@@ -1,6 +1,6 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
-const { compileFormat, getCompiledTemplate } = require('../functions');
+const { compileFormat, getCompiledTemplate } = require('../src/format/compile');
 const { format_part_types } = require('../constants');
 
 const test_datetime = '2024-08-19 23:50:59';
@@ -16,19 +16,13 @@ describe('dynamic format templates', () => {
 		expect(new kk_date(test_datetime).format('ss.SSS')).toBe('59.000');
 	});
 
-	test('dynamic output equals single-token composition', () => {
-		const date = new kk_date(test_datetime);
-		expect(date.format('YYYYHH')).toBe(`${date.format('YYYY')}${date.format('HH')}`);
-		expect(date.format('YYYYMM')).toBe(`${date.format('YYYY')}${date.format('MM')}`);
-	});
-
 	test('bracket literals and unknown characters', () => {
 		expect(new kk_date(test_datetime).format('YYYY [saat] HH')).toBe('2024 saat 23');
 		expect(new kk_date(test_datetime).format('[YYYY] YYYY')).toBe('YYYY 2024');
 		expect(new kk_date(test_datetime).format('[]YYYY')).toBe('2024');
 		// An unterminated bracket stays literal, but the x after it is a token
 		// now (unix ms) — moment tokenizes it the same way.
-		expect(new kk_date(test_datetime).format('YYYY [x')).toBe(`2024 [${new kk_date(test_datetime).format('x')}`);
+		expect(new kk_date(test_datetime).format('YYYY [x')).toBe('2024 [1724111459000');
 		expect(new kk_date(test_datetime).format('YYYY (+*?) MM')).toBe('2024 (+*?) 08');
 	});
 
@@ -76,6 +70,16 @@ describe('dynamic format templates', () => {
 		expect(() => new kk_date(test_datetime).format({})).toThrow('template is not right');
 	});
 
+	test('a wrong template throws every time, also behind a right one', () => {
+		const date = new kk_date(test_datetime);
+		for (const template of ['', '...', '[hello]']) {
+			expect(date.format('YYYY')).toBe('2024');
+			for (let i = 0; i < 2; i++) {
+				expect(() => date.format(template)).toThrow('template is not right');
+			}
+		}
+	});
+
 	test('unbracketed letters tokenize instead of throwing', () => {
 		// 'hello' used to throw when h/e were not tokens; with the full moment
 		// vocabulary h (12h hour) and e (locale weekday) are significant, so the
@@ -93,7 +97,7 @@ describe('dynamic format templates', () => {
 		expect(new kk_date('2024-08-19').config({ locale: 'tr-tr' }).format('MMMM [ayı]')).toBe('Ağustos ayı');
 		expect(new kk_date('2024-08-19').config({ locale: 'tr-tr' }).format('DD MMMM YYYY, dddd')).toBe('19 Ağustos 2024, Pazartesi');
 		const ny = new kk_date(test_datetime).tz('America/New_York');
-		expect(ny.format('YYYYMMDDHHmm')).toBe(`${ny.format('YYYYMMDD')}${ny.format('HHmm')}`);
+		expect(ny.format('YYYYMMDDHHmm')).toBe('202408191950');
 	});
 
 	test('diff_range accepts dynamic templates', () => {

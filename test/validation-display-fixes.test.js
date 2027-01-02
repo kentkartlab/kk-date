@@ -1,7 +1,7 @@
 const { describe, test, expect, beforeAll, afterAll, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 const constants = require('../constants');
-const { getTimezoneOffset } = require('../functions');
+const { getTimezoneOffset } = kk_date;
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -42,6 +42,12 @@ const STRICT = [
 	['1st January 2024', 'Do MMMM YYYY', true],
 	['1 January 2024', 'Do MMMM YYYY', false],
 	['1st Jan 2024', 'Do MMMM YYYY', false],
+	['1st  January 2024', 'Do MMMM YYYY', false], // (as in every other format, one space is one space)
+	['1st\tJanuary 2024', 'Do MMMM YYYY', false],
+	['1st January  2024', 'Do MMMM YYYY', false],
+	['1st\u00a0January 2024', 'Do MMMM YYYY', false],
+	['1st Jan\t2024', 'Do MMM YYYY', false],
+	['1st Jan 2024', 'Do MMM YYYY', true],
 	['3rd May 2024', 'Do MMM YYYY', true],
 	['3rd June 2024', 'Do MMM YYYY', false],
 	['2023-02-29 10', 'YYYY-MM-DD HH', false],
@@ -125,10 +131,13 @@ describe('isValid(input, template, true) matches moment strict', () => {
 	});
 
 	test('very long inputs are rejected without running the template regex', () => {
-		const started = Date.now();
+		// (the processor time of this process, with room for a slow machine: they take less than a millisecond, but the regex would
+		// split the letters of the second text in every possible way, for some twenty seconds)
+		const start = process.cpuUsage();
 		expect(kk_date.isValid('a'.repeat(100000), 'MMMMdddd')).toBe(false);
-		expect(kk_date.isValid(`${'1'.repeat(100000)}x`, 'HHzz')).toBe(false);
-		expect(Date.now() - started).toBeLessThan(500);
+		expect(kk_date.isValid(`${'a'.repeat(99999)}1`, 'MMMMdddd')).toBe(false);
+		expect(kk_date.isValid(`${'1'.repeat(99999)}x`, 'HHzz')).toBe(false);
+		expect(process.cpuUsage(start).user / 1e6).toBeLessThan(5);
 	});
 });
 
@@ -159,9 +168,12 @@ describe('toLocaleDateString / toLocaleString / toLocaleTimeString', () => {
 	afterEach(() => {
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
-	// Order matters: the "never configured" case must run before any config({ locale }).
 	test('before any locale configuration they behave like the native Date methods', () => {
-		const d = new kk_date(instant);
+		let unconfigured; // (a copy of the library whose language no other test has set)
+		jest.isolateModules(() => {
+			unconfigured = require('../index');
+		});
+		const d = new unconfigured(instant);
 		expect(d.toLocaleDateString()).toBe(new Date(instant).toLocaleDateString());
 		expect(d.toLocaleString()).toBe(new Date(instant).toLocaleString());
 		expect(d.toLocaleTimeString()).toBe(new Date(instant).toLocaleTimeString());
@@ -190,10 +202,8 @@ describe('getAvailableTimezones()', () => {
 		expect(zones).toContain('Europe/Istanbul');
 		expect(zones).toContain('America/Toronto');
 		expect(zones).toContain('Asia/Dubai');
-		if (typeof Intl.supportedValuesOf === 'function') {
-			expect(zones.length).toBeGreaterThanOrEqual(Intl.supportedValuesOf('timeZone').length);
-		}
-		for (const zone of zones.slice(0, 50)) {
+		expect([...zones].sort()).toEqual([...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])].sort());
+		for (const zone of zones) {
 			expect(kk_date.checkTimezone(zone)).toBe(true);
 		}
 	});
@@ -204,12 +214,13 @@ describe('getAvailableTimezones()', () => {
 	});
 });
 
-describe('isDST() follows moment (same day/time in January and June)', () => {
-	// expected values: moment(instant).tz(zone).isDST()
+describe('isDST() where moment looks at the same day and time in January and June', () => {
+	// expected values: the isdst flag of the IANA database (2026b). moment says true for the two of Argentina, whose
+	// provinces went back to -3 in June 2004 and had been on it since 2000: standard time
 	test.each([
 		['Africa/Sao_Tome', '2018-10-12T12:00:00Z', false],
-		['America/Argentina/Catamarca', '2004-09-02T12:00:00Z', true],
-		['America/Argentina/Rio_Gallegos', '2004-01-07T12:00:00Z', true],
+		['America/Argentina/Catamarca', '2004-09-02T12:00:00Z', false],
+		['America/Argentina/Rio_Gallegos', '2004-01-07T12:00:00Z', false],
 		['Australia/Sydney', '2024-01-15T00:00:00Z', true],
 		['Australia/Sydney', '2024-07-15T00:00:00Z', false],
 		['America/New_York', '2024-07-15T12:00:00Z', true],
@@ -220,7 +231,7 @@ describe('isDST() follows moment (same day/time in January and June)', () => {
 		expect(kk_date.isDST(zone, new Date(instant))).toBe(expected);
 		expect(new kk_date(instant).tz(zone).isDST()).toBe(expected);
 	});
-	test('standard/daylight offsets keep their documented definition (Jan 1 / Jul 1)', () => {
+	test('standard/daylight offsets, in both hemispheres', () => {
 		const ny = kk_date.getTimezoneInfo('America/New_York', new Date('2024-07-15T12:00:00Z'));
 		expect([ny.standardOffset, ny.daylightOffset]).toEqual([-5 * 3600000, -4 * 3600000]);
 		const sydney = kk_date.getTimezoneInfo('Australia/Sydney', new Date('2024-07-15T12:00:00Z'));
@@ -262,6 +273,10 @@ describe('Hermes-style "24" midnight is hour 0 of the same day', () => {
 		expect(getTimezoneOffset('Europe/Istanbul', new Date(Date.UTC(2024, 0, 14, 21)))).toBe(3 * 3600000);
 		expect(getTimezoneOffset('America/New_York', new Date(Date.UTC(2024, 0, 15, 5)))).toBe(-5 * 3600000);
 		expect(getTimezoneOffset('UTC', new Date(Date.UTC(2024, 0, 15)))).toBe(0);
+		// Intl is only asked at midnights of UTC, which are those of the clocks here
+		for (const timezone of ['Africa/Abidjan', 'Atlantic/Reykjavik', 'Europe/London']) {
+			expect([timezone, getTimezoneOffset(timezone, new Date(Date.UTC(2024, 0, 15)))]).toEqual([timezone, 0]);
+		}
 	});
 	test('a midnight is printed as 00, not 24', () => {
 		constants.timezone_cache.clear();
@@ -271,6 +286,8 @@ describe('Hermes-style "24" midnight is hour 0 of the same day', () => {
 		expect(new kk_date(Date.UTC(2024, 0, 15)).tz('UTC').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
 		expect(new kk_date(Date.UTC(2024, 0, 14, 21)).format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
 		expect(new kk_date(Date.UTC(2024, 0, 15, 5)).tz('America/New_York').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 15)).tz('Africa/Abidjan').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 00:00');
+		expect(new kk_date(Date.UTC(2024, 0, 15, 12)).tz('Europe/London').format('YYYY-MM-DD HH:mm')).toBe('2024-01-15 12:00');
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
 });

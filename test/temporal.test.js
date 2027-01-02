@@ -61,10 +61,21 @@ describe.each(implementations)('objects of Temporal (%s)', (_, Temporal) => {
 
 	test('PlainTime is today', () => {
 		kk_date.config({ timezone: 'Asia/Tokyo' });
-		const today = Temporal.Instant.fromEpochMilliseconds(Date.now()).toZonedDateTimeISO('Asia/Tokyo').toPlainDate();
 		const time = Temporal.PlainTime.from('10:20:30.123456');
-		expect(new kk_date(time).getTime()).toBe(today.toZonedDateTime({ timeZone: 'Asia/Tokyo', plainTime: time }).epochMilliseconds);
-		expect(new kk_date(time).format('HH:mm:ss.SSS')).toBe('10:20:30.123');
+		try {
+			// a minute before and after midnight in Tokyo
+			for (const [now, today] of [
+				[Date.UTC(2026, 11, 22, 14, 59), '2026-12-22'],
+				[Date.UTC(2026, 11, 22, 15, 1), '2026-12-23'],
+			]) {
+				jest.useFakeTimers({ now });
+				const expected = Temporal.PlainDate.from(today).toZonedDateTime({ timeZone: 'Asia/Tokyo', plainTime: time });
+				expect(new kk_date(time).getTime()).toBe(expected.epochMilliseconds);
+				expect(new kk_date(time).format('YYYY-MM-DD HH:mm:ss.SSS')).toBe(`${today} 10:20:30.123`);
+			}
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	test('a PlainDateTime that occurs twice follows the disambiguation', () => {
@@ -75,6 +86,23 @@ describe.each(implementations)('objects of Temporal (%s)', (_, Temporal) => {
 			expect(new kk_date(plain, undefined, { disambiguation }).getTime()).toBe(expected);
 		}
 		expect(() => new kk_date(plain, undefined, { disambiguation: 'reject' })).toThrow('occurs twice');
+	});
+
+	// (the text of a day without a year has one in every other calendar: "1972-01-05[u-ca=gregory]")
+	test('a day without a year and a duration are invalid, in every calendar and wherever a date is taken', () => {
+		const values = [
+			...['iso8601', 'gregory', 'buddhist'].map((calendar) => Temporal.PlainDate.from('2026-01-05').withCalendar(calendar).toPlainMonthDay()),
+			Temporal.Duration.from('P1D'),
+			Temporal.Duration.from({ years: 2024 }),
+		];
+		expect(String(values[1])).toContain('1972');
+		for (const value of values) {
+			for (const Class of [kk_date, kk_date.immutable]) {
+				expect(() => new Class(value)).toThrow('Invalid Date');
+				expect(() => new Class('2026-12-22').isBefore(value)).toThrow('Invalid Date');
+				expect(() => new Class('2026-12-22').diff(value, 'days')).toThrow('Invalid Date');
+			}
+		}
 	});
 
 	test('types that name no date are invalid', () => {
@@ -115,4 +143,22 @@ describe.each(implementations)('objects of Temporal (%s)', (_, Temporal) => {
 test('toTemporalInstant() says what is missing without Temporal', () => {
 	globalThis.Temporal = undefined;
 	expect(() => new kk_date(0).toTemporalInstant()).toThrow('toTemporalInstant() requires Temporal');
+});
+
+describe.each(implementations)('a month of Temporal (%s)', (_, Temporal) => {
+	// ("2026-12-11[u-ca=hebrew]" is its text)
+	test('a month in another calendar is its first day', () => {
+		const day = Temporal.PlainDate.from('2026-12-22');
+		for (const [calendar, expected] of [
+			['gregory', '2026-12-01'],
+			['buddhist', '2026-12-01'],
+			['japanese', '2026-12-01'],
+			['hebrew', '2026-12-11'],
+			['islamic-civil', '2026-12-11'],
+		]) {
+			const month = day.withCalendar(calendar).toPlainYearMonth();
+			expect(month.toPlainDate({ day: 1 }).withCalendar('iso8601').toString()).toBe(expected);
+			expect(`${calendar} ${new kk_date(month).format('YYYY-MM-DD HH:mm')}`).toBe(`${calendar} ${expected} 00:00`);
+		}
+	});
 });

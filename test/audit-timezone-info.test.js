@@ -3,19 +3,6 @@ const kk_date = require('../index');
 const { timezone_cache } = require('../constants');
 
 describe('getTimezoneOffset cache', () => {
-	// Pre-fix: the 7-day TTL branch was dead (the cache key embeds date.getTime(), so the
-	// stored timestamp always equaled the lookup time) and the cache had no size bound,
-	// growing by one entry per distinct (timezone, millisecond) forever.
-	test('offset cache is bounded', () => {
-		timezone_cache.clear();
-		const BASE = Date.UTC(2024, 0, 1);
-		for (let i = 0; i < 10050; i++) {
-			kk_date.getTimezoneOffset('Europe/Istanbul', new Date(BASE + i * 60000));
-		}
-		expect(timezone_cache.size).toBeLessThanOrEqual(10001);
-		timezone_cache.clear();
-	});
-
 	test('cached and fresh offsets agree', () => {
 		const d = new Date('2024-01-15T12:00:00Z');
 		const first = kk_date.getTimezoneOffset('Europe/Istanbul', d);

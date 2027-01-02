@@ -7,14 +7,16 @@ const { format_derived_flags, format_part_types, compiled_templates } = require(
 // DDD > Do > DD > D, ...). The leading group captures [bracketed] literals,
 // dayjs/moment style. S{1,9} greedily matches fractional-second runs.
 // Single g, G, Y, o, q, T are deliberately not tokens and stay literal.
-const format_token_regex =
+const formatTokenRegex =
 	/(\[[^\]]*\])|YYYY|YY|MMMM|MMM|MM|Mo|M|Qo|Q|DDDD|DDDo|DDD|Do|DD|D|dddd|ddd|dd|do|d|E|e|wo|ww|w|Wo|WW|W|gggg|gg|GGGG|GG|HH|H|hh|h|kk|k|mm|m|ss|s|S{1,9}|A|a|X|x|zzz|zz|z|ZZ|Z/g;
+// The same without brackets
+const unbracketedTokenRegex = new RegExp(formatTokenRegex.source.replace(/^\(.*?\)\|/, ''), 'g');
 
 // Token compile table: part kind + the derived-value bits the formatter core
 // must precompute. name: locale-aware name token (the NAME part keeps the
 // token itself in v); hour12/meridiem decide appendMeridiem. S{1,9} runs
 // other than SSS are handled in compileFormat (MS_FRACTION keeps the run in v).
-const token_parts = {
+const tokenParts = {
 	YYYY: { t: format_part_types.YEAR },
 	YY: { t: format_part_types.YEAR2 },
 	MMMM: { t: format_part_types.NAME, name: true },
@@ -69,6 +71,29 @@ const token_parts = {
 	Z: { t: format_part_types.OFFSET_COLON },
 };
 
+/**
+ * The tokens and [bracketed] literals of a template, in order. A "[" without a "]" behind it is a character like any
+ * other. To see that, the pattern reads up to the end of the template, for each of them: so it only gets the part up to
+ * the last "]", and a long template takes no longer than its length.
+ *
+ * @param {string} template
+ * @returns {Array<RegExpExecArray>} matches of formatTokenRegex
+ */
+function tokensOf(template) {
+	const tokens = [];
+	const end = template.lastIndexOf(']') + 1;
+	const find = (regex, text, start) => {
+		regex.lastIndex = 0;
+		for (let match = regex.exec(text); match !== null; match = regex.exec(text)) {
+			match.index += start;
+			tokens.push(match);
+		}
+	};
+	find(formatTokenRegex, template.slice(0, end), 0);
+	find(unbracketedTokenRegex, template.slice(end), end);
+	return tokens;
+}
+
 function pushLiteral(parts, text) {
 	if (text === '') {
 		return;
@@ -82,6 +107,7 @@ function pushLiteral(parts, text) {
 }
 
 const DAY_PARTS = new Set([format_part_types.DAY, format_part_types.DAY_UNPADDED, format_part_types.DAY_ORDINAL]);
+const MONTH_NUMBER_PARTS = new Set([format_part_types.MONTH, format_part_types.MONTH_UNPADDED, format_part_types.MONTH_ORDINAL]);
 
 /**
  * Whether the last token is the day of the month. A month behind it has another form in many languages:
@@ -98,8 +124,58 @@ function followsDay(parts) {
 	return i >= 0 && DAY_PARTS.has(parts[i].t);
 }
 
+/**
+ * Marks the months in front of a day: in some languages they have the form of a date there, too ("2024 m. sausio 15 d."). In front of a
+ * day that has the number of its month behind it ("MMMM, DD.MM.YYYY"), the name is no part of the date.
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markMonthsBeforeDay(parts) {
+	const tokens = parts.filter(({ t }) => t !== format_part_types.LITERAL);
+	const months = tokens.filter(({ v }, i) => {
+		const [day, behind] = [tokens[i + 1], tokens[i + 2]];
+		return (v === 'MMMM' || v === 'MMM') && day !== undefined && DAY_PARTS.has(day.t) && !MONTH_NUMBER_PARTS.has(behind?.t);
+	});
+	for (const month of months) {
+		month.v += ' before day';
+	}
+}
+
+/**
+ * Marks the weekdays next to any other token: a few languages write their full names in small letters there ("pirmdiena, 1. janvāris"
+ * in Latvian, "Pirmdiena" alone).
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markWeekdaysInDate(parts) {
+	const tokens = parts.filter(({ t }) => t !== format_part_types.LITERAL);
+	const weekdays = tokens.filter(({ t, v }) => t === format_part_types.NAME && v[0] === 'd');
+	if (weekdays.length < tokens.length) {
+		for (const weekday of weekdays.filter(({ v }) => v === 'dddd')) {
+			weekday.v = 'dddd in date';
+		}
+	}
+}
+
+/**
+ * Marks the names with a period of the template directly behind them: "D. MMM. YYYY" has one period in every language, also where the abbreviation
+ * has one itself ("3. Okt. 2024" and "3. Mai. 2024" in German), as no language writes two.
+ *
+ * @param {Array<{t: number, v: string}>} parts
+ */
+function markNamesWithPeriod(parts) {
+	parts.forEach((part, i) => {
+		const behind = parts[i + 1];
+		if (part.t === format_part_types.NAME && behind?.t === format_part_types.LITERAL && behind.v[0] === '.') {
+			part.v += '.';
+		}
+	});
+}
+
+// Longer templates, and longer texts of short ones, are not kept: 8,000 texts of 10 KB would take 80 MB
+const MAX_KEPT_LENGTH = 256;
 // Every compiled template has a number of its own, also one that is compiled again
-let next_template_id = 0;
+let nextTemplateId = 0;
 
 /**
  * Compiles a format template into parts consumable by the formatter core.
@@ -127,9 +203,7 @@ function compileFormat(template) {
 	let explicitMeridiem = false;
 	let derived = 0;
 	let lastIndex = 0;
-	format_token_regex.lastIndex = 0;
-	let match = format_token_regex.exec(template);
-	while (match !== null) {
+	for (const match of tokensOf(template)) {
 		if (match.index > lastIndex) {
 			pushLiteral(parts, template.slice(lastIndex, match.index));
 		}
@@ -138,29 +212,28 @@ function compileFormat(template) {
 			pushLiteral(parts, token.slice(1, -1));
 		} else {
 			tokenCount++;
-			const token_part = token_parts[token];
-			if (token_part !== undefined) {
-				let name = token_part.name === true ? token : '';
+			const tokenPart = tokenParts[token];
+			if (tokenPart !== undefined) {
+				let name = tokenPart.name === true ? token : '';
 				if ((token === 'MMMM' || token === 'MMM') && followsDay(parts)) {
 					name += ' in date';
 				}
-				parts.push({ t: token_part.t, v: name });
-				if (token_part.hour12 === true) {
+				parts.push({ t: tokenPart.t, v: name });
+				if (tokenPart.hour12 === true) {
 					usedHour12 = true;
 				}
-				if (token_part.meridiem === true) {
+				if (tokenPart.meridiem === true) {
 					explicitMeridiem = true;
 				}
-				if (token_part.derived !== undefined) {
-					derived |= token_part.derived;
+				if (tokenPart.derived !== undefined) {
+					derived |= tokenPart.derived;
 				}
 			} else {
 				// Only S{1,9} runs of length 1, 2, 4..9 reach here (SSS is in the map).
 				parts.push({ t: format_part_types.MS_FRACTION, v: token });
 			}
 		}
-		lastIndex = format_token_regex.lastIndex;
-		match = format_token_regex.exec(template);
+		lastIndex = match.index + token.length;
 	}
 	if (lastIndex < template.length) {
 		pushLiteral(parts, template.slice(lastIndex));
@@ -168,8 +241,11 @@ function compileFormat(template) {
 	if (tokenCount === 0) {
 		throw new Error('template is not right');
 	}
+	markMonthsBeforeDay(parts);
+	markWeekdaysInDate(parts);
+	markNamesWithPeriod(parts);
 	return Object.freeze({
-		id: next_template_id++,
+		id: nextTemplateId++,
 		parts,
 		appendMeridiem: usedHour12 && !explicitMeridiem,
 		derived,
@@ -189,9 +265,11 @@ function getCompiledTemplate(template) {
 		if (compiled_templates.size > 1000) {
 			compiled_templates.clear();
 		}
-		compiled_templates.set(template, compiled);
+		if (template.length <= MAX_KEPT_LENGTH) {
+			compiled_templates.set(template, compiled);
+		}
 	}
 	return compiled;
 }
 
-module.exports = { format_token_regex, compileFormat, getCompiledTemplate };
+module.exports = { MAX_KEPT_LENGTH, formatTokenRegex, tokensOf, compileFormat, getCompiledTemplate };

@@ -2,57 +2,137 @@ name: kk-date npm publish
 
 # Runs when code lands on main (only via a PR merge, since main is push-protected).
 # The version was already bumped inside the PR, so main's package.json is the source of truth.
+# The trusted publisher on npm is bound to the name of this file.
 on:
   push:
     branches: [main]
 
-permissions:
-  contents: write # create the git tag + GitHub Release
-  id-token: write # required for npm provenance
+# Each job gets only the rights it needs.
+permissions: {}
 
-# Releases run one at a time (two quick merges must not race on the same version).
+# Releases run one at a time (two quick merges must not race on the same version). `queue: max` keeps
+# every waiting run; by default a third merge would cancel the release of the second one.
 concurrency:
   group: npm-publish
+  queue: max
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: Publish to npm
+  # What is published is made here, once: the source without comments. Of the development packages only
+  # Babel runs, which does that (none of the others, not even while they are installed), and the job can
+  # neither publish nor change the repository.
+  build:
+    name: Build the package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
-          registry-url: 'https://registry.npmjs.org'
-      # The exact commit that is about to be published must pass the test suite.
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Build the package
+        run: npm run build
+      - name: Hand over the package
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: package
+          path: build/package
+          if-no-files-found: error
+
+  # The exact commit that is about to be published must pass the test suite, and so must the package. That
+  # runs code of a few hundred development packages (some of it already while they are installed), so this
+  # job can neither publish nor change the repository.
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
       - name: Install packages
         run: npm ci
       - name: Run tests
         run: npm test
-      # Trusted publishing (OIDC) needs npm >= 11.5.1; pinned to the major so a new npm major
-      # cannot change the release step unnoticed.
-      - name: Ensure npm supports trusted publishing
-        run: npm install -g npm@11
+      - name: Get the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+      - name: Run tests on the package
+        env:
+          PACKAGE: ${{ runner.temp }}/package
+        run: npm run test:package -- --package "$PACKAGE"
+
+  # Nothing is installed or built here: the package is the one that was tested.
+  publish:
+    name: Publish to npm
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the git tag + GitHub Release
+      id-token: write # trusted publishing (OIDC) with provenance
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Trusted publishing needs npm >= 11.5.1; Node.js 26 comes with npm 11.
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: Get the package
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: package
+          # not into the repository: a job that runs the code of others has made it
+          path: ${{ runner.temp }}/package
       - name: Publish and release if the version is new
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE: ${{ runner.temp }}/package
         # Idempotent: publish and release are guarded independently, so a re-run
         # after a partial failure (published, but the release step failed) still
         # creates the missing tag + GitHub Release.
         run: |
           VERSION=$(node -p "require('./package.json').version")
 
+          # A prerelease (6.1.0-beta.0) gets the npm tag "next", so that `npm install kk-date` keeps
+          # installing the last release. A release gets no --tag: npm makes it "latest" by itself, but
+          # refuses to when a higher version is published already.
+          PUBLISH_ARGS=()
+          RELEASE_ARGS=()
+          case "${VERSION%%+*}" in
+            *-*)
+              PUBLISH_ARGS=(--tag next)
+              RELEASE_ARGS=(--prerelease)
+              ;;
+          esac
+
           # Publish to npm only if this version is not on npm yet.
           if npm view "kk-date@$VERSION" version >/dev/null 2>&1; then
             echo "kk-date@$VERSION is already published on npm, skipping publish."
           else
             echo "Publishing kk-date@$VERSION ..."
-            npm publish --provenance --access public
+            # (a path that does not start with "/" or "./" would be the name of a repository on GitHub)
+            npm publish "$PACKAGE" --provenance --access public "${PUBLISH_ARGS[@]}"
           fi
 
           # Create the tag + release only if it does not exist yet.
@@ -76,4 +156,5 @@ jobs:
           gh release create "v$VERSION" \
             --title "v$VERSION" \
             --target "$GITHUB_SHA" \
+            "${RELEASE_ARGS[@]}" \
             "${NOTES_ARGS[@]}"

@@ -21,14 +21,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
-    name: Lint
+  # A change of the documents alone does not need the tests of the code again, which take half an hour: the last commit that has passed
+  # everything has the same code. What counts is the change since that commit, not the whole pull request. (A filter for paths at the top of this
+  # file would not do: without a run there is no "All checks passed", and the pull request waits for it forever.)
+  scope:
+    name: What has changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for the last commit that has passed
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # (when nobody knows, and when this was started by hand, everything is tested)
+          code=true
+          if [ -n "$HEAD" ]; then
+            for commit in $(git rev-list --skip=1 --max-count=30 "$HEAD"); do
+              passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?check_name=All%20checks%20passed" \
+                --jq '[.check_runs[] | select(.app.slug == "github-actions" and .conclusion == "success")] | length' || echo 0)
+              if [ "$passed" -gt 0 ]; then
+                changed=$(git diff --name-only "$commit" "$HEAD" || echo unknown)
+                echo "Changed since $commit, which has passed:"
+                echo "$changed"
+                if [ "$(echo "$changed" | grep -v '^$' | grep -cv '\.md$')" -eq 0 ]; then
+                  code=false
+                fi
+                break
+              fi
+            done
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # Their examples are run, and their tables and sentences compared with the code: by every test that reads one.
+  document-tests:
+    name: Tests of the documents
+    needs: scope
+    if: needs.scope.outputs.code == 'false'
     runs-on: ubuntu-latest
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Setup node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+          cache: 'npm'
+      - name: Install packages
+        run: npm ci
+      - name: Run the tests that read a document
+        run: grep -lE '\.md\b|guide-tables' test/*.test.js | xargs npx jest
+
+  lint:
+    name: Lint
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
           cache: 'npm'
@@ -41,21 +109,22 @@ jobs:
 
   unit-tests:
     name: Unit tests (Node ${{ matrix.node-version }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # Supported range: Node 22+. (Node 20/21 have a known date-arithmetic
-        # incompatibility; Node <18 cannot run the Jest 30 test runner.)
-        node-version: [22, 24, 26]
+        # The oldest version that `engines` in package.json allows, and the newest of every supported line.
+        node-version: ['22.0.0', 22, 24, 26]
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - name: Setup node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -69,8 +138,37 @@ jobs:
         if: matrix.node-version == 26
         run: npm run test:coverage
 
+  # npm publishes what `npm run build` makes of the source. All tests have to pass with its code as well, in the oldest and in
+  # the newest Node.js.
+  package-tests:
+    name: Tests of the package (Node ${{ matrix.node-version }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['22.0.0', 26]
+    steps:
+      - name: Check Out Repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Setup node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+      - name: Install packages
+        run: npm ci
+      - name: Build the package and run the tests on it
+        run: npm run test:package
+
   timezone-tests:
     name: Multi-Timezone Tests
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
@@ -104,185 +202,79 @@ jobs:
           - Pacific/Honolulu
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - name: Setup node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
           cache: 'npm'
       - name: Install packages
         run: npm ci
       - name: Run tests in ${{ matrix.timezone }}
-        run: TZ='${{ matrix.timezone }}' npm run test
+        run: npm run test
         env:
           TZ: ${{ matrix.timezone }}
 
-  hermes-fallback-tests:
-    name: Hermes/React Native Fallback Tests
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
+  # The other jobs run on Linux. Windows has names of its own for the timezones, a setting of the user for the language (and no
+  # LC_ALL), other paths and other line endings.
+  windows-tests:
+    name: Unit tests on Windows (Node ${{ matrix.node-version }}, ${{ matrix.language }}, ${{ matrix.timezone }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    timeout-minutes: 60
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node-version: 22
+            timezone: Eastern Standard Time
+            language: en-US
+          - node-version: 26
+            timezone: Turkey Standard Time
+            language: tr-TR
     steps:
       - name: Check Out Repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - name: Setup node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 26
+          node-version: ${{ matrix.node-version }}
           cache: 'npm'
       - name: Install packages
         run: npm ci
-      - name: Run Hermes fallback tests
-        run: npx jest hermes-fallback
-      - name: Run fallback tests in multiple timezones
+      - name: Set the timezone and the language of the computer
         run: |
-          for tz in UTC Europe/Istanbul America/New_York Asia/Tokyo Asia/Kolkata Pacific/Auckland; do
-            echo "Testing in $tz..."
-            TZ="$tz" npx jest hermes-fallback --silent
-          done
-
-  hermes-simulation-test:
-    name: Hermes/React Native Simulation Test
-    timeout-minutes: 30
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check Out Repository
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Setup node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          cache: 'npm'
-      - name: Install packages
-        run: npm ci
-      - name: Test getTimezoneOffset with longOffset disabled (Hermes simulation)
-        run: |
-          node -e "
-          // Simulate Hermes environment: longOffset returns no timeZoneName part
-          const origDTF = Intl.DateTimeFormat;
-          global.Intl.DateTimeFormat = function(locale, options) {
-            if (options && options.timeZoneName === 'longOffset') {
-              const f = new origDTF(locale, { ...options, timeZoneName: undefined });
-              return {
-                formatToParts: (d) => f.formatToParts(d).filter(p => p.type !== 'timeZoneName')
-              };
-            }
-            return new origDTF(locale, options);
-          };
-
-          // Clear cache to force fallback
-          require('./constants').timezone_cache.clear();
-          require('./constants').long_timezone_cache.clear();
-
-          const { getTimezoneOffset } = require('./functions');
-          const date = new Date('2025-01-15T12:00:00Z');
-
-          const tests = [
-            { tz: 'UTC', expected: 0 },
-            { tz: 'Europe/Istanbul', expected: 3 * 60 * 60 * 1000 },
-            { tz: 'America/New_York', expected: -5 * 60 * 60 * 1000 },
-            { tz: 'Asia/Kolkata', expected: 5.5 * 60 * 60 * 1000 },
-            { tz: 'Asia/Kathmandu', expected: (5 * 60 + 45) * 60 * 1000 },
-          ];
-
-          console.log('Testing getTimezoneOffset with Hermes simulation (longOffset disabled)...');
-          let allPassed = true;
-
-          for (const t of tests) {
-            const offset = getTimezoneOffset(t.tz, date);
-            const ok = Math.abs(offset - t.expected) < 1000;
-            console.log(ok ? '✓' : '✗', t.tz.padEnd(20), 'offset:', (offset / 3600000).toFixed(2), 'h');
-            if (!ok) allPassed = false;
-          }
-
-          if (!allPassed) process.exit(1);
-          console.log('✓ All timezone offset tests PASSED with Hermes simulation');
-          "
-      - name: Test endOf/startOf with longOffset disabled (Hermes simulation)
-        run: |
-          node -e "
-          // Simulate Hermes: longOffset throws error
-          const origDTF = Intl.DateTimeFormat;
-          global.Intl.DateTimeFormat = function(locale, options) {
-            if (options && options.timeZoneName === 'longOffset') {
-              throw new Error('longOffset not supported in Hermes');
-            }
-            return new origDTF(locale, options);
-          };
-
-          require('./constants').timezone_cache.clear();
-          require('./constants').long_timezone_cache.clear();
-
-          const KkDate = require('./index');
-
-          const tests = [
-            { input: '2025-12-23', op: 'endOf', unit: 'months', expected: '2025-12-31' },
-            { input: '2024-02-15', op: 'endOf', unit: 'months', expected: '2024-02-29' },
-            { input: '2025-02-15', op: 'endOf', unit: 'months', expected: '2025-02-28' },
-            { input: '2025-06-15', op: 'startOf', unit: 'months', expected: '2025-06-01' },
-            { input: '2025-06-15', op: 'endOf', unit: 'years', expected: '2025-12-31' },
-          ];
-
-          console.log('Testing endOf/startOf with Hermes simulation...');
-          let allPassed = true;
-
-          for (const t of tests) {
-            const result = new KkDate(t.input)[t.op](t.unit).format('YYYY-MM-DD');
-            const ok = result === t.expected;
-            console.log(ok ? '✓' : '✗', t.input, t.op, t.unit, '->', result);
-            if (!ok) allPassed = false;
-          }
-
-          if (!allPassed) process.exit(1);
-          console.log('✓ All endOf/startOf tests PASSED with Hermes simulation');
-          "
-      - name: Test with global timezone config (Hermes simulation)
-        run: |
-          node -e "
-          const origDTF = Intl.DateTimeFormat;
-          global.Intl.DateTimeFormat = function(locale, options) {
-            if (options && options.timeZoneName === 'longOffset') {
-              return { formatToParts: () => [] };
-            }
-            return new origDTF(locale, options);
-          };
-
-          require('./constants').timezone_cache.clear();
-          require('./constants').long_timezone_cache.clear();
-
-          const KkDate = require('./index');
-
-          // Test with different global timezone configs
-          const configs = ['UTC', 'Europe/Istanbul', 'America/New_York', 'Asia/Tokyo'];
-
-          console.log('Testing with different global timezone configs (Hermes simulation)...');
-
-          for (const tz of configs) {
-            KkDate.config({ timezone: tz });
-            const result = new KkDate('2025-12-23').endOf('months').format('YYYY-MM-DD');
-            const ok = result === '2025-12-31';
-            console.log(ok ? '✓' : '✗', 'timezone:', tz.padEnd(20), 'endOf months:', result);
-            if (!ok) process.exit(1);
-          }
-
-          console.log('✓ All global timezone config tests PASSED');
-          "
+          tzutil /s "${{ matrix.timezone }}"
+          Set-Culture ${{ matrix.language }}
+      - name: Show what Node.js sees
+        run: node -p "[process.version, process.versions.tz, process.env.TZ, Intl.DateTimeFormat().resolvedOptions(), new Date().toString()]"
+      - name: Run tests
+        run: npm test
 
   # Single gate that reflects the whole workflow — require only this in branch protection.
   # Robust to matrix changes (adding/removing a Node version or timezone).
   all-checks:
     name: All checks passed
     if: always()
-    needs: [lint, unit-tests, timezone-tests, hermes-fallback-tests, hermes-simulation-test]
+    needs: [scope, document-tests, lint, unit-tests, package-tests, windows-tests, timezone-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required jobs succeeded
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
+        # (either the tests of the documents or all others are skipped, and nothing else may be)
+        if: >-
+          needs['scope'].result != 'success' ||
+          (needs['scope'].outputs.code == 'false' && needs['document-tests'].result != 'success') ||
+          (needs['scope'].outputs.code != 'false' &&
+           (needs['lint'].result != 'success' ||
+            needs['unit-tests'].result != 'success' ||
+            needs['package-tests'].result != 'success' ||
+            needs['windows-tests'].result != 'success' ||
+            needs['timezone-tests'].result != 'success'))
         run: |
           echo "One or more PR checks did not pass."
           exit 1

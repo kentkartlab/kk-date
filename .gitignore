@@ -35,8 +35,8 @@ bower_components
 # node-waf configuration
 .lock-wscript
 
-# Compiled binary addons (https://nodejs.org/api/addons.html)
-build/Release
+# The package that is published (npm run build)
+build
 
 # Dependency directories
 node_modules/
@@ -132,7 +132,7 @@ yarn.lock
 .DS_Store
 CLAUDE.md
 
-# Benchmark JSON output (produced by `benchmark*.js --json`; consumed by the Update Benchmark Docs workflow)
+# Benchmark JSON output (produced by `benchmarks/*.js --json`; consumed by the Update Benchmark Docs workflow)
 bench-sequential.json
 bench-comprehensive.json
 bench.json

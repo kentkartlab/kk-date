@@ -1,7 +1,7 @@
 name: Update Benchmark Docs
 
 on:
-  # Pushes to dev (direct commits and PR merges) refresh the numbers when they change JS.
+  # Pushes to dev (direct commits and PR merges) refresh the numbers when they change the library or the benchmarks.
   push:
     branches: [dev]
   # Manual rerun from the Actions tab. Dispatch benchmarks the chosen ref and leaves
@@ -18,47 +18,53 @@ on:
         required: false
         default: false
 
-permissions:
-  contents: write
+# Each job gets only the rights it needs.
+permissions: {}
 
-# Runs queue instead of cancelling each other: a later push (even one without JavaScript changes,
-# whose benchmark job is skipped) must not cancel a benchmark that is already running.
+# One run after the other, in the order of the pushes. `queue: max` keeps up to 100 waiting runs; by
+# default there is only one, and a later push (even one without JavaScript changes, whose benchmark job
+# is skipped) would cancel it: its numbers would never be measured.
 concurrency:
   group: bench-${{ github.ref }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
-  # Benchmark numbers can only move when JavaScript changes. Docs-only pushes skip the
-  # long benchmark entirely (and don't produce a bot commit that races local work).
+  # Numbers can only change with the code they measure. A push of documents or tests alone skips the long benchmark (and
+  # makes no commit of the bot that gets in the way of other work).
   changes:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       js: ${{ steps.filter.outputs.js }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Detect JS changes
+      - name: Detect changes of the code
         id: filter
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.event.after }}
         run: |
           # Files changed by this push; fail open on force-push/new-branch edges.
-          changed=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null) || changed="diff-unavailable-fail-open.js"
+          changed=$(git diff --name-only "$BEFORE" "$AFTER" 2>/dev/null) || changed="src/unknown.js"
           echo "Changed files:"
           echo "$changed"
-          if echo "$changed" | grep -q '\.js$'; then
+          if echo "$changed" | grep -qE '^((src|benchmarks)/.*|index|constants|nope-redis)\.js$'; then
             echo "js=true" >> "$GITHUB_OUTPUT"
           else
             echo "js=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Runs the code of all development packages, so it can only read the repository.
   benchmark:
     needs: changes
-    # Run when manually dispatched, or when the push touched at least one .js file.
+    # Run when manually dispatched, or when the push has changed the code.
     # If the detection job itself failed, fail open and benchmark anyway.
     if: >-
       always() &&
@@ -66,19 +72,21 @@ jobs:
        (github.event_name == 'push' &&
         (needs.changes.outputs.js == 'true' || needs.changes.result == 'failure')))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # (the whole suite in three timezones, and the benchmarks)
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - name: Checkout target ref
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # push: the pushed branch; workflow_dispatch: the supplied ref (defaults to
           # the branch the dispatch ran from).
           ref: ${{ inputs.ref || github.ref_name }}
-          fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26
           cache: 'npm'
@@ -94,27 +102,62 @@ jobs:
       # All tests passed: produce fresh JSON benchmark numbers.
       - name: Run benchmarks (JSON)
         run: |
-          node benchmark2.js --json > bench-sequential.json
-          node benchmark.js --json > bench-comprehensive.json
+          node benchmarks/consecutive-days.js --json > bench-sequential.json
+          node benchmarks/operations.js --json > bench-comprehensive.json
 
       - name: Upload benchmark JSON artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: benchmark-results
           path: |
             bench-sequential.json
             bench-comprehensive.json
+            coverage.json
           retention-days: 30
 
+  # Puts the numbers into the docs of the branch as it is by then: it may have moved during the benchmarks.
+  commit:
+    needs: benchmark
+    # Push events commit back to the pushed branch. Manual dispatch only commits
+    # when commit_back was requested AND no override ref was supplied (pushing a
+    # foreign ref's results onto the dispatched branch would mix branches).
+    # (always(): after a dispatch the skipped `changes` job would skip this one, too.)
+    if: >-
+      always() && needs.benchmark.result == 'success' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.commit_back && inputs.ref == ''))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the refreshed docs
+    steps:
+      - name: Checkout the branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true # for `git push`
+
+      - name: Setup Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Download the results
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: benchmark-results
+          # not into the repository: the benchmark job runs the code of all development packages
+          path: ${{ runner.temp }}/results
+
       - name: Refresh performance tables and badges in README.md + docs/PERFORMANCE.md
-        run: node scripts/update-benchmark-docs.js bench-comprehensive.json bench-sequential.json coverage.json
+        env:
+          RESULTS: ${{ runner.temp }}/results
+        run: node scripts/update-benchmark-docs.js "$RESULTS/bench-comprehensive.json" "$RESULTS/bench-sequential.json" "$RESULTS/coverage.json"
 
       - name: Commit refreshed docs
-        # Push events commit back to the pushed branch. Manual dispatch only commits
-        # when commit_back was requested AND no override ref was supplied (pushing a
-        # foreign ref's results onto the dispatched branch would mix branches).
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.commit_back && inputs.ref == '')
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           git add README.md docs/PERFORMANCE.md
           if git diff --cached --quiet; then
@@ -125,6 +168,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # No ci-skip directive in the message: a push made with GITHUB_TOKEN starts no workflow
           # anyway, and a squash merge copies every commit message into the commit on main, where
-          # the directive would keep publish.yml from running (this happened to 5.1.1).
+          # the directive would keep publish.yml from running.
           git commit -m "chore(bench): refresh performance numbers"
-          git push origin HEAD:${{ github.ref_name }}
+          git push origin "HEAD:$BRANCH"

@@ -1,31 +1,50 @@
 /**
- * kk-date Comprehensive Benchmark
+ * kk-date Benchmark: Single Operations
  *
  * Single operations (parsing, creating, formatting, comparing, calculating, validating, converting
  * timezones) against moment-timezone, Day.js and Luxon.
  *
- * - Every test runs over 20,000 different dates in turn: more than the result caches of kk-date hold,
- *   so that it is measured on calculating answers, not on repeating them. What repeated dates and the
- *   optional cache are worth is measured separately, on kk-date alone.
+ * - Every test runs over 20,000 different dates in turn, or 60,000 where kk-date looks into its table of
+ *   formatted texts: many more than the table holds, so that it is measured on calculating answers, not
+ *   on repeating them. What repeated dates and the optional cache are worth is measured separately, on
+ *   kk-date alone.
+ * - From the second round on, kk-date knows the offsets of a timezone on these days. What a day costs
+ *   that comes for the first time is measured in a table of its own, for all libraries and the engine.
  * - Every test returns its result, and a library whose results differ from those of Moment is not
  *   compared in that test ("-").
  *
  * - A separate table compares kk-date with Date, Intl and Temporal of the engine.
  *
- * Usage: node benchmark.js [--json]
+ * Usage: node benchmarks/operations.js [--json]
  */
 
+const fs = require('node:fs');
 const v8 = require('node:v8');
 const vm = require('node:vm');
-const KkDate = require('./index');
-const moment = require('moment-timezone');
-const dayjs = require('dayjs');
-const { DateTime } = require('luxon');
+const zlib = require('node:zlib');
+const publishedPackage = require('./package');
 
-dayjs.extend(require('dayjs/plugin/utc'));
-dayjs.extend(require('dayjs/plugin/timezone'));
-// without it dayjs(text, format) ignores the format
-dayjs.extend(require('dayjs/plugin/customParseFormat'));
+/**
+ * Loads a library and notes its size, for all of them the same way: the sum of the gzipped sizes of every
+ * file Node.js loads for it through require() — code and bundled data, minified or not, exactly as published.
+ */
+const size = {};
+function load(library, files) {
+	const before = new Set(Object.keys(require.cache));
+	const loaded = files.map((file) => require(file));
+	size[library] = Object.keys(require.cache)
+		.filter((file) => !before.has(file))
+		.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0);
+	return loaded;
+}
+const [KkDate] = load('kk-date', [publishedPackage]);
+const [moment] = load('Moment', ['moment-timezone']);
+// (without customParseFormat, dayjs(text, format) ignores the format)
+const [dayjs, ...plugins] = load('Day.js', ['dayjs', 'dayjs/plugin/utc', 'dayjs/plugin/timezone', 'dayjs/plugin/customParseFormat']);
+const [{ DateTime }] = load('Luxon', ['luxon']);
+for (const plugin of plugins) {
+	dayjs.extend(plugin);
+}
 
 // `--json` mode: emit only machine-readable JSON (suppress human-readable output).
 // Used by scripts/update-benchmark-docs.js / the "Update Benchmark Docs" workflow.
@@ -40,6 +59,9 @@ const RUN_MS = 25;
 
 // 20,000 consecutive days from 1990 on, each at another time of day
 const instants = Array.from({ length: INPUTS }, (_, i) => Date.UTC(1990, 0, 1 + i, 0, 0, (i * 7919) % 86400));
+// The same days at three times of day, for everything that is formatted: kk-date has 8,192 places for formatted texts,
+// and with 20,000 dates one of twelve would still be in its place when its turn comes again
+const formattedInstants = [0, 8, 16].flatMap((hours) => instants.map((ms) => ms + hours * 3600000));
 const texts = (template) => instants.map((ms) => moment(ms).format(template));
 
 const FORMAT = 'YYYY-MM-DD HH:mm:ss';
@@ -70,7 +92,7 @@ function parsing(template, luxonTemplate = null) {
 function formatting(template, luxonTemplate) {
 	return {
 		name: template,
-		inputs: instants,
+		inputs: formattedInstants,
 		'kk-date': (ms) => new KkDate(ms).format(template),
 		Moment: (ms) => moment(ms).format(template),
 		'Day.js': (ms) => dayjs(ms).format(template),
@@ -209,7 +231,7 @@ const groups = {
 	'Timezone conversion': [
 		{
 			name: 'to one timezone, formatted',
-			inputs: instants,
+			inputs: formattedInstants,
 			'kk-date': (ms) => new KkDate(ms).tz('America/New_York').format(FORMAT),
 			Moment: (ms) => moment(ms).tz('America/New_York').format(FORMAT),
 			'Day.js': (ms) => dayjs(ms).tz('America/New_York').format(FORMAT),
@@ -217,7 +239,7 @@ const groups = {
 		},
 		{
 			name: 'to 8 timezones, formatted',
-			inputs: instants,
+			inputs: formattedInstants,
 			'kk-date': (ms) => {
 				const date = new KkDate(ms);
 				return ZONES.map((zone) => date.tz(zone).format(FORMAT)).join();
@@ -251,9 +273,13 @@ function run(calculate, inputs, count) {
 }
 
 /**
- * Microseconds per call: the median of five runs of about 25 ms, after a warm-up of the same length.
+ * Microseconds per call: the median of five runs of about 25 ms. Before them comes a round over all inputs, or 100 ms
+ * where that takes longer.
  */
 function measure(calculate, inputs) {
+	for (let done = 0, warmUp = 0; done < inputs.length && warmUp < 100; done += 100) {
+		warmUp += run(calculate, inputs, 100);
+	}
 	let count = 50;
 	let ms = run(calculate, inputs, count);
 	while (ms < RUN_MS) {
@@ -264,9 +290,12 @@ function measure(calculate, inputs) {
 	return times[(RUNS - 1) / 2] * 1000;
 }
 
+// Some of the inputs, spread over all of them, to compare the results of the libraries
+const sample = (inputs) => inputs.filter((_, i) => i % Math.ceil(inputs.length / CHECKED_INPUTS) === 0);
+
 const microseconds = (us) => (us === null ? '-' : us < 10 ? us.toFixed(2) : us.toFixed(1));
 
-log('🚀 kk-date Comprehensive Benchmark');
+log('🚀 kk-date Benchmark: Single Operations');
 log('Microseconds per operation (less is better), every operation on another date\n');
 log(`${''.padEnd(40)}${LIBRARIES.map((library) => library.padStart(10)).join('')}   kk-date vs the fastest other`);
 
@@ -274,7 +303,7 @@ const tests = [];
 for (const [group, entries] of Object.entries(groups)) {
 	log(`\n${group}`);
 	for (const test of entries) {
-		const checked = test.inputs.filter((_, i) => i % (INPUTS / CHECKED_INPUTS) === 0);
+		const checked = sample(test.inputs);
 		const expected = checked.map((input) => test.Moment(input));
 		const us = {};
 		for (const library of LIBRARIES) {
@@ -293,19 +322,91 @@ for (const [group, entries] of Object.entries(groups)) {
 	}
 }
 
+// ---- days that come for the first time ----
+
+// What the engine has itself: Date with Intl, and Temporal where it exists
+const Temporal = globalThis.Temporal;
+
+// For each library a function that makes, for a timezone, the function that formats milliseconds in it
+const formatIn = {
+	'kk-date': (zone) => (ms) => new KkDate(ms).tz(zone).format(FORMAT),
+	Moment: (zone) => (ms) => moment(ms).tz(zone).format(FORMAT),
+	'Day.js': (zone) => (ms) => dayjs(ms).tz(zone).format(FORMAT),
+	Luxon: (zone) => (ms) => DateTime.fromMillis(ms).setZone(zone).toFormat(LUXON_FORMAT),
+	// (en-CA prints year-month-day; the formatter is made once, as it should be)
+	'Date / Intl': (zone) => {
+		const formatter = new Intl.DateTimeFormat('en-CA', {
+			timeZone: zone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			hourCycle: 'h23',
+		});
+		return (ms) => formatter.format(ms).replace(', ', ' ');
+	},
+	Temporal: (zone) => (ms) =>
+		Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone).toPlainDateTime().toString({ smallestUnit: 'second' }).replace('T', ' '),
+};
+
+// The rounds above meet the same days again, and what a library keeps about a timezone is known by then. Here no day
+// was there before, because every run has a timezone of its own. (All of them change their clocks at the same instants
+// from 1996 on. kk-date asks Intl for the ends of blocks of four days: nine days apart, for two of them per date.)
+const NEW_ZONES = {
+	1: ['Europe/Vienna', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Rome', 'Europe/Athens', 'Europe/Malta'],
+	4: ['Europe/Prague', 'Europe/Brussels', 'Europe/Helsinki', 'Europe/Luxembourg', 'Europe/Zurich', 'Europe/Budapest'],
+	9: ['Europe/Oslo', 'Europe/Warsaw', 'Europe/Belgrade', 'Europe/Stockholm', 'Europe/Copenhagen', 'Europe/Amsterdam'],
+};
+const NEW_DAYS = 1500;
+
+log('\nFormatted in a timezone, on days that come for the first time');
+const row = (name, cells) => `${name.padEnd(40)}${cells.map((cell) => cell.padStart(13)).join('')}`;
+log(row('', Object.keys(formatIn)));
+const newDays = Object.entries(NEW_ZONES).map(([step, zones]) => {
+	const days = Array.from({ length: NEW_DAYS }, (_, i) => Date.UTC(1996, 0, 1 + i * step, 0, 0, (i * 7919) % 86400));
+	const us = {};
+	for (const [library, make] of Object.entries(formatIn)) {
+		if (library === 'Temporal' && Temporal === undefined) {
+			us[library] = null;
+			continue;
+		}
+		const runs = zones.map((zone) => {
+			const calculate = make(zone);
+			calculate(Date.UTC(2050, 0, 1)); // what a timezone costs once is not the question
+			position = 0;
+			return { zone, calculate, us: (run(calculate, days, days.length) / days.length) * 1000 };
+		});
+		const wrong = runs.flatMap(({ zone, calculate }) => sample(days).filter((ms) => calculate(ms) !== formatIn.Moment(zone)(ms)));
+		if (library === 'kk-date' && wrong.length > 0) {
+			throw new Error(`Formatted in a new timezone, ${wrong[0]}: kk-date does not give what Moment gives`);
+		}
+		const times = runs.slice(1).map((entry) => entry.us); // the first run only warms up
+		us[library] = wrong.length > 0 ? null : times.sort((a, b) => a - b)[2];
+	}
+	const name = step === '1' ? '1 day apart' : `${step} days apart`;
+	log(row(`  ${name}`, Object.values(us).map(microseconds)));
+	return { name, us };
+});
+
 // How many times the time of kk-date a library takes: the geometric mean over the tests, in which
 // every test counts the same, however long it takes
 const timesKkDate = {};
 for (const library of LIBRARIES.slice(1)) {
-	const compared = tests.filter((test) => test.us[library] !== null);
-	const logarithms = compared.reduce((sum, test) => sum + Math.log(test.us[library] / test.us['kk-date']), 0);
-	timesKkDate[library] = Math.exp(logarithms / compared.length);
+	const measured = tests.filter((test) => test.us[library] !== null);
+	const logarithms = measured.reduce((sum, test) => sum + Math.log(test.us[library] / test.us['kk-date']), 0);
+	timesKkDate[library] = Math.exp(logarithms / measured.length);
 }
 // differences below 5% are within the noise of the measurement
-const slowerThan = tests
-	.map((test) => ({
-		test: `${test.group}: ${test.name}`,
-		libraries: LIBRARIES.slice(1).filter((library) => test.us[library] !== null && test.us[library] * 1.05 < test.us['kk-date']),
+const compared = [
+	...tests.map(({ group, name, us }) => ({ test: `${group}: ${name}`, us })),
+	...newDays.map(({ name, us }) => ({ test: `Timezone conversion: new days, ${name}`, us })),
+];
+const slowerThan = compared
+	.map(({ test, us }) => ({
+		test,
+		libraries: LIBRARIES.slice(1).filter((library) => us[library] !== null && us[library] * 1.05 < us['kk-date']),
 	}))
 	.filter((entry) => entry.libraries.length > 0);
 
@@ -313,32 +414,16 @@ log(`\n${'='.repeat(100)}`);
 for (const [library, times] of Object.entries(timesKkDate)) {
 	log(`${library} takes ${times.toFixed(1)}x the time of kk-date (geometric mean of the tests)`);
 }
-log(`kk-date is the fastest, or within 5% of it, in ${tests.length - slowerThan.length} of ${tests.length} tests`);
+log(`kk-date is the fastest, or within 5% of it, in ${compared.length - slowerThan.length} of ${compared.length} tests`);
 for (const { test, libraries } of slowerThan) {
 	log(`  not in "${test}": ${libraries.join(', ')}`);
 }
 
-// ---- against what the engine has itself: Date with Intl, and Temporal where it exists ----
+// ---- against what the engine has itself ----
 
-const Temporal = globalThis.Temporal;
 const LONDON = 'Europe/London';
-// (en-CA prints year-month-day; the formatter is made once, as it should be)
-const londonFormat = new Intl.DateTimeFormat('en-CA', {
-	timeZone: LONDON,
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-	hour: '2-digit',
-	minute: '2-digit',
-	second: '2-digit',
-	hourCycle: 'h23',
-});
-const toLondon = {
-	'kk-date': (ms) => new KkDate(ms).tz(LONDON).format(FORMAT),
-	'Date / Intl': (ms) => londonFormat.format(ms).replace(', ', ' '),
-	Temporal: (ms) =>
-		Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(LONDON).toPlainDateTime().toString({ smallestUnit: 'second' }).replace('T', ' '),
-};
+const PLATFORM = ['kk-date', 'Date / Intl', 'Temporal'];
+const toLondon = Object.fromEntries(PLATFORM.map((name) => [name, formatIn[name](LONDON)]));
 const platformTests = [
 	{
 		name: 'ISO text to milliseconds',
@@ -367,16 +452,15 @@ const platformTests = [
 		'kk-date': (ms) => new KkDate(ms).tz(LONDON).add(1, 'months').getTime(),
 		Temporal: (ms) => Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(LONDON).add({ months: 1 }).epochMilliseconds,
 	},
-	{ name: 'format in a timezone, every 15 minutes', inputs: instants.map((_, i) => Date.UTC(2026, 0, 1) + i * 900000), ...toLondon },
-	{ name: 'format in a timezone, every date on another day', inputs: instants, ...toLondon },
+	{ name: 'format in a timezone, every 15 minutes', inputs: formattedInstants.map((_, i) => Date.UTC(2026, 0, 1) + i * 900000), ...toLondon },
+	{ name: 'format in a timezone, 60,000 dates in 55 years', inputs: formattedInstants, ...toLondon },
 	{ name: 'format in a timezone, 100 dates again and again', inputs: instants.slice(0, 100), ...toLondon },
 ];
-const PLATFORM = ['kk-date', 'Date / Intl', 'Temporal'];
 log(`\n🧩 kk-date and the engine itself${Temporal === undefined ? ' (this one has no Temporal)' : ''}`);
 log(`${''.padEnd(52)}${PLATFORM.map((name) => name.padStart(13)).join('')}`);
 const platform = platformTests.map((test) => {
 	const us = {};
-	const checked = test.inputs.filter((_, i) => i % Math.ceil(test.inputs.length / CHECKED_INPUTS) === 0);
+	const checked = sample(test.inputs);
 	for (const name of PLATFORM) {
 		if (test[name] === undefined || (name === 'Temporal' && Temporal === undefined)) {
 			us[name] = null;
@@ -410,7 +494,7 @@ function measureCache(inputs) {
 }
 const cache = { repeated: measureCache(cacheTexts.slice(0, 100)), distinct: measureCache(cacheTexts) };
 const formatInstance = (ms) => new KkDate(ms).tz('America/New_York').format(FORMAT);
-const format = { repeatedUs: measure(formatInstance, instants.slice(0, 100)), distinctUs: measure(formatInstance, instants) };
+const format = { repeatedUs: measure(formatInstance, instants.slice(0, 100)), distinctUs: measure(formatInstance, formattedInstants) };
 
 log('\n⚡ What the caches of kk-date are worth');
 for (const [kind, { withoutUs, withUs, hitRatioPct }] of Object.entries(cache)) {
@@ -448,5 +532,5 @@ for (const library of LIBRARIES) {
 }
 
 if (JSON_MODE) {
-	console.log(JSON.stringify({ type: 'comprehensive', tests, timesKkDate, slowerThan, platform, cache, format, memory }, null, 2));
+	console.log(JSON.stringify({ type: 'comprehensive', tests, newDays, timesKkDate, slowerThan, platform, cache, format, memory, size }, null, 2));
 }

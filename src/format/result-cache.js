@@ -1,13 +1,15 @@
 // Formatted texts of recently formatted dates.
 
+const { DecimalList } = require('../core/numbers');
+
 // Formatting a date is cheap enough that a Map costs more than it saves when the dates do not repeat:
 // it grows, rehashes and leaves garbage. This is a table of a fixed size instead. Every key has one
 // slot, a new entry replaces the old one there, and a lookup or a store is a few array accesses.
 const SLOT_BITS = 13;
 const SLOTS = 1 << SLOT_BITS;
 
-const instants = new Float64Array(SLOTS).fill(Number.NaN);
-const settings = new Float64Array(SLOTS);
+const instants = new DecimalList(SLOTS).fill(Number.NaN);
+const settings = new DecimalList(SLOTS).fill(0);
 const texts = new Array(SLOTS).fill('');
 
 /**

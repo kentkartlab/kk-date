@@ -204,12 +204,16 @@ describe('numbers outside the range of Date', () => {
 		}
 	});
 
-	test('up to 10 characters are Unix seconds, more are milliseconds', () => {
+	test('up to 10 digits are Unix seconds, more are milliseconds; a minus is no digit', () => {
 		for (const [value, ms] of [
 			[9999999999, 9999999999000],
 			[10000000000, 10000000000],
 			[-999999999, -999999999000],
-			[-1000000000, -1000000000],
+			[-1000000000, -1000000000000],
+			[-1262304000, Date.UTC(1930, 0, 1)],
+			[-9999999999, -9999999999000],
+			[-9999999999.5, -9999999999500],
+			[-10000000000, -10000000000],
 			[1700000000.5, 1700000000500],
 			[-0.25, -250],
 			[0, 0],
@@ -217,6 +221,22 @@ describe('numbers outside the range of Date', () => {
 			expect(new kk_date(value).getTime()).toBe(ms);
 			expect(new kk_date(new Date(ms)).isSame(value)).toBe(true);
 		}
+	});
+
+	test('what format("X") returns is the same instant again, on every day of the years 1653 to 2286', () => {
+		const DAY = 86400;
+		const wrong = [];
+		let count = 0;
+		// (the days whose first second has ten digits: 11 February 1653 to 20 November 2286)
+		for (let seconds = -Math.floor(9999999999 / DAY) * DAY; seconds <= 9999999999; seconds += DAY) {
+			count++;
+			const number = new kk_date(new Date(seconds * 1000)).format('X');
+			if (number !== seconds || new kk_date(number).getTime() !== seconds * 1000) {
+				wrong.push(seconds);
+			}
+		}
+		expect(count).toBe(231481);
+		expect(wrong).toEqual([]);
 	});
 
 	test('the ends of the range compare', () => {
@@ -241,15 +261,20 @@ describe('numbers outside the range of Date', () => {
 	});
 });
 
-test('a month difference is never made up where the wall clock is beyond the range of Date', () => {
-	// in Tokyo the last instant is 9:00 on 13 September 275760, which no Date can hold
+test('a month difference where the wall clock is beyond the range of Date', () => {
+	// in Tokyo the last instant is 9:00 on 13 September 275760, which no Date can hold as a wall clock. Temporal
+	// (ZonedDateTime#until) gives the same months; the years are twelfths of them
 	kk_date.config({ timezone: 'Asia/Tokyo' });
-	for (const unit of ['months', 'years']) {
-		expect(() => new kk_date(0).diff(MAX_MS, unit)).toThrow('Invalid Date');
-		expect(() => new kk_date(MAX_MS).diff(0, unit)).toThrow('Invalid Date');
+	const months = 12 * (275760 - 1970) + 8;
+	for (const [unit, expected] of [
+		['months', months],
+		['years', Math.floor(months / 12)],
+	]) {
+		expect(new kk_date(0).diff(MAX_MS, unit)).toBe(expected);
+		expect(new kk_date(MAX_MS).diff(0, unit)).toBe(-expected);
 	}
 	const tenHours = 10 * 3600000;
-	expect(new kk_date(0).diff(MAX_MS - tenHours, 'months')).toBe(12 * (275760 - 1970) + 8);
+	expect(new kk_date(0).diff(MAX_MS - tenHours, 'months')).toBe(months);
 });
 
 test('fractions of a month next to the end of the range', () => {
@@ -267,10 +292,10 @@ test('fractions of a month next to the end of the range', () => {
 });
 
 test('getTimezoneInfo() looks at the year on the clock of the timezone', () => {
-	// Istanbul left daylight saving time on UTC+3 in 2016: 2017 has no other offset
-	const info = (iso) => kk_date.getTimezoneInfo('Europe/Istanbul', new Date(iso));
-	expect(info('2016-12-31T20:59:59Z')).toMatchObject({ standardOffset: 2 * 3600000, daylightOffset: 3 * 3600000 });
-	expect(info('2016-12-31T21:00:00Z')).toMatchObject({ standardOffset: 3 * 3600000, daylightOffset: 3 * 3600000 });
+	// The last daylight saving time of Brazil ended in February 2019: 2020 has none
+	const info = (iso) => kk_date.getTimezoneInfo('America/Sao_Paulo', new Date(iso));
+	expect(info('2020-01-01T02:59:59Z')).toMatchObject({ standardOffset: -3 * 3600000, daylightOffset: -2 * 3600000 });
+	expect(info('2020-01-01T03:00:00Z')).toMatchObject({ standardOffset: -3 * 3600000, daylightOffset: -3 * 3600000 });
 });
 
 test('getTimezoneInfo() of the years 0-99 does not look at 1900-1999', () => {
@@ -311,8 +336,13 @@ describe('nope-redis', () => {
 	test('an entry with an endless time to live stays', () => {
 		kk_date.caching({ status: true });
 		nopeRedis.setItemSync('endless', 'value', Number.POSITIVE_INFINITY);
-		expect(nopeRedis.getItem('endless')).toBe('value');
-		expect(nopeRedis.itemStats('endless').remaining_seconds).toBe(Number.POSITIVE_INFINITY);
+		nopeRedis.setItemSync('a century', 'value', 100 * 366 * 86400);
+		jest.useFakeTimers({ now: 8.64e15 }); // (the last instant of Date)
+		try {
+			expect([nopeRedis.getItem('endless'), nopeRedis.getItem('a century')]).toEqual(['value', null]);
+		} finally {
+			jest.useRealTimers();
+		}
 	});
 
 	test('the reported size counts every value once', () => {
@@ -321,7 +351,51 @@ describe('nope-redis', () => {
 		const shared = { a: 'xy', b: true };
 		nopeRedis.setItemSync('one', shared);
 		nopeRedis.setItemSync('two', shared);
-		// 2 entries with hit and expires_at (8 bytes each), the shared object once: 2 * 2 + 4
-		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${2 * 16 + 8} bytes`);
+		// 2 entries with a key of 3 characters, hit and expires_at (8 bytes each), the shared object once: 2 * 2 + 4
+		expect(nopeRedis.stats({ showSize: true }).size).toBe(`${2 * (6 + 16) + 8} bytes`);
 	});
+});
+
+// 1073748534.758 * 1000 is 1073748534757.9999 in floating point, and Date takes the integer part
+test('a timestamp in seconds with a fraction keeps its milliseconds', () => {
+	const wrong = [];
+	for (let i = 0; i < 20000; i++) {
+		const ms = 1073748534758 + i * 86413;
+		const seconds = Number(`${Math.floor(ms / 1000)}.${String(ms % 1000).padStart(3, '0')}`);
+		if (new kk_date(seconds).getTime() !== ms) {
+			wrong.push(seconds);
+		}
+	}
+	expect(wrong).toEqual([]);
+	expect(Math.trunc(1073748534.758 * 1000)).toBe(1073748534757);
+});
+
+// The last microsecond of a day, as Python (time.max) and PostgreSQL (extract(epoch from …)) give it, was the next day
+test('digits behind the milliseconds of a timestamp in seconds are cut off, as in a text', () => {
+	for (const [seconds, text] of [
+		[1724457599.999999, '2024-08-23T23:59:59.999999Z'],
+		[1724457599.9995, '2024-08-23T23:59:59.9995Z'],
+		[1724457600.000001, '2024-08-24T00:00:00.000001Z'],
+		[0.999999, '1970-01-01T00:00:00.999999Z'],
+		[-0.000001, '1969-12-31T23:59:59.999999Z'],
+		[-86400.0005, '1969-12-30T23:59:59.9995Z'],
+		[-999999999.000001, '1938-04-24T22:13:20.999999Z'],
+	]) {
+		const expected = `${text.slice(0, 23)}Z`;
+		expect([seconds, new kk_date(seconds).toISOString(), new kk_date(text).toISOString()]).toEqual([seconds, expected, expected]);
+		expect(new kk_date(seconds).isSame(text)).toBe(true);
+		expect(new kk_date(text).diff(seconds, 'milliseconds')).toBe(0);
+	}
+	// any time with microseconds, from whole numbers
+	const wrong = [];
+	for (let i = 0; i < 20000; i++) {
+		const second = -999999000 + i * 200003;
+		const micros = (i * 7919 + 1) % 1000000;
+		const digits = String(second < 0 ? 1000000 - micros : micros).padStart(6, '0');
+		const value = Number(second < 0 ? `-${-second - 1}.${digits}` : `${second}.${digits}`);
+		if (new kk_date(value).getTime() !== second * 1000 + Math.floor(micros / 1000)) {
+			wrong.push(value);
+		}
+	}
+	expect(wrong).toEqual([]);
 });

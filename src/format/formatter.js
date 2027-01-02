@@ -1,113 +1,136 @@
 // format(): renders compiled templates, with the result cache.
 
-const { DAY_MS } = require('../core/numbers');
-const { isInvalid } = require('../core/instance');
+const { DAY_MS, HOUR_MS, MINUTE_MS, DecimalList } = require('../core/numbers');
+const { MAX_SETTINGS, effectiveTimezone } = require('../core/instance');
 const { getOrdinal, getDayOfYear, getIsoWeekInfo, getLocaleWeekInfo, civilFromDays, weekdayOf } = require('../calendar/fields');
 const { displayedName } = require('../locale/formatters');
+const { resolveLocale, isMissing } = require('../locale/resolve');
 const { getTimezoneAbbreviation, getTimezoneLongName } = require('../timezone/info');
 const { PAD2, pad3, displayedWallClock } = require('./converter');
-const { getCompiledTemplate } = require('./compile');
+const { MAX_KEPT_LENGTH, compileFormat, getCompiledTemplate } = require('./compile');
 const { slotOf, getText, storeText, clearTexts } = require('./result-cache');
+const { onSystemTimezoneChange } = require('../timezone/system');
 const { global_config, format_part_types, format_derived_flags } = require('../../constants');
 
-// format() without a template
-const DEFAULT_TEMPLATE = 'YYYY-MM-DDTHH:mm:ssZ';
+// format() without a template. Its year is not the token YYYY, which writes 12024 like moment: see isoYear().
+const ISO_TEMPLATE = compileFormat('YYYY-MM-DDTHH:mm:ssZ');
+ISO_TEMPLATE.parts[0].t = format_part_types.ISO_YEAR;
 
-// A config signature interns the resolved (timezone, locale, detected_format,
-// weekStartDay) tuple to a small int, cached per instance and recomputed when
-// the instance's temp_config or the global config changes (format_config_version).
-// With the template it is the setting of a cached text (see result-cache.js).
+// A config signature stands for the timezone, the locale and the week start a text is made with: a small
+// integer, with the template the setting of a cached text (see result-cache.js).
 const MAX_SIGNATURES = 1024;
-let format_config_version = 0;
-const format_sig_intern = new Map();
+const formatSigIntern = new Map();
 
-// The last signature of each timezone: the common case (many dates with the same settings) needs no
-// key text. Emptied with format_sig_intern, whose limit also bounds it.
-const last_sig_of_timezone = new Map();
+// The signature of the settings of an instance, by their number (see settingsOf); -1 is the number of none.
+// Settings whose numbers are 1,024 apart share a place, which only costs time.
+const signedNumbers = new DecimalList(MAX_SETTINGS).fill(-1);
+const signatures = new Int32Array(MAX_SETTINGS);
+// whether there is one since they were thrown away the last time
+let hasSignatures = false;
 
-function formatSig(orj_this) {
-	const timezone = orj_this.temp_config.timezone || global_config.timezone;
-	const locale = orj_this.temp_config.locale || global_config.locale;
-	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens — cached results must not
-	// survive a week-start change. ?? so an instance override of 0 wins.
-	const weekStartDay = orj_this.temp_config.weekStartDay ?? global_config.weekStartDay;
-	const detected_format = orj_this.detected_format;
-	const last = last_sig_of_timezone.get(timezone);
-	if (last !== undefined && last.locale === locale && last.detected_format === detected_format && last.weekStartDay === weekStartDay) {
-		orj_this._fmt_sig = last.sig;
-		orj_this._fmt_sig_v = format_config_version;
-		return last.sig;
+// ?? so that 0 of an instance wins
+const weekStartOf = (temp_config) => temp_config.weekStartDay ?? global_config.weekStartDay;
+
+/**
+ * @param {object} temp_config - the settings of an instance
+ * @returns {number}
+ */
+function signatureOf(temp_config) {
+	const { number } = temp_config;
+	const place = number & (MAX_SETTINGS - 1);
+	if (signedNumbers[place] === number) {
+		return signatures[place];
 	}
-	const key = `${timezone}_${locale}_${detected_format || 'none'}_${weekStartDay}`;
-	let sig = format_sig_intern.get(key);
-	if (sig === undefined) {
-		if (format_sig_intern.size >= MAX_SIGNATURES) {
-			// Sig ids are part of the cached texts' keys and kept by instances:
-			// reset everything together so stale ids can never collide.
-			format_sig_intern.clear();
-			last_sig_of_timezone.clear();
+	// weekStartDay feeds the w/ww/wo/gg/gggg/e tokens
+	const weekStartDay = weekStartOf(temp_config);
+	const key = `${temp_config.timezone || global_config.timezone}_${resolveLocale(temp_config.locale)}_${weekStartDay}`;
+	let signature = formatSigIntern.get(key);
+	if (signature === undefined) {
+		if (formatSigIntern.size >= MAX_SIGNATURES) {
+			// Signatures are part of the keys of the cached texts: reset everything together, so that an
+			// old one can never stand for other settings.
+			formatSigIntern.clear();
 			clearTexts();
-			format_config_version++;
+			invalidateFormatSignatures();
 		}
-		sig = format_sig_intern.size;
-		format_sig_intern.set(key, sig);
+		signature = formatSigIntern.size;
+		formatSigIntern.set(key, signature);
 	}
-	last_sig_of_timezone.set(timezone, { locale, detected_format, weekStartDay, sig });
-	orj_this._fmt_sig = sig;
-	orj_this._fmt_sig_v = format_config_version;
-	return sig;
+	// Settings somebody has put together himself have no number, and may change at any time: undefined is stored as
+	// NaN, which no number equals. A language the engine does not have is asked for again.
+	signedNumbers[place] = isMissing(temp_config.locale) ? undefined : number;
+	signatures[place] = signature;
+	hasSignatures = true;
+	return signature;
 }
 
 /**
- * Makes every instance resolve its config signature again (see formatSig): after a change of the
- * global timezone, locale or week start, a cached one would still stand for the old settings.
+ * Forgets which signature belongs to the settings of an instance: after a change of the global timezone
+ * (also when it follows the system), locale or week start, it would still stand for the old ones.
  */
 function invalidateFormatSignatures() {
-	format_config_version++;
+	if (hasSignatures) {
+		signedNumbers.fill(-1);
+		hasSignatures = false;
+	}
 }
+onSystemTimezoneChange(() => {
+	// Where a change is noticed late (see hasIntlNameChanged), texts of the last seconds show the new timezone under the name of the old one
+	clearTexts();
+	invalidateFormatSignatures();
+});
+
+// The template of the last call, what it is compiled to, and its part of a setting (see signatureOf()): mostly it is the same again
+let lastTemplate;
+let lastCompiled;
+let lastSetting = 0;
 
 /**
- *
- * @param {Date} this.date
- * @param {string} template
- * @returns {string}
+ * @param {KkDate} orjThis
+ * @param {string|null} [template] - null: ISO 8601 with the offset
+ * @returns {string|number} a number for 'x' and 'X' alone
+ * @throws {Error} for an invalid date, and for a template without a token
  */
-function formatter(orj_this, template = null) {
-	isInvalid(orj_this.date);
-
-	const timestamp = orj_this.date.getTime();
-
-	// Unix timestamp templates need only the timestamp — return before touching the cache.
-	if (template === 'x') {
-		// Unix timestamp in milliseconds - always UTC, no timezone conversion
-		return timestamp;
+function formatter(orjThis, template = null) {
+	const date = orjThis.date;
+	const timestamp = date ? date.getTime() : Number.NaN;
+	if (Number.isNaN(timestamp)) {
+		throw new Error('Invalid Date');
 	}
-	if (template === 'X') {
-		// Unix timestamp in seconds - always UTC, no timezone conversion
-		return Math.floor(timestamp / 1000);
+	if (template !== lastTemplate) {
+		// Unix timestamp templates need only the timestamp — return before touching the cache.
+		if (template === 'x') {
+			// Unix timestamp in milliseconds - always UTC, no timezone conversion
+			return timestamp;
+		}
+		if (template === 'X') {
+			// Unix timestamp in seconds - always UTC, no timezone conversion
+			return Math.floor(timestamp / 1000);
+		}
+		// throws for a template without any token, before anything is stored
+		lastCompiled = template === null ? ISO_TEMPLATE : getCompiledTemplate(template);
+		lastTemplate = template;
+		lastSetting = lastCompiled.id * MAX_SIGNATURES;
 	}
 
-	let sig = orj_this._fmt_sig;
-	if (sig < 0 || orj_this._fmt_sig_v !== format_config_version) {
-		sig = formatSig(orj_this);
-	}
-	// throws for a template without any token, before anything is stored
-	const compiled = getCompiledTemplate(template === null ? DEFAULT_TEMPLATE : template);
-	const setting = compiled.id * MAX_SIGNATURES + sig;
+	effectiveTimezone(orjThis); // (notices that the timezone of the system has changed, before the signature is asked for)
+	const setting = lastSetting + signatureOf(orjThis.temp_config);
 	const slot = slotOf(timestamp, setting);
 	const cached = getText(slot, timestamp, setting);
 	if (cached !== undefined) {
 		return cached;
 	}
-	const result = _formatterCore(orj_this, compiled);
-	storeText(slot, timestamp, setting, result);
+	const result = _formatterCore(orjThis, lastCompiled);
+	if (result.length <= MAX_KEPT_LENGTH) {
+		storeText(slot, timestamp, setting, result);
+	}
 	return result;
 }
 
 /**
  * A year below 1000 with four digits and the sign in front, like moment ('0050', '-0090').
  *
- * @param {number|string} year
+ * @param {number} year
  * @returns {string}
  */
 function padYear(year) {
@@ -116,10 +139,20 @@ function padYear(year) {
 }
 
 /**
+ * A year as ISO 8601 writes it: four digits, or outside of 0-9999 a sign and six ('+012024', '-000089').
+ *
+ * @param {number} year
+ * @returns {string}
+ */
+function isoYear(year) {
+	return year >= 0 && year <= 9999 ? padYear(year) : `${year < 0 ? '-' : '+'}${String(Math.abs(year)).padStart(6, '0')}`;
+}
+
+/**
  * The last two digits of a year, with the sign of a negative year in front, like moment
  * (2024 -> '24', 5 -> '05', -90 -> '-90').
  *
- * @param {number|string} year
+ * @param {number} year
  * @returns {string}
  */
 function twoDigitYear(year) {
@@ -137,24 +170,27 @@ function twoDigitYear(year) {
 function formatUtcOffset(offset, separator) {
 	// Historical local-mean-time offsets have seconds (+01:55:52); like moment, Z/ZZ show the
 	// whole minutes (+01:55).
-	const minutes = (Math.abs(offset) / 60000) | 0;
+	const minutes = (Math.abs(offset) / MINUTE_MS) | 0;
 	return `${offset >= 0 ? '+' : '-'}${PAD2[(minutes / 60) | 0]}${separator}${PAD2[minutes % 60]}`;
 }
 
 /**
  * Renders a template. All fields are integers calculated from the displayed wall clock; Intl is only
- * asked for the offset of the timezone, once a day, and for names, once a language.
+ * asked for the offset of the timezone, once for four days, and for names, once for a language.
  *
- * @param {KkDate} orj_this
+ * One long switch on purpose, a line for each token: with the rarer tokens in functions of their own, every format() takes 5 %
+ * longer, and those tokens 16 %.
+ *
+ * @param {KkDate} orjThis
  * @param {object} compiled - see getCompiledTemplate
  * @returns {string}
  */
-function _formatterCore(orj_this, compiled) {
-	const wall = displayedWallClock(orj_this);
+function _formatterCore(orjThis, compiled) {
+	const wall = displayedWallClock(orjThis);
 	const days = Math.floor(wall / DAY_MS);
 	const time = wall - days * DAY_MS;
-	const hours = (time / 3600000) | 0;
-	const minutes = ((time / 60000) | 0) % 60;
+	const hours = (time / HOUR_MS) | 0;
+	const minutes = ((time / MINUTE_MS) | 0) % 60;
 	const seconds = ((time / 1000) | 0) % 60;
 	const civil = civilFromDays(days);
 	const year = civil >> 9;
@@ -174,13 +210,13 @@ function _formatterCore(orj_this, compiled) {
 			isoWeek = getIsoWeekInfo(year, month, day);
 		}
 		if (needs & format_derived_flags.LOCALE_WEEK) {
-			localeWeek = getLocaleWeekInfo(year, month, day, orj_this.temp_config.weekStartDay ?? global_config.weekStartDay);
+			localeWeek = getLocaleWeekInfo(year, month, day, weekStartOf(orjThis.temp_config));
 		}
 	}
 	const parts = compiled.parts;
-	const parts_length = parts.length;
+	const partsLength = parts.length;
 	let out = '';
-	for (let i = 0; i < parts_length; i++) {
+	for (let i = 0; i < partsLength; i++) {
 		const part = parts[i];
 		switch (part.t) {
 			case format_part_types.LITERAL:
@@ -208,7 +244,7 @@ function _formatterCore(orj_this, compiled) {
 				out += pad3(time % 1000);
 				break;
 			case format_part_types.NAME:
-				out += displayedName(orj_this.temp_config.locale || global_config.locale, part.v, part.v[0] === 'M' ? month - 1 : dayOfWeek);
+				out += displayedName(resolveLocale(orjThis.temp_config.locale), part.v, part.v[0] === 'M' ? month - 1 : dayOfWeek);
 				break;
 			case format_part_types.HOUR12:
 				out += PAD2[hours % 12 || 12];
@@ -256,7 +292,7 @@ function _formatterCore(orj_this, compiled) {
 				out += getOrdinal(dayOfWeek);
 				break;
 			case format_part_types.WEEKDAY_LOCALE:
-				out += (dayOfWeek - (orj_this.temp_config.weekStartDay ?? global_config.weekStartDay) + 7) % 7;
+				out += (dayOfWeek - weekStartOf(orjThis.temp_config) + 7) % 7;
 				break;
 			case format_part_types.WEEKDAY_ISO:
 				out += dayOfWeek === 0 ? 7 : dayOfWeek;
@@ -318,26 +354,25 @@ function _formatterCore(orj_this, compiled) {
 				break;
 			}
 			case format_part_types.OFFSET_COLON:
-				out += formatUtcOffset(wall - orj_this.date.getTime(), ':');
+				out += formatUtcOffset(wall - orjThis.date.getTime(), ':');
 				break;
 			case format_part_types.OFFSET_BASIC:
-				out += formatUtcOffset(wall - orj_this.date.getTime(), '');
+				out += formatUtcOffset(wall - orjThis.date.getTime(), '');
 				break;
 			case format_part_types.TZ_ABBR:
-				out += getTimezoneAbbreviation(orj_this.temp_config.timezone || global_config.timezone, orj_this.date);
+				out += getTimezoneAbbreviation(orjThis.temp_config.timezone || global_config.timezone, orjThis.date);
 				break;
 			case format_part_types.TZ_LONG:
-				out += getTimezoneLongName(
-					orj_this.temp_config.timezone || global_config.timezone,
-					orj_this.date,
-					orj_this.temp_config.locale || global_config.locale,
-				);
+				out += getTimezoneLongName(orjThis.temp_config.timezone || global_config.timezone, orjThis.date, resolveLocale(orjThis.temp_config.locale));
 				break;
 			case format_part_types.UNIX_SECONDS:
-				out += Math.floor(orj_this.date.getTime() / 1000);
+				out += Math.floor(orjThis.date.getTime() / 1000);
 				break;
 			case format_part_types.UNIX_MS:
-				out += orj_this.date.getTime();
+				out += orjThis.date.getTime();
+				break;
+			case format_part_types.ISO_YEAR:
+				out += year >= 1000 && year <= 9999 ? year : isoYear(year);
 				break;
 		}
 	}

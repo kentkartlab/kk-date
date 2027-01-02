@@ -1,12 +1,13 @@
-/* eslint-disable no-inner-declarations */
 /**
- * nope-redis v1.3.5 editted
+ * nope-redis v1.3.5, edited
  * https://www.npmjs.com/package/nope-redis
  */
+const { presentMs } = require('./src/core/now');
+
 let defaultTtl = 1300;
 let criticalError = 0;
-let KILL_SERVICE = false;
 const intervalSecond = 5;
+// The timer of the cleaner, or null: the cache does not run, or without a cleaner (see startCleaner)
 let runnerInterval = null;
 const MAX_CACHE_SIZE = 10000; // Maximum number of items in cache
 
@@ -18,18 +19,50 @@ const memory = {
 		nextKiller: 0,
 		totalHits: 0,
 		totalMisses: 0,
-		nextMemoryStatsTime: 0,
-		memoryStats: {},
-		totalKeys: 0,
 	},
-	// Prototype-less: inherited keys ("constructor", "toString") must never look like entries.
-	store: Object.create(null),
-	// LRU tracking
-	lru: new Map(), // key -> timestamp
+	// key -> { value, hit, expires_at (ms), used (see uses) }
+	store: new Map(),
 };
 
+// Counts every use of an entry: what was not used for the longest time has the smallest number, also when the
+// clock stands still or is put back.
+let uses = 0;
+
+// The time of the last look at the clock
+let latest = 0;
+
 /**
- * no-redis config
+ * The time in milliseconds. When the clock was put back, the entries get no more time than they had left: they
+ * expire that much earlier.
+ *
+ * @returns {number}
+ */
+function currentTime() {
+	const now = presentMs();
+	if (typeof now !== 'number' || Number.isNaN(now)) {
+		return latest; // (a test can have replaced the clock by one that says nothing: entries would never expire)
+	}
+	if (now < latest) {
+		for (const item of memory.store.values()) {
+			item.expires_at -= latest - now;
+		}
+	}
+	latest = now;
+	return now;
+}
+
+/**
+ * A copy of a text. One that was cut out of a larger text (a line of a file) would keep all of it in memory.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function copyText(text) {
+	return [text.slice(0, 1), text.slice(1)].join('');
+}
+
+/**
+ * no-redis config. A time to live that is no number above 0 is ignored (caching() of kk-date checks it before).
  *
  * @param {object} options
  * @returns {boolean}
@@ -48,22 +81,26 @@ module.exports.config = (options = { defaultTtl }) => {
 };
 
 /**
- * LRU eviction - remove least recently used items
+ * Makes room in a full cache: what has expired goes, then what was not used for the longest time, until a fifth
+ * is free. (Not one at a time: looking for them takes a while.)
  */
 function evictLRU() {
-	// Sort by access time (least recent first)
-	const sortedKeys = Array.from(memory.lru.entries())
-		.sort((a, b) => a[1] - b[1])
-		.map((entry) => entry[0]);
-
-	// Remove oldest 20% of items
-	const itemsToRemove = Math.floor(MAX_CACHE_SIZE * 0.2);
-	const keysToRemove = sortedKeys.slice(0, itemsToRemove);
-
-	keysToRemove.forEach((key) => {
-		delete memory.store[key];
-		memory.config.totalKeys--;
-		memory.lru.delete(key);
+	killer();
+	const { store } = memory;
+	const surplus = store.size - MAX_CACHE_SIZE * 0.8;
+	if (surplus <= 0) {
+		return;
+	}
+	const used = new Float64Array(store.size);
+	let i = 0;
+	for (const item of store.values()) {
+		used[i++] = item.used;
+	}
+	const last = used.sort()[surplus - 1];
+	store.forEach((item, key) => {
+		if (item.used <= last) {
+			store.delete(key);
+		}
 	});
 }
 
@@ -72,70 +109,23 @@ function evictLRU() {
  *
  * @param {string} key
  * @param {*} value
- * @param {number} ttl
+ * @param {number} ttl - seconds, counted to the millisecond
  * @returns {Boolean}
  */
 module.exports.setItemSync = (key, value, ttl = defaultTtl) => {
 	try {
 		const keyStr = `${key}`;
-		if (!memory.config.status || typeof ttl !== 'number') {
+		if (!memory.config.status || typeof ttl !== 'number' || Number.isNaN(ttl)) {
 			return false;
 		}
-
-		// Check if we need to evict items
-		if (memory.config.totalKeys > MAX_CACHE_SIZE) {
+		const now = currentTime();
+		if (memory.store.size >= MAX_CACHE_SIZE && !memory.store.has(keyStr)) {
 			evictLRU();
 		}
-
-		const isNewKey = memory.store[keyStr] === undefined;
-		memory.store[keyStr] = {
-			value: value,
-			hit: 0,
-			expires_at: Math.floor(Date.now() / 1000) + Math.trunc(ttl),
-		};
-		// Update LRU tracking
-		memory.lru.set(keyStr, Date.now());
-		if (isNewKey) {
-			memory.config.totalKeys++;
-		}
-
+		memory.store.set(copyText(keyStr), { value, hit: 0, expires_at: now + ttl * 1000, used: ++uses });
 		return true;
 	} catch (error) {
 		console.error('nope-redis -> Cant Set Error! ', error.message);
-		return false;
-	}
-};
-
-/**
- * set item to no-redis (async version)
- *
- * @param {string} key
- * @param {*} value
- * @param {number} ttl
- * @returns {Boolean}
- */
-module.exports.setItemAsync = async (key, value, ttl = defaultTtl) => {
-	return module.exports.setItemSync(key, value, ttl);
-};
-
-/**
- * get item stats
- *
- * @param {string} key
- * @returns {object}
- */
-module.exports.itemStats = (key) => {
-	try {
-		if (memory.store[`${key}`]) {
-			return {
-				expires_at: memory.store[`${key}`].expires_at,
-				remaining_seconds: memory.store[`${key}`].expires_at - Math.floor(Date.now() / 1000),
-				hit: memory.store[`${key}`].hit,
-			};
-		}
-		return null;
-	} catch (error) {
-		console.error('nope-redis -> Cant get item stats Error! ', error.message);
 		return false;
 	}
 };
@@ -153,24 +143,19 @@ module.exports.getItem = (key) => {
 		if (!memory.config.status) {
 			return false;
 		}
-		const item = memory.store[keyStr];
-		if (item) {
-			const now = Date.now();
+		const item = memory.store.get(keyStr);
+		if (item !== undefined) {
+			const now = currentTime(); // (first: it can change expires_at)
 			// Expired entries are a miss even before the periodic cleaner (every 5 s, and never
 			// during synchronous work) has removed them.
-			if (item.expires_at < Math.floor(now / 1000)) {
-				delete memory.store[keyStr];
-				memory.lru.delete(keyStr);
-				memory.config.totalKeys--;
+			if (item.expires_at <= now) {
+				memory.store.delete(keyStr);
 				memory.config.totalMisses++;
 				return null;
 			}
 			item.hit++;
+			item.used = ++uses;
 			memory.config.totalHits++;
-
-			// Update LRU tracking on access
-			memory.lru.set(keyStr, now);
-
 			return item.value;
 		}
 		memory.config.totalMisses++;
@@ -182,26 +167,17 @@ module.exports.getItem = (key) => {
 };
 
 /**
- * delete item from no-redis
+ * Corrects the statistics when the value getItem() has just returned is of no use to the caller: a hit is only
+ * what saved the work of making the value again.
  *
  * @param {string} key
- * @returns {Boolean}
  */
-module.exports.deleteItem = (key) => {
-	try {
-		const keyStr = `${key}`;
-		if (memory.config.status === false) {
-			return false;
-		}
-		if (memory.store[keyStr]) {
-			delete memory.store[keyStr];
-			memory.lru.delete(keyStr);
-			memory.config.totalKeys--;
-		}
-		return true;
-	} catch (error) {
-		console.error('nope-redis -> Cant delete item', error.message);
-		return false;
+module.exports.countAsMiss = (key) => {
+	const item = memory.store.get(`${key}`);
+	if (item !== undefined && item.hit > 0) {
+		item.hit--;
+		memory.config.totalHits--;
+		memory.config.totalMisses++;
 	}
 };
 
@@ -236,17 +212,17 @@ module.exports.stats = (config = { showKeys: true, showTotal: true, showSize: fa
 			defaultTtl,
 			totalHits: memory.config.totalHits,
 			totalMisses: memory.config.totalMisses,
-			cacheSize: Object.keys(memory.store).length,
+			cacheSize: memory.store.size,
 			maxCacheSize: MAX_CACHE_SIZE,
 		};
 		if (config.showTotal) {
-			result.total = Object.keys(memory.store).length;
+			result.total = memory.store.size;
 		}
 		if (config.showSize) {
-			result.size = roughSizeOfObject(memory.store);
+			result.size = roughSizeOfStore();
 		}
 		if (config.showKeys) {
-			result.keys = Object.keys(memory.store);
+			result.keys = [...memory.store.keys()];
 		}
 		return result;
 	} catch (error) {
@@ -261,11 +237,7 @@ module.exports.stats = (config = { showKeys: true, showTotal: true, showSize: fa
  * @param {boolean} withConfig - also stops the service and resets its statistics
  */
 function defaultMemory(withConfig) {
-	memory.store = Object.create(null);
-	memory.lru.clear();
-	// The key counter drives eviction: it must restart with the emptied store, or every flush
-	// would permanently shrink the usable capacity.
-	memory.config.totalKeys = 0;
+	memory.store.clear();
 	if (withConfig) {
 		memory.config = {
 			killerIsFinished: true,
@@ -273,37 +245,38 @@ function defaultMemory(withConfig) {
 			nextKiller: 0,
 			totalHits: 0,
 			totalMisses: 0,
-			nextMemoryStatsTime: 0,
 			status: false,
-			memoryStats: {},
-			totalKeys: 0,
 		};
 	}
 }
 
 /**
- * get object size
+ * The size of the texts and numbers in the store: keys, values, and two numbers for each entry (hits and expiry).
+ * The engine needs about 200 bytes more for each entry.
  *
- * @param {object} object
  * @returns {string}
  */
-function roughSizeOfObject(object) {
+function roughSizeOfStore() {
 	try {
-		function formatSizeUnits(unit_bytes) {
-			if (unit_bytes >= 1073741824) {
-				return `${(unit_bytes / 1073741824).toFixed(2)} GB`;
+		function formatSizeUnits(unitBytes) {
+			if (unitBytes >= 1073741824) {
+				return `${(unitBytes / 1073741824).toFixed(2)} GB`;
 			}
-			if (unit_bytes >= 1048576) {
-				return `${(unit_bytes / 1048576).toFixed(2)} MB`;
+			if (unitBytes >= 1048576) {
+				return `${(unitBytes / 1048576).toFixed(2)} MB`;
 			}
-			if (unit_bytes >= 1024) {
-				return `${(unit_bytes / 1024).toFixed(2)} KB`;
+			if (unitBytes >= 1024) {
+				return `${(unitBytes / 1024).toFixed(2)} KB`;
 			}
-			return `${unit_bytes} bytes`;
+			return `${unitBytes} bytes`;
 		}
 		const seen = new Set();
-		const stack = [object];
+		const stack = [];
 		let bytes = 0;
+		for (const [key, item] of memory.store) {
+			bytes += key.length * 2 + 16;
+			stack.push(item.value);
+		}
 
 		while (stack.length) {
 			const value = stack.pop();
@@ -323,7 +296,7 @@ function roughSizeOfObject(object) {
 		}
 		return formatSizeUnits(bytes);
 	} catch (error) {
-		console.error('nope-redis -> roughSizeOfObject error!', error.message);
+		console.error('nope-redis -> roughSizeOfStore error!', error.message);
 		return 'Error !';
 	}
 }
@@ -333,78 +306,70 @@ function roughSizeOfObject(object) {
  */
 function killer() {
 	memory.config.killerIsFinished = false;
-	for (const property in memory.store) {
-		if (memory.store[`${property}`].expires_at < Math.floor(Date.now() / 1000)) {
-			delete memory.store[`${property}`];
-			memory.lru.delete(`${property}`);
-			memory.config.totalKeys--;
+	const now = currentTime();
+	memory.store.forEach((item, key) => {
+		if (item.expires_at <= now) {
+			memory.store.delete(key);
 		}
-	}
+	});
 	memory.config.killerIsFinished = true;
-	memory.config.lastKiller = Math.floor(Date.now() / 1000);
+	memory.config.lastKiller = Math.floor(now / 1000);
 }
 
-module.exports.SERVICE_KILL = async () => {
-	KILL_SERVICE = true;
-	return true;
-};
-
 module.exports.SERVICE_KILL_SYNC = () => {
-	KILL_SERVICE = true;
-	clearInterval(runnerInterval);
+	stopCleaner();
 	defaultMemory(true);
-	KILL_SERVICE = false;
+	criticalError = 0;
 	return true;
-};
-
-module.exports.SERVICE_START = () => {
-	if (KILL_SERVICE === false && memory.config.status === false && memory.config.lastKiller === 0) {
-		return runner();
-	}
-	return false;
 };
 
 /**
- * init runner
+ * @returns {boolean} false when it already runs
  */
-function runner() {
+module.exports.SERVICE_START = () => {
+	if (memory.config.status) {
+		return false;
+	}
+	memory.config.status = true;
+	startCleaner();
+	return true;
+};
+
+/**
+ * Starts the timer that removes expired entries. It only gives their memory back while the cache is not used: they
+ * are never returned, and their number is limited. So the cache also works where there are no timers, as in
+ * Cloudflare Workers outside of a request.
+ */
+function startCleaner() {
 	try {
-		if (criticalError > 3) {
-			console.error('nope-redis -> critic error, nope-redis not started');
-			return false;
-		}
-		memory.config.status = true;
-		runnerInterval = setInterval(() => {
-			try {
-				if (KILL_SERVICE) {
-					clearInterval(runnerInterval);
-					defaultMemory(true);
-					KILL_SERVICE = false;
-					return true;
-				}
-				killer();
-				memory.config.nextKiller = Math.floor(Date.now() / 1000) + intervalSecond;
-			} catch (error) {
-				console.error('nope-redis -> Critical Error flushed all data! > ', error.message);
-				clearInterval(runnerInterval);
-				defaultMemory(true);
-				criticalError++;
-				runner();
-			}
-		}, intervalSecond * 1000);
+		runnerInterval = setInterval(clean, intervalSecond * 1000);
 		// The cleaner must not keep the process alive: scripts, CLIs, serverless handlers and test
 		// runners that enable caching still exit when their work is done.
 		if (typeof runnerInterval?.unref === 'function') {
 			runnerInterval.unref();
 		}
-	} catch (error) {
-		console.error('nope-redis -> Critical Error flushed all data! > ', error.message);
-		clearInterval(runnerInterval);
-		defaultMemory(true);
-		criticalError++;
-		runner();
-		return false;
+	} catch {
+		stopCleaner();
 	}
 }
 
-module.exports.runner = runner;
+function stopCleaner() {
+	if (runnerInterval !== null) {
+		clearInterval(runnerInterval);
+		runnerInterval = null;
+	}
+}
+
+function clean() {
+	try {
+		killer();
+		memory.config.nextKiller = memory.config.lastKiller + intervalSecond;
+	} catch (error) {
+		console.error('nope-redis -> Critical Error flushed all data! > ', error.message);
+		defaultMemory(false);
+		criticalError++;
+		if (criticalError > 3) {
+			stopCleaner();
+		}
+	}
+}

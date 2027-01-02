@@ -1,9 +1,13 @@
 // UTC offset of a timezone at an instant, with its cache and the Hermes fallback.
 
-const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MAX_DATE_MS } = require('../core/numbers');
-const { boundedSet } = require('../core/bounded-set');
+const { presentDate } = require('../core/now');
+const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_MS, MAX_DATE_MS } = require('../core/numbers');
+const { boundedSet, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
+const { intl, askIntl, dateTimeFormat, instantForIntl, noteIntl, mapOfAnswers, onIntlForgotten } = require('../core/intl');
+const { shown } = require('../core/errors');
 const { daysFromCivil } = require('../calendar/fields');
-const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache, systemTimezone, dateTimezone } = require('../../constants');
+const { system, UTC_ZONE_NAMES, noteDate, followSystemTimezone } = require('./system');
+const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check_cache } = require('../../constants');
 
 /**
  * Enhanced timezone offset calculation with DST support
@@ -12,7 +16,7 @@ const { timezone_cache, long_timezone_cache, fallback_formatters, timezone_check
  * @param {Date} date - Date for which to calculate offset (defaults to current date)
  * @returns {number} - Offset in milliseconds
  */
-function getTimezoneOffset(timezone, date = new Date()) {
+function getTimezoneOffset(timezone, date = presentDate()) {
 	// Validate timezone first (outside try-catch for proper error handling)
 	checkTimezone(timezone);
 	const ms = date.getTime();
@@ -41,7 +45,7 @@ const BLOCK_MS = 4 * DAY_MS;
 function zoneOffsetMs(timezone, ms) {
 	// Per-zone record, stored in timezone_cache under the zone name so that clearing timezone_cache
 	// resets everything. blocks: number of a block -> its offset, or { at, before, after } around its
-	// change; edges: number of a block -> the offset at its start.
+	// change; edges: number of a block -> the offset at its start, until the blocks on both sides are known.
 	let zone = timezone_cache.get(timezone);
 	if (zone === undefined) {
 		zone = { blocks: new Map(), edges: new Map() };
@@ -90,33 +94,48 @@ function readBlock(timezone, zone, number) {
 }
 
 function edgeOffset(timezone, zone, number) {
-	let offset = zone.edges.get(number);
-	if (offset === undefined) {
-		offset = instantOffset(timezone, number * BLOCK_MS);
-		countZoneOffsetEntry();
-		zone.edges.set(number, offset);
+	const known = zone.edges.get(number);
+	if (known !== undefined) {
+		// It was kept for this block, the one on the other side: nobody will ask for it again
+		zone.edges.delete(number);
+		zoneOffsetEntries--;
+		return known;
 	}
+	const offset = instantOffset(timezone, number * BLOCK_MS);
+	countZoneOffsetEntry();
+	zone.edges.set(number, offset);
 	return offset;
 }
 
 // Intl throws beyond the range of Date, where the first and the last block, and wall clocks and probes next
-// to its ends, can lie: the offset at the end applies.
+// to its ends, can lie: the offset at the end applies. (It gets the number: a Date can be one of a test, which has another time)
 function instantOffset(timezone, ms) {
-	return exactTimezoneOffset(timezone, new Date(Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, ms))));
+	return exactTimezoneOffset(timezone, instantForIntl(Math.max(-MAX_DATE_MS, Math.min(MAX_DATE_MS, ms))));
 }
 
-// Entries held by the per-zone records (blocks and edges, all zones together): above this many,
-// timezone_cache is cleared wholesale like the other result caches.
-const ZONE_OFFSET_ENTRY_LIMIT = 50000;
-let zone_offset_entries = 0;
+// Entries held by the per-zone records (blocks and edges, all zones together), at most about 4 MB. The two years
+// of prepare() take 187: every timezone (420, or 600 with their other names) fits in.
+const ZONE_OFFSET_ENTRY_LIMIT = 120000;
+let zoneOffsetEntries = 0;
 
 /**
- * Counts one new per-zone entry, clearing timezone_cache when the limit is passed.
+ * Counts one new per-zone entry. When the limit is passed, the timezones with the most entries are forgotten
+ * until a quarter is free: one that is asked for in every century does not cost the others theirs.
  */
 function countZoneOffsetEntry() {
-	if (++zone_offset_entries > ZONE_OFFSET_ENTRY_LIMIT) {
-		timezone_cache.clear();
-		zone_offset_entries = 1;
+	if (++zoneOffsetEntries <= ZONE_OFFSET_ENTRY_LIMIT) {
+		return;
+	}
+	const sizes = [...timezone_cache].map(([timezone, { blocks, edges }]) => ({ timezone, size: blocks.size + edges.size }));
+	// (counted anew: entries of a record that was forgotten while it was used are in no record)
+	zoneOffsetEntries = sizes.reduce((sum, { size }) => sum + size, 1);
+	sizes.sort((a, b) => b.size - a.size);
+	for (const { timezone, size } of sizes) {
+		if (zoneOffsetEntries <= ZONE_OFFSET_ENTRY_LIMIT * 0.75) {
+			break;
+		}
+		timezone_cache.delete(timezone);
+		zoneOffsetEntries -= size;
 	}
 }
 
@@ -135,120 +154,169 @@ function boundedTimezoneCacheSet(key, value) {
 
 const OFFSET_REGEX = /^([+-])(\d{1,2})(?::(\d{2}))?(?::(\d{2}))?$/;
 
+// How the timezones that exist were spelt first, by their id in small letters. (As many as there are, so it has no limit of its own)
+const firstSpellings = mapOfAnswers();
+
 /**
- * Offset of `timezone` at exactly `date` from Intl (longOffset), with the Hermes fallback.
+ * Intl reads "europe/BERLIN", too. One formatter for each spelling would be thousands for a server that takes the timezone of its visitors, and
+ * V8 does not see how large they are: the process grew until it was ended.
  *
  * @param {string} timezone
- * @param {Date} date
- * @returns {number}
+ * @returns {string} the spelling the formatters of this timezone are kept for
  */
-function exactTimezoneOffset(timezone, date) {
+const firstSpelling = (timezone) => (hasKelvinSign(timezone) ? timezone : (firstSpellings.get(timezone.toLowerCase()) ?? timezone));
+
+// (it is a k in small letters, but not for Intl)
+const hasKelvinSign = (timezone) => timezone.includes('\u212a');
+
+// Whether the engine does, undefined until it is asked
+let hasLongOffset;
+onIntlForgotten(() => {
+	hasLongOffset = undefined;
+});
+
+function knowsLongOffset() {
+	hasLongOffset = hasLongOffset ?? askIntl((timeZoneName) => dateTimeFormat('en-US', { timeZoneName }), 'longOffset', undefined) !== null;
+	return hasLongOffset;
+}
+
+/**
+ * @param {string} timezone
+ * @returns {Intl.DateTimeFormat|null} null when the engine has no longOffset
+ */
+function longOffsetFormatter(timezone) {
 	let formatter = long_timezone_cache.get(timezone);
 	if (formatter === undefined) {
-		try {
-			formatter = new Intl.DateTimeFormat('en-US', {
-				timeZone: timezone,
-				timeZoneName: 'longOffset',
-				weekday: 'narrow', // instead of the date Intl would add: the shortest text is the fastest
-			});
-		} catch {
-			formatter = null; // longOffset is not supported: do not ask again
+		const first = firstSpelling(timezone);
+		if (first !== timezone) {
+			return longOffsetFormatter(first);
 		}
-		boundedSet(long_timezone_cache, timezone, formatter);
+		if (!knowsLongOffset()) {
+			return null;
+		}
+		try {
+			// (the narrow weekday instead of the date Intl would add: the shortest text is the fastest)
+			formatter = dateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset', weekday: 'narrow' });
+		} catch {
+			return null; // (the fallback says what is wrong with it)
+		}
+		boundedSet(long_timezone_cache, timezone, formatter, TIMEZONE_CACHE_LIMIT);
 	}
+	return formatter;
+}
+
+/**
+ * The name the engine has for a timezone, in small letters. Intl also takes short names the IANA database does not have: "NST" is "pacific/auckland".
+ *
+ * @param {string} timezone - valid, in any spelling
+ * @returns {string}
+ */
+function engineName(timezone) {
+	noteIntl(); // (a test often replaces resolvedOptions())
+	return (longOffsetFormatter(timezone)?.resolvedOptions().timeZone ?? timezone).toLowerCase();
+}
+
+/**
+ * The offset in the parts of a date, for Hermes: "GMT" is a part of its own there, e.g. [timeZoneName: "GMT"], [literal: "+"],
+ * [literal: "03"], [literal: ":"], [timeZoneName: "00"].
+ *
+ * @param {Array<{type: string, value: string}>} parts
+ * @returns {string} "+03:00"; '' when there is none
+ */
+function offsetInParts(parts) {
+	const first = parts.findIndex((part) => part.type === 'timeZoneName');
+	if (first === -1) {
+		return '';
+	}
+	const own = parts[first].value.replace('GMT', '');
+	if (own !== '') {
+		return own;
+	}
+	let text = '';
+	for (const { type, value } of parts.slice(first + 1)) {
+		// Stop at another name of a timezone
+		if (type === 'timeZoneName' && !/^\d+$/.test(value)) {
+			break;
+		}
+		// Collect literals (+, -, :, digits) and numeric timeZoneName parts
+		if (type === 'literal' || type === 'timeZoneName') {
+			text += value;
+		}
+	}
+	return text;
+}
+
+/**
+ * @param {string} text - "+03:00", "-3", "+01:55:52"
+ * @returns {number} in milliseconds, NaN for another text
+ */
+function offsetOfText(text) {
+	// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
+	const [hours, minutes = 0, seconds = 0] = text === '' ? [Number.NaN] : text.replace(/[+-]/, '').split(':').map(Number);
+	const total = (hours * 3600 + minutes * 60 + seconds) * 1000;
+	return text.startsWith('-') ? -total : total;
+}
+
+/**
+ * Offset of `timezone` at exactly `ms` from Intl (longOffset), with the Hermes fallback.
+ *
+ * @param {string} timezone
+ * @param {number} ms
+ * @returns {number} in milliseconds: -5 hours for "GMT-05:00", which is behind UTC
+ */
+function exactTimezoneOffset(timezone, ms) {
+	const formatter = longOffsetFormatter(timezone);
 	if (formatter === null) {
-		return getTimezoneOffsetFallback(timezone, date);
+		return getTimezoneOffsetFallback(timezone, ms);
 	}
 	try {
 		const { format } = formatter; // an accessor that returns a bound function
 		if (typeof format === 'function') {
 			// "M, GMT-04:00": four times faster than formatToParts
-			const text = format(date);
+			const text = format(ms);
 			const match = OFFSET_REGEX.exec(text.slice(text.lastIndexOf('GMT') + 3));
 			if (match !== null) {
-				// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
+				// (with the seconds of local mean time, see offsetOfText())
 				const seconds = +match[2] * 3600 + (+match[3] || 0) * 60 + (+match[4] || 0);
 				return (match[1] === '-' ? -seconds : seconds) * 1000;
 			}
 		}
-		const parts = formatter.formatToParts(date);
-		const offsetPart = parts.find((part) => part.type === 'timeZoneName');
-
-		if (!offsetPart) {
-			throw new Error('Could not determine timezone offset');
+		const offset = offsetOfText(offsetInParts(formatter.formatToParts(ms)));
+		if (!Number.isNaN(offset)) {
+			return offset;
 		}
-
-		let offsetStr = offsetPart.value.replace('GMT', '');
-
-		// Handle Hermes/React Native where GMT offset is split into multiple parts
-		// e.g., [timeZoneName: "GMT"], [literal: "+"], [literal: "03"], [literal: ":"], [timeZoneName: "00"]
-		if (offsetStr === '') {
-			// Try to reconstruct offset from split parts
-			let reconstructed = '';
-			for (const part of parts.slice(parts.indexOf(offsetPart) + 1)) {
-				const isNumber = /^\d+$/.test(part.value);
-				// Stop at another name of a timezone
-				if (part.type === 'timeZoneName' && !isNumber) {
-					break;
-				}
-				// Collect literals (+, -, :, digits) and numeric timeZoneName parts
-				if (part.type === 'literal' || part.type === 'timeZoneName') {
-					reconstructed += part.value;
-				}
-			}
-			offsetStr = reconstructed;
-		}
-
-		// If still empty or invalid, fallback
-		if (offsetStr === '') {
-			throw new Error('Invalid offset parsing - falling back');
-		}
-
-		const isNegative = offsetStr.startsWith('-');
-		const timeStr = offsetStr.replace(/[+-]/, '');
-		// Historical local mean time carries seconds ("GMT+01:55:52"); they are part of the offset.
-		const [hours, minutes = 0, seconds = 0] = timeStr.split(':').map(Number);
-
-		const totalSeconds = hours * 3600 + minutes * 60 + seconds;
-
-		// Check for NaN (Hermes splits timeZoneName into multiple parts)
-		if (Number.isNaN(totalSeconds)) {
-			throw new Error('Invalid offset parsing - falling back');
-		}
-
-		// For timezone conversion, we need the offset from UTC to the target timezone
-		// GMT-05:00 means the timezone is 5 hours behind UTC, so offset should be -5
-		// GMT+08:00 means the timezone is 8 hours ahead of UTC, so offset should be +8
-		const offsetMs = (isNegative ? -totalSeconds : totalSeconds) * 1000;
-
-		return offsetMs;
 	} catch {
-		// Fallback: Use date comparison method (Hermes/React Native compatible)
-		return getTimezoneOffsetFallback(timezone, date);
+		// (no parts either)
 	}
+	// Fallback: Use date comparison method (Hermes/React Native compatible)
+	return getTimezoneOffsetFallback(timezone, ms);
 }
 
-const YEAR_1000_MS = Date.UTC(1000, 0, 1);
+const YEAR_1600_MS = Date.UTC(1600, 0, 1);
 
 /**
  * Fallback method for timezone offset calculation
  * Used when longOffset is not supported (e.g., React Native Hermes)
  *
  * @param {string} timezone - IANA timezone identifier
- * @param {Date} date - Date for which to calculate offset
+ * @param {number} instant - in milliseconds
  * @returns {number} - Offset in milliseconds
  */
-function getTimezoneOffsetFallback(timezone, date) {
-	// Every zone is on its constant local mean time before the 1800s: earlier instants are read at
-	// year 1000, where the year Intl prints needs no era and Date.UTC() takes it literally (it maps
-	// years 0-99 to 1900-1999).
-	if (date.getTime() < YEAR_1000_MS) {
-		date = new Date(YEAR_1000_MS);
+function getTimezoneOffsetFallback(timezone, instant) {
+	// Every zone is on its constant local mean time before the 1800s: earlier instants are read in the year 1600, whose
+	// number needs no era and is taken literally by Date.UTC() (it maps years 0-99 to 1900-1999). And on Android, Intl
+	// shows the dates before 15 October 1582 in the Julian calendar, up to 10 days behind this one.
+	let ms = Math.max(instant, YEAR_1600_MS);
+	if (ms > MAX_DATE_MS - DAY_MS) {
+		// The clocks in the east show a time no Date can hold; the rules for the future repeat with the calendar
+		ms -= CYCLE_MS;
 	}
+	let offset = Number.NaN;
 	try {
-		let formatter = fallback_formatters.get(timezone);
+		const first = firstSpelling(timezone);
+		let formatter = fallback_formatters.get(first);
 		if (formatter === undefined) {
-			formatter = new Intl.DateTimeFormat('en-CA', {
+			formatter = dateTimeFormat('en-CA', {
 				timeZone: timezone,
 				year: 'numeric',
 				month: '2-digit',
@@ -258,10 +326,10 @@ function getTimezoneOffsetFallback(timezone, date) {
 				second: '2-digit',
 				hour12: false,
 			});
-			boundedSet(fallback_formatters, timezone, formatter);
+			boundedSet(fallback_formatters, first, formatter, TIMEZONE_CACHE_LIMIT);
 		}
 
-		const parts = formatter.formatToParts(date);
+		const parts = formatter.formatToParts(ms);
 		const p = {};
 		for (const part of parts) {
 			p[part.type] = part.value;
@@ -284,11 +352,15 @@ function getTimezoneOffsetFallback(timezone, date) {
 			parseInt(p.second, 10),
 		);
 
-		// Add milliseconds from original date (formatter doesn't include ms)
-		return tzTimeAsUtc - (date.getTime() - date.getMilliseconds());
+		// (the formatter doesn't include milliseconds)
+		offset = tzTimeAsUtc - Math.floor(ms / 1000) * 1000;
 	} catch {
-		throw new Error(`Invalid timezone: ${timezone}`);
+		// (no parts, either)
 	}
+	if (Number.isNaN(offset)) {
+		throw new Error(`Invalid timezone: ${timezone}`); // (it would be kept)
+	}
+	return offset;
 }
 
 /**
@@ -298,29 +370,47 @@ function getTimezoneOffsetFallback(timezone, date) {
  * @returns {boolean}
  */
 function checkTimezone(timezone) {
-	// Intl treats an undefined timeZone as "use the default zone", so non-strings must be
-	// rejected explicitly or setTimezone(undefined)/tz(undefined) would silently pass.
-	if (typeof timezone !== 'string' || timezone === '') {
-		throw new Error(`Invalid timezone: ${timezone}`);
+	if (intl.isReplaced) {
+		followSystemTimezone();
 	}
-	try {
-		if (timezone_check_cache.has(timezone)) {
-			return true;
-		}
-		// Test if timezone is valid by trying to format a date
-		new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(new Date());
-		boundedSet(timezone_check_cache, timezone, true);
-		return true;
-	} catch {
-		throw new Error(`Invalid timezone: ${timezone}`);
+	if (!isTimezone(timezone)) {
+		throw new Error(`Invalid timezone: ${shown(timezone)}`);
 	}
+	return true;
 }
 
 /**
- * UTC offset (ms) of `timezone` at instant `ms`. The system zone (and an unset zone) use the
+ * @param {*} timezone
+ * @returns {boolean} whether Intl takes it
+ * @throws {Error} that of an Intl that cannot say
+ */
+function isTimezone(timezone) {
+	if (timezone_check_cache.has(timezone)) {
+		return true;
+	}
+	// Intl treats an undefined timeZone as "use the default zone", so non-strings must be
+	// rejected explicitly or setTimezone(undefined)/tz(undefined) would silently pass.
+	if (typeof timezone !== 'string' || timezone === '') {
+		return false;
+	}
+	const id = timezone.toLowerCase();
+	const isKnown = firstSpellings.has(id);
+	// Test if timezone is valid by trying to format a date
+	if ((!isKnown || hasKelvinSign(timezone)) && askIntl((timeZone) => dateTimeFormat('en-US', { timeZone }).format(0), timezone, 'UTC') === null) {
+		return false;
+	}
+	if (!isKnown) {
+		firstSpellings.set(id, timezone);
+	}
+	boundedSet(timezone_check_cache, timezone, true, TIMEZONE_CACHE_LIMIT);
+	return true;
+}
+
+/**
+ * UTC offset (ms) of `timezone` at instant `ms`. The system zone uses the
  * native Date offset — identical to Intl there, without a call of it — and UTC is 0.
  *
- * @param {string|undefined} timezone
+ * @param {string|undefined} timezone - undefined only when the system has no name for its own
  * @param {number} ms
  * @returns {number}
  */
@@ -329,41 +419,17 @@ function offsetAt(timezone, ms) {
 		return 0;
 	}
 	// Internal callers only pass zones validated by tz()/config()/setTimezone().
-	const zone = timezone || systemTimezone;
-	return zone === dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(zone, ms);
+	return timezone === system.dateTimezone ? systemOffsetAt(ms) : zoneOffsetMs(timezone, ms);
 }
 
-// Names of the zero-offset zone; when the system zone is one of them, local time is UTC.
-const UTC_ZONE_NAMES = new Set([
-	'UTC',
-	'Etc/UTC',
-	'Etc/UCT',
-	'UCT',
-	'Etc/Universal',
-	'Universal',
-	'Etc/Zulu',
-	'Zulu',
-	'Etc/GMT',
-	'GMT',
-	'Etc/GMT0',
-	'GMT0',
-	'Etc/GMT+0',
-	'GMT+0',
-	'Etc/GMT-0',
-	'GMT-0',
-	'Etc/Greenwich',
-	'Greenwich',
-]);
-const SYSTEM_IS_UTC = UTC_ZONE_NAMES.has(systemTimezone);
-
 /**
- * Whether `timezone` (undefined = system) has a constant zero offset, so wall clock = UTC.
+ * Whether `timezone` has a constant zero offset, so wall clock = UTC.
  *
  * @param {string|undefined} timezone
  * @returns {boolean}
  */
 function isUtcZone(timezone) {
-	return timezone ? UTC_ZONE_NAMES.has(timezone) : SYSTEM_IS_UTC;
+	return timezone === system.timezone ? system.isUtc : UTC_ZONE_NAMES.has(timezone);
 }
 
 /**
@@ -376,12 +442,17 @@ function isUtcZone(timezone) {
  * @returns {number}
  */
 function systemOffsetAt(ms) {
+	if (ms > MAX_DATE_MS || ms < -MAX_DATE_MS) {
+		// a wall clock or a probe next to the ends of the range of Date: the offset at the end applies
+		return systemOffsetAt(ms > 0 ? MAX_DATE_MS : -MAX_DATE_MS);
+	}
+	noteDate();
 	const d = new Date(ms);
 	if (!(ms < WHOLE_MINUTE_OFFSETS_FROM)) {
-		return -d.getTimezoneOffset() * 60000;
+		return -d.getTimezoneOffset() * MINUTE_MS;
 	}
 	// (by arithmetic: at the start of the range of Date, these fields read as UTC are beyond it)
-	const time = d.getHours() * HOUR_MS + d.getMinutes() * 60000 + d.getSeconds() * 1000 + d.getMilliseconds();
+	const time = d.getHours() * HOUR_MS + d.getMinutes() * MINUTE_MS + d.getSeconds() * 1000 + d.getMilliseconds();
 	return daysFromCivil(d.getFullYear(), d.getMonth(), d.getDate()) * DAY_MS + time - ms;
 }
 
@@ -394,7 +465,19 @@ function systemOffsetAt(ms) {
 function isSystemZone(timezone) {
 	// A UTC system zone takes the generic path instead: its conversions are the identity there,
 	// cheaper than the engine's local-time resolution.
-	return (timezone || systemTimezone) === dateTimezone && !isUtcZone(timezone);
+	return timezone === system.dateTimezone && !system.isUtc;
 }
 
-module.exports = { BLOCK_MS, getTimezoneOffset, zoneOffsetMs, checkTimezone, offsetAt, isUtcZone, systemOffsetAt, isSystemZone };
+module.exports = {
+	BLOCK_MS,
+	getTimezoneOffset,
+	zoneOffsetMs,
+	checkTimezone,
+	isTimezone,
+	firstSpelling,
+	engineName,
+	offsetAt,
+	isUtcZone,
+	systemOffsetAt,
+	isSystemZone,
+};

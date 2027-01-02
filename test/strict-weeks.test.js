@@ -38,7 +38,7 @@ describe('strict isValid(): a week number has to exist in its year, like moment'
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(valid53).toBeGreaterThan(10);
+		expect(valid53).toBeGreaterThan(29);
 		expect(valid53).toBeLessThan(3 * YEARS.length);
 	});
 
@@ -75,6 +75,20 @@ describe('strict isValid(): a week number has to exist in its year, like moment'
 		expect(wrong).toEqual([]);
 		expect(valid53).toBeGreaterThan(5);
 	});
+});
+
+// (moment takes the current year then, and says something else next year)
+test.each([
+	['W', '53'],
+	['[W]WW', 'W53'],
+	['WW-E', '53-4'],
+	['w', '53'],
+	['ww', '53'],
+])('without any year, a week is one that some year has: %s', (template, text) => {
+	const answers = ['52', '53', '54'].map((week) => kk_date.isValid(text.replace('53', week), template, true));
+	expect(answers).toEqual([true, true, false]);
+	// (years with 53: 2020 for ISO 8601, 2022 for weeks that start on Sunday)
+	expect(new kk_date(template.includes('W') ? '2020-12-31' : '2022-12-31').format(template)).toBe(text);
 });
 
 test('every week format() prints is valid', () => {

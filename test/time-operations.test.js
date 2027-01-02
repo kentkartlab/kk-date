@@ -1,16 +1,19 @@
 const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 kk_date.config({ timezone: 'UTC' });
+// (two times without a date are of the same day, unless one is read before midnight and one after it)
+pinToOrdinaryDay();
 
 describe('Time Operations Tests', () => {
 	describe('Time Addition Operations', () => {
 		test('add hours to time', () => {
 			expect(new kk_date('12:00:00').add(1, 'hours').format('HH:mm:ss')).toBe('13:00:00');
 			expect(new kk_date('12:00:00').add(2, 'hours').format('HH:mm:ss')).toBe('14:00:00');
-			expect(new kk_date('12:00:00').add(12, 'hours').format('HH:mm:ss')).toBe('00:00:00'); // 24 saat sonra
-			expect(new kk_date('12:00:00').add(24, 'hours').format('HH:mm:ss')).toBe('12:00:00'); // 48 saat sonra
-			expect(new kk_date('12:00:00').add(25, 'hours').format('HH:mm:ss')).toBe('13:00:00'); // 73 saat sonra
+			expect(new kk_date('12:00:00').add(12, 'hours').format('HH:mm:ss')).toBe('00:00:00'); // midnight
+			expect(new kk_date('12:00:00').add(24, 'hours').format('HH:mm:ss')).toBe('12:00:00'); // a day later
+			expect(new kk_date('12:00:00').add(25, 'hours').format('HH:mm:ss')).toBe('13:00:00');
 		});
 
 		test('add minutes to time', () => {
@@ -18,7 +21,7 @@ describe('Time Operations Tests', () => {
 			expect(new kk_date('12:00:00').add(30, 'minutes').format('HH:mm:ss')).toBe('12:30:00');
 			expect(new kk_date('12:00:00').add(60, 'minutes').format('HH:mm:ss')).toBe('13:00:00');
 			expect(new kk_date('12:00:00').add(120, 'minutes').format('HH:mm:ss')).toBe('14:00:00');
-			expect(new kk_date('12:00:00').add(1440, 'minutes').format('HH:mm:ss')).toBe('12:00:00'); // 24 saat sonra
+			expect(new kk_date('12:00:00').add(1440, 'minutes').format('HH:mm:ss')).toBe('12:00:00'); // a day later
 		});
 
 		test('add seconds to time', () => {
@@ -26,7 +29,7 @@ describe('Time Operations Tests', () => {
 			expect(new kk_date('12:00:00').add(30, 'seconds').format('HH:mm:ss')).toBe('12:00:30');
 			expect(new kk_date('12:00:00').add(60, 'seconds').format('HH:mm:ss')).toBe('12:01:00');
 			expect(new kk_date('12:00:00').add(3600, 'seconds').format('HH:mm:ss')).toBe('13:00:00');
-			expect(new kk_date('12:00:00').add(86400, 'seconds').format('HH:mm:ss')).toBe('12:00:00'); // 24 saat sonra
+			expect(new kk_date('12:00:00').add(86400, 'seconds').format('HH:mm:ss')).toBe('12:00:00'); // a day later
 		});
 
 		test('add time with date overflow', () => {
@@ -37,53 +40,44 @@ describe('Time Operations Tests', () => {
 
 		test('add time with milliseconds', () => {
 			expect(new kk_date('12:30:45.123').add(1, 'seconds').format('HH:mm:ss.SSS')).toBe('12:30:46.123');
-			// kk_date milliseconds işlemlerini desteklemiyor
 			expect(new kk_date('12:30:45.123').add(1000, 'seconds').format('HH:mm:ss.SSS')).toBe('12:47:25.123');
 		});
 	});
 
 	describe('Time Subtraction Operations', () => {
 		test('subtract hours from time', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
+			// (there is no subtract(): a negative amount)
 			expect(new kk_date('12:00:00').add(-1, 'hours').format('HH:mm:ss')).toBe('11:00:00');
 			expect(new kk_date('12:00:00').add(-2, 'hours').format('HH:mm:ss')).toBe('10:00:00');
-			expect(new kk_date('12:00:00').add(-12, 'hours').format('HH:mm:ss')).toBe('00:00:00'); // 12 saat önce
-			expect(new kk_date('12:00:00').add(-24, 'hours').format('HH:mm:ss')).toBe('12:00:00'); // 24 saat önce
-			expect(new kk_date('12:00:00').add(-25, 'hours').format('HH:mm:ss')).toBe('11:00:00'); // 25 saat önce
+			expect(new kk_date('12:00:00').add(-12, 'hours').format('HH:mm:ss')).toBe('00:00:00'); // midnight
+			expect(new kk_date('12:00:00').add(-24, 'hours').format('HH:mm:ss')).toBe('12:00:00'); // a day before
+			expect(new kk_date('12:00:00').add(-25, 'hours').format('HH:mm:ss')).toBe('11:00:00');
 		});
 
 		test('subtract minutes from time', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
 			expect(new kk_date('12:00:00').add(-1, 'minutes').format('HH:mm:ss')).toBe('11:59:00');
 			expect(new kk_date('12:00:00').add(-30, 'minutes').format('HH:mm:ss')).toBe('11:30:00');
 			expect(new kk_date('12:00:00').add(-60, 'minutes').format('HH:mm:ss')).toBe('11:00:00');
 			expect(new kk_date('12:00:00').add(-120, 'minutes').format('HH:mm:ss')).toBe('10:00:00');
-			expect(new kk_date('12:00:00').add(-1440, 'minutes').format('HH:mm:ss')).toBe('12:00:00'); // 24 saat önce
+			expect(new kk_date('12:00:00').add(-1440, 'minutes').format('HH:mm:ss')).toBe('12:00:00'); // a day before
 		});
 
 		test('subtract seconds from time', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
-
 			expect(new kk_date('12:00:00').add(-1, 'seconds').format('HH:mm:ss')).toBe('11:59:59');
 			expect(new kk_date('12:00:00').add(-30, 'seconds').format('HH:mm:ss')).toBe('11:59:30');
 			expect(new kk_date('12:00:00').add(-60, 'seconds').format('HH:mm:ss')).toBe('11:59:00');
 			expect(new kk_date('12:00:00').add(-3600, 'seconds').format('HH:mm:ss')).toBe('11:00:00');
-			expect(new kk_date('12:00:00').add(-86400, 'seconds').format('HH:mm:ss')).toBe('12:00:00'); // 24 saat önce
+			expect(new kk_date('12:00:00').add(-86400, 'seconds').format('HH:mm:ss')).toBe('12:00:00'); // a day before
 		});
 
 		test('subtract time with date underflow', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
-
 			expect(new kk_date('00:00:00').add(-1, 'seconds').format('HH:mm:ss')).toBe('23:59:59');
 			expect(new kk_date('00:00:00').add(-1, 'minutes').format('HH:mm:ss')).toBe('23:59:00');
 			expect(new kk_date('00:00:00').add(-1, 'hours').format('HH:mm:ss')).toBe('23:00:00');
 		});
 
 		test('subtract time with milliseconds', () => {
-			// kk_date subtract metodu yok, negatif değerlerle add kullanılıyor
-
 			expect(new kk_date('12:30:45.123').add(-1, 'seconds').format('HH:mm:ss.SSS')).toBe('12:30:44.123');
-			// kk_date milliseconds işlemlerini desteklemiyor
 			expect(new kk_date('12:30:45.123').add(-1000, 'seconds').format('HH:mm:ss.SSS')).toBe('12:14:05.123');
 		});
 	});
@@ -215,11 +209,14 @@ describe('Time Operations Tests', () => {
 
 	describe('Time Utility Operations', () => {
 		test('clone time', () => {
-			const originalTime = new kk_date('12:30:45');
-			const clonedTime = new kk_date(originalTime.date);
-
-			expect(clonedTime.format('HH:mm:ss')).toBe(originalTime.format('HH:mm:ss'));
-			expect(clonedTime).not.toBe(originalTime); // Different objects
+			const originalTime = new kk_date('2024-08-23 12:30:45');
+			for (const clonedTime of [new kk_date(originalTime), originalTime.clone(), new kk_date(originalTime.date)]) {
+				expect(clonedTime).not.toBe(originalTime);
+				expect(clonedTime.toISOString()).toBe('2024-08-23T12:30:45.000Z');
+				clonedTime.add(1, 'hours');
+				expect(clonedTime.toISOString()).toBe('2024-08-23T13:30:45.000Z');
+				expect(originalTime.toISOString()).toBe('2024-08-23T12:30:45.000Z');
+			}
 		});
 
 		test('get time components', () => {
@@ -277,7 +274,7 @@ describe('Time Operations Tests', () => {
 	describe('Time Validation Operations', () => {
 		test('validate time', () => {
 			const validTime = new kk_date('12:30:45');
-			// kk_date overflow değerleri için hata fırlatıyor
+			// (25 is an hour after midnight)
 			expect(new kk_date('25:00:00').format('HH:mm:ss')).toBe('01:00:00');
 
 			expect(validTime.isValid()).toBe(true);
@@ -285,7 +282,6 @@ describe('Time Operations Tests', () => {
 
 		test('check if time is valid format', () => {
 			expect(kk_date.isValid('12:30:45', 'HH:mm:ss')).toBe(true);
-			// kk_date overflow değerleri için hata fırlatıyor
 			expect(kk_date.isValid('25:00:00', 'HH:mm:ss')).toBe(true);
 			expect(kk_date.isValid('invalid', 'HH:mm:ss')).toBe(false);
 		});

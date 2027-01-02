@@ -1,0 +1,3 @@
+# Every file has LF at the end of a line, also in a checkout on Windows: the tests read the documentation and the
+# workflows, and Biome checks the format of the code.
+* text=auto eol=lf

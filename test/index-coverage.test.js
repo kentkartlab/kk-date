@@ -1,13 +1,15 @@
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { isWindows, SYSTEM_LANGUAGE, longName } = require('./helpers/system');
+const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 describe('Index.js Coverage Tests', () => {
-	describe('Unix Timestamp handling (lines 88-89)', () => {
+	describe('Unix Timestamp handling', () => {
 		test('should handle Unix timestamp (seconds)', () => {
 			// Unix timestamp for 2024-01-15 00:00:00 UTC
 			const unixTimestamp = 1705276800;
 			const date = new kk_date(unixTimestamp);
-			// Timestamp sonucu sistem timezone'una göre değişir, bu yüzden UTC'de kontrol ediyoruz
+			// (toISOString() is in UTC, whatever the timezone of the system is)
 			expect(date.isValid()).toBe(true);
 			expect(date.toISOString()).toBe('2024-01-15T00:00:00.000Z');
 		});
@@ -17,70 +19,28 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('Overflow time handling (lines 176-344)', () => {
-		test('should handle DD.MM.YYYY HH:mm:ss with overflow hours', () => {
-			const date = new kk_date('15.01.2024 26:30:45');
+	describe('the hours 24 to 29 are those of the next day', () => {
+		test.each([
+			['15.01.2024 26:30:45', '2024-01-16 02:30:45'],
+			['15.01.2024 25:30', '2024-01-16 01:30:00'],
+			['2024-01-15 27:15:30', '2024-01-16 03:15:30'],
+			['2024-01-15 28:45', '2024-01-16 04:45:00'],
+			['2024.01.15 26:00:00', '2024-01-16 02:00:00'],
+			['2024-01-15 25:30', '2024-01-16 01:30:00'],
+			['15-01-2024 25:00:00', '2024-01-16 01:00:00'],
+			['15-01-2024 24:30', '2024-01-16 00:30:00'],
+			['2024.01.31 29:59', '2024-02-01 05:59:00'],
+		])('%s', (text, expected) => {
+			const date = new kk_date(text);
 			expect(date.isValid()).toBe(true);
-			// 26:30 on Jan 15 = 02:30 on Jan 16
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('02');
-		});
-
-		test('should handle DD.MM.YYYY HH:mm with overflow hours', () => {
-			const date = new kk_date('15.01.2024 25:30');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('01');
-		});
-
-		test('should handle YYYY-MM-DD HH:mm:ss with overflow hours', () => {
-			const date = new kk_date('2024-01-15 27:15:30');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('03');
-		});
-
-		test('should handle YYYY-MM-DD HH:mm with overflow hours', () => {
-			const date = new kk_date('2024-01-15 28:45');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('04');
-		});
-
-		test('should handle YYYY.MM.DD HH:mm:ss with overflow hours', () => {
-			const date = new kk_date('2024.01.15 26:00:00');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-		});
-
-		test('should handle YYYY-MM-DD HH:mm with overflow hours', () => {
-			const date = new kk_date('2024-01-15 25:30');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('01');
-		});
-
-		test('should handle DD-MM-YYYY HH:mm:ss with overflow hours', () => {
-			const date = new kk_date('15-01-2024 25:00:00');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-		});
-
-		test('should handle DD-MM-YYYY HH:mm with overflow hours', () => {
-			const date = new kk_date('15-01-2024 24:30');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('DD')).toBe('16');
-			expect(date.format('HH')).toBe('00');
+			expect(date.format('YYYY-MM-DD HH:mm:ss')).toBe(expected);
 		});
 	});
 
-	describe('Native Date methods (lines 556-655)', () => {
+	describe('Native Date methods', () => {
 		test('toDateString should return date string', () => {
 			const date = new kk_date('2024-01-15');
-			const result = date.toDateString();
-			expect(result).toContain('Jan');
-			expect(result).toContain('15');
-			expect(result).toContain('2024');
+			expect(date.toDateString()).toBe('Mon Jan 15 2024');
 		});
 
 		test('toISOString should return ISO format', () => {
@@ -97,49 +57,56 @@ describe('Index.js Coverage Tests', () => {
 
 		test('toUTCString should return UTC string', () => {
 			const date = new kk_date('2024-01-15T12:30:45Z');
-			const result = date.toUTCString();
-			expect(result).toContain('15 Jan 2024');
-			expect(result).toContain('12:30:45');
+			expect(date.toUTCString()).toBe('Mon, 15 Jan 2024 12:30:45 GMT');
 		});
 
-		// The output is Intl's for the configured locale ('en' by default) in the system timezone
+		// The output is Intl's in the timezone of the system. The language is that of the system, too, until one is
+		// configured: these tests need a copy of the library nobody has configured (see also display-details.test.js).
 		const instant = Date.UTC(2024, 0, 15, 12, 30, 45);
 		const native = new Date(instant);
+		let unconfigured;
+		beforeAll(() => {
+			jest.isolateModules(() => {
+				unconfigured = require('../index');
+			});
+		});
+		const english = (text) => new unconfigured(text).config({ locale: 'en' });
 
 		test('toLocaleDateString', () => {
-			expect(new kk_date(instant).toLocaleDateString()).toBe(native.toLocaleDateString('en'));
-			expect(new kk_date('2024-01-15').toLocaleDateString()).toBe('1/15/2024');
-			expect(new kk_date('2024-01-15').toLocaleDateString({ weekday: 'long' })).toBe('Monday');
+			expect(new unconfigured(instant).toLocaleDateString()).toBe(native.toLocaleDateString());
+			expect(english('2024-01-15').toLocaleDateString()).toBe('1/15/2024');
+			expect(english('2024-01-15').toLocaleDateString({ weekday: 'long' })).toBe('Monday');
 		});
 
 		test('toLocaleString', () => {
-			expect(new kk_date(instant).toLocaleString()).toBe(native.toLocaleString('en'));
-			expect(new kk_date('2024-01-15T12:30:45').toLocaleString()).toMatch(/^1\/15\/2024, 12:30:45\sPM$/);
-			expect(new kk_date('2024-01-15T15:30:45').toLocaleString({ hour12: false })).toBe('1/15/2024, 15:30:45');
+			expect(new unconfigured(instant).toLocaleString()).toBe(native.toLocaleString());
+			expect(english('2024-01-15T12:30:45').toLocaleString()).toMatch(/^1\/15\/2024, 12:30:45\sPM$/);
+			expect(english('2024-01-15T15:30:45').toLocaleString({ hour12: false })).toBe('1/15/2024, 15:30:45');
 		});
 
 		test('toLocaleTimeString', () => {
-			expect(new kk_date(instant).toLocaleTimeString()).toBe(native.toLocaleTimeString('en'));
-			expect(new kk_date('2024-01-15T15:30:45').toLocaleTimeString({ hour12: false })).toBe('15:30:45');
-			expect(new kk_date('2024-01-15T15:30:45').toLocaleTimeString({ hour12: true })).toMatch(/^3:30:45\sPM$/);
+			expect(new unconfigured(instant).toLocaleTimeString()).toBe(native.toLocaleTimeString());
+			expect(english('2024-01-15T15:30:45').toLocaleTimeString({ hour12: false })).toBe('15:30:45');
+			expect(english('2024-01-15T15:30:45').toLocaleTimeString({ hour12: true })).toMatch(/^3:30:45\sPM$/);
 		});
 
 		test('toTimeString should return time string', () => {
-			const date = new kk_date('2024-01-15T12:30:45');
-			const result = date.toTimeString();
-			expect(result).toContain('12:30:45');
+			expect(new kk_date(instant).toTimeString()).toBe(native.toTimeString());
+			expect(new kk_date('2024-01-15T12:30:45').toTimeString()).toMatch(/^12:30:45 GMT[+-]\d{4} \(.+\)$/);
 		});
 
 		test('toString is the native Date text of the same instant', () => {
 			expect(new kk_date(instant).toString()).toBe(native.toString());
-			// not the UTC text, and with the offset of the system timezone in January
-			expect(runInZone('America/New_York', `return new kk_date(${instant}).toString();`)).toBe(
-				'Mon Jan 15 2024 07:30:45 GMT-0500 (Eastern Standard Time)',
-			);
+			// not the UTC text, and with the offset of the system timezone in January (its name is in the language of the system)
+			const shown = runInZone('America/New_York', `return new kk_date(${instant}).toString();`, undefined, '', { LC_ALL: 'en_US.UTF-8' });
+			const name = isWindows ? longName(SYSTEM_LANGUAGE, 'America/New_York', instant) : 'Eastern Standard Time';
+			expect(shown).toBe(`Mon Jan 15 2024 07:30:45 GMT-0500 (${name})`);
 		});
 	});
 
-	describe('Time-only formats (line 161)', () => {
+	describe('Time-only formats', () => {
+		pinToOrdinaryDay(); // (a day that has a midnight in the timezone of the system)
+
 		test('should handle hh:mm AM format', () => {
 			const date = new kk_date('10:30 AM');
 			expect(date.isValid()).toBe(true);
@@ -165,7 +132,7 @@ describe('Index.js Coverage Tests', () => {
 		});
 	});
 
-	describe('Format cases (lines 1559-1886)', () => {
+	describe('Format cases', () => {
 		test('should format D MMMM YYYY (no leading zero)', () => {
 			const date = new kk_date('2024-01-05');
 			const result = date.format('D MMMM YYYY');
@@ -278,54 +245,32 @@ describe('Index.js Coverage Tests', () => {
 			const date = new kk_date('2024-01-31T12:00:00Z');
 			date.config({ timezone: 'America/New_York' });
 			date.add(1, 'months');
-			// Adding 1 month to Jan 31 should give Feb 29 (2024 is leap year)
-			expect(date.format('MM')).toBe('02');
+			// 07:00 in New York on Jan 31, plus 1 month: Feb 29 (2024 is leap year), at the same time of day
+			expect(date.format('YYYY-MM-DD HH:mm Z')).toBe('2024-02-29 07:00 -05:00');
+			expect(date.toISOString()).toBe('2024-02-29T12:00:00.000Z');
 		});
 
 		test('should add days with timezone', () => {
 			const date = new kk_date('2024-01-15T12:00:00Z');
 			date.config({ timezone: 'Asia/Tokyo' });
 			date.add(5, 'days');
-			expect(date.format('DD')).toBe('20');
+			expect(date.format('YYYY-MM-DD HH:mm Z')).toBe('2024-01-20 21:00 +09:00');
 		});
 	});
 
-	describe('set() operations', () => {
-		test('should set year', () => {
-			const date = new kk_date('2024-01-15');
-			date.set('years', 2025);
-			expect(date.format('YYYY')).toBe('2025');
-		});
-
-		test('should set month', () => {
-			const date = new kk_date('2024-01-15');
-			date.set('months', 6);
-			// months are 0-based in set()/get(), like moment and Date: 6 is July
-			expect(date.format('YYYY-MM-DD')).toBe('2024-07-15');
-		});
-
-		test('should set day', () => {
-			const date = new kk_date('2024-01-15');
-			date.set('days', 20);
-			expect(date.format('DD')).toBe('20');
-		});
-
-		test('should set hours', () => {
-			const date = new kk_date('2024-01-15T10:00:00');
-			date.set('hours', 15);
-			expect(date.format('HH')).toBe('15');
-		});
-
-		test('should set minutes', () => {
-			const date = new kk_date('2024-01-15T10:00:00');
-			date.set('minutes', 45);
-			expect(date.format('mm')).toBe('45');
-		});
-
-		test('should set seconds', () => {
-			const date = new kk_date('2024-01-15T10:00:00');
-			date.set('seconds', 30);
-			expect(date.format('ss')).toBe('30');
+	describe('set() changes one field and leaves the others', () => {
+		test.each([
+			['years', 2025, '2025-01-15 10:20:30'],
+			['months', 6, '2024-07-15 10:20:30'], // months are 0-based in set()/get(), like moment and Date: 6 is July
+			['days', 20, '2024-01-20 10:20:30'],
+			['hours', 15, '2024-01-15 15:20:30'],
+			['minutes', 45, '2024-01-15 10:45:30'],
+			['seconds', 5, '2024-01-15 10:20:05'],
+		])('%s', (unit, value, expected) => {
+			const date = new kk_date('2024-01-15T10:20:30');
+			expect(date.set(unit, value)).toBe(date);
+			expect(date.format('YYYY-MM-DD HH:mm:ss')).toBe(expected);
+			expect(date.get(unit)).toBe(value);
 		});
 	});
 
@@ -362,79 +307,27 @@ describe('Index.js Coverage Tests', () => {
 	});
 
 	describe('startOf/endOf operations', () => {
-		test('startOf year', () => {
-			// Tarih string olarak verildiğinde lokal olarak parse edilir
-			const date = new kk_date('2024-06-15 14:30:45');
-			date.startOf('years');
-			// startOf yılın başına gider, MM ve DD kontrolü timezone-independent
-			expect(date.format('MM')).toBe('01');
-			expect(date.format('DD')).toBe('01');
-			expect(date.format('HH')).toBe('00');
-		});
-
-		test('endOf year', () => {
-			const date = new kk_date('2024-06-15 14:30:45');
-			date.endOf('years');
-			expect(date.format('MM')).toBe('12');
-			expect(date.format('DD')).toBe('31');
-			expect(date.format('HH')).toBe('23');
-		});
-
-		test('startOf month', () => {
-			const date = new kk_date('2024-06-15 14:30:45');
-			date.startOf('months');
-			expect(date.format('MM')).toBe('06');
-			expect(date.format('DD')).toBe('01');
-		});
-
-		test('endOf month', () => {
-			const date = new kk_date('2024-06-15 14:30:45');
-			date.endOf('months');
-			expect(date.format('DD')).toBe('30');
-		});
-
-		test('startOf day', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.startOf('days');
-			expect(date.format('HH:mm:ss')).toBe('00:00:00');
-		});
-
-		test('endOf day', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.endOf('days');
-			expect(date.format('HH:mm:ss')).toBe('23:59:59');
-		});
-
-		test('startOf hour', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.startOf('hours');
-			expect(date.format('mm')).toBe('00');
-			expect(date.format('ss')).toBe('00');
-		});
-
-		test('endOf hour', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.endOf('hours');
-			expect(date.format('mm')).toBe('59');
-			expect(date.format('ss')).toBe('59');
-		});
-
-		test('startOf minute', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.startOf('minutes');
-			expect(date.format('ss')).toBe('00');
-		});
-
-		test('endOf minute', () => {
-			const date = new kk_date('2024-06-15T14:30:45');
-			date.endOf('minutes');
-			expect(date.format('ss')).toBe('59');
+		test.each([
+			['years', '2024-01-01 00:00:00.000', '2024-12-31 23:59:59.999'],
+			['months', '2024-06-01 00:00:00.000', '2024-06-30 23:59:59.999'],
+			['weeks', '2024-06-09 00:00:00.000', '2024-06-15 23:59:59.999'],
+			['days', '2024-06-15 00:00:00.000', '2024-06-15 23:59:59.999'],
+			['hours', '2024-06-15 14:00:00.000', '2024-06-15 14:59:59.999'],
+			['minutes', '2024-06-15 14:30:00.000', '2024-06-15 14:30:59.999'],
+			['seconds', '2024-06-15 14:30:45.000', '2024-06-15 14:30:45.999'],
+		])('%s', (unit, start, end) => {
+			for (const text of ['2024-06-15 14:30:45', '2024-06-15T14:30:45']) {
+				expect(new kk_date(text).startOf(unit).format('YYYY-MM-DD HH:mm:ss.SSS')).toBe(start);
+				expect(new kk_date(text).endOf(unit).format('YYYY-MM-DD HH:mm:ss.SSS')).toBe(end);
+			}
 		});
 	});
 
-	describe('config error handling (lines 1975-1981)', () => {
+	describe('config error handling', () => {
 		test('should throw for invalid locale', () => {
-			expect(() => kk_date.config({ locale: 'invalid-locale-xyz' })).toThrow();
+			// (the error is that of the engine)
+			expect(() => kk_date.config({ locale: 'invalid-locale-xyz' })).toThrow(/locale/i);
+			expect(new kk_date('2024-01-15').format('dddd')).toBe('Monday');
 		});
 
 		test('should accept valid locale', () => {
@@ -487,12 +380,6 @@ describe('Index.js Coverage Tests', () => {
 	});
 
 	describe('Various date formats parsing', () => {
-		test('should parse MM/DD/YYYY format', () => {
-			const date = new kk_date('01/15/2024');
-			expect(date.isValid()).toBe(true);
-			expect(date.format('YYYY-MM-DD')).toBe('2024-01-15');
-		});
-
 		test('should parse MM/DD/YYYY format', () => {
 			const date = new kk_date('01/15/2024');
 			expect(date.isValid()).toBe(true);

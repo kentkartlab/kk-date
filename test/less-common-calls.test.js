@@ -1,9 +1,10 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
 const kk_date = require('../index');
-const functions = require('../functions');
 const { timezone_cache } = require('../constants');
+const { getWeekdayIndex } = require('../src/locale/names');
 const { readDateText, wallClockOfText } = require('../src/parse/date-text');
+const { wallClockToInstant } = require('../src/timezone/wall-clock');
 const { runInZone } = require('./helpers/run-in-zone');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -43,11 +44,11 @@ describe('wrong arguments, in the timezone of the system and in another one', ()
 	test.each([SYSTEM_TIMEZONE, 'Asia/Tokyo', 'America/New_York'])('%s', (timezone) => {
 		const date = new kk_date('2024-08-23 10:30').tz(timezone);
 		const before = date.format();
-		expect(() => date.set('fortnights', 1)).toThrow('type wrong');
+		expect(() => date.set('fortnights', 1)).toThrow('Invalid unit for set: fortnights');
 		expect(() => date.startOf('fortnights')).toThrow('Invalid unit for startOf: fortnights');
 		expect(() => date.endOf('fortnights')).toThrow('Invalid unit for endOf: fortnights');
-		expect(() => date.add({ $kk_date: { milliseconds: Number.NaN } })).toThrow('amount is wrong');
-		expect(() => date.add({ $kk_date: { milliseconds: '5' } })).toThrow('amount is wrong');
+		expect(() => date.add({ $kk_date: { milliseconds: Number.NaN } })).toThrow('Invalid amount for add: [object Object]');
+		expect(() => date.add({ $kk_date: { milliseconds: '5' } })).toThrow('Invalid amount for add: [object Object]');
 		expect(date.format()).toBe(before);
 	});
 
@@ -93,8 +94,8 @@ test('months in the years before 100', () => {
 // The hour that occurs twice: wallClockToInstant() takes the first one, unless told the offset of the second
 describe('a time that occurs twice in the timezone of the system', () => {
 	const body = `
-		const { wallClockToInstant } = require(${JSON.stringify(require.resolve('../functions'))});
-		return ROWS.map(([wall, offset]) => wallClockToInstant(undefined, wall, offset));`;
+		const { wallClockToInstant } = require(${JSON.stringify(require.resolve('../src/timezone/wall-clock'))});
+		return ROWS.map(([wall, offset]) => wallClockToInstant(process.env.TZ, wall, offset));`;
 
 	test('in New York', () => {
 		const wall = Date.UTC(2024, 10, 3, 1, 30);
@@ -110,8 +111,15 @@ describe('a time that occurs twice in the timezone of the system', () => {
 		expect(new Date(read[0]).toISOString()).toBe(moment.tz('2024-11-03 01:30', 'America/New_York').toISOString());
 	});
 
-	test('in the one this test runs in', () => {
-		const { untils, offsets } = moment.tz.zone(SYSTEM_TIMEZONE);
+	// every time the clocks went back by an hour from 1975 to 2024, with the first and with the second offset
+	test.each([
+		['America/Santiago', 25],
+		['Europe/London', 45],
+		['Australia/Sydney', 45],
+	])('in %s, year after year', (zone, atLeast) => {
+		const { untils, offsets } = moment.tz.zone(zone);
+		const rows = [];
+		const expected = [];
 		for (let i = 1; i < untils.length; i++) {
 			const [before, after] = [-offsets[i - 1] * 60000, -offsets[i] * 60000];
 			const change = untils[i - 1];
@@ -119,11 +127,16 @@ describe('a time that occurs twice in the timezone of the system', () => {
 				continue;
 			}
 			const wall = change + after + 1800000; // half an hour after the clocks have gone back
-			expect(functions.wallClockToInstant(undefined, wall, before)).toBe(wall - before);
-			expect(functions.wallClockToInstant(undefined, wall, after)).toBe(wall - after);
-			expect(functions.wallClockToInstant(undefined, wall, after - 3600000)).toBe(wall - before);
+			rows.push([wall, before], [wall, after], [wall, after - 3600000]); // (the last one is no offset of that day)
+			expected.push(wall - before, wall - after, wall - before);
 		}
-		expect(functions.wallClockToInstant(undefined, Number.NaN, 0)).toBeNaN();
+		expect(rows.length / 3).toBeGreaterThan(atLeast);
+		expect(runInZone(zone, body.replace('ROWS', JSON.stringify(rows)))).toEqual(expected);
+	});
+
+	test('a wall clock that is no number has no instant', () => {
+		expect(wallClockToInstant(SYSTEM_TIMEZONE, Number.NaN, 0)).toBeNaN();
+		expect(wallClockToInstant('Asia/Tokyo', Number.NaN)).toBeNaN();
 	});
 });
 
@@ -158,10 +171,10 @@ describe('texts next to what is valid', () => {
 		}
 	});
 
-	test('a year of one digit is read like Date reads it', () => {
-		const date = new Date('15 Jan 5');
-		expect(date.getFullYear()).toBe(2005);
-		expect(new kk_date('15 Jan 5').format('YYYY-MM-DD')).toBe('2005-01-15');
+	test('a year of one digit is none, though Date reads one', () => {
+		expect(new Date('15 Jan 5').getFullYear()).toBe(2005);
+		expect(() => new kk_date('15 Jan 5')).toThrow('Invalid Date');
+		expect(new kk_date('15 Jan 05').format('YYYY-MM-DD')).toBe('2005-01-15');
 	});
 
 	// The borders of the ISO format, against the parser of Node.js
@@ -198,6 +211,14 @@ describe('texts next to what is valid', () => {
 });
 
 describe('isValid() with less common tokens, like moment strict', () => {
+	// (docs/API-REFERENCE.md: hours go up to 29; with strict up to 24:00, and a token of one letter has no zero in front)
+	test('hours of one letter, and a name that is a number', () => {
+		const answers = (isStrict) => ['29:05', '30:05', '09:05', '9:5'].map((text) => kk_date.isValid(text, 'H:m', isStrict));
+		expect(answers()).toEqual([true, false, true, true]);
+		expect(answers(true)).toEqual([false, false, false, true]);
+		expect(['23 Ağustos, 2024', '23 08, 2024'].map((text) => kk_date.isValid(text, 'D MMMM, YYYY'))).toEqual([true, false]);
+	});
+
 	test.each([
 		['ss.S', ['07.4', '07.45', '07.']],
 		['ss.SS', ['07.45', '07.4', '07.456']],
@@ -222,12 +243,12 @@ describe('isValid() with less common tokens, like moment strict', () => {
 			['23 Aug 2024 25:00', 'DD MMM YYYY HH:mm'],
 			['23rd Aug 2024', 'Do MMM YYYY'],
 			['23 August 24', 'DD MMMM YYYY'],
+			['1st Jan 1699', 'Do MMM YYYY'],
+			['1st Jan 0050', 'Do MMM YYYY'],
+			['1st Jan 50', 'Do MMM YYYY'],
 		]) {
 			expect(`${text} ${kk_date.isValid(text, template, true)}`).toBe(`${text} ${moment(text, template, true).isValid()}`);
 		}
-		// (unlike in moment, a year has to be from 1700 to 2199)
-		expect(kk_date.isValid('1st Jan 1699', 'Do MMM YYYY', true)).toBe(false);
-		expect(kk_date.isValid('1st Jan 1700', 'Do MMM YYYY', true)).toBe(true);
 	});
 
 	test('two letters of a weekday, also of a rare language', () => {
@@ -260,49 +281,36 @@ describe('caches with keys from outside stay small', () => {
 			const spelling = [...name].map((letter, k) => ((i >> k) & 1 ? letter.toUpperCase() : letter)).join('');
 			timezone_cache.set(spelling, { blocks: new Map(), edges: new Map() });
 		}
-		expect(functions.offsetAt('America/Argentina/BUENOS_aires', Date.UTC(2024, 0, 1))).toBe(-3 * 3600000);
+		expect(kk_date.getTimezoneOffset('America/Argentina/BUENOS_aires', new Date(Date.UTC(2024, 0, 1)))).toBe(-3 * 3600000);
 		expect(timezone_cache.size).toBe(1);
 	});
 });
 
-describe('kk-date/functions', () => {
-	test('names and numbers', () => {
-		expect([functions.padZero(5), functions.padZero(12)]).toEqual(['05', '12']);
-		expect([functions.isValidMonth('Ağustos'), functions.isValidMonth('Foo')]).toEqual(['August', false]);
-		expect([functions.getWeekdayIndex('Cuma'), functions.getWeekdayIndex('Pazar'), functions.getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
+describe('names', () => {
+	test('weekdays', () => {
+		expect([getWeekdayIndex('Cuma'), getWeekdayIndex('Pazar'), getWeekdayIndex('Foo')]).toEqual([5, 0, -1]);
 	});
 
-	test('getTimezoneLongName() is the name now, in English, when nothing else is given', () => {
-		expect(functions.getTimezoneLongName('Asia/Tokyo')).toBe('Japan Standard Time');
-		expect(functions.getTimezoneLongName('Asia/Tokyo', new Date(0), 'de')).toBe('Japanische Normalzeit');
+	// (the expected names are those of Intl at the same instant)
+	test('timezones, in winter and in summer', () => {
+		const nameOf = (timeZoneName, ms) =>
+			new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Berlin', timeZoneName }).formatToParts(ms).find(({ type }) => type === 'timeZoneName')
+				.value;
+		const summer = Date.UTC(2024, 6, 1);
+		for (const ms of [Date.UTC(2023, 10, 14), summer]) {
+			expect(kk_date.getTimezoneAbbreviation('Europe/Berlin', new Date(ms))).toBe(nameOf('short', ms));
+			expect(new kk_date(new Date(ms)).tz('Europe/Berlin').format('zzz')).toBe(nameOf('long', ms));
+			expect(kk_date.isDST('Europe/Berlin', new Date(ms))).toBe(ms === summer);
+		}
+		expect(new kk_date(0).config({ timezone: 'Asia/Tokyo', locale: 'de' }).format('zzz')).toBe('Japanische Normalzeit');
 	});
 
-	test('converter() gives the fields that exist, in the timezone of the system or of an instance', () => {
-		const date = new Date(2024, 7, 3, 4, 5, 6, 7);
-		expect(functions.converter(date, ['year', 'month', 'day', 'hours', 'minutes', 'seconds', 'milliseconds', 'era'])).toEqual({
-			year: 2024,
-			month: '08',
-			day: '03',
-			hours: '04',
-			minutes: '05',
-			seconds: '06',
-			milliseconds: '007',
-		});
-		const instance = new kk_date(Date.UTC(2024, 7, 3, 22)).tz('Asia/Tokyo');
-		expect(functions.converter(instance.date, ['day', 'hours'], { orj_this: instance, pad: false })).toEqual({ day: 4, hours: 7 });
-	});
-
-	test('parseWithTimezone() without the wall clock reads it from the date', () => {
-		kk_date.setTimezone('Asia/Tokyo');
-		const date = new Date(2024, 7, 23, 10, 30);
-		const read = functions.parseWithTimezone({ date, detected_format: null, temp_config: {} });
-		expect(read.getTime()).toBe(moment.tz('2024-08-23 10:30', 'Asia/Tokyo').valueOf());
-	});
-
-	test('dateTimeFormat() uses the language and the timezone of the instance, else the global ones', () => {
-		const date = new Date(Date.UTC(2024, 7, 23, 22));
-		kk_date.config({ locale: 'tr' });
-		expect(functions.dateTimeFormat({ temp_config: {} }, 'dddd').value.format(date)).toBe('Cumartesi');
-		expect(functions.dateTimeFormat({ temp_config: { locale: 'de', timezone: 'UTC' } }, 'dddd').value.format(date)).toBe('Freitag');
+	// (the Date of an instance is no copy)
+	test('a date without a time has none, and no daylight saving time', () => {
+		const date = new kk_date(0);
+		date.getDate().setTime(Number.NaN);
+		expect(date.getTimezoneAbbreviation('Europe/Berlin')).toBe('Europe/Berlin');
+		expect(date.isDST('Europe/Berlin')).toBe(false);
+		expect(() => date.getTimezoneInfo('Europe/Berlin')).toThrow('Failed to get timezone info for Europe/Berlin: Invalid Date');
 	});
 });

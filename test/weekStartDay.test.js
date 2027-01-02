@@ -2,53 +2,28 @@ const { describe, test, expect } = require('@jest/globals');
 const kk_date = require('../index');
 
 describe('weekStartDay tests for startOf and endOf', () => {
-	test('should return Sunday as startOf and Saturday as endOf when weekStartDay is 0', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 0 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Sunday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Saturday');
-	});
-
-	test('should return Monday as startOf and Sunday as endOf when weekStartDay is 1', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 1 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Monday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Sunday');
-	});
-
-	test('should return Tuesday as startOf and Monday as endOf when weekStartDay is 2', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 2 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Tuesday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Monday');
-	});
-
-	test('should return Wednesday as startOf and Tuesday as endOf when weekStartDay is 3', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 3 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Wednesday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Tuesday');
-	});
-
-	test('should return Thursday as startOf and Wednesday as endOf when weekStartDay is 4', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 4 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Thursday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Wednesday');
-	});
-
-	test('should return Friday as startOf and Thursday as endOf when weekStartDay is 5', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 5 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Friday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Thursday');
-	});
-
-	test('should return Saturday as startOf and Friday as endOf when weekStartDay is 6', () => {
-		const date = new kk_date();
-		date.config({ weekStartDay: 6 });
-		expect(date.startOf('weeks').format('dddd')).toBe('Saturday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Friday');
+	// Every day of five weeks, and its last millisecond, so that a week that starts on the right weekday but is the one before
+	// or after is noticed, too. The expected week is counted by hand, in days. (No timezone changes its clocks in January.)
+	const DAY = 86400000;
+	test.each([
+		[0, 'Sunday', 'Saturday'],
+		[1, 'Monday', 'Sunday'],
+		[2, 'Tuesday', 'Monday'],
+		[3, 'Wednesday', 'Tuesday'],
+		[4, 'Thursday', 'Wednesday'],
+		[5, 'Friday', 'Thursday'],
+		[6, 'Saturday', 'Friday'],
+	])('with weekStartDay %d a week is from %s to %s', (weekStartDay, first, last) => {
+		const F = 'dddd YYYY-MM-DD HH:mm:ss.SSS';
+		for (let day = Date.UTC(2023, 11, 30); day < Date.UTC(2024, 1, 3); day += DAY) {
+			const start = day - ((new Date(day).getUTCDay() - weekStartDay + 7) % 7) * DAY;
+			const text = (ms) => new Date(ms).toISOString().slice(0, 10);
+			for (const time of ['00:00:00', '23:59:59.999']) {
+				const date = () => new kk_date(`${text(day)}T${time}`).config({ weekStartDay });
+				expect(date().startOf('weeks').format(F)).toBe(`${first} ${text(start)} 00:00:00.000`);
+				expect(date().endOf('weeks').format(F)).toBe(`${last} ${text(start + 6 * DAY)} 23:59:59.999`);
+			}
+		}
 	});
 
 	// (it used to be ignored: a week that starts on '1' started on Sunday without a word)
@@ -73,13 +48,15 @@ describe('weekStartDay tests for startOf and endOf', () => {
 	});
 
 	test('should default to Sunday as startOf and Saturday as endOf when weekStartDay is not provided', () => {
-		const date = new kk_date();
-		date.config({});
-		expect(date.startOf('weeks').format('dddd')).toBe('Sunday');
-		expect(date.endOf('weeks').format('dddd')).toBe('Saturday');
+		const date = new kk_date('2024-08-23 10:30').config({});
+		expect(date.startOf('weeks').format('dddd YYYY-MM-DD')).toBe('Sunday 2024-08-18');
+		expect(date.endOf('weeks').format('dddd YYYY-MM-DD')).toBe('Saturday 2024-08-24');
 	});
-	test('should throw an error when weekStartDay', () => {
-		expect(() => new kk_date().config({ weekStartDay: 8 })).toThrow();
+	test('a weekStartDay outside of 0 to 6 is an error', () => {
+		for (const weekStartDay of [-1, 7, 8]) {
+			expect(() => new kk_date('2024-08-23').config({ weekStartDay })).toThrow('weekStartDay must be between 0 and 6');
+			expect(() => kk_date.config({ weekStartDay })).toThrow('weekStartDay must be between 0 and 6');
+		}
 	});
 	// Fixed instants (these tests used to read the current date and a random weekStartDay, so they
 	// failed whenever "this week" contained a DST change in the CI zone). Ordinary weeks and weeks
@@ -102,7 +79,11 @@ describe('weekStartDay tests for startOf and endOf', () => {
 				kk_date.config({ weekStartDay });
 				const date = new kk_date(instant);
 				const start = new kk_date(date.startOf('weeks'));
-				expect(start.diff(new kk_date(date.endOf('weeks')), 'days')).toBe(6);
+				const end = new kk_date(date.endOf('weeks'));
+				expect(start.diff(end, 'days')).toBe(6);
+				// it is the week of the instant
+				expect(start.getTime()).toBeLessThanOrEqual(Date.parse(instant));
+				expect(end.getTime()).toBeGreaterThanOrEqual(Date.parse(instant));
 				// the week starts on the configured weekday (format 'd': 0 = Sunday)
 				expect(start.format('d')).toBe(String(weekStartDay));
 			}

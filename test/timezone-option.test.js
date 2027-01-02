@@ -123,13 +123,14 @@ describe('new kk_date(text, { timezone }) reads the text in that timezone', () =
 	});
 
 	test('with strict and with the immutable class', () => {
-		expect(() => new kk_date('30.02.2024 10:00', { timezone: 'Asia/Tokyo', strict: true })).toThrow('Invalid Date');
+		expect(() => new kk_date('29.02.2024 25:30', { timezone: 'Asia/Tokyo', strict: true })).toThrow('Invalid Date');
+		expect(new kk_date('29.02.2024 25:30', { timezone: 'Asia/Tokyo' }).toISOString()).toBe('2024-02-29T16:30:00.000Z');
 		const date = new kk_date.immutable('2024-08-23 14:30', { timezone: 'Asia/Tokyo' });
 		expect(date.add(1, 'days').toISOString()).toBe('2024-08-24T05:30:00.000Z');
 	});
 
 	test('an unknown timezone is an error', () => {
-		for (const timezone of ['Mars/Olympus', '', null, 3]) {
+		for (const timezone of ['Mars/Olympus', '', 0, false, 3]) {
 			expect(() => new kk_date('2024-08-23', { timezone })).toThrow('Invalid timezone');
 		}
 	});

@@ -1,12 +1,12 @@
 const { describe, test, expect, afterEach } = require('@jest/globals');
 const kk_date = require('../index');
 
-// Locks for audited logic fixes in index.js. Each describe block documents the
+// Locks for audited logic fixes. Each describe block documents the
 // pre-fix wrong behavior in its comments; assertions state the correct behavior.
 
 describe('add() accepts duration objects', () => {
-	// Pre-fix: the condition at index.js:1077 threw 'amount is wrong' for every
-	// non-number, making the documented add(DurationObject) branch dead code.
+	// Pre-fix: add() threw 'amount is wrong' for every non-number, making the documented
+	// add(DurationObject) branch dead code.
 	test('adds a minutes duration', () => {
 		const d = new kk_date('2024-01-01 00:00:00');
 		expect(d.add(kk_date.duration(90, 'minutes')).format('YYYY-MM-DD HH:mm:ss')).toBe('2024-01-01 01:30:00');
@@ -27,9 +27,9 @@ describe('add() accepts duration objects', () => {
 
 	test('still rejects invalid amounts', () => {
 		const d = new kk_date('2024-01-01 00:00:00');
-		expect(() => d.add('abc', 'days')).toThrow('amount is wrong');
-		expect(() => d.add({}, 'days')).toThrow('amount is wrong');
-		expect(() => d.add(null, 'days')).toThrow('amount is wrong');
+		expect(() => d.add('abc', 'days')).toThrow('Invalid amount for add: abc (string)');
+		expect(() => d.add({}, 'days')).toThrow('Invalid amount for add: [object Object] (object)');
+		expect(() => d.add(null, 'days')).toThrow('Invalid amount for add: null');
 	});
 });
 
@@ -68,7 +68,7 @@ describe('isBetween invalid unit message lists weeks', () => {
 	// Pre-fix: the message omitted 'weeks' even though the unit is supported.
 	test('error message enumerates every supported unit', () => {
 		expect(() => new kk_date('2024-01-01').isBetween('2024-01-01', '2024-01-02', 'bogus')).toThrow(
-			'Invalid unit type. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, years',
+			'Invalid unit for isBetween: bogus. Must be one of: milliseconds, seconds, minutes, hours, days, weeks, months, quarters, years',
 		);
 	});
 });
@@ -77,7 +77,7 @@ describe('add(0, type) validates the type', () => {
 	// Pre-fix: the zero-amount fast path returned early without checking the type,
 	// so add(0, 'bogus') silently succeeded while add(1, 'bogus') threw.
 	test('add(0, invalid type) throws', () => {
-		expect(() => new kk_date('2024-01-01').add(0, 'bogus')).toThrow('type is wrong');
+		expect(() => new kk_date('2024-01-01').add(0, 'bogus')).toThrow('Invalid unit for add: bogus');
 	});
 
 	test('add(0, valid type) stays a no-op returning this', () => {

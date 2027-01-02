@@ -1,6 +1,9 @@
 const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
+const { MAX_TEXT_LENGTH } = require('../src/core/numbers');
+const { growthOf } = require('./helpers/growth');
 const { runInZone } = require('./helpers/run-in-zone');
+const { format_types } = require('../constants');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const F = 'YYYY-MM-DD HH:mm:ss.SSS';
@@ -103,7 +106,8 @@ describe('constructor format argument (every predefined template)', () => {
 	});
 
 	test('validation still runs first (unsupported template, shape mismatch, unknown names)', () => {
-		expect(() => new kk_date('2024-05-03', 'NOPE')).toThrow('Unsupported Format! NOPE !');
+		expect(() => new kk_date('2024-05-03', '[NOPE]')).toThrow('Unsupported Format! [NOPE] !');
+		expect(() => new kk_date('2024-05-03', 'NOPE')).toThrow('Invalid format ! NOPE !'); // (E is a token)
 		expect(() => new kk_date('2024/05/03', 'YYYY-MM-DD')).toThrow('Invalid format ! YYYY-MM-DD !');
 		expect(() => new kk_date('03 Foo 2024', 'DD MMMM YYYY')).toThrow('Invalid Date');
 		expect(() => new kk_date('Someday', 'dddd')).toThrow('Invalid format ! dddd !');
@@ -152,18 +156,98 @@ describe('constructor format argument (every predefined template)', () => {
 	});
 });
 
+describe('a day outside 1-31 is no day', () => {
+	beforeEach(() => {
+		jest.useFakeTimers({ now: NOW }); // (what a format does not have is of January 2024, too)
+	});
+	afterEach(() => {
+		jest.useRealTimers();
+	});
+
+	const DAYS = Array.from({ length: 100 }, (_, day) => day);
+	const texts = (format, day) => {
+		const written = { DD: [String(day).padStart(2, '0')], D: [String(day)], Do: [`${day}th`, `${day}.`] };
+		const token = /Do|DD|D(?![a-z])/.exec(format)[0];
+		const rest = { YYYY: '2024', MMMM: 'January', MMM: 'Jan', MM: '01', dddd: 'Friday', HH: '10', mm: '20', ss: '30' };
+		return written[token].map((number) => format.replace(/YYYY|MMMM|MMM|MM|dddd|HH|mm|ss|Do|DD|D/g, (part) => rest[part] ?? number));
+	};
+
+	test('with every predefined format that has one, in the constructor and isValid()', () => {
+		const formats = Object.keys(format_types).filter((format) => format.includes('D'));
+		const wrong = [];
+		for (const format of formats) {
+			for (const day of DAYS) {
+				for (const text of texts(format, day)) {
+					const exists = day >= 1 && day <= 31;
+					let read = null;
+					try {
+						read = new kk_date(text, format).get('days');
+					} catch (error) {
+						expect(error.message).toBe(`Invalid format ! ${format} !`);
+					}
+					if (read !== (exists ? day : null) || kk_date.isValid(text, format) !== exists) {
+						wrong.push(`${format} "${text}": ${read}, ${kk_date.isValid(text, format)}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(formats.length).toBe(37);
+	});
+
+	test('without a format, with the name of the month', () => {
+		const wrong = [];
+		for (const spelling of [
+			(day) => `${day} January Friday 2024`,
+			(day) => `${day} January Friday, 2024`,
+			(day) => `${day} January 2024 Friday`,
+			(day) => `Friday, ${day} January 2024`,
+			(day) => `${day}th Jan 2024`,
+			(day) => `${day}. Januar 2024`,
+			(day) => `${day} January 2024`,
+			(day) => `${day} janv. 2024`,
+			(day) => `${day} tháng 1 2024`,
+			(day) => `${day} January 2024 10:20`,
+		]) {
+			for (const day of DAYS) {
+				for (const text of new Set([spelling(day), spelling(String(day).padStart(2, '0'))])) {
+					let read = null;
+					try {
+						read = new kk_date(text).format('YYYY-MM-DD');
+					} catch (error) {
+						expect(error.message).toBe('Invalid Date');
+					}
+					if (read !== (day >= 1 && day <= 31 ? `2024-01-${String(day).padStart(2, '0')}` : null)) {
+						wrong.push(`"${text}": ${read}`);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('nor is a day the month does not have, though it has the form of one', () => {
+		expect(() => new kk_date('31 June Monday 2024')).toThrow('Invalid Date');
+		expect(() => new kk_date('30th Feb 2024', 'Do MMM YYYY')).toThrow('Invalid Date');
+		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY')).toBe(true);
+		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY', true)).toBe(false);
+	});
+});
+
 describe('ReDoS: crafted digit runs are rejected in linear time', () => {
-	test.each([
-		[`Monday, ${'1'.repeat(44)} x`],
-		[`${'1'.repeat(44)} x`],
-		[`Monday, ${'1'.repeat(2000)} x`],
-		[`${'1'.repeat(5000)} x`],
-	])('input of %#', (input) => {
-		const start = Date.now();
-		expect(() => new kk_date(input)).toThrow('Invalid Date');
-		expect(kk_date.isValid(input, 'dddd, DD MMMM YYYY', true)).toBe(false);
-		expect(kk_date.isValid(input, 'DD MMMM dddd, YYYY')).toBe(false);
-		expect(Date.now() - start).toBeLessThan(500);
+	test.each([['Monday, '], ['']])('behind %j', (front) => {
+		// (the processor time of this process: each takes less than a millisecond. With a pattern that tries every way to split the digits, 44 of them
+		// take a second and each more takes longer, so that the test fails before the texts that would take years)
+		expect(() => new kk_date(`${front}11 x y`)).toThrow('Invalid Date'); // (the names of all languages, once)
+		for (const count of [36, 40, 44, 46, 2000, 5000]) {
+			const input = `${front}${'1'.repeat(count)} x y`;
+			const start = process.cpuUsage();
+			expect(() => new kk_date(input)).toThrow('Invalid Date');
+			expect(kk_date.isValid(input, 'dddd, DD MMMM YYYY', true)).toBe(false);
+			expect(kk_date.isValid(input, 'DD MMMM dddd, YYYY')).toBe(false);
+			const seconds = process.cpuUsage(start).user / 1e6;
+			expect([count, seconds < 0.5 ? 'at once' : `${seconds} s`]).toEqual([count, 'at once']);
+		}
 	});
 });
 
@@ -466,7 +550,8 @@ describe('explicit zones are recognized exactly as the engine reads them', () =>
 		];
 		const out = runInZone(
 			'Asia/Tokyo',
-			`kk_date.setTimezone('Europe/Istanbul'); return ${JSON.stringify(samples)}.map((s) => [new kk_date(s).getTime(), Date.parse(s)]);`,
+			// (no sample has the offset of one of the two)
+			`kk_date.setTimezone('Asia/Kolkata'); return ${JSON.stringify(samples)}.map((s) => [new kk_date(s).getTime(), Date.parse(s)]);`,
 		);
 		for (const [kk, engine] of out) {
 			expect(kk).toBe(engine);
@@ -495,7 +580,7 @@ describe('naive strings the engine parses keep their wall clock in the global ti
 		const out = runInZone(
 			'America/New_York',
 			`kk_date.setTimezone('Europe/Istanbul');
-			return ['2024-01-15 10:00:00\\u0000', 'Jan 15 2024 10:00 (note', 'Jan 15 2024 10:00 (a (b) c', '2024-01-15T10:00:00.123\\u0000x'].map((s) => new kk_date(s).format('YYYY-MM-DD HH:mm'));`,
+			return ['2024-01-15 10:00:00\\u0000', 'Jan 15 2024 10:00 (note', 'Jan 15 2024 10:00 (a (b) c', '2024-01-15T10:00:00.123\\u0000'].map((s) => new kk_date(s).format('YYYY-MM-DD HH:mm'));`,
 		);
 		expect(out).toEqual(['2024-01-15 10:00', '2024-01-15 10:00', '2024-01-15 10:00', '2024-01-15 10:00']);
 	});
@@ -595,28 +680,62 @@ describe('text dates in other languages', () => {
 	});
 
 	test('rejecting long text takes linear time', () => {
-		// Half a million characters take some milliseconds each; if the time grew with the square of the length, it
-		// would be minutes. (The time of the processor, which does not depend on what else the machine does.)
-		const n = 500000;
-		const inputs = [
+		// As long as a text can be that is read at all (MAX_TEXT_LENGTH), and four texts of a quarter of it: they take as long, or a quarter
+		// of the time if it grows with the square of the length (test/helpers/growth.js). So the answer does not depend on how fast the
+		// machine is. (The time of the processor, each with a text of its own: the last answer is kept.)
+		const inputsOf = (n) => [
 			' '.repeat(n),
 			`a${' '.repeat(n)}x9`,
 			`15 Ocak 2024${' 14:30'.repeat(n / 6)}`,
 			'marx '.repeat(n / 5),
 			'jan-'.repeat(n / 4),
 			'('.repeat(n),
+			'9:'.repeat(n / 2),
+			'9:05 ('.repeat(n / 6),
+			`5 January 2024 10:30 (${'hora '.repeat(n / 5)})`,
+			`5 January 2024 10:30 ${'(Hora de la '.repeat(n / 12)}`,
+			`${'Time '.repeat(n / 5)}5 January 2024 10:30`,
+			`${'-'.repeat(n)}x 5 January 2024 10:30`,
+			`${'Asia/x '.repeat(n / 7)}5 January 2024 10:30`,
+			`${'son x '.repeat(n / 6)}5 January 2024 10:30`,
 			'1.'.repeat(n / 2),
 			`15 Ocak 2024${' GMT'.repeat(n / 4)}`,
+			// "th" starts 48 names of several words ("tháng 1")
+			`05 ${'th'.repeat(n / 2)} bbb`,
+			`${'th'.repeat(n / 2)}, 32 January 2024`,
 			'Cuma '.repeat(n / 5),
+			// (a word is no month because it starts like one)
+			`mar${'x'.repeat(n)} 5 2024`,
 		];
-		const start = process.cpuUsage();
-		for (const input of inputs) {
-			expect(() => new kk_date(input)).toThrow('Invalid Date');
+		const timeOf = (index, strict, n) => {
+			const input = inputsOf(n)[index];
+			expect(input.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
+			const start = process.cpuUsage();
+			let result = 'read';
+			try {
+				new kk_date(input, { strict });
+			} catch (error) {
+				result = error.message;
+			}
+			// (a long remark is skipped)
+			expect(result).toBe(input.includes('January 2024 10:30') ? 'read' : 'Invalid Date');
+			return process.cpuUsage(start).user / 1000;
+		};
+		const tooSlow = [];
+		for (const [index, input] of inputsOf(60).entries()) {
+			for (const strict of [false, true]) {
+				// (the best of three. What takes less than 50 ms does no harm, and is too short to compare; a second is too long for any machine)
+				const best = Math.min(...[99960, 99900, 99840].map((n) => timeOf(index, strict, n)));
+				if (best <= 50) {
+					continue;
+				}
+				const { growth, whole } = growthOf((n) => timeOf(index, strict, n), 99780, { step: 12, isEnough: (ms) => ms > 10000 });
+				if (whole > 1000 || growth > 2) {
+					tooSlow.push([input.slice(0, 20), { strict, growth, whole }]);
+				}
+			}
 		}
-		// (a word that starts like a month is one, however long)
-		expect(new kk_date(`mar${'x'.repeat(n)} 5 2024`).format('YYYY-MM-DD')).toBe('2024-03-05');
-		const { user } = process.cpuUsage(start);
-		expect(user / 1000).toBeLessThan(1500);
+		expect(tooSlow).toEqual([]);
 	});
 });
 

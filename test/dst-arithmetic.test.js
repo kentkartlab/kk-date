@@ -1,9 +1,11 @@
 const { describe, test, expect, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { runInZone } = require('./helpers/run-in-zone');
+const { implementations } = require('./helpers/temporal');
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const F = 'YYYY-MM-DD HH:mm:ss.SSS Z';
+const [, Temporal] = implementations.at(-1);
 
 /**
  * DST-safe arithmetic. Every row runs through the instance path (.tz(zone)) and the global path
@@ -210,6 +212,63 @@ const ROWS = [
 	['Europe/Istanbul', '2024-01-15T07:00:00.000Z', "add(6,'months')", '2024-07-15 10:00:00.000 +03:00'],
 	['Europe/Istanbul', '2024-01-15T07:00:00.000Z', "startOf('years')", '2024-01-01 00:00:00.000 +03:00'],
 	['Europe/Istanbul', '2024-07-15T07:00:00.000Z', "endOf('months')", '2024-07-31 23:59:59.999 +03:00'],
+	// Quarters. The clocks went forward at the first midnight of a quarter in Asuncion (2023) and Moscow (1981), and back
+	// to 23:00 of the last day in Cairo (2010) and Casablanca (1986); Samoa had no 30 December 2011. Temporal gives the same.
+	['America/Asuncion', '2023-07-01T04:00:00.000Z', "add(1,'quarters')", '2023-10-01 01:00:00.000 -03:00'],
+	['America/Asuncion', '2023-07-01T04:00:00.000Z', "set('quarters',4)", '2023-10-01 01:00:00.000 -03:00'],
+	['America/Asuncion', '2023-11-15T15:00:00.000Z', "startOf('quarters')", '2023-10-01 01:00:00.000 -03:00'],
+	['America/Asuncion', '2023-11-15T15:00:00.000Z', "endOf('quarters')", '2023-12-31 23:59:59.999 -03:00'],
+	['America/Asuncion', '2023-11-15T15:00:00.000Z', "add(-1,'quarters')", '2023-08-15 12:00:00.000 -04:00'],
+	['America/Asuncion', '2023-08-15T16:00:00.000Z', "startOf('quarters')", '2023-07-01 00:00:00.000 -04:00'],
+	['America/Asuncion', '2023-08-15T16:00:00.000Z', "endOf('quarters')", '2023-09-30 23:59:59.999 -04:00'],
+	['America/Asuncion', '2023-08-15T16:00:00.000Z', "add(1,'quarters')", '2023-11-15 12:00:00.000 -03:00'],
+	['America/Asuncion', '2023-08-15T16:00:00.000Z', "set('quarters',1)", '2023-02-15 12:00:00.000 -03:00'],
+	['Africa/Cairo', '2010-11-15T10:00:00.000Z', "startOf('quarters')", '2010-10-01 00:00:00.000 +02:00'],
+	['Africa/Cairo', '2010-11-15T10:00:00.000Z', "endOf('quarters')", '2010-12-31 23:59:59.999 +02:00'],
+	['Africa/Cairo', '2010-11-15T10:00:00.000Z', "add(-1,'quarters')", '2010-08-15 12:00:00.000 +02:00'],
+	['Africa/Cairo', '2010-08-15T10:00:00.000Z', "startOf('quarters')", '2010-07-01 00:00:00.000 +03:00'],
+	['Africa/Cairo', '2010-08-15T10:00:00.000Z', "endOf('quarters')", '2010-09-30 23:59:59.999 +02:00'],
+	['Africa/Cairo', '2010-08-15T10:00:00.000Z', "add(1,'quarters')", '2010-11-15 12:00:00.000 +02:00'],
+	['Africa/Cairo', '2010-06-30T20:30:00.000Z', "add(1,'quarters')", '2010-09-30 23:30:00.000 +03:00'],
+	['Africa/Cairo', '2010-06-30T20:30:00.000Z', "set('quarters',3)", '2010-09-30 23:30:00.000 +03:00'],
+	['Africa/Cairo', '2010-12-30T21:30:00.000Z', "set('quarters',3)", '2010-09-30 23:30:00.000 +02:00'],
+	['Europe/Moscow', '1981-02-10T09:00:00.000Z', "startOf('quarters')", '1981-01-01 00:00:00.000 +03:00'],
+	['Europe/Moscow', '1981-02-10T09:00:00.000Z', "endOf('quarters')", '1981-03-31 23:59:59.999 +03:00'],
+	['Europe/Moscow', '1981-02-10T09:00:00.000Z', "add(1,'quarters')", '1981-05-10 12:00:00.000 +04:00'],
+	['Europe/Moscow', '1980-12-31T21:00:00.000Z', "add(1,'quarters')", '1981-04-01 01:00:00.000 +04:00'],
+	['Europe/Moscow', '1980-12-31T21:00:00.000Z', "set('quarters',2)", '1981-04-01 01:00:00.000 +04:00'],
+	['Europe/Moscow', '1981-05-10T08:00:00.000Z', "startOf('quarters')", '1981-04-01 01:00:00.000 +04:00'],
+	['Europe/Moscow', '1981-05-10T08:00:00.000Z', "endOf('quarters')", '1981-06-30 23:59:59.999 +04:00'],
+	['Europe/Moscow', '1981-05-10T08:00:00.000Z', "add(-1,'quarters')", '1981-02-10 12:00:00.000 +03:00'],
+	['Europe/Moscow', '1981-05-10T08:00:00.000Z', "add(2,'quarters')", '1981-11-10 12:00:00.000 +03:00'],
+	['Africa/Casablanca', '1985-11-10T11:00:00.000Z', "startOf('quarters')", '1985-10-01 00:00:00.000 +01:00'],
+	['Africa/Casablanca', '1985-11-10T11:00:00.000Z', "endOf('quarters')", '1985-12-31 23:59:59.999 +00:00'],
+	['Africa/Casablanca', '1985-11-10T11:00:00.000Z', "add(1,'quarters')", '1986-02-10 12:00:00.000 +00:00'],
+	['Africa/Casablanca', '1986-02-10T12:00:00.000Z', "startOf('quarters')", '1986-01-01 00:00:00.000 +00:00'],
+	['Africa/Casablanca', '1986-02-10T12:00:00.000Z', "endOf('quarters')", '1986-03-31 23:59:59.999 +00:00'],
+	['Africa/Casablanca', '1986-02-10T12:00:00.000Z', "add(-1,'quarters')", '1985-11-10 12:00:00.000 +01:00'],
+	['America/New_York', '2023-08-05T05:30:00.000Z', "add(1,'quarters')", '2023-11-05 01:30:00.000 -04:00'],
+	['America/New_York', '2023-08-05T05:30:00.000Z', "set('quarters',4)", '2023-11-05 01:30:00.000 -04:00'],
+	['America/New_York', '2024-02-05T06:30:00.000Z', "set('quarters',1)", '2024-02-05 01:30:00.000 -05:00'],
+	['America/New_York', '2023-12-10T07:30:00.000Z', "add(1,'quarters')", '2024-03-10 03:30:00.000 -04:00'],
+	['America/New_York', '2001-01-01T07:30:00.000Z', "add(1,'quarters')", '2001-04-01 03:30:00.000 -04:00'],
+	['America/New_York', '2001-01-01T07:30:00.000Z', "set('quarters',2)", '2001-04-01 03:30:00.000 -04:00'],
+	['America/New_York', '2024-11-30T15:00:00.000Z', "add(1,'quarters')", '2025-02-28 10:00:00.000 -05:00'],
+	['America/New_York', '2024-11-30T15:00:00.000Z', "add(-1,'quarters')", '2024-08-30 10:00:00.000 -04:00'],
+	['America/New_York', '2024-11-30T15:00:00.000Z', "add(-3,'quarters')", '2024-02-29 10:00:00.000 -05:00'],
+	['America/New_York', '2024-11-30T15:00:00.000Z', "set('quarters',1)", '2024-02-29 10:00:00.000 -05:00'],
+	['America/New_York', '2024-11-30T15:00:00.000Z', "set('quarters',2)", '2024-05-30 10:00:00.000 -04:00'],
+	['America/New_York', '2024-05-31T14:00:00.000Z', "add(1,'quarters')", '2024-08-31 10:00:00.000 -04:00'],
+	['America/New_York', '2024-05-31T14:00:00.000Z', "add(-1,'quarters')", '2024-02-29 10:00:00.000 -05:00'],
+	['America/New_York', '2024-05-31T14:00:00.000Z', "add(2,'quarters')", '2024-11-30 10:00:00.000 -05:00'],
+	['America/New_York', '2024-05-31T14:00:00.000Z', "set('quarters',1)", '2024-02-29 10:00:00.000 -05:00'],
+	['America/New_York', '2024-05-31T14:00:00.000Z', "set('quarters',4)", '2024-11-30 10:00:00.000 -05:00'],
+	['Australia/Lord_Howe', '2024-01-06T14:45:00.000Z', "add(1,'quarters')", '2024-04-07 01:45:00.000 +11:00'],
+	['Australia/Lord_Howe', '2024-07-06T15:15:00.000Z', "add(1,'quarters')", '2024-10-07 01:45:00.000 +11:00'],
+	['Pacific/Apia', '2011-09-30T20:00:00.000Z', "add(1,'quarters')", '2011-12-31 10:00:00.000 +14:00'],
+	['Pacific/Apia', '2012-03-29T20:00:00.000Z', "add(-1,'quarters')", '2011-12-31 10:00:00.000 +14:00'],
+	['Pacific/Apia', '2011-11-10T20:00:00.000Z', "startOf('quarters')", '2011-10-01 00:00:00.000 -10:00'],
+	['Pacific/Apia', '2011-11-10T20:00:00.000Z', "endOf('quarters')", '2011-12-31 23:59:59.999 +14:00'],
 ];
 
 const OPS = {
@@ -225,6 +284,16 @@ const OPS = {
 	"add(6,'months')": (d) => d.add(6, 'months'),
 	"startOf('years')": (d) => d.startOf('years'),
 	"endOf('months')": (d) => d.endOf('months'),
+	"add(-1,'quarters')": (d) => d.add(-1, 'quarters'),
+	"add(-3,'quarters')": (d) => d.add(-3, 'quarters'),
+	"add(1,'quarters')": (d) => d.add(1, 'quarters'),
+	"add(2,'quarters')": (d) => d.add(2, 'quarters'),
+	"endOf('quarters')": (d) => d.endOf('quarters'),
+	"set('quarters',1)": (d) => d.set('quarters', 1),
+	"set('quarters',2)": (d) => d.set('quarters', 2),
+	"set('quarters',3)": (d) => d.set('quarters', 3),
+	"set('quarters',4)": (d) => d.set('quarters', 4),
+	"startOf('quarters')": (d) => d.startOf('quarters'),
 };
 
 // Local calendar date of an instant in a zone, straight from Intl (independent of kk-date).
@@ -323,31 +392,39 @@ describe('global-timezone parsing of every wall-clock time around DST transition
 		kk_date.config({ timezone: SYSTEM_TIMEZONE });
 	});
 	const TRANSITION_DAYS = [
-		['America/New_York', '2024-03-10'],
-		['America/New_York', '2024-11-03'],
-		['Europe/Berlin', '2024-03-31'],
-		['Europe/Berlin', '2024-10-27'],
-		['Australia/Sydney', '2024-04-06'],
-		['Australia/Sydney', '2024-04-07'],
-		['Australia/Sydney', '2024-10-05'],
-		['Australia/Sydney', '2024-10-06'],
-		['America/Santiago', '2024-04-06'],
-		['America/Santiago', '2024-09-08'],
-		['Europe/Istanbul', '2024-03-31'],
+		['America/New_York', '2024-03-10', 'forward'],
+		['America/New_York', '2024-11-03', 'back'],
+		['Europe/Berlin', '2024-03-31', 'forward'],
+		['Europe/Berlin', '2024-10-27', 'back'],
+		['Australia/Sydney', '2024-04-06', 'none'], // the day before
+		['Australia/Sydney', '2024-04-07', 'back'],
+		['Australia/Sydney', '2024-10-05', 'none'],
+		['Australia/Sydney', '2024-10-06', 'forward'],
+		['America/Santiago', '2024-04-06', 'back'], // 24:00 is 23:00 again
+		['America/Santiago', '2024-09-08', 'forward'], // at midnight
+		['Europe/Istanbul', '2024-03-31', 'none'],
 	];
-	test.each(TRANSITION_DAYS)('%s %s', (zone, day) => {
+	test.each(TRANSITION_DAYS)('%s %s (%s)', (zone, day, change) => {
 		kk_date.config({ timezone: zone });
 		const failures = [];
+		const changed = 3600000;
+		let skipped = 0; // quarters of an hour
+		let repeated = 0;
 		for (let minutes = 0; minutes < 24 * 60; minutes += 15) {
 			const wall = `${day} ${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00`;
 			const parsed = new kk_date(wall);
-			const shown = intlWall(zone, parsed.getTime());
-			// existing wall times come back unchanged; times a DST gap skips move forward by the gap
-			if (shown !== wall && !(shown > wall && shown.slice(0, 10) === day)) {
-				failures.push(`${wall} -> ${shown}`);
+			// Temporal: a time that is skipped moves forward by the gap, and of one that occurs twice the first is meant
+			const expected = Temporal.PlainDateTime.from(wall.replace(' ', 'T')).toZonedDateTime(zone, { disambiguation: 'compatible' });
+			if (parsed.getTime() !== expected.epochMilliseconds) {
+				failures.push(`${wall} -> ${parsed.toISOString()}, not ${expected.toInstant()}`);
 			}
+			// every other one comes back unchanged
+			const shown = intlWall(zone, parsed.getTime());
+			skipped += shown === wall ? 0 : 1;
+			repeated += intlWall(zone, parsed.getTime() + changed) === wall ? 1 : 0;
 		}
 		expect(failures).toEqual([]);
+		expect([skipped, repeated]).toEqual(change === 'forward' ? [4, 0] : change === 'back' ? [0, 4] : [0, 0]);
 	});
 });
 
@@ -398,6 +475,14 @@ const OVERLAP_ROWS = [
 	['Australia/Sydney', '2024-04-06T15:30:00.000Z', "set('minutes', 0)", '2024-04-06T15:00:00.000Z'],
 	['Australia/Sydney', '2024-04-13T16:30:00.000Z', "add(-1, 'weeks')", '2024-04-06T16:30:00.000Z'],
 	['Australia/Sydney', '2024-03-30T15:30:00.000Z', "add(1, 'weeks')", '2024-04-06T15:30:00.000Z'],
+	['Africa/Cairo', '2010-12-30T21:30:00.000Z', "add(-1, 'quarters')", '2010-09-30T21:30:00.000Z'],
+	['America/New_York', '2024-02-05T06:30:00.000Z', "add(-1, 'quarters')", '2023-11-05T06:30:00.000Z'],
+	['Australia/Lord_Howe', '2024-07-06T15:15:00.000Z', "add(-1, 'quarters')", '2024-04-06T15:15:00.000Z'],
+	['America/New_York', '2023-08-05T05:30:00.000Z', "add(1, 'quarters')", '2023-11-05T05:30:00.000Z'],
+	['America/New_York', '2023-08-05T05:30:00.000Z', "set('quarters', 4)", '2023-11-05T05:30:00.000Z'],
+	['Africa/Cairo', '2010-12-30T21:30:00.000Z', "set('quarters', 3)", '2010-09-30T21:30:00.000Z'],
+	['America/New_York', '2024-11-03T06:30:00.500Z', "set('milliseconds', 0)", '2024-11-03T06:30:00.000Z'],
+	['America/New_York', '2024-11-03T05:30:00.500Z', "set('milliseconds', 0)", '2024-11-03T05:30:00.000Z'],
 ];
 
 /**
