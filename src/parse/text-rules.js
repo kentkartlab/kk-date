@@ -473,6 +473,16 @@ function haveDateSigns(text, read) {
 }
 
 /**
+ * Whether the weekday in front of a date is not its own, but that of the date the same numbers are in another order.
+ *
+ * @param {string} front - what is in front of the date
+ * @param {number[]} date - year, month (1-12), day
+ * @param {number[]} other - the same
+ * @returns {boolean}
+ */
+const isOnlyOn = (front, date, other) => isRealDate(...other) && namesWrongWeekday(front, ...date) && !namesWrongWeekday(front, ...other);
+
+/**
  * Whether the weekday in front of a date with slashes only fits when the day is the first number: "martes, 06/08/2024" is 6 August, and would be read
  * as 8 June.
  *
@@ -482,8 +492,7 @@ function haveDateSigns(text, read) {
  * @param {number} day
  * @returns {boolean}
  */
-const isOtherOrder = (front, year, month, day) =>
-	isRealDate(year, day, month) && namesWrongWeekday(front, year, month, day) && !namesWrongWeekday(front, year, day, month);
+const isOtherOrder = (front, year, month, day) => isOnlyOn(front, [year, month, day], [year, day, month]);
 
 const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padStart(4, '0')}`;
 
@@ -515,7 +524,9 @@ function dayFirstText(text) {
 	if (shortYear !== null && hasShortYearFirst(languageOfParse())) {
 		const [all, front, digitsOfYear, month, day] = shortYear;
 		const year = fullYear(+digitsOfYear);
-		const isDate = isRealDate(year, +month, +day) && !hasOtherWords(front);
+		// ("Fri, 23.08.24" was 23 August 2024, and would be 24 August 2023)
+		const isOther = front !== '' && isOnlyOn(front, [year, +month, +day], [fullYear(+day), +month, +digitsOfYear]);
+		const isDate = isRealDate(year, +month, +day) && !hasOtherWords(front) && !isOther;
 		return isDate ? `${front}${withSlashes(year, +month, +day)}${source.slice(all.length)}` : null;
 	}
 	const match = DAY_FIRST_REGEX.exec(source);

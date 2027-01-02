@@ -81,6 +81,10 @@ describe('Korean', () => {
 			...['24. 1. 13. (토)', '24.01.13(토)', '24. 1. 13. 토요일', '토 24. 1. 13.', '(토) 24. 1. 13.'].map((text) => [text, '2024-01-13 00:00:00']),
 			['24. 1. 13. (일)', '2024-01-13 00:00:00', INVALID],
 			['24. 1. 13. 일요일', INVALID],
+			// (23 August 2024 was a Friday, 24 August 2023 a Thursday: the first has the day first)
+			...['Fri, 23.08.24', 'Fri 23.08.24', '금 23. 8. 24.', '23.08.24 Fri', '23. 8. 24. 금요일'].map((text) => [text, INVALID]),
+			...['Thu, 23.08.24', '목 23. 8. 24.', '23.08.24 Thu', '23. 8. 24. 목요일'].map((text) => [text, '2023-08-24 00:00:00']),
+			['Mon, 23.08.24', '2023-08-24 00:00:00', INVALID],
 		];
 		expect(both(rows)).toEqual(expected(rows));
 	});
