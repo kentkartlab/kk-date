@@ -3,6 +3,7 @@
 const { boundedSet, makeRoom, TIMEZONE_CACHE_LIMIT } = require('../core/bounded-set');
 const { dateTimeFormat, instantForIntl, mapOfAnswers } = require('../core/intl');
 const { effectiveTimezone } = require('../core/instance');
+const { LETTER_REGEX } = require('../core/letters');
 const { MAX_DATE_MS } = require('../core/numbers');
 const { firstSpelling, isTimezone } = require('../timezone/offset');
 const { toWallClock } = require('../timezone/wall-clock');
@@ -19,7 +20,6 @@ const nameTokenOptions = {
 	MMMM: { month: 'long' },
 	MMM: { month: 'short' },
 };
-const LETTER_REGEX = /\p{L}/u;
 // A month next to a day and a weekday next to anything, see compileFormat()
 const IN_DATE = { 'MMMM in date': 'MMMM', 'MMM in date': 'MMM', 'dddd in date': 'dddd' };
 const BEFORE_DAY = { 'MMMM before day': 'MMMM', 'MMM before day': 'MMM' };

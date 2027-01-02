@@ -1,11 +1,12 @@
 // The signs of a text: people and programs write others than those of ASCII, which look the same or cannot be seen.
 
+const { late, DIGIT_REGEX } = require('./letters');
+
 // Marks of the direction of a text, which Windows and Internet Explorer have around every part of a date and Fluent around every value, and
 // places where a word can be divided. (Not U+200C and U+200D: the names of Persian and of languages of India have them)
 const INVISIBLE_REGEX = /[\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069]/g;
-const DIGIT_REGEX = /\p{Nd}/u;
-const OTHER_DIGIT_REGEX = /[^\P{Nd}0-9]/u;
-const OTHER_DIGITS_REGEX = /[^\P{Nd}0-9]/gu;
+const OTHER_DIGIT_REGEX = late(String.raw`[^\P{Nd}0-9]`, 'u');
+const OTHER_DIGITS_REGEX = late(String.raw`[^\P{Nd}0-9]`, 'gu');
 // (all of them are behind the Latin, Greek, Cyrillic and Hebrew letters: most texts need no closer look)
 const CAN_HAVE_DIGITS_REGEX = /[\u0660-\uffff]/;
 // "２０２４", "（金）", "：": the forms Chinese and Japanese keyboards have of the signs of ASCII, as wide as a character

@@ -1,5 +1,6 @@
 // Texts that can be divided among the tokens of a template in several ways ("Hm": 1:11 or 11:1), also in very many ("MMMMddddMMMM", "HmHmHmHm…").
 
+const { LETTER_REGEX } = require('../core/letters');
 const { tokensOf } = require('../format/compile');
 
 const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
@@ -7,7 +8,6 @@ const NAME_TOKEN_REGEX = /^(?:MMMM?|dddd?|dd)$/;
 const ZONE_NAME_SIGNS = '\\p{M}\\p{Nd}\\p{Cf}\\p{P} +~\\u2212\\u00b4\\u06fd';
 // (as short as it can be: what is behind it may be the name of a month or a weekday, with more than one word)
 const ZONE_NAME_SRC = `([${ZONE_NAME_SIGNS}]*\\p{L}[\\p{L}${ZONE_NAME_SIGNS}]*?)`;
-const LETTER_REGEX = /\p{L}/u;
 let keptVariableTokens = null;
 
 // The tokens of variable length, what they consist of, and in how many ways one can end in a text (as a power of two). Not made

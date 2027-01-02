@@ -2,6 +2,7 @@
 
 const { boundedSet } = require('../core/bounded-set');
 const { dateTimeFormat } = require('../core/intl');
+const { late, LETTER_REGEX } = require('../core/letters');
 const { minWeekdays } = require('./min-weekdays');
 const { displayed_names } = require('../../constants');
 
@@ -9,10 +10,10 @@ const NAME_STYLES = { MMMM: 'long', MMM: 'short', dddd: 'long', ddd: 'short', dd
 // (without Array.from(), see converter.js)
 const MONTHS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((month) => Date.UTC(2024, month, 15));
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6].map((day) => Date.UTC(2024, 0, 7 + day)); // 2024-01-07 was a Sunday
-const LETTER_REGEX = /\p{L}/u;
+const REGULAR_NAME_REGEX = late(String.raw`^[\p{L}\p{M}.]+$`, 'u');
 const GREEK_REGEX = /^[\u0370-\u03ff]/;
 // A mark or a joiner belongs to the letter in front of it
-const STARTS_INSIDE_LETTER = /^[\p{M}\u200c\u200d]/u;
+const STARTS_INSIDE_LETTER = late(String.raw`^[\p{M}\u200c\u200d]`, 'u');
 // The two languages in which Intl has only the number of the month ("08") for the short name, as CLDR has a pattern
 // with numbers for it. These are the abbreviations of CLDR.
 const shortMonths = {
@@ -172,13 +173,14 @@ function firstLetters(names) {
 function irregularMinWeekdays() {
 	// (an abbreviation is read with and without its period)
 	const names = Object.values(minWeekdays).flatMap((text) => text.split(' ').flatMap((name) => [name, name.replace(/\.$/, '')]));
-	return [...new Set([...names, 'པ་'])].filter((name) => !/^[\p{L}\p{M}.]+$/u.test(name));
+	return [...new Set([...names, 'པ་'])].filter((name) => !REGULAR_NAME_REGEX.test(name));
 }
 
 module.exports = {
 	NO_NAME,
 	longMonths,
 	GREEK_REGEX,
+	REGULAR_NAME_REGEX,
 	WEEKDAYS,
 	nameFormatter,
 	printedBy,

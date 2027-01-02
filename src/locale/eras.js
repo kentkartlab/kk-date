@@ -1,5 +1,6 @@
 // The names of the eras before Christ and of the calendars that are not Gregorian, as Intl prints them next to a date: "MÖ", "v. Chr.", "Hicri", "BE".
 
+const { late } = require('../core/letters');
 const { DAY_MS } = require('../core/numbers');
 const { presentMs } = require('../core/now');
 const { boundedSet } = require('../core/bounded-set');
@@ -23,6 +24,8 @@ const FOR_EXAMPLE_REGEX = /[πΠ]\.?\s?χ/;
 // "am 28. August 1749" is German, for "on 28 August", and "AM" the sign of the Coptic and of the Hebrew calendar
 const SHORT_WORD_REGEX = /^\s*([a-z]{1,3}\.?)[\s:,]*$/i;
 
+const BETWEEN_LETTERS_REGEX = late(String.raw`[^\p{L}\p{M}]+`, 'gu');
+
 /**
  * The form names are compared in: folded, and without spaces, periods and apostrophes, which people leave out ("M.Ö.", "MÖ"), nor what is between
  * parentheses.
@@ -33,7 +36,7 @@ const SHORT_WORD_REGEX = /^\s*([a-z]{1,3}\.?)[\s:,]*$/i;
 const plainEra = (name) =>
 	foldName(name)
 		.replace(/\([^()]*\)/g, '')
-		.replace(/[^\p{L}\p{M}]+/gu, '');
+		.replace(BETWEEN_LETTERS_REGEX, '');
 
 // language and calendar -> its names
 const foundNames = mapOfAnswers();

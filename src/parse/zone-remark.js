@@ -5,6 +5,7 @@
 // read in anyway, it says nothing new. But a remark counts only when all of it is certainly a timezone. What only looks like one, or has
 // one in it, is skipped like every other: "Hora de Embarque", "+10 MIN", "SGT Miller", "local time, not UTC", "End of summer time".
 
+const { late } = require('../core/letters');
 const { presentMs } = require('../core/now');
 const { MINUTE_MS, HALF_YEAR_MS } = require('../core/numbers');
 const { offsetAt } = require('../timezone/offset');
@@ -135,16 +136,16 @@ const NAMES = [
 ];
 // Those with "hora" have a capital letter or one of these words: "hora de llegada" and "hora estimada" have neither. (Intl need not be
 // asked, then)
-const SPANISH_REGEX = /^.\S+ (?:.*\p{Lu}|.*(?:montaña|central|oriental|occidental|británica|britànica|àrab|universal))/u;
+const SPANISH_REGEX = late(String.raw`^.\S+ (?:.*\p{Lu}|.*(?:montaña|central|oriental|occidental|británica|britànica|àrab|universal))`, 'u');
 // The time of a meeting. ("hora de Reunión" and the Catalan "Hora de Reunió" are that of the island, as Intl writes them)
 const MEETING_REGEX = /^(?:[Hh]ora de reuni[óo]n?|Hora de Reuni[óo]n)$/;
 // In English: "Eastern Time (US & Canada)", "US Pacific Time", "Mountain Time Zone", "London local time" -> with "Time" at the end
-const ENGLISH_REGEX = /^(?:US )?(\p{L}.*?)(?: local)? time(?: zone)?(?: \([^()]*\))?$/iu;
+const ENGLISH_REGEX = late(String.raw`^(?:US )?(\p{L}.*?)(?: local)? time(?: zone)?(?: \([^()]*\))?$`, 'iu');
 const STANDARD_REGEX = /^(.+) standard$/i;
 const UNIVERSAL_REGEX = /^(?:(?:coordinated )?universal|greenwich mean)$/i;
 // Certainly a timezone, but this engine does not know which: "W. Europe Standard Time", and names other versions of Intl have, like
 // "Hora estàndard del Centre d'Europa"
-const SEASON_REGEX = new RegExp(
+const SEASON_REGEX = late(
 	[
 		'^(?!Local )(?:\\p{Lu}[\\p{L}.-]* )+(?:Standard|Daylight|Summer|STANDARD|DAYLIGHT|SUMMER) (?:Time|TIME)$',
 		"^[Hh]ora (?:est[áà]ndard?|de verano|d'estiu) (?:de|d'|l').*\\p{Lu}",
@@ -336,7 +337,7 @@ function isCommentHere(comment, here, instant) {
 // Chuvash is the only language in which Intl writes abbreviations between parentheses, "17:15:16 (IST Indian)". Many of them are words in
 // others, "(ART)", "(PET)", and only count when it is the global language and in its dates: those with a letter of its own, and the months without
 // one, which are "нар." (February), March, April, October and December
-const CHUVASH_REGEX = /[ӑӗҫӳ]|(?:^|[^\p{L}])(?:нар|пуш|ака|юпа|раш(?:тав)?)(?!\p{L})/iu;
+const CHUVASH_REGEX = late(String.raw`[ӑӗҫӳ]|(?:^|[^\p{L}])(?:нар|пуш|ака|юпа|раш(?:тав)?)(?!\p{L})`, 'iu');
 const CHUVASH_NAME_REGEX = /^(?:[A-Z]{2,6}|VnzlT)(?: [A-Z][A-Za-z]+)*$| (?:вхч|ВХЧ)$/;
 
 function isChuvashNameHere(comment, here, instant) {

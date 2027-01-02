@@ -101,8 +101,8 @@ The first rows are about texts, which can fail at any time. The others are about
 | The fields of a date, as in snapshots of a test: `Object.keys(date).join()` | `detected_format,temp_config,_fmt_sig,_fmt_sig_v,date` | `detected_format,temp_config,date` | Write the snapshots again. Two equal dates are equal now, also after `format()` |
 | The sources in `node_modules`, to read them or to patch them (`patch-package`) | with comments | without comments and superfluous white space; the files and the names in them are those of the repository | Read them in the [repository](https://github.com/kentkartlab/kk-date), at the tag of the version. Make a patch again |
 
-The package is larger than that of 5.2.0 (in an application for browsers 93 KB instead of 34, minified and compressed), and takes longer to load
-(50 ms instead of 30). What is new or was corrected is in the [changelog](../CHANGELOG.md#v600).
+The package is larger than that of 5.2.0 (in an application for browsers 93 KB instead of 34, minified and compressed), and takes a little longer to
+load (about 31 ms instead of 27). What is new or was corrected is in the [changelog](../CHANGELOG.md#v600).
 
 ## Negative Numbers
 

@@ -2,6 +2,7 @@
 
 const { COMMA } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { late, LETTER_REGEX } = require('../core/letters');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
 const { getDayOfWeek, isUsualYear } = require('../calendar/fields');
@@ -254,7 +255,7 @@ function tryParseTextDate(kkDate, input) {
 }
 
 // A word with its periods ("ม.ค."), unless the last one separates it from a number ("23.Ağu.2024")
-const WORD_REGEX = /[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*(?:\.(?!\d))?/gu;
+const WORD_REGEX = late(String.raw`[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*(?:\.(?!\d))?`, 'gu');
 const TIME_AT_END_REGEX = /\d{1,2}:.*$/;
 const YEAR_REGEX = /(?:^|\D)(\d{4})(?!\d)/;
 const BEGINNING_REGEX = /^[a-z]{4,}$/i;
@@ -276,7 +277,7 @@ const DIGIT_AT_START_REGEX = /^\d/;
 const MONTH_IN_FRONT_REGEX = /(?:^|\D)(?:0?[1-9]|1[0-2])\s*[-/]\s*$/;
 const MONTH_BEHIND_REGEX = /^\s*[-/]\s*(?:0?[1-9]|1[0-2])(?!\d)/;
 const YEAR_IN_FRONT_REGEX = /\d{4}[-/]$/;
-const LETTER_OR_DIGIT_REGEX = /[\p{L}\p{M}\d]/u;
+const LETTER_OR_DIGIT_REGEX = late(String.raw`[\p{L}\p{M}\d]`, 'u');
 const MAY = 5;
 
 /**
@@ -348,7 +349,7 @@ const hasMonthBeside = (front, name, behind) =>
  * @returns {string|null} null for any other text
  */
 function withEnglishMonth(text) {
-	if (text.length > MAX_DATE_LENGTH || !/\p{L}/u.test(text)) {
+	if (text.length > MAX_DATE_LENGTH || !LETTER_REGEX.test(text)) {
 		return null;
 	}
 	const plain = withoutComments(text);

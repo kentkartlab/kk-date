@@ -3,6 +3,7 @@
 
 const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, DOT, COLON, UPPER_A } = require('../core/characters');
+const { late, LETTER_REGEX, WORD_REGEX } = require('../core/letters');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
 const { getDayOfWeek, isRealDate, isUsualYear } = require('../calendar/fields');
 const {
@@ -43,23 +44,22 @@ const SHORT_YEAR_FIRST_REGEX =
 // What is in front of all others: "mar. 2026-08-18", "10:30 mar 8/18/2026"
 const FRONT_OF_DATE_REGEX =
 	/^[^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?![.:]\d)[^\d(]+)?(?=\d{4}([-/.])\d{1,2}\1\d{1,2}(?!\d)|(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)(?!\d))/;
-const WORD_AND_SIGNS_REGEX = /[\p{L}\p{M}]+[.,]*/gu;
-const DIGIT_AND_WORD_REGEX = /\p{Nd}[\p{L}\p{M}]+/gu;
+const WORD_AND_SIGNS_REGEX = late(String.raw`[\p{L}\p{M}]+[.,]*`, 'gu');
+const DIGIT_AND_WORD_REGEX = late(String.raw`\p{Nd}[\p{L}\p{M}]+`, 'gu');
 const SHORTEST_DATE_LENGTH = '1.1.24'.length;
 const DOT_AND_SPACE_REGEX = /^\.\s/;
-const SIGNS_IN_FRONT_REGEX = /^[^\p{L}]+/u;
-const FIRST_WORD_REGEX = /^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])/u;
+const SIGNS_IN_FRONT_REGEX = late(String.raw`^[^\p{L}]+`, 'u');
+const FIRST_WORD_REGEX = late(String.raw`^\s*([\p{L}\p{M}]+)[.,]*\s+(?=[\p{L}\d])`, 'u');
 // (with the time behind it: "15 august 2023 mar. 10:30")
-const LAST_WORD_REGEX = /^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?( \d{1,2}:.*)?$/u;
+const LAST_WORD_REGEX = late(String.raw`^(.*[^\s,])[, ]+([\p{L}\p{M}]{2,})\.?( \d{1,2}:.*)?$`, 'u');
 const YEAR_AT_END_REGEX = /\d{4}$/;
 const DAY_IN_FRONT_REGEX = /\d\D/;
-const WORD_REGEX = /[\p{L}\p{M}]+/gu;
-const WORD_AT_END_REGEX = /[\p{L}\p{M}]\.? *$/u;
+const WORD_AT_END_REGEX = late(String.raw`[\p{L}\p{M}]\.? *$`, 'u');
 const THREE_NUMBERS_REGEX = /^\d+\s+\d+\s+\d/;
 // "§ 1.2.10", "# 1.2.10", "№ 1.2.10"
 const NUMBER_SIGN_REGEX = /[#§№]/;
 // "㉓ August 2024", "½ August 2024", "Ⅷ August 2024": a number in signs that are no digits, which readDateText() skips
-const NUMBER_IN_FRONT_REGEX = /[\p{No}\p{Nl}]/u;
+const NUMBER_IN_FRONT_REGEX = late(String.raw`[\p{No}\p{Nl}]`, 'u');
 // "10.10.10.10:53" is an address with its port
 const PORT_REGEX = /^\.\d{1,3}:/;
 // "10NOV05:03:49:19", "23/Aug/21:10:30:00": SAS writes the year in front of the first colon
@@ -77,10 +77,10 @@ const OTHER_SIGN_REGEX = /[!-&*;-@]/;
 const TWO_DAYS_REGEX = /^\d{1,2}\s*[-/.]\s*\d{2}(?!\d)/;
 const GAP_BEHIND_MONTH_REGEX = /^[\s.,]*\s$/;
 // "Mar 14-Oct 27", where "Mar" is no Tuesday
-const RANGE_OF_MONTHS_REGEX = /^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$/u;
+const RANGE_OF_MONTHS_REGEX = late(String.raw`^[\p{L}\p{M}]+\.? \d{1,2} ?- ?[\p{L}\p{M}]+\.? \d{1,2}$`, 'u');
 const SPACED_COLON_REGEX = /\d\s+:\s*\d/;
 // A second sign in front of a year is a minus: before Christ. (Not behind the period of an abbreviation: "Aug.-2024")
-const MINUS_AND_YEAR_REGEX = /(?:[/-]|(?:^|[^\p{L}])\.)\s?-\d{4}(?!\d)/u;
+const MINUS_AND_YEAR_REGEX = late(String.raw`(?:[/-]|(?:^|[^\p{L}])\.)\s?-\d{4}(?!\d)`, 'u');
 // An apostrophe stands for the century ("Aug '24"), two of them are quotation marks
 const APOSTROPHE_REGEX = /^[^']*'(\d+)(?!\d)[^']*$/;
 const ENGLISH_MONTHS = Object.values(month_numbers).map((name) => name.toLowerCase());
@@ -402,7 +402,10 @@ const hasOtherWordsOrMonth = (front, hasSlashes) =>
 // What stands where a month does, with a word in front of it ("mis Est"): between two numbers that are no time, "3 Ut 2024", "2024-Ut-03", and in front
 // of a day and a year, "Ut 3, 2024"
 const MONTH_BETWEEN_REGEX = /(?:^|\s)(?:\d\d?(?:st|nd|rd|th)?|\d{4})[.,]?[ /-]((?:[a-z]{2,9} )?[a-z]{2,3})(?=[.,]*[ /-]'?\d{1,4}(?![\d:]))/iu;
-const MONTH_IN_FRONT_REGEX = /(?:^|[^\p{L}\p{M}])((?:[a-z]{2,9} )?[a-z]{2,3})(?=\.?[ /-]\d\d?(?:st|nd|rd|th)?,?[ /-]\d{4}(?!\d))/iu;
+const MONTH_IN_FRONT_REGEX = late(
+	String.raw`(?:^|[^\p{L}\p{M}])((?:[a-z]{2,9} )?[a-z]{2,3})(?=\.?[ /-]\d\d?(?:st|nd|rd|th)?,?[ /-]\d{4}(?!\d))`,
+	'iu',
+);
 
 /**
  * A text with the English name of its month when it is a timezone everywhere else: "Ut" is August in Wolof, "Est" in Cornish. The place tells them
@@ -644,6 +647,8 @@ const SHORT_COMMENT_REGEX = /\(([^()]{1,24})(?:\)|$)/g;
 // "(PM)" behind a time, and the same in Chinese, Japanese and Korean
 const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\u5348[\u524d\u5f8c]|\uc624[\uc804\ud6c4])\s*(?:\)|$)/i;
 
+const WORD_OR_NUMBER_REGEX = late(String.raw`[\p{L}\p{M}\d]+`, 'gu');
+
 /**
  * Whether comments are nothing but the name of a month, a day or both: "(August)", "(May 5)", "(15th)".
  *
@@ -651,7 +656,7 @@ const HALF_DAY_IN_COMMENT_REGEX = /\(\s*(?:[ap]\.?\s?m\.?|[\u4e0a\u4e0b]\u5348|\
  * @returns {boolean}
  */
 function isPartOfDate(comments) {
-	const words = comments.length > MAX_DAY_NAME_LENGTH ? null : comments.match(/[\p{L}\p{M}\d]+/gu);
+	const words = comments.length > MAX_DAY_NAME_LENGTH ? null : comments.match(WORD_OR_NUMBER_REGEX);
 	return words?.every((word) => /^\d{1,2}(?:st|nd|rd|th)?$/i.test(word) || (word.length > 2 && isMonthName(word))) === true;
 }
 
@@ -1038,7 +1043,7 @@ function namesRealDate(text, { year, month, day, offset, offsetMinutes, hasTwoMo
 // A date with slashes whose first two numbers can both be the month. (Not "1/01/2024", which is the same day in both orders)
 const MONTH_OR_DAY_REGEX = /(?:^|\D)0?([1-9]|1[0-2]) ?\/ ?(?!0?\1 ?\/)(0?[1-9]|1[0-2]) ?\/ ?(\d{4}|\d\d)(?!\d)/;
 // Words, the quotation marks of French and Russian, and the signs of Chinese and Japanese keyboards
-const WORD_OR_SIGN_REGEX = /\p{L}(?:[.'’-]?[\p{L}\p{M}\u200c])*\.?|[«»\u3000-\u303f\uff01-\uff5e]/gu;
+const WORD_OR_SIGN_REGEX = late(String.raw`\p{L}(?:[.'’-]?[\p{L}\p{M}\u200c])*\.?|[«»\u3000-\u303f\uff01-\uff5e]`, 'gu');
 const AMERICAN_WORD_REGEX = /^(?:at|(?:mon|tues?|wed(?:s|nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?)$/;
 const PERIODS_REGEX = /[ap]\. ?m/i;
 
@@ -1090,7 +1095,7 @@ function isMonthUnclear(text) {
 		return !isOn(days, month, day) || isOn(days, day, month);
 	}
 	const front = withoutAmericanWords(plain.slice(0, start));
-	if (/\p{L}/u.test(front) && /^\d\d?:/.test(text.slice(start)) && periodIn(front, languageOfParse()) !== undefined) {
+	if (LETTER_REGEX.test(front) && /^\d\d?:/.test(text.slice(start)) && periodIn(front, languageOfParse()) !== undefined) {
 		return true;
 	}
 	// (a short word in plain letters is a day only in the global language and in English: "(so)". The rare ones are not asked for theirs)

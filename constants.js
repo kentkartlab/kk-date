@@ -1,6 +1,7 @@
 const { mapOfAnswers } = require('./src/core/intl');
 const { system, onSystemTimezoneChange } = require('./src/timezone/system');
 const { ORDINAL_SUFFIX_ALTS } = require('./src/core/ordinals');
+const { late } = require('./src/core/letters');
 
 // Every unit there is, longest first: a method that takes a unit takes all of them (set() and get() all but weeks).
 // The lengths are those of duration(), which has no date to count from; what is calculated with a date only uses the ones
@@ -39,18 +40,18 @@ const format_types_regex = {
 	'DD-MM-YYYY': /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-(?:\d\d)?\d\d$/,
 	'DD-MM-YYYY HH:mm:ss': /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-(?:\d\d)?\d\d ([01]\d|2[0-9]):([0-5]\d):([0-5]\d)$/,
 	'DD-MM-YYYY HH:mm': /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-(?:\d\d)?\d\d ([01]\d|2[0-9]):([0-5]\d)$/,
-	'DD MMMM YYYY': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ \d{4}$/u,
+	'DD MMMM YYYY': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ \d{4}$`, 'u'),
 	// The text templates below are anchored at both ends: an unanchored pattern silently claimed the
 	// date prefix of longer inputs and dropped the rest (the time of an RFC 2822 / HTTP date, …).
-	'Do MMM YYYY': new RegExp(`^(0?[1-9]|[12]\\d|3[01])(${ORDINAL_SUFFIX_ALTS})\\s+[\\p{L}\\p{M}]+\\s+\\d{4}$`, 'u'),
-	'Do MMMM YYYY': new RegExp(`^(0?[1-9]|[12]\\d|3[01])(${ORDINAL_SUFFIX_ALTS})?\\s+[\\p{L}\\p{M}]+\\s+\\d{4}$`, 'u'),
-	'DD MMMM YYYY dddd': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ \d{4} \p{L}+$/u,
+	'Do MMM YYYY': late(String.raw`^(0?[1-9]|[12]\d|3[01])(${ORDINAL_SUFFIX_ALTS})\s+[\p{L}\p{M}]+\s+\d{4}$`, 'u'),
+	'Do MMMM YYYY': late(String.raw`^(0?[1-9]|[12]\d|3[01])(${ORDINAL_SUFFIX_ALTS})?\s+[\p{L}\p{M}]+\s+\d{4}$`, 'u'),
+	'DD MMMM YYYY dddd': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ \d{4} \p{L}+$`, 'u'),
 	// One day group, no "+": the former "([1-9]|[12][0-9]|3[01])+" let ambiguous digit runs
 	// backtrack exponentially (a 54-character input blocked the event loop for ~20 s).
-	'dddd, DD MMMM YYYY': /^[\p{L}\p{M}]+, (0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ \d{4}$/u,
-	'DD MMMM dddd, YYYY': /^(0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+, \d{4}$/u,
-	'MMMM YYYY': /^\p{L}+ \d{4}$/u,
-	'DD MMMM dddd YYYY': /^(0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+ \d{4}$/u,
+	'dddd, DD MMMM YYYY': late(String.raw`^[\p{L}\p{M}]+, (0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ \d{4}$`, 'u'),
+	'DD MMMM dddd, YYYY': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+, \d{4}$`, 'u'),
+	'MMMM YYYY': late(String.raw`^\p{L}+ \d{4}$`, 'u'),
+	'DD MMMM dddd YYYY': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+ \d{4}$`, 'u'),
 	'HH:mm:ss': /^([01]\d|2[0-9]):([0-5]\d):([0-5]\d)$/,
 	'HH:mm:ss.SSS': /^([01]\d|2[0-9]):([0-5]\d):([0-5]\d)\.(\d{3})$/,
 	'HH:mm': /^([01]\d|2[0-9]):([0-5]\d)(?::[0-5]\d)?$/,
@@ -61,26 +62,26 @@ const format_types_regex = {
 	HH: /^([01]\d|2[0-9])$/,
 	mm: /^([0-5]\d)$/,
 	ss: /^([0-5]\d)$/,
-	MMM: /^[\p{L}\p{M}]+$/u,
-	MMMM: /^\p{L}+$/u,
-	ddd: /^[\p{L}\p{M}]+$/u,
-	'DD MMM YYYY': /^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ (?:\d\d)?\d\d$/u,
-	'DD MMM': /^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+$/u,
-	'MMM YYYY': /^[\p{L}\p{M}]+ (?:\d\d)?\d\d$/u,
-	'DD MMM YYYY HH:mm': /^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ (?:\d\d)?\d\d ([01]\d|2[0-9]):([0-5]\d)$/u,
+	MMM: late(String.raw`^[\p{L}\p{M}]+$`, 'u'),
+	MMMM: late(String.raw`^\p{L}+$`, 'u'),
+	ddd: late(String.raw`^[\p{L}\p{M}]+$`, 'u'),
+	'DD MMM YYYY': late(String.raw`^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ (?:\d\d)?\d\d$`, 'u'),
+	'DD MMM': late(String.raw`^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+$`, 'u'),
+	'MMM YYYY': late(String.raw`^[\p{L}\p{M}]+ (?:\d\d)?\d\d$`, 'u'),
+	'DD MMM YYYY HH:mm': late(String.raw`^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ (?:\d\d)?\d\d ([01]\d|2[0-9]):([0-5]\d)$`, 'u'),
 	'YYYY-MM': /^\d{4}-(0[1-9]|1[0-2])$/,
-	'DD MMMM dddd': /^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+$/u,
+	'DD MMMM dddd': late(String.raw`^(0[1-9]|[12][0-9]|3[01]) [\p{L}\p{M}]+ [\p{L}\p{M}]+$`, 'u'),
 	'YYYY-DD-MM': /^\d{4}-(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])$/,
-	'D MMMM YYYY': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ (?:\d\d)?\d\d$/u,
+	'D MMMM YYYY': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) \p{L}+ (?:\d\d)?\d\d$`, 'u'),
 	'MM/DD/YYYY': /^(0[1-9]|1[0-2])\/(0[1-9]|[12][0-9]|3[01])\/\d{4}$/,
 	'DD/MM/YYYY': /^(0[1-9]|[12][0-9]|3[01])\/(0[1-9]|1[0-2])\/\d{4}$/,
 	'YYYY-MM-DD HH': /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]) ([01]\d|2[0-3])$/,
 	'DD-MM-YYYY HH': /^(0[1-9]|[12][0-9]|3[01])-(0[1-9]|1[0-2])-\d{4} ([01]\d|2[0-3])$/,
 	'YYYY.MM.DD HH': /^\d{4}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01]) ([01]\d|2[0-3])$/,
-	'YYYY MMM DD': /^(?:\d\d)?\d\d [\p{L}\p{M}]+ (0[1-9]|[12][0-9]|3[01])$/u,
-	'YYYY MMMM DD': /^(?:\d\d)?\d\d [\p{L}\p{M}]+ (0[1-9]|[12][0-9]|3[01])$/u,
+	'YYYY MMM DD': late(String.raw`^(?:\d\d)?\d\d [\p{L}\p{M}]+ (0[1-9]|[12][0-9]|3[01])$`, 'u'),
+	'YYYY MMMM DD': late(String.raw`^(?:\d\d)?\d\d [\p{L}\p{M}]+ (0[1-9]|[12][0-9]|3[01])$`, 'u'),
 	'YYYY-MM-DDTHH:mm:ss': /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]\d|2[0-3]):([0-5]\d):([0-5]\d)$/,
-	'DD MMMM': /^(0?[1-9]|[12][0-9]|3[01]) \p{L}+$/u,
+	'DD MMMM': late(String.raw`^(0?[1-9]|[12][0-9]|3[01]) \p{L}+$`, 'u'),
 };
 
 format_types_regex.dddd = format_types_regex.ddd;

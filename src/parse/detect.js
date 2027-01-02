@@ -8,6 +8,7 @@
 
 const { cc2, cc4, isDigitCode } = require('../core/digits');
 const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
+const { late, LETTER_REGEX, WORD_REGEX } = require('../core/letters');
 const { MAX_TEXT_LENGTH, MAX_DATE_LENGTH } = require('../core/numbers');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
 const { getDayOfWeek, isUsualYear } = require('../calendar/fields');
@@ -84,7 +85,7 @@ const TEXT_TEMPLATES = [
 // Meán Fómhair" like "05 January Monday"
 const CAN_HIDE_MONTH = new Set(['D MMMM YYYY', 'DD MMMM dddd']);
 // "Saturday, 06 …": a weekday name, a comma and a zero-padded day
-const ZERO_PADDED_DAY_AFTER_WEEKDAY = /^[\p{L}\p{M}]+, 0\d /u;
+const ZERO_PADDED_DAY_AFTER_WEEKDAY = late(String.raw`^[\p{L}\p{M}]+, 0\d `, 'u');
 // "23 नवंबर 27": in front of a year of two digits, tryParseTextDate only knows names without combining marks
 const TWO_DIGIT_DAY_REGEX = /^(?:0[1-9]|[12]\d|3[01]) /;
 // "15 January GMT" has no weekday
@@ -249,9 +250,9 @@ function canBeTemplate({ pattern, time }, text) {
 // A leading English ordinal day ("15th May…", "Monday, 15th May…"): readDateText() rejects the suffix but
 // reads the rest. Only a leading position (optionally after a weekday name) is
 // rewritten, so junk such as "foo 1st Jan 2024" keeps failing instead of being half-parsed.
-const LEADING_ORDINAL_DAY_REGEX = /^(?:([\p{L}]+),?\s+)?(\d{1,2})(?:st|nd|rd|th)\b/iu;
+const LEADING_ORDINAL_DAY_REGEX = late(String.raw`^(?:([\p{L}]+),?\s+)?(\d{1,2})(?:st|nd|rd|th)\b`, 'iu');
 // A first word in front of a day, which can be a weekday
-const WEEKDAY_WITHOUT_COMMA_REGEX = /^([\p{L}\p{M}]+)\.? (?=\d)/u;
+const WEEKDAY_WITHOUT_COMMA_REGEX = late(String.raw`^([\p{L}\p{M}]+)\.? (?=\d)`, 'u');
 // ISO-8601 date prefix: an explicit-zone string starting with it is an ISO 8601 instant.
 const ISO_DATE_PREFIX_REGEX = /^\d{4}-\d{2}-\d{2}/;
 
@@ -262,7 +263,7 @@ const ISO_DATE_PREFIX_REGEX = /^\d{4}-\d{2}-\d{2}/;
 const TEXT_TIME_SUFFIX_REGEX = /,?\s([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
 // Everything readDateText() can read behind a date: a time and what follows it ("2:30 PM", "14:30 +03:00"), the name
 // of a zone, or a remark in parentheses
-const TIME_AND_ZONE_REGEX = /^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*|\(.*)$/iu;
+const TIME_AND_ZONE_REGEX = late(String.raw`^(.+?),?\s(\d{1,2}:\d.*|(?:GMT|UTC?|Z|[ECMP][SD]T)(?![\p{L}\p{M}]).*|\(.*)$`, 'iu');
 const FRONT_REGEX = /^\D*/;
 // "January 15, 2024", "Jan. 15 2024"
 const ENGLISH_ORDER_REGEX = new RegExp(
@@ -273,8 +274,6 @@ const ENGLISH_ORDER_REGEX = new RegExp(
 // "19 Ağustos", "23 août 2024 à"
 const WORD_AT_END_REGEX = / [^\s\d]+$/;
 const WORD_BEHIND_YEAR_REGEX = /\d{4} \S+$/;
-const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
-const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const TIME_WITH_MERIDIEM_REGEX = /^\d{1,2}:\d\d(?:[:.,]\d+)* ?[ap]\.? ?m(?![a-z])/i;
 // Can only be read in one way
 const USUAL_DATE_REGEX = /^(?:\d{4}([.-])\d{1,2}\1\d{1,2}|\d{1,2}([.-])\d{1,2}\2\d{4}|\d{8})\.?$/;
@@ -429,7 +428,7 @@ function parseWeekdayBehind(kk, text) {
 }
 
 // "Date: mar. ", but not "Meeting Mar - "
-const WORD_AND_SPACE_REGEX = /[\p{L}\p{M}][.,]{0,2}\s$/u;
+const WORD_AND_SPACE_REGEX = late(String.raw`[\p{L}\p{M}][.,]{0,2}\s$`, 'u');
 
 /**
  * A text without the weekday between a label and its date, for one that has two names of months: "Date: mar. 5 nov. 2024" and "Reçu le mar. 5 nov.
@@ -586,7 +585,7 @@ const YEAR_IN_FRONT_REGEX = /^\d{4} /;
  * @param {string} date - with single spaces
  */
 function parseIrregularNames(kk, date) {
-	if (date.length > MAX_DATE_LENGTH || !/\d/.test(date) || !TEXT_HAS_LETTER_REGEX.test(date)) {
+	if (date.length > MAX_DATE_LENGTH || !/\d/.test(date) || !LETTER_REGEX.test(date)) {
 		return;
 	}
 	// (without a name of several words, a text has as many of them as its template)
@@ -638,7 +637,7 @@ const isWordWithoutYear = (template, date) => !template.includes('YYYY') && isEn
  */
 function parseTextDateTime(kk, date) {
 	// a text date names its month (letters)
-	if (date.length > MAX_DATE_LENGTH || !TEXT_HAS_LETTER_REGEX.test(date)) {
+	if (date.length > MAX_DATE_LENGTH || !LETTER_REGEX.test(date)) {
 		return false;
 	}
 	const match = TEXT_TIME_SUFFIX_REGEX.exec(date);
@@ -697,7 +696,7 @@ function parseTextDateTime(kk, date) {
  * @returns {string|null} null when the text does not start with a text date kk-date reads
  */
 function withEnglishDate(text) {
-	const match = text.length > MAX_DATE_LENGTH || !TEXT_HAS_LETTER_REGEX.test(text) ? null : TIME_AND_ZONE_REGEX.exec(text);
+	const match = text.length > MAX_DATE_LENGTH || !LETTER_REGEX.test(text) ? null : TIME_AND_ZONE_REGEX.exec(text);
 	if (match !== null && WORD_BEHIND_YEAR_REGEX.test(match[1])) {
 		// "1 ianuarie 2025 la 21:05 UTC", "Enero 3, 2024 sa 2:25 PM": "la" is Saturday in Finnish, but Romanian has it in front of the time
 		const english = withEnglishWords(text, 'common', true);

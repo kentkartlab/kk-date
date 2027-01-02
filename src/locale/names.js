@@ -4,13 +4,12 @@ const { boundedSet, remembered } = require('../core/bounded-set');
 const { UPPER_A } = require('../core/characters');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
 const { intl, noteIntl, mapOfAnswers, onIntlForgotten, forgetIntl } = require('../core/intl');
-const { NO_NAME, nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
+const { late, LETTER_REGEX } = require('../core/letters');
+const { NO_NAME, REGULAR_NAME_REGEX, nameFormatter, printedBy, monthNames, minWeekdayNames } = require('./printed-names');
 const { otherNames } = require('./other-names');
 const { isSupported, configuredLanguage } = require('./resolve');
 const { common_languages, other_languages, day_numbers } = require('../../constants');
 
-const REGULAR_NAME_REGEX = /^[\p{L}\p{M}.]+$/u;
-const LETTER_REGEX = /\p{L}/u;
 // The days of a week as bits
 const EVERY_DAY = 0b1111111;
 const ARABIC_REGEX = /[\u0600-\u06ff]/;
@@ -281,7 +280,7 @@ function eachWeekdayName(language, add) {
 const PERSIAN_WEEKDAY_REGEX = /(.)\u200c?(\u0634\u0646\u0628\u0647)$/;
 // What can be left out behind an abbreviation: the geresh of Hebrew ("אוג׳"), and the period of one that is not only letters ("de gen." in Catalan;
 // for all others see otherSpelling())
-const SIGN_AT_END_REGEX = /\u05f3$|[^\p{L}\p{M}.].*\.$/u;
+const SIGN_AT_END_REGEX = late(String.raw`\u05f3$|[^\p{L}\p{M}.].*\.$`, 'u');
 
 /**
  * A name as it is printed, and as people write it as well.
@@ -909,6 +908,8 @@ function monthOfDate(month, monthName, dayName, year, day) {
  */
 const isWordOfTime = (word) => TIME_WORDS.has(word.toLowerCase()) && (!isOwnWeekday(word) || (word.length > 1 && word === word.toUpperCase()));
 
+const NUMBER_AND_WORD_REGEX = late(String.raw`\d?[\p{L}\p{M}]+\.?`, 'gu');
+
 /**
  * monthOfDate() for a text that can have its weekday anywhere: "3. lip 2024 (ponedjeljak)", "środa, 2024-lip-03".
  *
@@ -922,7 +923,7 @@ function monthOfText(month, text, year, day) {
 	// (with a digit in front of it, a word is the suffix of an ordinal, "31st", or the month, "31lip2024")
 	// (next to a time, "UT" is a timezone, and not the Tuesday of Croatian: "5 lis 2008 07:14 UT")
 	const hasTime = /\d:\d\d/.test(text);
-	const words = text.match(/\d?[\p{L}\p{M}]+\.?/gu).filter((word) => !(hasTime && isWordOfTime(word)));
+	const words = text.match(NUMBER_AND_WORD_REGEX).filter((word) => !(hasTime && isWordOfTime(word)));
 	const monthName = words.map((word) => word.replace(/^\d/, '')).find((word) => DISPUTED_REGEX.test(word));
 	if (monthName === undefined) {
 		return month;
@@ -934,6 +935,8 @@ function monthOfText(month, text, year, day) {
 
 // The same name is written with other letters in Pashto and Urdu ("جنوري", "جنوری"), in Dogri and Hindi ("जन.", "जन॰")
 const OTHER_LETTERS_REGEX = /[\u0600-\u06ff\u0900-\u097f]/;
+// ("ม.ค.")
+const WORD_WITH_PERIODS_REGEX = late(String.raw`[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*`, 'gu');
 
 /**
  * The languages that have one of the months a text names: the common ones, or else the others.
@@ -946,7 +949,7 @@ function languagesOfMonths(text, areCommon) {
 	const common = commonTable.get();
 	const { languages, months } = areCommon ? common : otherTable.get();
 	const isOnlyCommon = (form) => common.languages.has(form) && !(OTHER_LETTERS_REGEX.test(form) && common.months.get(form) === months.get(form));
-	const words = text.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*/gu) ?? []; // ("ม.ค.")
+	const words = text.match(WORD_WITH_PERIODS_REGEX) ?? [];
 	const names = [...words, ...irregularNamesIn(text, !areCommon)].map(foldName);
 	const found = new Set();
 	for (const name of names) {

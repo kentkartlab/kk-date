@@ -132,8 +132,9 @@ first. Timezones need no list: there are only as many as exist, however they are
 
 ## The First Call
 
-Loading kk-date takes about 50 ms in Node.js, longer than Moment.js with its timezones (7 ms), Luxon (3 ms) and Day.js (2 ms). Some answers of
-`Intl` are needed only once, by the first call that depends on them:
+Loading kk-date takes about 30 ms in Node.js, longer than Moment.js with its timezones (7 ms), Luxon (3 ms) and Day.js (2 ms). About 11 ms of it
+are the first question of a program to `Intl.DateTimeFormat`, here for the timezone of the system; the others ask it later, if at all. Some answers
+of `Intl` are needed only once, by the first call that depends on them:
 
 | The first | takes about | and memory |
 |-----------|-------------|------------|

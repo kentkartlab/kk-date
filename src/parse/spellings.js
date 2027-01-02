@@ -2,6 +2,7 @@
 
 const { SLASH } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
+const { late, LETTER_REGEX } = require('../core/letters');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
@@ -37,16 +38,15 @@ function isSameOffset(zone, sign, hours, minutes) {
 // not a day in the year 2408, so that neither is read when both could be meant ("200812101530Z")
 const UTC_TIME_REGEX = /^\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\dZ$/;
 
-const LETTER_REGEX = /\p{L}/u;
 // (other than that of "20240823103000Z")
-const LETTER_BUT_Z_REGEX = /[^\P{L}Zz]/u;
-const LAST_WORD_REGEX = /[\p{L}\p{M}]+\.?$/u;
+const LETTER_BUT_Z_REGEX = late(String.raw`[^\P{L}Zz]`, 'u');
+const LAST_WORD_REGEX = late(String.raw`[\p{L}\p{M}]+\.?$`, 'u');
 // The words of the time that are no timezone
 const NO_ZONE_REGEX = /^(?:t|[ap]m)$/i;
 // (in other languages than the global one, such a name can be a part of the day: "SA" is "AM" in Vietnamese)
 const SHORT_WORD_REGEX = /^[a-z]{1,3}\.?$/i;
 // "August-23-2024": the sign behind the name of the month is none of the name
-const SIGN_BEHIND_NAME_REGEX = /([\p{L}.])[-/]$/u;
+const SIGN_BEHIND_NAME_REGEX = late(String.raw`([\p{L}.])[-/]$`, 'u');
 
 // A text without a name in it, whatever its case is
 function withoutFirst(text, name) {
@@ -83,6 +83,7 @@ function canBeDateWithName(text) {
 }
 
 const DATE_WITH_SLASHES_REGEX = /^(\D+)(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)$/;
+const NAME_REGEX = late(String.raw`[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*\.?`, 'gu');
 
 /**
  * Whether a date with slashes would be read month first against the weekday in front of it: "Monday 05/08/2024" is meant to be 5 August (as behind the
@@ -97,7 +98,7 @@ function isOnOtherDay(text) {
 	if (front === undefined || !isRealDate(year, +second, +first)) {
 		return false;
 	}
-	const names = [...irregularNamesIn(front, false), ...front.match(/[\p{L}\p{M}]+(?:\.[\p{L}\p{M}]+)*\.?/gu)];
+	const names = [...irregularNamesIn(front, false), ...front.match(NAME_REGEX)];
 	const days = names.reduce((all, name) => all | weekdaysOfName(name), 0);
 	return days !== 0 && (days & (1 << getDayOfWeek(year, +first, +second))) === 0;
 }
@@ -114,7 +115,7 @@ const SPELLINGS = [
 	// "20240823 9:30", "2024-08-23 7:30:45.5 +00:00:00" (Rust): behind a date, one digit is enough
 	[/^(\d{8}|\d{4}-\d\d-\d\d) (?=\d:)/, '$1 0'],
 	// "20240823 10:30 UTC", "20240823 2:30 PM": with the dashes it is read with everything that can be behind it
-	[/^((?:1[7-9]|2[01])\d\d)(\d\d)(\d\d) (?=\d\d:\d\d[^-]*[\p{L}(])/u, '$1-$2-$3 '],
+	[late(String.raw`^((?:1[7-9]|2[01])\d\d)(\d\d)(\d\d) (?=\d\d:\d\d[^-]*[\p{L}(])`, 'u'), '$1-$2-$3 '],
 	// "2024-08-23 09:30:45 +0200 CEST m=+0.005" (Go): the second notation of the offset, and the clock of the program
 	[
 		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
@@ -267,7 +268,7 @@ const AT_SRC = `(?:${[
 	'at|@|um|om|à|às|ás|alle ore|alle|ore|a las?|a les|la|saat|klo|kell|kl|klockan|klokken|klukkan|o godz|godz|o|ob|v|ve|vo|u',
 	'у|в|во|във|о|об|στις|στη|pukul|jam|lúc|plkst|në',
 ].join('|')})\\.?`;
-const AT_REGEX = new RegExp(`^(.*?[\\d\\p{L}.]),? ${AT_SRC} (?=\\d{1,2}:[0-5]\\d)`, 'iu');
+const AT_REGEX = late(String.raw`^(.*?[\d\p{L}.]),? ${AT_SRC} (?=\d{1,2}:[0-5]\d)`, 'iu');
 const AT_AT_END_REGEX = new RegExp(`(?:^| )${AT_SRC}$`, 'iu');
 // Times, and not the offsets behind them
 const TIMES_REGEX = /(?:^|[^\d:+-])\d{1,2}:[0-5]\d/g;
@@ -337,7 +338,7 @@ function withColons(text) {
 }
 
 // (readDateText() knows such a year behind a name that starts like the English one, unless there are double quotation marks around both)
-const YEAR_WITH_APOSTROPHE_REGEX = /^(["']?)([^\p{L}"'’‘]*\p{L}[\p{L}\p{M}. ]*?) ?['’‘](\d\d)\1?$/u;
+const YEAR_WITH_APOSTROPHE_REGEX = late(String.raw`^(["']?)([^\p{L}"'’‘]*\p{L}[\p{L}\p{M}. ]*?) ?['’‘](\d\d)\1?$`, 'u');
 
 /**
  * "Eki '24" and "15 Ağustos ’24" with the four digits of the year, also from between quotation marks: "'Eki '24'".

@@ -110,6 +110,10 @@ test/                 see the Testing Guide
   kept is in a `mapOfAnswers()` (or forgotten in `onIntlForgotten()`), and a question `Intl` can say no to goes through `askIntl()`, because it
   throws the same error without memory. Only `Intl.RelativeTimeFormat` is compared by `fromNow()` itself: in React Native it is a polyfill, and no
   other call has to look for a change there. `Intl` is given instants as numbers, because a `Date` can be that of a test.
+- All files are loaded at the start, and none later: in a test of an application, `jest.resetModules()` can come in between, and a file that is loaded
+  then has settings of its own. So it has to be quick to load. A regular expression with the letters of all languages (`\p{L}`) is made when it is
+  first used, with `late()` of `src/core/letters.js`: written as `/…/`, V8 makes its list of letters twice while kk-date is loaded.
+  `test/loading.test.js` finds those that are not.
 - A wrong unit or amount has the same message everywhere: `src/core/errors.js`.
 - Style is what Biome makes of it: tabs, single quotes, 150 columns. Names are written `likeThis`, and constants `LIKE_THIS`; names `like_this` are
   only those of `constants.js` and of what other programs can reach (`temp_config`, `is_strict`). Character codes and lengths

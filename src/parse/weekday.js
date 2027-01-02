@@ -1,6 +1,7 @@
 // The weekday in a text: whether it is that of the date.
 
 const { getDayOfWeek } = require('../calendar/fields');
+const { late } = require('../core/letters');
 const { hasOtherDigits } = require('../core/signs');
 const {
 	REGULAR_NAME_REGEX,
@@ -25,7 +26,7 @@ const { plainName, timezoneOfCity, withoutTimezoneIds } = require('../timezone/n
 // Words, with the digit in front of an ordinal suffix ("1st", "st" being Wednesday in Czech) or of a weekday ("۲ش": Monday in Persian)
 // and the periods of an abbreviation ("Mon.", "B.E.": Monday in Azeri), which is another sign in Hebrew ("א׳").
 // (U+200C and U+200D are inside of words, in Persian and Sinhala)
-const WORD_REGEX = /\p{Nd}?[\p{L}\p{M}\u200c\u200d]+(?:\.[\p{L}\p{M}\u200c\u200d]+)*[.\u05f3]?/gu;
+const WORD_REGEX = late(String.raw`\p{Nd}?[\p{L}\p{M}\u200c\u200d]+(?:\.[\p{L}\p{M}\u200c\u200d]+)*[.\u05f3]?`, 'gu');
 const DIGIT_REGEX = /^\d/;
 const INNER_PERIOD_REGEX = /\.(?!$)/;
 const TWO_DIGITS_REGEX = /^\d\d$/;

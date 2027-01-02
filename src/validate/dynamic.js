@@ -2,6 +2,7 @@
 
 const { asString } = require('../core/digits');
 const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
+const { late } = require('../core/letters');
 const { MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet, remembered } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
@@ -563,7 +564,7 @@ function fieldsOfMatch(slots, match, isStrict) {
 	return isTime || !isStrict ? fields : null;
 }
 
-const STARTS_WITH_DIGIT = /^\p{Nd}/u;
+const STARTS_WITH_DIGIT = late(String.raw`^\p{Nd}`, 'u');
 
 /**
  * Whether the text of a timezone next to a name has the rest of it: the pattern of zzz takes every text, also "ertəsi Türkiya standart vaxtı" behind
@@ -678,7 +679,7 @@ function canBeNewYear({ quarter, day, doy }, month) {
 	return quarter <= 1 && month <= 1 && day <= 3 && doy <= 3 && Math.max(quarter, month, day, doy) !== -1;
 }
 
-const STARTS_WITH_LETTER = /^[\p{L}\p{M}]/u;
+const STARTS_WITH_LETTER = late(String.raw`^[\p{L}\p{M}]`, 'u');
 const ORDINAL_TOKEN = /o$/; // (Mo, Qo, Do, DDDo, do, wo and Wo: they end in the letters of their suffix)
 // To look at a name takes as long as this many numbers
 const NAME_WORK = 40;

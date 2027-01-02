@@ -1,6 +1,7 @@
 // How dates are written in a language: the order of their parts and the words between them. They are read from the texts
 // of Intl ("23 de agosto de 2024", "1 января 2026 г.", "2026. január 1., csütörtök"), when a text needs them.
 
+const { late, LETTER_REGEX, WORD_REGEX } = require('../core/letters');
 const { DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
 const { latinDigits, withoutInvisible } = require('../core/signs');
 const { weekdayOf } = require('../calendar/fields');
@@ -30,7 +31,9 @@ const SAMPLE = SAMPLE_DAY + 15 * HOUR_MS + 4 * MINUTE_MS + 5000;
 // The signs that say nothing: spaces, periods and commas, also those of Arabic, Chinese, Ethiopic and Adlam
 const isGap = (item) => typeof item === 'string' && ' .,،、፣⹁'.includes(item[0]);
 const isPart = (item) => typeof item === 'number';
-const isWord = (item) => typeof item === 'string' && /^\p{L}/u.test(item);
+const LETTER_IN_FRONT_REGEX = late(String.raw`^\p{L}`, 'u');
+const isWord = (item) => typeof item === 'string' && LETTER_IN_FRONT_REGEX.test(item);
+const GAP_OR_WORD_OR_SIGN_REGEX = late(String.raw`[ .,،、፣⹁]+|[\p{L}\p{M}']+|[\s\S]`, 'gu');
 // (without characters that are changed, and with single spaces)
 const ASCII_REGEX = /^(?:[!-~]| (?! ))*$/;
 
@@ -47,7 +50,7 @@ function plainText(text) {
 	}
 	return withFirstLetters(latinDigits(composed(withoutInvisible(text))))
 		.replace(/\s+/g, ' ')
-		.replace(/[\p{L}\p{M}]+/gu, foldName);
+		.replace(WORD_REGEX, foldName);
 }
 
 /**
@@ -62,7 +65,7 @@ function patternOf(parts, months) {
 	const pattern = [];
 	let text = '';
 	const endText = () => {
-		pattern.push(...(plainText(text).match(/[ .,،、፣⹁]+|[\p{L}\p{M}']+|[\s\S]/gu) ?? []));
+		pattern.push(...(plainText(text).match(GAP_OR_WORD_OR_SIGN_REGEX) ?? []));
 		text = '';
 	};
 	for (let i = 0; i < parts.length; i++) {
@@ -74,7 +77,7 @@ function patternOf(parts, months) {
 		}
 		endText();
 		pattern.push(part === MINUTE && value.length === 1 ? SHORT_MINUTE : part);
-		if (part === MONTH && !/\p{L}/u.test(value)) {
+		if (part === MONTH && !LETTER_REGEX.test(value)) {
 			// "1" and "月" are the name in Chinese and Japanese
 			const behind = parts[i + 1]?.value ?? '';
 			if (!months.has(foldName(value + behind))) {

@@ -36,14 +36,14 @@ const { getOrdinal, isRealDate } = require('../calendar/fields');
 const { escapeForRegex } = require('../validate/dynamic');
 const { noteOwnPeriod } = require('./capture');
 const { boundedSet, remembered } = require('../core/bounded-set');
+const { late, LETTER_REGEX, WORD_REGEX, DIGIT_REGEX } = require('../core/letters');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { mapOfAnswers, onIntlForgotten } = require('../core/intl');
 const { common_languages, other_languages } = require('../../constants');
 
 // "Set 12", "out 5": abbreviations that are everyday words in other languages
 const SHORT_NAME_REGEX = /^[a-z\d]{1,3}\.?$/;
-const WORD_REGEX = /[\p{L}\p{M}]+/gu;
-const WORD_OF_DATE_REGEX = /[\p{L}\p{M}']+/gu;
+const WORD_OF_DATE_REGEX = late(String.raw`[\p{L}\p{M}']+`, 'gu');
 const TIME_IN_TEXT_REGEX = /\d[:.][0-5]\d(?!\d)|\d:\d(?!\d)/;
 // (all of these are used at one position of the text)
 const GAP_REGEX = / ?\.? ?[,،、፣⹁]? ?/y;
@@ -191,10 +191,14 @@ const last = { words: '', language: '', period: undefined };
 
 // "Du." is Thursday in Swiss German and in Colognian. Hungarian has "du." for the afternoon, and writes it small
 const DAY_OR_AFTERNOON = 'du.';
-const THURSDAY_REGEX = /(?:^|[^\p{L}\p{M}])D[Uu]\./u;
+const THURSDAY_REGEX = late(String.raw`(?:^|[^\p{L}\p{M}])D[Uu]\.`, 'u');
 
 // "I am 12:15", but not "Fri am 12:15". (Only looked for where a word starts, as the time would grow with the square of its length)
-const VERB_REGEX = /(?:^|[^\p{L}\p{M}])([\p{L}\p{M}]+)[.,:]?\s+am\s*$/u;
+const VERB_REGEX = late(String.raw`(?:^|[^\p{L}\p{M}])([\p{L}\p{M}]+)[.,:]?\s+am\s*$`, 'u');
+
+const LETTER_AT_END_REGEX = late(String.raw`[\p{L}\p{M}.]$`, 'u');
+const NO_LETTER_IN_FRONT_REGEX = late(String.raw`^(?![\p{L}\p{M}])`, 'u');
+const WORDS_WITH_SLASH_REGEX = late(String.raw`[\p{L}\p{M}.] ?\/ ?\p{L}`, 'u');
 
 // Whether a name is one of the words, not the end of an abbreviation ("م." in "غ.م."). One in ASCII has to be the last ("I am late 12:30")
 function isWordOf(text, name) {
@@ -206,7 +210,7 @@ function isWordOf(text, name) {
 		return true;
 	}
 	const behind = text.slice(at + name.length);
-	return !/[\p{L}\p{M}.]$/u.test(text.slice(0, at)) && (ASCII_REGEX.test(name) ? /^[^a-z]*$/ : /^(?![\p{L}\p{M}])/u).test(behind);
+	return !LETTER_AT_END_REGEX.test(text.slice(0, at)) && (ASCII_REGEX.test(name) ? /^[^a-z]*$/ : NO_LETTER_IN_FRONT_REGEX).test(behind);
 }
 
 /**
@@ -250,7 +254,7 @@ function periodIn(words, language) {
 	const text = plainText(words);
 	const verb = VERB_REGEX.exec(words);
 	// ("AM/PM: 10:30" has a label. Kangri has a name with a slash)
-	const isChoice = /[\p{L}\p{M}.] ?\/ ?\p{L}/u.test(text) && !periodsOf(language).some(({ text: name }) => name.includes('/') && text.includes(name));
+	const isChoice = WORDS_WITH_SLASH_REGEX.test(text) && !periodsOf(language).some(({ text: name }) => name.includes('/') && text.includes(name));
 	if (isChoice || (verb !== null && !isValidDayName(verb[1]))) {
 		return undefined;
 	}
@@ -384,8 +388,10 @@ const PERIOD_AND_TIME_REGEX =
 	/^(?<front>(?:\d[\d./ -]*\d\.?,? ?)?)(?<words>[^\d\s:,][^\d:]*?) ?(?<hour>\d{1,2})(?<minutes>:\d\d(?::\d\d(?:[.,]\d+)?)?)$/;
 // "23 Ağustos 2024 2:30 ÖS": many write it behind the time, also where Intl has it in front. (Up to three words: "к. у." is the morning in Chuvash. Not AM
 // or PM, which are read there without this: what withoutPeriod() returns has one, and comes back here when it cannot be read)
-const TIME_AND_PERIOD_REGEX =
-	/^(?<front>[^:]*?)(?<hour>\d{1,2})(?<minutes>:\d\d(?::\d\d(?:[.,]\d+)?)?) ?(?![ap]\.?m)(?<words>\p{L}[^\s\d:,،()−]*(?: [^\s\d:,،()−]+){0,2})(?<rest>.*)$/iu;
+const TIME_AND_PERIOD_REGEX = late(
+	String.raw`^(?<front>[^:]*?)(?<hour>\d{1,2})(?<minutes>:\d\d(?::\d\d(?:[.,]\d+)?)?) ?(?![ap]\.?m)(?<words>\p{L}[^\s\d:,،()−]*(?: [^\s\d:,،()−]+){0,2})(?<rest>.*)$`,
+	'iu',
+);
 const AGAIN_REGEX = /^[ ,]*[ap]\.?m/i;
 
 /**
@@ -685,7 +691,7 @@ function hasNumbersOfDate(text) {
 	const behind = text.replace(TIME_IN_FRONT_REGEX, '');
 	return (
 		areDayAndYear(text) ||
-		(front !== text && areDayAndYear(front) && /\p{L}/u.test(front)) || // (not "21.5.20 December")
+		(front !== text && areDayAndYear(front) && LETTER_REGEX.test(front)) || // (not "21.5.20 December")
 		(behind !== text && areDayAndYear(behind))
 	);
 }
@@ -704,7 +710,7 @@ function plainOf(source) {
 	}
 	if (lastPlain.source !== source) {
 		// ("12 Mai 2012 AM 12:46 EST": "am" is "at" in Welsh, which nobody writes in capitals)
-		const text = /\p{L}/u.test(source) ? plainText(source.replace(/ AM (?=\d)/, ' A.M. ')) : '';
+		const text = LETTER_REGEX.test(source) ? plainText(source.replace(/ AM (?=\d)/, ' A.M. ')) : '';
 		const count = text.match(/\d+/g)?.length ?? 0;
 		const words = (text.match(WORD_OF_DATE_REGEX) ?? []).filter((word) => !ORDINALS.has(word));
 		// ("Mar 5, 2024 10:30 -", of a range of times)
@@ -781,7 +787,7 @@ onIntlForgotten(() => {
  */
 function readWords(source, languages) {
 	const plain = plainOf(source);
-	if (plain === null || !(plain.hasNumbers || irregularNamesIn(source, languages === 'all').some((name) => /\p{Nd}/u.test(name)))) {
+	if (plain === null || !(plain.hasNumbers || irregularNamesIn(source, languages === 'all').some((name) => DIGIT_REGEX.test(name)))) {
 		return null; // (before a language is asked for its names and patterns, which takes some milliseconds for each)
 	}
 	const language = languageOfParse();

@@ -487,7 +487,7 @@ text, check this list.**
   0.4 µs, dates with the name of a month and a time (`'5 January 2024 10:30'`) and RFC 2822 by a third to two thirds. A date in numbers behind a
   weekday takes two to three times as long, and a remark between parentheses behind a time, which was skipped unread, 5 to 13 µs. With a format, and
   for `'2024-08-23'` and `'23.08.2024'`, reading is as fast as before. To refuse a text takes 5 to 40 µs.
-- Loading kk-date takes about 20 ms longer than before (50 ms instead of 30 on the same computer), as there is more to load: the package has about
+- Loading kk-date takes a little longer than before (about 31 ms instead of 27 on the same computer), as there is more to load: the package has about
   135 KB instead of 95, compressed. In an application for browsers, minified and compressed, it is 93 KB instead of 34.
 
 ### Types

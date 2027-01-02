@@ -2,6 +2,7 @@
 
 const { remembered } = require('../core/bounded-set');
 const { askIntl, dateTimeFormat, mapOfAnswers, onIntlForgotten } = require('../core/intl');
+const { late } = require('../core/letters');
 const { presentMs, presentDate } = require('../core/now');
 const { HALF_YEAR_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
@@ -43,6 +44,9 @@ const isOtherName = (name) => OTHER_NAMES.some(([other]) => other === name.toLow
 // Some timezones had other names: Almaty that of East Kazakhstan until 2024
 const YEARS = [2023, 2017, 2012, 2004, 1998, 1992];
 
+const SIGNS_AROUND_REGEX = late(String.raw`^[^\p{L}\p{N}+-]+|[^\p{L}\p{N})]+$`, 'gu');
+const MARK_REGEX = late(String.raw`\p{M}`, 'gu');
+
 /**
  * A name without what differs between its spellings: white space, apostrophes, dashes and digits, marks that cannot be seen, and what is
  * around it ("[UTC]", "UTC:", '"UTC"', "= UTC"). The patterns are not made for long texts.
@@ -59,7 +63,7 @@ const plainName = (name) =>
 		.replace(/\s+/g, ' ')
 		.replace(/ ?\/ ?/g, '/')
 		.replace(/^\((.*)\)$/, '$1')
-		.replace(/^[^\p{L}\p{N}+-]+|[^\p{L}\p{N})]+$/gu, '');
+		.replace(SIGNS_AROUND_REGEX, '');
 
 // What findId() has found, null for none: Intl takes as long to say no as for ten texts (bounded)
 const foundIds = mapOfAnswers();
@@ -106,7 +110,7 @@ const cityOf = (id) =>
  */
 function timezoneOfCity(name) {
 	cities = cities ?? new Map([...getAvailableTimezones().map((id) => [cityOf(id), id]), ...OTHER_CITIES]);
-	return cities.get(name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+	return cities.get(name.normalize('NFD').replace(MARK_REGEX, '').toLowerCase());
 }
 
 /**
