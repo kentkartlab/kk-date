@@ -17,29 +17,28 @@ afterAll(() => {
 	kk_date.config({ timezone: SYSTEM_TIMEZONE });
 });
 
-describe('add(duration) adds elapsed time, whatever the clocks do', () => {
+describe('add(duration) keeps the time of day for units of the calendar, and is elapsed time for the others', () => {
 	// noon in New York on the day before the clocks go forward (10 March 2024) and back (3 November 2024)
 	test.each([
-		['2024-03-09T12:00', 1, 'days', '2024-03-10 13:00'],
-		['2024-03-09T12:00', 1, 'weeks', '2024-03-16 13:00'],
-		['2024-11-02T12:00', 1, 'days', '2024-11-03 11:00'],
+		['2024-03-09T12:00', 1, 'days', '2024-03-10 12:00'],
+		['2024-03-09T12:00', 1, 'weeks', '2024-03-16 12:00'],
+		['2024-11-02T12:00', 1, 'days', '2024-11-03 12:00'],
+		['2024-03-09T12:00', 24, 'hours', '2024-03-10 13:00'],
 		['2024-03-09T12:00', 24 * 60, 'minutes', '2024-03-10 13:00'],
-		['2024-01-31T12:00', 1, 'months', '2024-03-02 12:00'], // (31 days)
-		['2024-07-01T12:00', 1, 'years', '2025-07-01 12:00'], // (365 days)
+		['2024-11-02T12:00', 86400, 'seconds', '2024-11-03 11:00'],
+		['2024-01-31T12:00', 1, 'months', '2024-02-29 12:00'],
+		['2023-07-01T12:00', 1, 'years', '2024-07-01 12:00'], // (366 days)
 	])('%s and %d %s', (start, amount, unit, expected) => {
 		const from = Temporal.PlainDateTime.from(start).toZonedDateTime('America/New_York');
-		const milliseconds = amount * { minutes: 60000, days: 86400000, weeks: 7 * 86400000, months: 31 * 86400000, years: 365 * 86400000 }[unit];
-		const end = from.add({ milliseconds });
+		const end = from.add({ [unit]: amount });
 		expect(end.toPlainDateTime().toString({ smallestUnit: 'minute' }).replace('T', ' ')).toBe(expected);
 
-		const length = kk_date.duration(amount, unit);
-		const date = new kk_date(start, { timezone: 'America/New_York' }).add(length);
+		const at = () => new kk_date(start, { timezone: 'America/New_York' });
+		const date = at().add(kk_date.duration(amount, unit));
 		expect(date.format('YYYY-MM-DD HH:mm')).toBe(expected);
 		expect(date.getTime()).toBe(end.epochMilliseconds);
-		// the same amount and unit without a duration keeps the time of day
-		if (unit === 'days' || unit === 'weeks') {
-			expect(new kk_date(start, { timezone: 'America/New_York' }).add(amount, unit).format('HH:mm')).toBe('12:00');
-		}
+		// the same amount and unit without a duration leads there, too
+		expect(at().add(amount, unit).getTime()).toBe(end.epochMilliseconds);
 	});
 });
 

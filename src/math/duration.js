@@ -8,7 +8,7 @@ const { timeInMilliseconds } = require('../../constants');
  * @description A length of time, divided into parts. Every part has the sign of the whole.
  * @param {number} time - a whole number, also zero or negative
  * @param {"years" | "quarters" | "months" | "weeks" | "days" | "hours" | "minutes" | "seconds" | "milliseconds"} type
- * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asQuarters: function(): number, asYears: function(): number, valueOf: function(): number}}
+ * @returns {{years: number, months: number, weeks: number, days: number, hours: number, minutes: number, seconds: number, milliseconds: number, $kk_date: {milliseconds: number, amount?: number, unit?: string}, asMilliseconds: function(): number, asSeconds: function(): number, asMinutes: function(): number, asHours: function(): number, asDays: function(): number, asWeeks: function(): number, asMonths: function(): number, asQuarters: function(): number, asYears: function(): number, valueOf: function(): number}}
  * @example
  * // Example usage:
  * const result = duration(1234, 'minutes');
@@ -57,7 +57,8 @@ function duration(time, type) {
 		minutes: signed(minutes),
 		seconds: signed(seconds),
 		milliseconds: signed(rest - seconds * timeInMilliseconds.seconds),
-		$kk_date: { milliseconds: _milliseconds },
+		// What add() reads. A month has no length on the calendar: a duration of days and longer is added as what it was made of
+		$kk_date: length < DAY_MS ? { milliseconds: _milliseconds } : { milliseconds: _milliseconds, amount: time || 0, unit: type },
 		asMilliseconds: () => _milliseconds,
 		asSeconds: () => _milliseconds / timeInMilliseconds.seconds,
 		asMinutes: () => _milliseconds / timeInMilliseconds.minutes,

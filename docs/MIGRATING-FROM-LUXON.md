@@ -122,7 +122,7 @@ new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
   days, as in Moment.js. Hours and smaller units are exact in both.
 - `fromNow()` rounds, `toRelative()` cuts off: 100 minutes ago is "2 hours ago" and not "1 hour ago". It also says
   "yesterday" instead of "1 day ago".
-- `add()` with a duration adds elapsed time, with 31 days for a month. Write `add(1, 'months')`.
+- A month in a duration has 31 days, and 30 in Luxon: `duration(1, 'months').asDays()`. (`add()` with it is a month of the calendar in both.)
 
 **Ends belong to it.** `isBetween()` includes both ends, and `diff_range()` lists the last day as well; the end does not
 belong to an `Interval`.
@@ -382,7 +382,6 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`), and 
 - [ ] Every place that asked `isValid` asks `kk_date.isValid()`, or catches the error.
 - [ ] Nothing prints `${date}`, databases get `getDate()`, or `format('YYYY-MM-DD')` for a column that has only a day, and whoever reads the JSON
   accepts `Z` instead of an offset.
-- [ ] No duration is added for days, months or years.
 - [ ] Small and negative numbers are given as a `Date`.
 - [ ] Tests run in two timezones, with days on which the clocks change.
 - [ ] `luxon` is gone from `package.json`.

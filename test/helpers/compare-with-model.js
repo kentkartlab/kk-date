@@ -1,3 +1,4 @@
+const { duration } = require('../../index');
 const { DAY, MAX_DATE, LENGTHS, MONTHS, UNITS, dayOf, tokensAt, randomNumbers } = require('./calendar-model');
 
 // Every method that calculates, asked for the same as the model in calendar-model.js. It is a file of its own because the timezone of the system
@@ -138,6 +139,10 @@ function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX
 			if (isKnown(moved) || Math.abs(moved) > MAX_DATE) {
 				const answer = answerOf(() => at().add(amount, unit));
 				same('add', [amount, unit], answer, inRange(moved));
+				if (Number.isInteger(amount)) {
+					const added = answerOf(() => at().add(duration(amount, unit)));
+					same('add', ['a duration of', amount, unit], added, inRange(moved));
+				}
 			}
 			const [start, end] = [model.startOf(ms, unit, weekStartDay), model.endOf(ms, unit, weekStartDay)];
 			const answers = [answerOf(() => at().startOf(unit)), answerOf(() => at().endOf(unit))];

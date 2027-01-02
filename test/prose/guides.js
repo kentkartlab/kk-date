@@ -1,10 +1,12 @@
 // docs/*.md but for the API reference: [part of a sentence, value of its first example, of its second, …]
 const moment = require('moment-timezone');
 const dayjs = require('dayjs');
-const { DateTime } = require('luxon');
+const { DateTime, Duration } = require('luxon');
 const kk_date = require('../../index');
 const { INVALID, OTHER, resultOf, readAs, within, behind, whereCalled, read, valid, notValid, prints, is } = require('./values');
 const { implementations } = require('../helpers/temporal');
+
+dayjs.extend(require('dayjs/plugin/duration'));
 
 const NEW_YORK = 'America/New_York';
 const TIME = '2024-08-23 10:30';
@@ -34,6 +36,8 @@ function withoutList(call) {
 		Intl.supportedValuesOf = supportedValuesOf;
 	}
 }
+/** The days of one month in a duration of each library: `duration(1, 'months').asDays()`. */
+const daysOfAMonth = (days, theirs) => is([31, days], () => [kk_date.duration(1, 'months').asDays(), theirs()]);
 /** The example is what a template prints. */
 const printed = (locale, template, date) => (text) => resultOf(() => show(locale, template, date)) === text || show(locale, template, date);
 
@@ -62,12 +66,6 @@ const SAME_IN_ALL = [
 	],
 	["`'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish.", IN_THE_AFTERNOON, '2026-12-29'],
 	['ten days are `weeks: 1` and `days: 3`.', is(1, () => kk_date.duration(10, 'days').weeks), is(3, () => kk_date.duration(10, 'days').days)],
-	[
-		"a month has 31 days in it. Write `add(1, 'months')`.",
-		is([['2024-09-23', '2024-09-23']], () => [
-			[new kk_date(AUGUST).add(1, 'months'), new kk_date(AUGUST).add(kk_date.duration(1, 'months'))].map((date) => date.format('YYYY-MM-DD')),
-		]),
-	],
 	['`9999-12-31` as "no end" is only read without one.', ['9999-12-31', read('YYYY-MM-DD', 'Invalid format ! YYYY-MM-DD !')]],
 	["and `duration('PT1H')`.", is(true, () => resultOf(() => kk_date.duration('PT1H')).startsWith('Invalid '))],
 	DAY_OF_WEEK,
@@ -394,9 +392,9 @@ module.exports = {
 			]),
 		],
 		[
-			"`add(kk_date.duration(1, 'days'))` is 24 hours, `add(1, 'days')` the next day at the same time.",
-			...[(date) => date.add(kk_date.duration(1, 'days')), (date) => date.add(1, 'days')].map((add, i) =>
-				is(['13:00', '12:00'][i], () => add(new kk_date('2024-03-09 12:00', { timezone: NEW_YORK })).format('HH:mm')),
+			"`add(kk_date.duration(1, 'days'))` leads to the next day at the same time, `add(kk_date.duration(24, 'hours'))` is elapsed time.",
+			...[kk_date.duration(1, 'days'), kk_date.duration(24, 'hours')].map((length, i) =>
+				is(['12:00', '13:00'][i], () => new kk_date('2024-03-09 12:00', { timezone: NEW_YORK }).add(length).format('HH:mm')),
 			),
 		],
 		[
@@ -488,6 +486,10 @@ module.exports = {
 		}),
 		["and so do the hours 24 to 29 (`'2026-12-29 25:30'`), unless `strict` is on.", ['2026-12-30 01:30', read({ strict: true }, INVALID)]],
 		[
+			"**A month in a duration has 31 days**, where Moment.js counts 30: `duration(1, 'months').asDays()`.",
+			daysOfAMonth(30, () => moment.duration(1, 'months').asDays()),
+		],
+		[
 			"`-date.diff(other, 'months', true)` is exact in one timezone.",
 			is(true, () => {
 				const [date, other] = ['2024-08-23 10:30', '2024-03-10 08:00'];
@@ -567,6 +569,10 @@ module.exports = {
 		...SAME_IN_ALL,
 		withoutYear('Day.js', dayjs),
 		[
+			"**A month in a duration has 31 days**, and 365 / 12 in Day.js: `duration(1, 'months').asDays()`.",
+			daysOfAMonth(365 / 12, () => dayjs.duration(1, 'months').asDays()),
+		],
+		[
 			"`dayjs.tz('2026-12-29T10:30:00Z', zone)` ignores the `Z` and takes 10:30 in the zone, `new kk_date('2026-12-29T10:30:00Z', { timezone: zone })` is 10:30 UTC, shown in the zone.",
 			OTHER, // migration-guides.test.js
 			is('05:30', () => new kk_date('2026-12-29T10:30:00Z', { timezone: NEW_YORK }).format('HH:mm')),
@@ -605,7 +611,10 @@ module.exports = {
 				[new kk_date('2024-08-22'), moment.utc('2024-08-22')].map((date) => date.add(1.5, 'days').format('YYYY-MM-DD')),
 			),
 		],
-		["Write `add(1, 'months')`.", is('2024-09-23', () => new kk_date(AUGUST).add(1, 'months').format('YYYY-MM-DD'))],
+		[
+			"- A month in a duration has 31 days, and 30 in Luxon: `duration(1, 'months').asDays()`.",
+			daysOfAMonth(30, () => Duration.fromObject({ months: 1 }).as('days')),
+		],
 		["the constructor of kk-date also `'29 Aralık 2026'`, `'12/29/2026'` or `'14:30'`.", '2026-12-29', '2026-12-29', IN_THE_AFTERNOON],
 		[
 			'**Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`.',

@@ -5,9 +5,9 @@
 **[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom this concerns**: what you use, what 5.2.0 gave, what 6.0.0 gives, and what to do.
 
 It is a major version, because some calls give another result without an error: numbers of ten digits with a minus, some texts that were read
-wrong, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`, `isDST()` in some years, and `toLocaleDateString()` and the like with
-a language. Some texts are no dates any more, options that were ignored throw, the messages of some errors are others, and `kk-date/functions` is
-gone.
+wrong, `add()` with a duration, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`, `isDST()` in some years, and
+`toLocaleDateString()` and the like with a language. Some texts are no dates any more, options that were ignored throw, the messages of some errors
+are others, and `kk-date/functions` is gone.
 
 New are above all the formats of the constructor, which takes all of them now, and dates in the words of 250 languages.
 
@@ -134,6 +134,13 @@ text, check this list.**
 - **`'20 m2'` is an area**: it was 20 February, because that is `M2` in Rombo.
 - **Lists and functions are no dates**: `new kk_date([2024, 7, 23])` was 23 July, and is August in moment.
 - A text of more than 100,000 characters is `'Invalid Date'` at once (it could end in a `RangeError`).
+
+### Changed: calculations
+
+- **`add()` with a duration of days, weeks, months, quarters or years counts on the calendar**, as in moment and Luxon:
+  `new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))` is 10 March. It was 12 March, as a month was 31 days, a year 365 and a day 24 hours,
+  also when the clocks change. A duration of hours and less is elapsed time as before, however long it is, and so is one that an older version has
+  stored as JSON. The lengths (`asDays()` and the like) are the same.
 
 ### Changed: options and arguments that were silently ignored
 

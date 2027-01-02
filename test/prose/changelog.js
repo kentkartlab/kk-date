@@ -22,7 +22,7 @@ const wrongFor =
 const thisWeek = (day) => read('ddd', `2026-08-${day}`); // (from Sunday, the 16th)
 
 module.exports = [
-	["`isSame()` with a unit, `format('dd')` in many languages", is('Pt', () => show('tr', 'dd', '2024-08-19'))],
+	["`add()` with a duration, `isSame()` with a unit, `format('dd')` in many languages", is('Pt', () => show('tr', 'dd', '2024-08-19'))],
 	// Every format
 	[
 		"`new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')`, `D MMMM YYYY h:mm A`,",
@@ -188,6 +188,9 @@ module.exports = [
 		is('Tháng 1 5 2024', () => show('vi', 'MMMM D YYYY', '2024-01-05')),
 		[inLocale('vi', '1945-10-07'), is('Tháng 10-07-1945', () => show('vi', 'MMMM-DD-YYYY', '1945-10-07'))],
 	],
+
+	// Calculations
+	["`new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))` is 10 March.", '2024-03-10'],
 
 	// Options that were silently ignored, and messages
 	[

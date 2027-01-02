@@ -470,14 +470,25 @@ describe('what the guides say', () => {
 	test('the parts of a duration, and a month in one', () => {
 		const ten = kk_date.duration(10, 'days');
 		expect([moment.duration(10, 'days').days(), dayjs.duration(10, 'days').days(), ten.days, ten.weeks * 7 + ten.days]).toEqual([10, 10, 3, 10]);
-		// (at noon: in Morocco the clocks go back in between, and from midnight these 31 days would end on the 12th, at 23:00)
-		const add = (Class) => new Class('2026-02-10 12:00').add(kk_date.duration(1, 'months')).format('YYYY-MM-DD');
-		expect([moment('2026-02-10 12:00').add(moment.duration(1, 'months')).format('YYYY-MM-DD'), add(kk_date)]).toEqual(['2026-03-10', '2026-03-13']);
-		expect(
-			DateTime.fromISO('2026-02-10T12:00')
+		const text = '2026-02-10T12:00';
+		const added = [
+			...[moment, dayjs].map((library) => library(text).add(library.duration(1, 'months')).format('YYYY-MM-DD')),
+			DateTime.fromISO(text)
 				.plus(Duration.fromObject({ months: 1 }))
 				.toISODate(),
-		).toBe('2026-03-10');
+			...[kk_date, kk_date.immutable].map((Class) => new Class(text).add(kk_date.duration(1, 'months')).format('YYYY-MM-DD')),
+		];
+		expect(added).toEqual(Array(5).fill('2026-03-10'));
+		// its length is another one
+		const lengths = [moment.duration(1, 'months'), dayjs.duration(1, 'months'), kk_date.duration(1, 'months')].map((month) => month.asDays());
+		expect([...lengths, Duration.fromObject({ months: 1 }).as('days')]).toEqual([30, 365 / 12, 31, 30]);
+		// one of 45 days is made of parts in Day.js, a month of 365 / 12 days and the rest
+		const later = (library) => library('2026-02-10T12:00').add(library.duration(45, 'days')).format('YYYY-MM-DD');
+		expect([later(moment), later(dayjs), new kk_date(text).add(kk_date.duration(45, 'days')).format('YYYY-MM-DD')]).toEqual([
+			'2026-03-27',
+			'2026-03-25',
+			'2026-03-27',
+		]);
 	});
 
 	test('fromNow(): other words, and no argument', () => {

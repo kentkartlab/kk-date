@@ -52,6 +52,10 @@ const OTHER_RESULTS = [
 	],
 	[["new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')", 'Unsupported Format! DD/MM/YYYY HH:mm !', '2024-08-03 10:30']],
 	[["kk_date.duration(5, 'days') > kk_date.duration(1, 'days')", 'false', 'true']],
+	[
+		["new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))", '2024-03-12', '2024-03-10'],
+		["new kk_date('2024-02-10').add(kk_date.duration(1, 'years'))", '2025-02-09', '2025-02-10'],
+	],
 	[["date.isSame('2024-08-19', 'days')", 'false', 'true']],
 	[
 		['new kk_date(1724457599.999999)', '2024-08-24', '2024-08-23 23:59:59.999'],

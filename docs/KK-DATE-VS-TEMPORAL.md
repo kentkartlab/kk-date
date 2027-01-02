@@ -122,8 +122,8 @@ Temporal.ZonedDateTime.from(monday).add({ days: -1 }).offset;                   
 new kk_date(monday).tz('America/New_York').add(-1, 'days').format('YYYY-MM-DD HH:mm Z'); // '2024-11-03 01:30 -05:00'
 ```
 
-**A duration of days** adds elapsed time in kk-date: `add(kk_date.duration(1, 'days'))` is 24 hours, `add(1, 'days')` the
-next day at the same time. `add()` does not take a `Temporal.Duration`.
+**A duration** is added in the same way: `add(kk_date.duration(1, 'days'))` leads to the next day at the same time,
+`add(kk_date.duration(24, 'hours'))` is elapsed time. But `add()` does not take a `Temporal.Duration`.
 
 **The week** starts on Monday in Temporal, and in kk-date on the day `weekStartDay` says, Sunday by default. The number of
 the ISO week, `weekOfYear`, is the token `W` whatever it says.

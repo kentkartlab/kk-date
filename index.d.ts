@@ -195,7 +195,8 @@ declare class KkDate {
 	 */
 	add(amount: number, type: KkDate.PeriodUnit): this;
 	/**
-	 * Adds a duration created with `KkDate.duration()` (its exact length in milliseconds).
+	 * Adds a duration created with `KkDate.duration()`: one of days, weeks, months, quarters or years like `add(amount, type)`
+	 * with what it was made of, every other one as elapsed time.
 	 * @returns This instance for chaining (KkDate.immutable: a new one, and this one stays as it is)
 	 */
 	add(duration: KkDate.DurationObject): this;
@@ -712,7 +713,7 @@ declare namespace KkDate {
 		minutes: number;
 		seconds: number;
 		milliseconds: number;
-		$kk_date: { milliseconds: number };
+		$kk_date: DurationObject['$kk_date'];
 		asMilliseconds(): number;
 		asSeconds(): number;
 		asMinutes(): number;
@@ -730,7 +731,8 @@ declare namespace KkDate {
 	 * Duration object for add() method
 	 */
 	interface DurationObject {
-		$kk_date: { milliseconds: number };
+		/** Its length, and the amount and the unit of one of days and longer: these are what is added then, on the calendar */
+		$kk_date: { milliseconds: number } | { milliseconds: number; amount: number; unit: 'days' | 'weeks' | 'months' | 'quarters' | 'years' };
 	}
 
 	/**
@@ -757,7 +759,8 @@ declare namespace KkDate {
 	function config(options?: OrNull<GlobalConfigOptions>): boolean;
 
 	/**
-	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year
+	 * Creates a duration object: a length of time, with 31 days for a month, 93 for a quarter and 365 for a year. `add()`
+	 * counts one of days, weeks, months, quarters or years on the calendar
 	 * @param time - A whole number, also zero or negative
 	 * @param type - Time unit
 	 * @throws Error('Invalid amount for duration: …') for a fraction or what is no number, Error('Invalid unit for duration: …') for an unknown unit

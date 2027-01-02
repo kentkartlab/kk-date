@@ -1,5 +1,6 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
 const moment = require('moment-timezone');
+const { DateTime, Duration } = require('luxon');
 const kk_date = require('../index');
 const { implementations } = require('./helpers/temporal');
 
@@ -103,7 +104,7 @@ describe('zero and negative amounts', () => {
 		for (const unit of Object.keys(LENGTHS)) {
 			for (const amount of [0, -0, -1, -1000]) {
 				const got = kk_date.duration(amount, unit);
-				const values = [...parts(got), got.$kk_date.milliseconds, ...METHODS.map((name) => got[`as${name}`]())];
+				const values = [...parts(got), got.$kk_date.milliseconds, got.$kk_date.amount, ...METHODS.map((name) => got[`as${name}`]())];
 				expect([unit, amount, values.filter((value) => Object.is(value, -0)).length]).toEqual([unit, amount, 0]);
 			}
 		}
@@ -155,9 +156,13 @@ describe('two durations are compared like those of moment', () => {
 			expect(() => new kk_date(input)).toThrow('Invalid Date');
 			expect(() => new kk_date('2024-08-23').isBefore(input)).toThrow('Invalid Date');
 		}
-		expect(JSON.parse(JSON.stringify(kk_date.duration(90, 'minutes')))).toEqual({
-			...Object.fromEntries(PARTS.map((part) => [part, { hours: 1, minutes: 30 }[part] ?? 0])),
-			$kk_date: { milliseconds: 5400000 },
+		const jsonOf = (duration) => JSON.parse(JSON.stringify(duration));
+		const partsOf = (given) => Object.fromEntries(PARTS.map((part) => [part, given[part] ?? 0]));
+		expect(jsonOf(kk_date.duration(90, 'minutes'))).toEqual({ ...partsOf({ hours: 1, minutes: 30 }), $kk_date: { milliseconds: 5400000 } });
+		// (the amount and the unit of one that add() counts on the calendar)
+		expect(jsonOf(kk_date.duration(-5, 'weeks'))).toEqual({
+			...partsOf({ months: -1, days: -4 }),
+			$kk_date: { milliseconds: -35 * 86400000, amount: -5, unit: 'weeks' },
 		});
 	});
 });
@@ -204,10 +209,147 @@ describe('add() with a duration', () => {
 		expect(date.add(kk_date.duration(1500, 'milliseconds')).format('HH:mm:ss.SSS')).toBe('09:00:21.500');
 	});
 
-	test('it is elapsed time, also backwards over a clock change', () => {
+	test('one of days is a day of the calendar, one of hours is elapsed time, also backwards over a clock change', () => {
 		// 2024-03-10 has 23 hours in New York
-		const date = new kk_date('2024-03-11T04:00:00Z').tz('America/New_York');
-		expect(date.add(kk_date.duration(-1, 'days')).format('YYYY-MM-DD HH:mm Z')).toBe('2024-03-09 23:00 -05:00');
+		const date = () => new kk_date('2024-03-11T04:00:00Z').tz('America/New_York');
+		const old = () => moment.tz('2024-03-11T04:00:00Z', 'America/New_York');
+		for (const [amount, unit, expected] of [
+			[-1, 'days', '2024-03-10 00:00 -05:00'],
+			[-24, 'hours', '2024-03-09 23:00 -05:00'],
+			[-1440, 'minutes', '2024-03-09 23:00 -05:00'],
+		]) {
+			expect(old().add(moment.duration(amount, unit)).format('YYYY-MM-DD HH:mm Z')).toBe(expected);
+			expect(date().add(kk_date.duration(amount, unit)).format('YYYY-MM-DD HH:mm Z')).toBe(expected);
+		}
+		// (that of an instance has seconds, however many they are)
+		expect(date().add(date().duration(-86400)).format('YYYY-MM-DD HH:mm Z')).toBe('2024-03-09 23:00 -05:00');
+	});
+
+	// (a month was 31 days: 10 February 2024 became 12 March)
+	test.each([
+		['2024-02-10 12:00', 1, 'months', '2024-03-10 12:00'],
+		['2024-01-31 12:00', 1, 'months', '2024-02-29 12:00'],
+		['2024-02-10 12:00', 14, 'months', '2025-04-10 12:00'],
+		['2024-03-31 12:00', -1, 'months', '2024-02-29 12:00'],
+		['2024-02-10 12:00', 1, 'quarters', '2024-05-10 12:00'],
+		['2024-02-10 12:00', -3, 'quarters', '2023-05-10 12:00'],
+		['2024-02-10 12:00', 1, 'years', '2025-02-10 12:00'],
+		['2024-02-29 12:00', -1, 'years', '2023-02-28 12:00'],
+		['2024-02-10 12:00', 45, 'days', '2024-03-26 12:00'],
+		['2024-02-10 12:00', -2, 'weeks', '2024-01-27 12:00'],
+	])('%s and %s %s', (text, amount, unit, expected) => {
+		expect(moment.utc(text).add(moment.duration(amount, unit)).format('YYYY-MM-DD HH:mm')).toBe(expected);
+		expect(
+			DateTime.fromSQL(text, { zone: 'UTC' })
+				.plus(Duration.fromObject({ [unit]: amount }))
+				.toFormat('yyyy-MM-dd HH:mm'),
+		).toBe(expected);
+		for (const Class of [kk_date, kk_date.immutable]) {
+			expect(new Class(text).add(kk_date.duration(amount, unit)).format('YYYY-MM-DD HH:mm')).toBe(expected);
+		}
+	});
+
+	// (all of the year, next to every change of the clocks; where the time is skipped, Temporal goes forward, too)
+	test.each(implementations)('every unit, both ways, next to the changes of the clocks: as Temporal.Duration (%s)', (_, Temporal) => {
+		const wrong = [];
+		let count = 0;
+		for (const timezone of ['America/New_York', 'Europe/Berlin', 'America/Santiago', 'Australia/Lord_Howe', 'Asia/Kathmandu']) {
+			for (const [year, month, day] of [
+				[2024, 0, 31],
+				[2024, 1, 29],
+				[2024, 2, 9],
+				[2024, 2, 30],
+				[2024, 3, 6],
+				[2024, 8, 7],
+				[2024, 9, 26],
+				[2024, 10, 2],
+				[2023, 11, 31],
+			]) {
+				for (const hour of [4, 16]) {
+					const ms = Date.UTC(year, month, day, hour, 30);
+					const start = Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(timezone);
+					for (const unit of Object.keys(LENGTHS)) {
+						for (const amount of [1, -1, 2, -5, 12, 25]) {
+							count++;
+							const length = Temporal.Duration.from(unit === 'quarters' ? { months: 3 * amount } : { [unit]: amount });
+							// (not where the clock shows that time twice: kk-date stays on its side of the change, like moment and Luxon)
+							const end = start.add(length);
+							const isTwice = [-1, 1].some((hours) => end.add({ hours }).toPlainDateTime().equals(end.toPlainDateTime()));
+							const answer = new kk_date(new Date(ms)).tz(timezone).add(kk_date.duration(amount, unit)).getTime();
+							if (answer !== end.epochMilliseconds && !(isTwice && LENGTHS[unit] >= DAY)) {
+								wrong.push(`${start} and ${amount} ${unit}: ${new Date(answer).toISOString()}, not ${end}`);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(count).toBe(5 * 9 * 2 * 9 * 6);
+	});
+
+	test('one that was stored as JSON, copied or sent to a worker is the same', () => {
+		for (const unit of Object.keys(LENGTHS)) {
+			for (const amount of [1, -1, 13]) {
+				const expected = moment.utc('2024-01-31 10:30').add(amount, unit).valueOf();
+				const duration = kk_date.duration(amount, unit);
+				const fromJson = JSON.parse(JSON.stringify(duration));
+				for (const one of [
+					duration,
+					fromJson,
+					structuredClone(fromJson),
+					{ ...duration },
+					{ $kk_date: duration.$kk_date },
+					Object.freeze(duration),
+				]) {
+					expect([unit, amount, new kk_date('2024-01-31 10:30').add(one).getTime()]).toEqual([unit, amount, expected]);
+				}
+			}
+		}
+	});
+
+	test('one with milliseconds alone, written by hand or stored by version 5, is elapsed time', () => {
+		const add = (duration) => new kk_date('2024-02-10T12:00:00Z').tz('America/New_York').add(duration).toISOString();
+		const stored = {
+			years: 0,
+			months: 1,
+			weeks: 0,
+			days: 0,
+			hours: 0,
+			minutes: 0,
+			seconds: 0,
+			milliseconds: 0,
+			$kk_date: { milliseconds: 2678400000 },
+		};
+		expect(add(stored)).toBe('2024-03-12T12:00:00.000Z');
+		expect(add({ $kk_date: { milliseconds: 1.5 } })).toBe('2024-02-10T12:00:00.001Z');
+		expect(add({ $kk_date: { milliseconds: -3600000 } })).toBe('2024-02-10T11:00:00.000Z');
+	});
+
+	test('what is none throws as before, and the date stays as it was', () => {
+		const date = new kk_date('2024-02-10 12:00');
+		const WRONG = 'Invalid amount for add: [object Object] (object)';
+		for (const [duration, message] of [
+			[{ $kk_date: null }, WRONG],
+			[{ $kk_date: {} }, WRONG],
+			[{ $kk_date: { milliseconds: '5' } }, WRONG],
+			[{ $kk_date: { milliseconds: Number.NaN } }, WRONG],
+			[{ $kk_date: { milliseconds: Number.POSITIVE_INFINITY } }, WRONG],
+			[{ $kk_date: { amount: 1, unit: 'days' } }, WRONG],
+			[{ months: 1 }, WRONG],
+			// (too long for a number: null in JSON)
+			[kk_date.duration(1e300, 'years'), WRONG],
+			[JSON.parse(JSON.stringify(kk_date.duration(1e300, 'years'))), WRONG],
+			[kk_date.duration(1e15, 'days'), 'Invalid Date'],
+			[kk_date.duration(-1e15, 'months'), 'Invalid Date'],
+			[{ $kk_date: { milliseconds: 1, amount: '1', unit: 'days' } }, 'Invalid amount for add: 1 (string)'],
+			[{ $kk_date: { milliseconds: 1, unit: 'days' } }, 'Invalid amount for add: undefined'],
+			[{ $kk_date: { milliseconds: 1, amount: 1, unit: 'day' } }, 'Invalid unit for add: day. Must be one of: '],
+			[{ $kk_date: { milliseconds: 1, amount: 1, unit: null } }, 'Invalid unit for add: null. Must be one of: '],
+		]) {
+			expect(() => date.add(duration)).toThrow(message);
+			expect(date.getTime()).toBe(Date.UTC(2024, 1, 10, 12));
+		}
 	});
 });
 

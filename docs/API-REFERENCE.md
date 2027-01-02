@@ -546,7 +546,7 @@ new kk_date('2024-08-23T10:30:00Z').toUTCString(); // 'Fri, 23 Aug 2024 10:30:00
 #### `add(amount, unit)`
 
 Adds an amount of a [unit](#units), negative to subtract. A [duration](#durationtime-unit) can be given instead of
-both arguments; it is added as elapsed time, with 31 days for a month.
+both arguments, and is added like the amount and the unit it was made of.
 
 - Milliseconds to hours are elapsed time: fractions are exact, and an hour is an hour when the clocks change.
 - Days to years keep the time of day. Fractions are rounded to whole days or months, and a day the month does not
@@ -558,6 +558,7 @@ new kk_date('2024-08-23 10:30').add(1.5, 'hours').format('YYYY-MM-DD HH:mm'); //
 new kk_date('2024-01-31').add(1, 'months').format('YYYY-MM-DD');              // '2024-02-29'
 new kk_date('2024-01-31').add(1, 'quarters').format('YYYY-MM-DD');            // '2024-04-30'
 new kk_date('2024-08-23 10:30').add(kk_date.duration(90, 'minutes')).format('HH:mm'); // '12:00'
+new kk_date('2024-02-10').add(kk_date.duration(1, 'months')).format('YYYY-MM-DD');    // '2024-03-10'
 ```
 
 Two steps of a month are not always one of two: from 31 January, they lead to 28 or 29 March. For dates that repeat, count from the first one, see
@@ -912,10 +913,11 @@ kk_date.isValid('2024-08 23', 'YYYY-MM Do', true);          // false (Do needs i
 A length of time, split into `years`, `months`, `weeks`, `days`, `hours`, `minutes`, `seconds` and `milliseconds`. `time` is a
 whole number of a [unit](#units); when it is negative, so are all parts. Without a date to count from, a month has 31 days, a
 quarter three such months and a year 365 days; for the months between two dates use [`diff()`](#diffdate-unit-is_decimal).
+[`add()`](#addamount-unit) has a date, and counts a duration of days, weeks, months, quarters or years on the calendar: 24 hours and one day
+have the same length, but are not always added alike.
 
 The methods `asMilliseconds()`, `asSeconds()`, `asMinutes()`, `asHours()`, `asDays()`, `asWeeks()`, `asMonths()`,
-`asQuarters()` and `asYears()` give the whole length in one unit. [`add()`](#addamount-unit) takes a duration. Two of them can be compared and
-subtracted: `a > b`, `a - b` (in milliseconds).
+`asQuarters()` and `asYears()` give the whole length in one unit. Two durations can be compared and subtracted: `a > b`, `a - b` (in milliseconds).
 
 ```javascript
 const flight = kk_date.duration(1530, 'minutes');

@@ -97,9 +97,9 @@ test('the laws of the calendar, next to changes of the clocks in every timezone'
 						amount < 0 || at().diff_range(moved, unit, 'x')[amount] === moved.getTime(),
 					);
 				}
-				// (31 days for a month, three months for a quarter, 365 days for a year)
-				const length = LENGTHS[unit] ?? { days: 1, weeks: 7, months: 31, quarters: 93, years: 365 }[unit] * DAY;
-				holds('a duration is added as elapsed time', unit, at().add(kk_date.duration(amount, unit)).getTime() === ms + amount * length);
+				const later = at().add(kk_date.duration(amount, unit)).getTime();
+				holds('a duration is added like its amount and unit', unit, later === moved.getTime());
+				holds('a duration of hours and less is elapsed time', unit, !(unit in LENGTHS) || later === ms + amount * LENGTHS[unit]);
 				holds(`add(${amount}) goes the right way`, unit, Math.sign(moved.getTime() - ms) === Math.sign(amount));
 			}
 			for (const [amount, unit, sameAmount, sameUnit] of [

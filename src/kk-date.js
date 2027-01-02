@@ -384,20 +384,25 @@ class KkDate {
 	 * This is a pretty robust function for adding and subtracting time to an existing moment. To add time, specify the key of the time unit you want to
 	 * add and the amount you want to add. Similarly, to subtract time, use the same key to subtract the amount of time.
 	 *
-	 * @param {number} amount
-	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} type - The unit of time type
+	 * @param {number|object} amount - or a duration, without a type
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [type] - The unit of time type
 	 * @returns {KkDate}
 	 */
 	add(amount, type) {
 		checkDate(this.date);
 
-		// Duration objects (kk_date.duration()) carry an exact length in milliseconds.
+		// A duration (kk_date.duration()) has a length in milliseconds, and one of days and longer also the amount and the unit it was
+		// made of: these are added on the calendar, as in moment. (One that version 5 has stored as JSON has only the milliseconds)
 		if (typeof amount === 'object' && amount !== null && amount.$kk_date !== undefined) {
-			const milliseconds = amount.$kk_date?.milliseconds;
-			if (typeof milliseconds !== 'number' || !Number.isFinite(milliseconds)) {
+			const made = amount.$kk_date;
+			if (typeof made?.milliseconds !== 'number' || !Number.isFinite(made.milliseconds)) {
 				throw invalidAmount('add', amount);
 			}
-			return moveTo(this, new Date(this.date.getTime() + milliseconds));
+			if (made.unit === undefined) {
+				return moveTo(this, new Date(this.date.getTime() + made.milliseconds));
+			}
+			type = made.unit;
+			amount = made.amount;
 		}
 		if (typeof amount !== 'number' || !Number.isFinite(amount)) {
 			throw invalidAmount('add', amount);

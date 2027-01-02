@@ -125,7 +125,10 @@ And some things that do not fit into a table:
 - **`tz()` has one argument.** `date.tz(zone, true)`, which keeps the time of day, has [another spelling](#timezones); the
   `true` is ignored.
 - **Parts of a duration include weeks**: ten days are `weeks: 1` and `days: 3`. `d.days()` is `d.weeks * 7 + d.days`.
-- **`add()` with a duration adds elapsed time**, and a month has 31 days in it. Write `add(1, 'months')`.
+- **A month in a duration has 31 days**, and 365 / 12 in Day.js: `duration(1, 'months').asDays()`. (`add()` with it is a month of the calendar in
+  both.)
+- **`add()` with a duration of many days adds these days.** Day.js divides them into months first: 45 days from noon on 10 February 2026 end on
+  25 March there, and on 27 March here.
 - **`toString()`, and with it `${date}`, is not in UTC**, but in the timezone of the system. Use `format()` or
   `toUTCString()`.
 - **`fromNow()` uses the words of `Intl`** ("1 hour ago" instead of "an hour ago", "yesterday" instead of "a day ago"), and

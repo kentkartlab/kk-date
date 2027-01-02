@@ -125,7 +125,8 @@ And some things that do not fit into a table:
 
 - **The week starts on Sunday in every language**, unless `weekStartDay` says otherwise.
 - **Parts of a duration include weeks**: ten days are `weeks: 1` and `days: 3`. `d.days()` is `d.weeks * 7 + d.days`.
-- **`add()` with a duration adds elapsed time**, and a month has 31 days in it. Write `add(1, 'months')`.
+- **A month in a duration has 31 days**, where Moment.js counts 30: `duration(1, 'months').asDays()`. (`add()` with it is a month of the calendar in
+  both.)
 - **`new kk_date(date)` has the global timezone**, not that of `date`. `clone()` keeps it.
 - **`getDate()` is the `Date` of the instance itself**, `toDate()` a copy. Do not change it, or take `kk_date.immutable`.
 - **`toString()`, and with it `${date}`, shows the timezone of the system.** Use `format()`.
