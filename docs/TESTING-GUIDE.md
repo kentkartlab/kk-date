@@ -81,8 +81,8 @@ elsewhere for each. Two second implementations have it, written from the definit
 they are simple instead of fast:
 
 - `test/helpers/calendar-model.js`: the calculations, and the tokens that print numbers. The offsets are those of `Intl`, the calendar is that of
-  `Date.UTC()`. It says what to expect where Temporal has other rules (months counted from the later day of the month, an hour that ends at a change
-  of the clocks). `compareWithModel()` in `test/helpers/compare-with-model.js` asks both for every method and unit, `comparisons()` counts and
+  `Date.UTC()`. It says what to expect where Temporal has other rules (a month that ends on the last day of a shorter one, an hour that ends at a
+  change of the clocks). `compareWithModel()` in `test/helpers/compare-with-model.js` asks both for every method and unit, `comparisons()` counts and
   keeps the first ones that differ.
 - `test/helpers/strict-model.js`: strict `isValid()`. It divides a text among the tokens of a template in every way there is, and also writes the
   texts. `test/helpers/token-pairs.js` puts any two tokens next to one another.

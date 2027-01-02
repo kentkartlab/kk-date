@@ -187,6 +187,7 @@ describe('quarters', () => {
 		expect(new kk_date(date).isBetween(start, end, 'quarters')).toBe(expected);
 	});
 
+	// (but from the end of a month to a later day, see calendar-semantics.test.js)
 	test('diff() is that of moment, with the sign of kk-date', () => {
 		const random = randomSequence(5);
 		let compared = 0;

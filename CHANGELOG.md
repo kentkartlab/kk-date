@@ -5,9 +5,9 @@
 **[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom this concerns**: what you use, what 5.2.0 gave, what 6.0.0 gives, and what to do.
 
 It is a major version, because some calls give another result without an error: numbers of ten digits with a minus, some texts that were read
-wrong, `add()` with a duration, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`, `isDST()` in some years, and
-`toLocaleDateString()` and the like with a language. Some texts are no dates any more, options that were ignored throw, the messages of some errors
-are others, and `kk-date/functions` is gone.
+wrong, `add()` with a duration, `diff()` in months from the end of one, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`,
+`isDST()` in some years, and `toLocaleDateString()` and the like with a language. Some texts are no dates any more, options that were ignored throw,
+the messages of some errors are others, and `kk-date/functions` is gone.
 
 New are above all the formats of the constructor, which takes all of them now, and dates in the words of 250 languages.
 
@@ -141,6 +141,10 @@ text, check this list.**
   `new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))` is 10 March. It was 12 March, as a month was 31 days, a year 365 and a day 24 hours,
   also when the clocks change. A duration of hours and less is elapsed time as before, however long it is, and so is one that an older version has
   stored as JSON. The lengths (`asDays()` and the like) are the same.
+- **`diff()` in months, quarters and years is as many as `add()` can add to the earlier date without passing the later one**, as in Luxon:
+  `new kk_date('2024-04-30 12:00').diff('2024-08-31 11:00', 'months')` is 4, in both directions. It was 3, as it is in moment, which counts back
+  from the 31st. Only differences between the last day of a month and a later day of a longer one, at an earlier time, are others, and always one
+  more. Decimal numbers are those of moment as before, but never less than the whole one: 4 here, which was 3.9987.
 
 ### Changed: options and arguments that were silently ignored
 

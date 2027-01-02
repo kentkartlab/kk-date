@@ -38,6 +38,15 @@ function withoutList(call) {
 }
 /** The days of one month in a duration of each library: `duration(1, 'months').asDays()`. */
 const daysOfAMonth = (days, theirs) => is([31, days], () => [kk_date.duration(1, 'months').asDays(), theirs()]);
+/** From the last day of a month: [what stands in the guide about another library, what both give] */
+const wholeMonths = (library, theirs) => [
+	`from 30 April 12:00 to 31 August 11:00 it is 4 months, and 3 in ${library}, which counts back from the 31st. \`add(4, 'months')\` leads to 30 August 12:00 in both.`,
+	is([4, 3, '08-30 12:00', '08-30 12:00'], () => {
+		const [start, end] = ['2024-04-30 12:00', '2024-08-31 11:00'];
+		const months = [new kk_date(start).diff(end, 'months'), theirs(end).diff(theirs(start), 'months')];
+		return [...months, ...[new kk_date(start), theirs(start)].map((date) => date.add(4, 'months').format('MM-DD HH:mm'))];
+	}),
+];
 /** The example is what a template prints. */
 const printed = (locale, template, date) => (text) => resultOf(() => show(locale, template, date)) === text || show(locale, template, date);
 
@@ -489,8 +498,9 @@ module.exports = {
 			"**A month in a duration has 31 days**, where Moment.js counts 30: `duration(1, 'months').asDays()`.",
 			daysOfAMonth(30, () => moment.duration(1, 'months').asDays()),
 		],
+		wholeMonths('Moment.js', moment),
 		[
-			"`-date.diff(other, 'months', true)` is exact in one timezone.",
+			"`-date.diff(other, 'months', true)` is exact in one timezone, unless that is less than the whole number.",
 			is(true, () => {
 				const [date, other] = ['2024-08-23 10:30', '2024-03-10 08:00'];
 				return -new kk_date(date).diff(other, 'months', true) === moment.utc(date).diff(moment.utc(other), 'months', true);
@@ -568,6 +578,7 @@ module.exports = {
 		],
 		...SAME_IN_ALL,
 		withoutYear('Day.js', dayjs),
+		wholeMonths('Day.js', dayjs),
 		[
 			"**A month in a duration has 31 days**, and 365 / 12 in Day.js: `duration(1, 'months').asDays()`.",
 			daysOfAMonth(365 / 12, () => dayjs.duration(1, 'months').asDays()),

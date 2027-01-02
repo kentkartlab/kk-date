@@ -129,6 +129,8 @@ And some things that do not fit into a table:
   both.)
 - **`add()` with a duration of many days adds these days.** Day.js divides them into months first: 45 days from noon on 10 February 2026 end on
   25 March there, and on 27 March here.
+- **Whole months, quarters and years from the last day of a month** can be one more: from 30 April 12:00 to 31 August 11:00 it is 4 months, and 3 in
+  Day.js, which counts back from the 31st. `add(4, 'months')` leads to 30 August 12:00 in both.
 - **`toString()`, and with it `${date}`, is not in UTC**, but in the timezone of the system. Use `format()` or
   `toUTCString()`.
 - **`fromNow()` uses the words of `Intl`** ("1 hour ago" instead of "an hour ago", "yesterday" instead of "a day ago"), and

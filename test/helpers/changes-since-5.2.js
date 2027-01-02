@@ -76,6 +76,7 @@ const OTHER_RESULTS = [
 		["kk_date.isDST('America/Santiago', '2015-07-15')", 'false', 'true'],
 	],
 	[["kk_date.convertToTimezone('2024-03-10T04:00:00Z', 'UTC', 'America/New_York')", '2024-03-10 09:00', '2024-03-10 08:00']],
+	[["new kk_date('2024-04-30 12:00').diff('2024-08-31 11:00', 'months')", '3', '4']],
 	[["new kk_date('2026-01-25').diff('2026-10-25', 'months')", '8', '9', inTheAzores]],
 	[["new kk_date('2010-11-07 12:00').startOf('days').toISOString()", '2010-11-07T02:30:00.000Z', '2010-11-07T03:30:00.000Z', inStJohns]],
 	[["'20.08.2024 10:30 ut'", '2024-08-20 12:30', '2024-08-20 10:30', { locale: 'sk', timezone: 'Europe/Bratislava' }]],

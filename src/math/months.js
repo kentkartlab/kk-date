@@ -105,20 +105,25 @@ function monthsBetween(from, to) {
 }
 
 /**
- * Calendar-aware month difference from date `aDate` to `bDate` in `timezone` (positive when b is
- * later): moment's anchor arithmetic, including its swap when a's day of month is smaller than b's,
- * which keeps month-end pairs symmetric (Jan 30 -> Feb 29 next year is 13 months both ways).
+ * Calendar-aware difference from date `aDate` to `bDate` in `timezone` (positive when b is later), in units of one or more
+ * months: moment's anchor arithmetic, including its swap when a's day of month is smaller than b's, which keeps month-end
+ * pairs symmetric (Jan 30 -> Feb 29 next year is 13 months both ways).
+ *
+ * But it is never less than the whole units add() can add to the earlier date without passing the later one (Luxon). Moment is one short when
+ * it counts back to the last day of a shorter month: from 31 August, 11:00, four months lead to 30 April, 11:00, which is before 30 April, 12:00,
+ * although four months after that it is 30 August.
  *
  * @param {Date} aDate
  * @param {Date} bDate
  * @param {string|undefined} timezone
- * @returns {number} fractional months
+ * @param {number} length - of the unit, in months
+ * @returns {number} fractional units
  */
-function monthDiff(aDate, bDate, timezone) {
+function monthDiff(aDate, bDate, timezone, length) {
 	const a = civilFromDays(Math.floor(wallClockOf(timezone, aDate) / DAY_MS));
 	const b = civilFromDays(Math.floor(wallClockOf(timezone, bDate) / DAY_MS));
 	if ((a & 31) < (b & 31)) {
-		return -monthDiff(bDate, aDate, timezone);
+		return -monthDiff(bDate, aDate, timezone, length);
 	}
 	const bMs = bDate.getTime();
 	const wholeMonthDiff = monthsBetween(a, b);
@@ -133,10 +138,14 @@ function monthDiff(aDate, bDate, timezone) {
 		const anchor2 = monthAnchor(aDate, wholeMonthDiff - 1, timezone);
 		adjust = (bMs - anchor) / (anchor - anchor2);
 	} else {
+		const isBackToShorterMonth = wholeMonthDiff < 0 && wholeMonthDiff % length === 0 && (a & 31) > (b & 31);
+		if (isBackToShorterMonth && monthAnchor(bDate, -wholeMonthDiff, timezone) <= aDate.getTime()) {
+			return wholeMonthDiff / length;
+		}
 		const anchor2 = monthAnchor(aDate, wholeMonthDiff + 1, timezone);
 		adjust = (bMs - anchor) / (anchor2 - anchor);
 	}
-	return wholeMonthDiff + adjust || 0;
+	return (wholeMonthDiff + adjust) / length || 0;
 }
 
 /**

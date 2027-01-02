@@ -201,7 +201,7 @@ class Model {
 
 	add(ms, amount, unit) {
 		if (unit in LENGTHS) {
-			return Math.trunc(ms + Number((amount * LENGTHS[unit]).toFixed(3))); // (parts of a millisecond are cut off)
+			return whole(ms + Number((amount * LENGTHS[unit]).toFixed(3))); // (parts of a millisecond are cut off)
 		}
 		const [day, time] = this.split(ms);
 		const count = rounded(unit === 'weeks' ? amount * 7 : unit === 'days' ? amount : amount * MONTHS[unit]);
@@ -235,7 +235,7 @@ class Model {
 	}
 
 	/**
-	 * Where `end` is on the scale of the dates that are 0, 1, 2 … months (or -1, -2 …) after `start`.
+	 * Where `end` is on the scale of the dates that are 0, 1, 2 … months (or -1, -2 …) after `start`, as in moment.
 	 *
 	 * @returns {number[]} the whole months, and the part of another one behind them
 	 */
@@ -258,6 +258,26 @@ class Model {
 		return passed < 0 && part > 0 ? [passed + 1, part - 1] : [passed, part];
 	}
 
+	/**
+	 * How many months, quarters or years can be added to the earlier date without passing the later one, neither as an instant nor on the clock: where
+	 * a time occurs twice, add() stays on the side it comes from, and the clock can show an earlier time than that later on.
+	 *
+	 * @returns {number} below 0 when `start` is the later one
+	 */
+	unitsBetween(start, end, unit) {
+		const [earlier, later] = [Math.min(start, end), Math.max(start, end)];
+		const [day, time] = this.split(earlier);
+		const isPassed = (count) => {
+			const wall = addMonths(day, count * MONTHS[unit]) * DAY + time;
+			return [earlier, later].some((ms) => this.instantOf(wall, this.offsetAt(ms)) > later);
+		};
+		let count = Math.ceil((later - earlier) / (28 * DAY * MONTHS[unit])) + 1;
+		while (count > 0 && isPassed(count)) {
+			count--;
+		}
+		return start <= end ? count : -count || 0;
+	}
+
 	/** The difference in a unit, with its fraction */
 	diff(start, end, unit) {
 		if (unit in LENGTHS) {
@@ -265,14 +285,20 @@ class Model {
 		}
 		if (unit in MONTHS) {
 			const [months, part] = this.months(start, end);
-			return (months + part) / MONTHS[unit];
+			const [exact, count] = [(months + part) / MONTHS[unit], this.unitsBetween(start, end, unit)];
+			return Math.abs(exact) < Math.abs(count) ? count : exact; // (never less than the whole units)
 		}
 		return (this.wallAt(end) - this.wallAt(start)) / (unit === 'weeks' ? 7 * DAY : DAY);
 	}
 
 	/** The difference in whole units */
 	wholeDiff(start, end, unit) {
-		return whole(unit in MONTHS ? this.months(start, end)[0] / MONTHS[unit] : this.diff(start, end, unit));
+		if (unit in MONTHS) {
+			const [months, count] = [whole(this.months(start, end)[0] / MONTHS[unit]), this.unitsBetween(start, end, unit)];
+			// (the first one is more where the clocks change: see months())
+			return Math.abs(months) < Math.abs(count) ? count : months;
+		}
+		return whole(this.diff(start, end, unit));
 	}
 
 	/** The instants of diff_range() */

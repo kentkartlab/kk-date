@@ -132,8 +132,10 @@ And some things that do not fit into a table:
 - **`toString()`, and with it `${date}`, shows the timezone of the system.** Use `format()`.
 - **`fromNow()` uses the words of `Intl`** ("1 hour ago" instead of "an hour ago", "yesterday" instead of "a day ago"), and
   ignores its argument.
+- **Whole months, quarters and years from the last day of a month** can be one more: from 30 April 12:00 to 31 August 11:00 it is 4 months, and 3 in
+  Moment.js, which counts back from the 31st. `add(4, 'months')` leads to 30 August 12:00 in both.
 - **Decimal differences of months, quarters and years** can differ behind the point: `-date.diff(other, 'months', true)` is
-  exact in one timezone.
+  exact in one timezone, unless that is less than the whole number.
 
 What does not change: `add()`, `startOf()` and the like **change the object** in both.
 [`kk_date.immutable`](API-REFERENCE.md#kk_dateimmutable) is the same class, with methods that return a new one. Then

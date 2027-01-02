@@ -419,6 +419,14 @@ module.exports = [
 		"[`kk_date.duration(seconds, 'seconds')`]",
 		is(true, () => new kk_date().duration(90) > kk_date.duration(89, 'seconds') && new kk_date().duration(90).minutes === 1),
 	],
+	[
+		"from 30 April 12:00 to 31 August 11:00 it is four: `add(4, 'months')` leads to 30 August 12:00.",
+		is([4, 4, '08-30 12:00'], () => {
+			const start = new kk_date('2024-04-30 12:00');
+			const found = [false, true].map((is_decimal) => start.diff('2024-08-31 11:00', 'months', is_decimal));
+			return [...found, start.add(4, 'months').format('MM-DD HH:mm')];
+		}),
+	],
 	["A text has to be a number (`'5'`, from a form)", (text) => new kk_date('2024-08-23').set('days', text).format('DD') === '05'],
 	[
 		'up to `\'9999-12-31\'`, which often stands for "no end", there are 3 million days, and 70 million hours',

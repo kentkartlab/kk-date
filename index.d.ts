@@ -206,8 +206,10 @@ declare class KkDate {
 	 * opposite sign of moment). Milliseconds/seconds/minutes/hours are elapsed time; days/weeks are whole days between
 	 * the wall-clock times in this instance's timezone (a 23- or 25-hour DST day counts as one, like
 	 * moment; for date-only values Math.round(diff(end, 'days', true)) counts calendar days);
-	 * months/quarters/years are calendar-aware (moment's anchor arithmetic, a quarter is three months:
-	 * `a.diff(b, unit, true)` is `-moment(a).diff(b, unit, true)`, but for the hours next to a clock change).
+	 * months/quarters/years are as many as `add()` can add to the earlier date without passing the later one (Luxon;
+	 * moment says 3 months from 30 April 12:00 to 31 August 11:00, where it is 4). Their fractional value
+	 * `a.diff(b, unit, true)` is `-moment(a).diff(b, unit, true)`, but for the hours next to a clock change, and
+	 * never less than the whole number.
 	 * @param end - End date
 	 * @param type - Unit for the result
 	 * @param is_decimal - Whether to return the fractional value (default: truncated toward zero)

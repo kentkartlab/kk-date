@@ -121,6 +121,7 @@ function instantsOfAllYears({ next, pick }, count) {
  */
 function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX_DATE] }) {
 	const { next, pick } = randomNumbers(seed);
+	const ofEnds = randomNumbers(seed + 1000);
 	const checks = comparisons();
 	const isKnown = (ms) => ms >= known[0] && ms <= known[1];
 	const inRange = (ms) => (Math.abs(ms) <= MAX_DATE ? ms : 'Invalid Date');
@@ -200,6 +201,25 @@ function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX
 					const texts = template === 'x' ? list : list.map(textOf);
 					same('diff_range', [otherDate, unit, template], String(range), String(texts));
 				}
+			}
+		}
+		// From the last day of a month to the time that is some units away from it, and to the days next to that. (As many months have a 31st as not)
+		for (const unit of Object.keys(MONTHS)) {
+			const last = model.endOf(ms, 'months', 0) - Math.floor(ofEnds.next() * DAY);
+			const amount = ofEnds.pick([1, 2, 3, 4, 6, 11, 12, 13, 25, -1, -4, -5, -12]);
+			const other = model.add(last, amount, unit) + Math.floor((ofEnds.next() - 0.3) * 2 * DAY);
+			if (![last, other].every((time) => isKnown(time) && Math.abs(time) <= MAX_DATE)) {
+				continue;
+			}
+			for (const [from, to] of [
+				[last, other],
+				[other, last],
+			]) {
+				const answers = [false, true].map((isDecimal) => answerOf(() => make(new Date(from), weekStartDay).diff(new Date(to), unit, isDecimal)));
+				const expected = [model.wholeDiff(from, to, unit), model.diff(from, to, unit)];
+				const isEqual = Math.abs(answers[1] - expected[1]) <= 1e-9 * Math.max(1, Math.abs(expected[1]));
+				same('diff', [new Date(from), 'to', new Date(to), unit], answers[0], expected[0]);
+				same('diff', [new Date(from), 'to', new Date(to), unit, true], isEqual ? expected[1] : answers[1], expected[1]);
 			}
 		}
 	}

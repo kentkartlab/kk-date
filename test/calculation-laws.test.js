@@ -1,4 +1,6 @@
 const { describe, test, expect, afterEach } = require('@jest/globals');
+const { DateTime } = require('luxon');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { DAY, CYCLE_DAYS, MAX_DATE, LENGTHS, MONTHS, UNITS, Model, dateOf, dayOf, randomNumbers } = require('./helpers/calendar-model');
 const { iso, answerOf, comparisons, instantsOf, instantsOfAllYears, compareWithModel } = require('./helpers/compare-with-model');
@@ -131,6 +133,85 @@ test('the laws of the calendar, next to changes of the clocks in every timezone'
 	expect(checks.wrong).toEqual([]);
 	expect(HISTORIES.length).toBeGreaterThan(300);
 	expect(checks.count).toBeGreaterThan(HISTORIES.length * 2 * 100);
+});
+
+// The days on which a month, a quarter or a year is over are in dispute between the libraries: those next to the ends of months, and leap days
+describe('whole months, quarters and years between dates next to the ends of months', () => {
+	const HOUR = 3600000;
+	const MONTH_UNITS = Object.keys(MONTHS);
+	/** One of the last days of a month, or of the first, some months later */
+	const nextToAnEnd = ({ next, pick }, month) => dayOf(1970, month + 1, 1) + pick([-1, -1, -1, -2, -3, -4, 0]) + (next() < 0.1 ? 1 : 0);
+
+	test('are as many as add() can add without passing the later date, and those of Luxon, in every timezone', () => {
+		const random = randomNumbers(61);
+		const { next, pick } = random;
+		const checks = comparisons();
+		let moreThanInMoment = 0;
+		for (const [timezone] of HISTORIES) {
+			for (let i = 0; i < 12; i++) {
+				const month = 24 + Math.floor(next() * 12 * 64); // (1972 to 2035)
+				const months = [month, month + pick([1, 2, 3, 4, 6, 9, 11, 12, 13, 24, 36, 48, Math.floor(next() * 300)])];
+				// (between 08:00 and 20:00, where hardly any clock changes: the hours next to a change are in second-implementation.test.js)
+				const dates = months.map((count) => {
+					const wall = new Date(nextToAnEnd(random, count) * DAY + Math.floor((8 + next() * 12) * HOUR));
+					return DateTime.fromISO(wall.toISOString().slice(0, 23), { zone: timezone });
+				});
+				// (Samoa, Tokelau and some other islands have skipped a day, which a month can lead to)
+				if (dates.some((date) => Math.abs(date.plus({ days: 2 }).offset - date.minus({ days: 2 }).offset) > 20 * 60)) {
+					continue;
+				}
+				const [start, end] = dates.map((date) => date.toMillis());
+				const at = (ms) => new kk_date(new Date(ms)).tz(timezone);
+				for (const unit of MONTH_UNITS) {
+					const expected = Math.trunc(dates[1].diff(dates[0], unit).get(unit));
+					const [whole, exact] = [at(start).diff(at(end), unit), at(start).diff(at(end), unit, true)];
+					const same = (what, answer, value) => checks.same(() => `${dates.join(' to ')} in ${timezone}, ${unit}: ${what}`, answer, value);
+					same('as in Luxon', whole, expected);
+					same('the same back', at(end).diff(at(start), unit), -expected || 0);
+					same(
+						'as many as add() can add',
+						at(start).add(whole, unit).getTime() <= end &&
+							at(start)
+								.add(whole + 1, unit)
+								.getTime() > end,
+						true,
+					);
+					same('the decimal number without its fraction', Math.trunc(exact), whole);
+					same('the decimal number back', Math.trunc(at(end).diff(at(start), unit, true)) || 0, -whole || 0);
+					moreThanInMoment += Number.isInteger(exact) && at(start).add(whole, unit).getTime() !== end ? 1 : 0;
+				}
+			}
+		}
+		expect(checks.wrong).toEqual([]);
+		expect(checks.count).toBeGreaterThan(HISTORIES.length * 11 * 3 * 5);
+		expect(moreThanInMoment).toBeGreaterThan(50);
+	});
+
+	test('the decimal number is that of moment, and never less than the whole one', () => {
+		const random = randomNumbers(71);
+		const wrong = [];
+		const counts = { moment: 0, whole: 0 };
+		for (let i = 0; i < 6000; i++) {
+			const month = Math.floor(random.next() * 800);
+			const [start, end] = [month, month + random.pick([0, 1, 2, 3, 4, 6, 12, 13, 36, -1, -5, -12])].map(
+				(count) => nextToAnEnd(random, count) * DAY + random.pick([0, 9, 12, 12.5, 23.99]) * HOUR,
+			);
+			for (const unit of MONTH_UNITS) {
+				const ofMoment = -moment.utc(start).diff(moment.utc(end), unit, true) || 0;
+				const [earlier, later] = [Math.min(start, end), Math.max(start, end)].map((ms) => DateTime.fromMillis(ms, { zone: 'UTC' }));
+				const whole = Math.sign(end - start) * Math.trunc(later.diff(earlier, unit).get(unit)) || 0;
+				const isLess = Math.abs(ofMoment) < Math.abs(whole);
+				counts[isLess ? 'whole' : 'moment']++;
+				const answer = new kk_date(new Date(start)).tz('UTC').diff(new Date(end), unit, true);
+				if (Math.abs(answer - (isLess ? whole : ofMoment)) > (isLess ? 0 : 1e-10)) {
+					wrong.push(`${iso(start)} to ${iso(end)} in ${unit}: ${answer}, in moment ${ofMoment}, whole ${whole}`);
+				}
+			}
+		}
+		expect(wrong.slice(0, 20)).toEqual([]);
+		expect(counts.whole).toBeGreaterThan(100);
+		expect(counts.moment).toBeGreaterThan(15000);
+	});
 });
 
 test('the calendar repeats after 400 years, also the changes of the clocks', () => {

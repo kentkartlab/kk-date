@@ -660,11 +660,12 @@ afternoon.isBetween('2024-08-20', '2024-08-25', 'days'); // true
 How far the other date is from this one: **positive when it is later** (moment and Day.js count the other way
 round). Units are those of `add()`. The result is cut off to a whole number unless `is_decimal` is `true`.
 
-Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks, months,
-quarters and years whole calendar months; the time of day counts. As in moment, months are counted from the date with the later
-day of the month: from 29 February 12:00 to 31 March 11:00 it is no whole month, because one before the end is 29 February
-11:00. (Luxon and Temporal count from the first date, and there it is one.) A month that would end at a time the clocks skip is over when they
-show the time behind the gap.
+Milliseconds to hours are elapsed time. Days and weeks are whole days between the two wall clocks; the time of day counts.
+
+Months, quarters and years are as many as [`add()`](#addamount-unit) can add to the earlier date without passing the later one. So from
+31 January to 29 February it is a month, and from 30 April 12:00 to 31 August 11:00 it is four: `add(4, 'months')` leads to 30 August 12:00.
+(moment says three, because it counts back from the 31st.) A month that would end at a time the clocks skip is over when they show the time behind
+the gap. The decimal numbers are those of moment, but never less than the whole ones: 4 here, and 3.9987 in moment.
 
 ```javascript
 const date = new kk_date('2024-08-23');
@@ -672,6 +673,7 @@ date.diff('2024-08-25', 'days');                                   // 2
 date.diff('2024-08-20', 'days');                                   // -3
 new kk_date('2024-01-01 10:00').diff('2024-01-03 09:00', 'days');  // 1
 new kk_date('2024-01-31').diff('2024-02-29', 'months');            // 1
+new kk_date('2024-04-30 12:00').diff('2024-08-31 11:00', 'months'); // 4
 new kk_date('2024-08-01').diff('2024-08-23 12:00', 'weeks', true); // 3.2142857142857144
 ```
 

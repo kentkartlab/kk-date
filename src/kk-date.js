@@ -847,11 +847,11 @@ function diffValue(start, end, type, method = 'diff') {
 			return (wallClockOf(timezone, endKk.date) - wallClockOf(timezone, start.date)) / (type === 'weeks' ? 7 * DAY_MS : DAY_MS);
 		}
 		case 'months':
-			return monthDiff(start.date, endKk.date, effectiveTimezone(start));
+			return monthDiff(start.date, endKk.date, effectiveTimezone(start), 1);
 		case 'quarters':
-			return monthDiff(start.date, endKk.date, effectiveTimezone(start)) / 3;
+			return monthDiff(start.date, endKk.date, effectiveTimezone(start), 3);
 		case 'years':
-			return monthDiff(start.date, endKk.date, effectiveTimezone(start)) / 12;
+			return monthDiff(start.date, endKk.date, effectiveTimezone(start), 12);
 		default:
 			throw invalidUnit(method, type);
 	}

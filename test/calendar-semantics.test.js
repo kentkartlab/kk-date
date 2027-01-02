@@ -146,6 +146,86 @@ describe('diff()', () => {
 		expect(new kk_date('2024-01-31 00:00:00').diff('2024-02-29 00:00:00', 'months')).toBe(1);
 	});
 
+	// Four months after 30 April, 12:00, it is 30 August, 12:00. Moment counts from the date with the later day of the month, back from 31 August, 11:00,
+	// and was one short there
+	test.each([
+		// [start, end, unit, whole number, that of moment]
+		['2024-04-30 12:00', '2024-08-31 11:00', 'months', 4, 3],
+		['2024-02-29 12:00', '2024-03-31 11:00', 'months', 1, 0],
+		['2023-02-28 23:59', '2023-03-29 00:00', 'months', 1, 0],
+		['2023-02-28 12:00', '2024-02-29 11:00', 'years', 1, 0],
+		['2023-02-28 12:00', '2024-02-29 11:00', 'quarters', 4, 3],
+		['2024-06-30 18:30', '2024-12-31 09:00', 'quarters', 2, 1],
+		['1999-11-30 12:00', '2024-12-31 11:59', 'months', 301, 300],
+		// one minute before the month is over, and the same day in a shorter month
+		['2024-04-30 12:00', '2024-08-30 11:59', 'months', 3, 3],
+		['2024-04-30 12:00', '2024-08-30 12:00', 'months', 4, 4],
+		['2024-01-30 12:00', '2024-02-29 11:00', 'months', 0, 0],
+		['2024-01-30 12:00', '2024-02-29 12:00', 'months', 1, 1],
+		['2024-08-31 12:00', '2024-09-30 11:00', 'months', 0, 0],
+		['2024-08-31 12:00', '2024-09-30 12:00', 'months', 1, 1],
+		// (the 29th is not the last day of this month: a month before 30 April is 30 March)
+		['2024-03-29 12:00', '2024-04-30 11:00', 'months', 1, 1],
+	])('from %s to %s in %s: %d, and the same back', (start, end, unit, whole, ofMoment) => {
+		for (const zone of ['UTC', 'Europe/Istanbul', 'Asia/Kathmandu']) {
+			kk_date.config({ timezone: zone });
+			const [from, to] = [start, end].map((text) => DateTime.fromSQL(text, { zone }));
+			expect(Math.trunc(to.diff(from, unit).get(unit))).toBe(whole);
+			expect(moment.tz(end, zone).diff(moment.tz(start, zone), unit)).toBe(ofMoment);
+			const [a, b] = [new kk_date(start), new kk_date(end)];
+			expect([a.diff(b, unit), b.diff(a, unit)]).toEqual([whole, -whole || 0]);
+			// by add(): so many do not pass the end, and one more does
+			expect([
+				a.clone().add(whole, unit).isSameOrBefore(b),
+				a
+					.clone()
+					.add(whole + 1, unit)
+					.isAfter(b),
+			]).toEqual([true, true]);
+			// the decimal number is that of moment, but never less than the whole one
+			for (const [one, other, first, second, sign] of [
+				[a, b, start, end, 1],
+				[b, a, end, start, -1],
+			]) {
+				const exact = -moment.tz(first, zone).diff(moment.tz(second, zone), unit, true);
+				expect(Math.trunc(exact) || 0).toBe(sign * ofMoment || 0);
+				expect(one.diff(other, unit, true)).toBeCloseTo(whole > ofMoment ? sign * whole : exact, 10);
+			}
+		}
+	});
+
+	// (every one of them where the whole number of the unit is not reached: 3.9989 months are 4, but 1.3330 quarters are no whole number)
+	test('only decimal numbers below the whole one are others than in moment', () => {
+		kk_date.config({ timezone: 'UTC' });
+		const [start, end] = ['2024-04-30 12:00', '2024-08-31 11:00'];
+		for (const [unit, expected] of [
+			['months', 4],
+			['quarters', moment.utc(end).diff(moment.utc(start), 'quarters', true)],
+			['years', moment.utc(end).diff(moment.utc(start), 'years', true)],
+		]) {
+			expect(new kk_date(start).diff(end, unit, true)).toBe(expected);
+			expect(new kk_date(end).diff(start, unit, true)).toBe(-expected);
+		}
+	});
+
+	// Temporal does not count a month to a day its month does not have; kk-date does, like moment and Luxon, because add() leads there
+	test('to the end of a shorter month it is a month, and not in Temporal', () => {
+		kk_date.config({ timezone: 'UTC' });
+		for (const [start, end, months] of [
+			['2024-01-30', '2024-02-29', 1],
+			['2024-01-31', '2024-04-30', 3],
+			['2024-02-29', '2025-02-28', 12],
+		]) {
+			expect(new kk_date(start).add(months, 'months').format('YYYY-MM-DD')).toBe(end);
+			const luxon = DateTime.fromISO(end).diff(DateTime.fromISO(start), 'months').months;
+			expect([new kk_date(start).diff(end, 'months'), luxon, moment(end).diff(start, 'months')]).toEqual([months, months, months]);
+			expect(Temporal.PlainDate.from(start).until(end, { largestUnit: 'months' }).months).toBe(months - 1);
+		}
+		// where there is that day, all count the same
+		const [from, to] = ['2024-04-30T12:00', '2024-08-31T11:00'].map((text) => Temporal.PlainDateTime.from(text));
+		expect(from.until(to, { largestUnit: 'months' }).months).toBe(4);
+	});
+
 	test('fractional months/years equal -moment(a).diff(b) (same receiver, kk sign convention)', () => {
 		kk_date.config({ timezone: 'UTC' });
 		// [a, b, -moment(a).diff(b, 'months', true), -moment(a).diff(b, 'years', true)]

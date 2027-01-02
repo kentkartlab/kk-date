@@ -87,15 +87,24 @@ describe.each(implementations)('the second implementation says the same as Tempo
 			}
 			const other = date.add({ hours: Math.floor(random.next() * 20000) - 10000 });
 			same('days', model.wholeDiff(ms, other.epochMilliseconds, 'days'), date.toPlainDateTime().until(other.toPlainDateTime()).days);
-			// (Temporal counts months from the first date, and kk-date, like moment, from the one with the later day of the month)
-			const isLater = date.day >= other.day;
-			const [from, to] = isLater ? [date, other] : [other, date];
-			const { months } = from.toPlainDateTime().until(to.toPlainDateTime(), { largestUnit: 'months' });
-			const plain = [from, to].map((time) => Date.UTC(time.year, time.month - 1, time.day, time.hour, time.minute, time.second, time.millisecond));
-			same('months', models.get('UTC').wholeDiff(...plain, 'months'), months);
+			// (until() of Temporal has another rule for months: no 31st has been reached on 29 February. So they are added and compared)
+			const last = date.with({ day: 31 });
+			for (const end of [other, last.add({ months: random.pick([3, 4, 12, -3, -4, -12]) }).add({ hours: random.pick([-25, -1, 1, 23, 25]) })]) {
+				const [from, to] = [last, end].map((time) => time.toPlainDateTime());
+				const isForward = Temporal.PlainDateTime.compare(from, to) <= 0;
+				const [earlier, later] = isForward ? [from, to] : [to, from];
+				const plain = [from, to].map((time) => Date.UTC(time.year, time.month - 1, time.day, time.hour, time.minute, time.second, time.millisecond));
+				for (const [unit, length] of Object.entries(MONTHS)) {
+					let count = 0;
+					while (Temporal.PlainDateTime.compare(earlier.add({ months: (count + 1) * length }), later) <= 0) {
+						count++;
+					}
+					same(`${unit} from ${from} to ${to}`, models.get('UTC').wholeDiff(...plain, unit), isForward ? count : -count || 0);
+				}
+			}
 		}
 		expect(checks.wrong).toEqual([]);
-		expect(checks.count).toBe(60 * (2 + 5 + 10 + 2));
+		expect(checks.count).toBe(60 * (2 + 5 + 10 + 1 + 6));
 	});
 });
 
