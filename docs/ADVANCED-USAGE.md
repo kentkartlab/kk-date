@@ -238,7 +238,8 @@ parseBirthday('30.02.1990'); // null
 parseBirthday('23.08.90');   // null (without strict, it was 1990)
 ```
 
-To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.
+To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough. Both take every year of four digits, also one with a typing
+error (`'23.08.0990'`). Where only some of them make sense, compare the date as well: `date.isBetween('1900-01-01', new kk_date())`.
 
 ### Give the Format
 

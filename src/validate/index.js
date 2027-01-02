@@ -25,7 +25,7 @@ const TEMPLATE_DDDD = format_types.dddd;
  * @param {string|number|null|undefined} dateString
  * @param {string} template
  * @param {boolean} [isStrict=false] - Layers wall-clock semantics on top of the shape check
- * (moment strict parity): 4-digit years 1700-2199, real calendar days incl. leap years,
+ * (moment strict parity): years of four digits, real calendar days incl. leap years,
  * hours 00-23 plus exactly 24:00[:00], and no :ss tail on HH:mm.
  * @returns {boolean}
  */
@@ -44,7 +44,7 @@ function isValid(dateString, template, isStrict = false) {
 
 	// Hot path: hand-written charCode validators for the predefined numeric templates.
 	// Default mode replicates the legacy regexes bit-for-bit; isStrict layers wall-clock
-	// hours (24 only as exactly 24:00[:00]), 4-digit years (1700-2199) and real-calendar
+	// hours (24 only as exactly 24:00[:00]), years of four digits and real-calendar
 	// day checks on top (moment strict parity).
 	const validator = formatValidators.get(template);
 	if (validator !== undefined) {
@@ -53,7 +53,7 @@ function isValid(dateString, template, isStrict = false) {
 
 	// Remaining predefined templates (name/unicode based, 12-hour times, 'YYYY-MM-DD HH' family)
 	// keep their legacy regexes (see matchingInput); isStrict adds the moment-strict field checks
-	// on top (known month/weekday names, real calendar days, 4-digit years, wall-clock hours, ordinal
+	// on top (known month/weekday names, real calendar days, years of four digits, wall-clock hours, ordinal
 	// on Do).
 	if (format_types_regex_cache.has(template)) {
 		const input = matchingInput(template, asString(dateString));

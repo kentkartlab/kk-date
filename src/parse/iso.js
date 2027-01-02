@@ -5,7 +5,7 @@
 const { isDigitCode } = require('../core/digits');
 const { SPACE, PLUS, COMMA, DASH, DOT, ZERO, COLON, UPPER_T, UPPER_W, UPPER_Z, OPENING_BRACKET } = require('../core/characters');
 const { WHOLE_MINUTE_OFFSETS_FROM, DAY_MS, HOUR_MS, MINUTE_MS } = require('../core/numbers');
-const { civilFromDays, daysFromCivil, isRealDate, isBeforeNewMonth, isoWeeksInYear, startOfWeek } = require('../calendar/fields');
+const { civilFromDays, daysFromCivil, isRealDate, isBeforeNewMonth, isUsualYear, isoWeeksInYear, startOfWeek } = require('../calendar/fields');
 const { isTimezone, offsetAt } = require('../timezone/offset');
 const { wallClockToInstant, resolveWallClock, dayToInstant } = require('../timezone/wall-clock');
 const { followSystemTimezone } = require('../timezone/system');
@@ -115,9 +115,6 @@ function setDay(days, isComplete) {
 	read.isComplete = isComplete;
 	read.takesSpace = false;
 }
-
-// A week alone: the years of the other formats of numbers (YYYY-MM, YYYYMMDD). "1250W12" is rather a number of something else.
-const isUsualYear = (year) => year >= 1700 && year <= 2199;
 
 function readWeekDate(text, at, year, hasDashes) {
 	const week = numberAt(text, at, at + 2);

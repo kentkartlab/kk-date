@@ -152,7 +152,7 @@ const numbers = (from, to, digits = 0) =>
 
 // The texts a token can have, and what they mean
 const TOKENS = {
-	YYYY: ['year', numbers(1700, 2199)],
+	YYYY: ['year', numbers(0, 9999, 4)],
 	M: ['month', numbers(1, 12)],
 	MM: ['month', numbers(1, 12, 2)],
 	D: ['day', numbers(1, 31)],
@@ -167,10 +167,11 @@ const TOKENS = {
 };
 
 function exists({ year, month, day, dayOfYear, weekday, hour, minute = 0, second = 0 }) {
-	const date = new Date(Date.UTC(year ?? 2000, (month ?? 1) - 1, day ?? 1));
+	const sameYear = 2000 + ((year ?? 2000) % 400); // (Date takes the years 0 to 99 for others, and 400 years have the same days again)
+	const date = new Date(Date.UTC(sameYear, (month ?? 1) - 1, day ?? 1));
 	const isDay = date.getUTCMonth() === (month ?? 1) - 1;
 	const isWeekday = [year, month, day, weekday].includes(undefined) || (date.getUTCDay() || 7) === weekday;
-	const isDayOfYear = dayOfYear !== 366 || new Date(Date.UTC(year ?? 2000, 0, 366)).getUTCMonth() === 11;
+	const isDayOfYear = dayOfYear !== 366 || new Date(Date.UTC(sameYear, 0, 366)).getUTCMonth() === 11;
 	return isDay && isWeekday && isDayOfYear && (hour !== 24 || minute + second === 0);
 }
 
@@ -193,7 +194,7 @@ test('numbers in any order: valid when one of all divisions is a date', () => {
 	const FIELDS = [['YYYY'], ['M', 'MM'], ['D', 'DD'], ['DDD'], ['H', 'HH'], ['m', 'mm'], ['s'], ['E']];
 	const wrong = [];
 	const counts = { valid: 0, invalid: 0 };
-	for (let i = 0; i < 5000; i++) {
+	for (let i = 0; i < 6000; i++) {
 		const chosen = FIELDS.filter(() => random(2) === 0).map((field) => field[random(field.length)]);
 		if (chosen.length === 0) {
 			continue;

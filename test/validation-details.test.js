@@ -41,17 +41,21 @@ describe('hours in the default mode', () => {
 
 describe('years', () => {
 	const YEARS = ['0000', '0001', '0999', '1000', '1699', '1700', '2024', '2199', '2200', '9999'];
-	const IN_RANGE = ['1700', '2024', '2199'];
+	const NO_YEARS = ['', '9', '24', '202', '12024', '+2024', '-2024'];
+	const strictMoment = (text, template) => moment(text, template, true).isValid();
+	const isStrict = (text, template) => kk_date.isValid(text, template, true);
 
 	test.each([
 		['YYYY/MM/DD', (year) => `${year}/12/31`],
 		['DD/MM/YYYY HH:mm', (year) => `31/12/${year} 10:30`],
 		['[Year] YYYY', (year) => `Year ${year}`],
 		['MMMM D, YYYY', (year) => `December 31, ${year}`],
-	])('a template of its own (%s) takes any four digits, in strict mode 1700 to 2199', (template, spell) => {
+	])('a template of its own (%s) takes any four digits, as moment in strict mode', (template, spell) => {
 		expect(format_types[template]).toBeUndefined();
-		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template))).toEqual(YEARS);
-		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template, true))).toEqual(IN_RANGE);
+		for (const isValid of [strictMoment, kk_date.isValid, isStrict]) {
+			expect(YEARS.filter((year) => isValid(spell(year), template))).toEqual(YEARS);
+			expect(NO_YEARS.filter((year) => isValid(spell(year), template))).toEqual([]);
+		}
 	});
 
 	test.each([
@@ -68,9 +72,14 @@ describe('years', () => {
 		['YYYY-MM-DD', (year) => `${year}-08-23`],
 		['DD.MM.YYYY', (year) => `23.08.${year}`],
 		['YYYYMMDD', (year) => `${year}0823`],
-	])('a predefined one (%s) in strict mode takes 1700 to 2199', (template, spell) => {
+	])('a predefined one (%s) takes any four digits, and in strict mode nothing else', (template, spell) => {
 		expect(format_types[template]).toBe(template);
-		expect(YEARS.filter((year) => kk_date.isValid(spell(year), template, true))).toEqual(IN_RANGE);
+		for (const isValid of [strictMoment, kk_date.isValid, isStrict]) {
+			expect(YEARS.filter((year) => isValid(spell(year), template))).toEqual(YEARS);
+		}
+		for (const isValid of [strictMoment, isStrict]) {
+			expect(NO_YEARS.filter((year) => isValid(spell(year), template))).toEqual([]);
+		}
 	});
 });
 

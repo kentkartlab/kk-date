@@ -4,7 +4,7 @@ const { COMMA } = require('../core/characters');
 const { isDigitCode } = require('../core/digits');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
-const { getDayOfWeek } = require('../calendar/fields');
+const { getDayOfWeek, isUsualYear } = require('../calendar/fields');
 const {
 	TIME_WORDS,
 	foldName,
@@ -116,6 +116,9 @@ function isDayNumber(token) {
 	return digits === 1 || digits === 2;
 }
 
+// Whether a word is a year: four digits, from 1700 to 2199
+const isYear = (token) => digitCount(token) === 4 && isUsualYear(+token);
+
 const endsWithComma = (token) => token.charCodeAt(token.length - 1) === COMMA;
 
 /**
@@ -131,7 +134,7 @@ function claimTwoWords(kkDate, input, [first, second]) {
 		// "15 January" — current year in the global timezone (legacy behavior)
 		return isCommonMonth(second) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, second, +first);
 	}
-	return digitCount(first) === 0 && digitCount(second) === 4 && claimTextDate(kkDate, input, 'MMMM YYYY', +second, first, 1);
+	return digitCount(first) === 0 && isYear(second) && claimTextDate(kkDate, input, 'MMMM YYYY', +second, first, 1);
 }
 
 /**
@@ -148,7 +151,7 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 		switch (lastDigits) {
 			case 4:
 				// "15 January 2024"
-				return claimTextDate(kkDate, input, 'DD MMMM YYYY', +third, second, +first);
+				return isYear(third) && claimTextDate(kkDate, input, 'DD MMMM YYYY', +third, second, +first);
 			case 2:
 				// "15 Jan 24"
 				return claimTextDate(kkDate, input, 'D MMMM YYYY', fullYear(+third), second, +first);
@@ -163,18 +166,12 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 				return false;
 		}
 	}
-	const firstDigits = digitCount(first);
-	if (firstDigits === 4 && lastDigits === 2) {
+	if (isYear(first) && lastDigits === 2) {
 		// "2024 Jan 15"
 		return claimTextDate(kkDate, input, 'YYYY MMM DD', +first, second, +third);
 	}
 	// "1st Jan 2024" — legacy 'Do MMM YYYY' accepts any 4-digit year
-	return (
-		firstDigits === 0 &&
-		lastDigits === 4 &&
-		ORDINAL_DAY_TOKEN.test(first) &&
-		claimTextDate(kkDate, input, 'Do MMM YYYY', +third, second, parseInt(first, 10))
-	);
+	return lastDigits === 4 && ORDINAL_DAY_TOKEN.test(first) && claimTextDate(kkDate, input, 'Do MMM YYYY', +third, second, parseInt(first, 10));
 }
 
 /**
@@ -197,11 +194,11 @@ const isBehindLabel = (month, label) => month.endsWith('.') && getMonthNumber(mo
  * @returns {boolean}
  */
 function claimFourWords(kkDate, input, [first, second, third, fourth]) {
-	if (digitCount(fourth) !== 4) {
+	if (!isYear(fourth)) {
 		// "15 January 2024 Monday"
 		return (
 			isDayNumber(first) &&
-			digitCount(third) === 4 &&
+			isYear(third) &&
 			!YEAR_WORDS.has(fourth) &&
 			isDayNameBehind(fourth, second, +third, +first) &&
 			claimTextDate(kkDate, input, 'DD MMMM YYYY dddd', +third, second, +first, fourth)

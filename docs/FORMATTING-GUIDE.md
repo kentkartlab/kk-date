@@ -120,8 +120,8 @@ new kk_date('2024-08-23 00:15').format('k:mm'); // '24:15'
 
 ## Predefined Formats
 
-`format()`, `isValid()` and the constructor take every template. These ones are predefined: where a text without a format has one of them,
-`detected_format` says which.
+`format()`, `isValid()` and the constructor take every template. These ones are predefined: where a text without a format has one of them, in
+the years 1700 to 2199, `detected_format` says which.
 
 | Kind | Formats |
 |------|---------|
@@ -133,7 +133,7 @@ new kk_date('2024-08-23 00:15').format('k:mm'); // '24:15'
 
 Without `strict`, they read a few things differently from all other templates:
 
-- **Years**: many take two digits for `YYYY` (`'24-08-23'`). With four digits, most only take 1700 to 2199, all other templates 0000 to 9999.
+- **Years**: many take two digits for `YYYY` (`'24-08-23'`).
 - **Days**: `DD MMMM`, `DD MMMM YYYY` and its forms with a weekday take a day of one digit.
 - **Times alone**: `HH:mm` takes seconds, and the constructor reads `'9:30'` with `HH:mm` and `'2:30 pm'` with `hh:mm`.
 - **Weekdays**: in `dddd, DD MMMM YYYY`, `DD MMMM dddd, YYYY` and `DD MMMM dddd`, the constructor takes any word for `dddd`

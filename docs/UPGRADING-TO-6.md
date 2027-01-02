@@ -32,6 +32,7 @@ a text stands for `new kk_date(text)`, `date` is Monday, 19 August 2024, 10:30, 
 | What programs print: SAS `'10NOV05:03:49:19'`, logs with a short year `'23/Aug/21:10:30:00'`, Go in China `'2024-08-23 15:30:45 +0800 CST'` | `2026-11-10 05:03:49.019`, `2026-08-23 21:10:30`, `2024-08-23 21:30:45` | `2005-11-10 03:49:19`, `2021-08-23 10:30`, `2024-08-23 07:30:45` | Nothing for new texts. Correct what was stored |
 | The constructor to find out whether something is a date: `'9:30'`, `'2:30 pm'`, `'2024-W34'`, `'23 Ağustos 2024 2:30 ÖS'` | `Invalid Date` | `2026-08-19 09:30`, `2026-08-19 14:30`, `2024-08-19`, `2024-08-23 14:30` | More texts are read. Where one form is right, ask for it: `kk_date.isValid(text, format, true)`. Slashes are month first, also where the country writes the day first |
 | `try` and `catch` around a format the constructor did not take, with another way behind it: `new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')` | `Unsupported Format! DD/MM/YYYY HH:mm !` | `2024-08-03 10:30` | Nothing: every format is read now. But where the other way was to leave the format out, the date is another one (8 March) |
+| `isValid()`, or the constructor with a format, to refuse years nobody means: `kk_date.isValid('0202-08-23', 'YYYY-MM-DD')`, `kk_date.isValid('9999/12/31', 'YYYY/MM/DD', true)`, `new kk_date('9999-12-31', 'YYYY-MM-DD')` | `false`, `Invalid format ! YYYY-MM-DD !` | `true`, `9999-12-31` | Every year from 0000 to 9999 is one now, also with a typing error or from another calendar (2567 is 2024 in Thailand). In a form, compare the date as well: `date.isBetween('1900-01-01', '2100-12-31')` |
 | Durations that are compared: `kk_date.duration(5, 'days') > kk_date.duration(1, 'days')` | `false` | `true` | Look at the code behind such a condition: it has never run, and with `<=` always |
 | `add()` with a duration of days, weeks, months or years: `new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))`, `new kk_date('2024-02-10').add(kk_date.duration(1, 'years'))` | `2024-03-12`, `2025-02-09` | `2024-03-10`, `2025-02-10` | Nothing, if you meant a month. It was elapsed time, with 31 days for a month, 365 for a year and 24 hours for a day: if you want that, write `add(31, 'days')` or `add(24, 'hours')`. A duration which 5.2.0 has made, stored as JSON, is added as before |
 | `isSame()` with a second argument: `date.isSame('2024-08-19', 'days')` | `false` | `true` | Look at the code behind such a condition: the unit was ignored, and the instants compared |
@@ -193,7 +194,7 @@ Take the values of a column as they are, above all where people type a date, and
 
 Both versions gave the same in all comparisons for
 
-- dates in numbers with a year of four digits, with and without a time, in ISO 8601 and in the
+- dates in numbers with a year of four digits, with and without a time, in ISO 8601 and, from 1700 to 2199, in the
   [predefined formats](FORMATTING-GUIDE.md#predefined-formats), when their day exists;
 - what `format()` and `Intl` print with the names of months, as far as 5.2.0 read it, but for the rows above. In Sesotho and a few other rare
   languages, a short month that is another one in English can now be that of the language;

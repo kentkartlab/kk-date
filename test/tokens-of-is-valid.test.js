@@ -17,7 +17,7 @@ const numbers = (first, last, digits = 1) => Array.from({ length: last - first +
 describe('the numbers of a token', () => {
 	// token: the first and the last number, with how many digits. The third one is what the default mode takes instead
 	const NUMBERS = {
-		YYYY: [1700, 2199, [0, 9999]],
+		YYYY: [0, 9999],
 		YY: [0, 99],
 		gggg: [0, 9999],
 		gg: [0, 99],

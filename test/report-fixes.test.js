@@ -346,7 +346,7 @@ describe('default behavior locks (zero breaking change)', () => {
 	});
 
 	test('default rejections stay rejected', () => {
-		expect(kk_date.isValid('1600-01-01', 'YYYY-MM-DD')).toBe(false);
+		expect(kk_date.isValid('160-01-01', 'YYYY-MM-DD')).toBe(false); // (1600-01-01 is a date since 6.0.0)
 		expect(kk_date.isValid('2021-13-01', 'YYYY-MM-DD')).toBe(false);
 		expect(kk_date.isValid('2024-8-23', 'YYYY-MM-DD')).toBe(false);
 		expect(kk_date.isValid('12:60:00', 'HH:mm:ss')).toBe(false);
@@ -435,7 +435,7 @@ describe('dynamic templates (universal isValid)', () => {
 		expect(kk_date.isValid('2024/02/29', 'YYYY/MM/DD', true)).toBe(true);
 		expect(kk_date.isValid('31/12/2024 25:00', 'DD/MM/YYYY HH:mm', true)).toBe(false);
 		expect(kk_date.isValid('31/12/2024 24:00', 'DD/MM/YYYY HH:mm', true)).toBe(true);
-		expect(kk_date.isValid('1000/12/31', 'YYYY/MM/DD', true)).toBe(false);
+		expect(kk_date.isValid('100/12/31', 'YYYY/MM/DD', true)).toBe(false);
 	});
 
 	test('dynamic compilation is memoized and repeatable', () => {

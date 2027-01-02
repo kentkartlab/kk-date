@@ -4,7 +4,7 @@
 const { isDigitCode } = require('../core/digits');
 const { SPACE, OPENING, CLOSING, SLASH, DASH, DOT, COLON, UPPER_A } = require('../core/characters');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
-const { getDayOfWeek, isRealDate } = require('../calendar/fields');
+const { getDayOfWeek, isRealDate, isUsualYear } = require('../calendar/fields');
 const {
 	TIME_WORDS,
 	foldName,
@@ -606,7 +606,7 @@ function isYearOrMonth(text, { numbers, lengths }) {
 		return false;
 	}
 	const separator = plain.charAt(4);
-	return separator === '' || separator === '-' || separator === '/' || (separator === '.' && numbers[0] >= 1700 && numbers[0] < 2200);
+	return separator === '' || separator === '-' || separator === '/' || (separator === '.' && isUsualYear(numbers[0]));
 }
 
 // (the colon of "Due: 23.08.2024" is not one of a time)

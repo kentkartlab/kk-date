@@ -805,8 +805,8 @@ declare namespace KkDate {
 	 *
 	 * @param date_string - Date string to validate. A number is converted to one; undefined and null are not valid
 	 * @param template - Format template
-	 * @param is_strict - Adds moment-strict semantics on top of the shape check: 4-digit years
-	 * 1700-2199, real calendar days incl. leap years, hours 00-23 plus exactly 24:00[:00], no :ss tail
+	 * @param is_strict - Adds moment-strict semantics on top of the shape check: years of four
+	 * digits, real calendar days incl. leap years, hours 00-23 plus exactly 24:00[:00], no :ss tail
 	 * on HH:mm, month/weekday names of the token's form (any supported language), a weekday that matches the
 	 * date, as a name and as a number (d or do, E, and e, which counts from the global weekStartDay; of two
 	 * names, or of the same number twice, the last one counts), two-digit DD, no leading zero on

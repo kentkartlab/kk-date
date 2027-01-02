@@ -6003,9 +6003,9 @@
 	},
 	{
 		"id": "luxon#948",
-		"what": "a year typed wrong",
-		"code": "kk_date.isValid('0020-05-28', 'YYYY-MM-DD', true)",
-		"expected": false
+		"what": "a year typed wrong: every one of four digits is valid, and a form has to compare the date",
+		"code": "[kk_date.isValid('0020-05-28', 'YYYY-MM-DD', true), new kk_date('0020-05-28', 'YYYY-MM-DD').isBetween('1900-01-01', '2100-12-31')]",
+		"expected": [true, false]
 	},
 	{
 		"id": "luxon#950",

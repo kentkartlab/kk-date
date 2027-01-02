@@ -5,6 +5,7 @@ const { INVALID, OTHER, resultOf, readAs, within, behind, onlyIn, whereCalled, r
 
 const TIME = '2024-08-23 10:30';
 const WITH_TIME = `${TIME} `;
+const AUGUST_23 = '2024-08-23';
 const inLocale = (locale, value) => within({ locale }, value);
 const strict = (value) => read({ strict: true }, value);
 /** Strict, the text is no date, and by default it is this one. */
@@ -49,7 +50,15 @@ module.exports = [
 		'2024-08-19',
 	],
 	['`2024-236T10:30`, `2024236T1030` | Only with a time: `2024-236` alone is invalid', TIME, TIME, INVALID],
-	['A week without a time (`2024-W34`, `2024-W34-5`) is only read in the years 1700 to 2199', '2024-08-19', '2024-08-23'], // documented-limits.test.js
+	[
+		'A week without a time (`2024-W34`, `2024-W34-5`) is only read in the years 1700 to 2199, and so are eight digits alone (`20240823`).',
+		'2024-08-19',
+		'2024-08-23',
+		[
+			AUGUST_23,
+			(text) => [1699, 2200].every((year) => readAs(text.replace('2024', year)) === INVALID && valid('YYYYMMDD')(text.replace('2024', year))),
+		],
+	], // documented-limits.test.js
 	['| Leap seconds | `2016-12-31T23:59:60Z` | The second before it, as in Temporal.', '2016-12-31 23:59:59'],
 	[
 		'in Istanbul, `2017-01-01T02:59:60` is one, and `2016-12-31T23:59:60` is invalid, however the timezone is given.',
@@ -340,6 +349,18 @@ module.exports = [
 		[read('dddd, D.M.YYYY', '2024-08-23'), read('dddd, D.M.YYYY', true, INVALID)],
 	],
 	[
+		"`'9999-12-31'`, which often stands for \"no end\", and `'1066-10-14'`.",
+		...['9999-12-31', '1066-10-14'].map((date) => [read('YYYY-MM-DD', date), read('YYYY-MM-DD', true, date)]),
+	],
+	[
+		"Of two years, one from 1700 to 2199 counts: `'1120211'` for `DYYYYM` is 11 January 2021, and not 1 November 1202.",
+		[read('DYYYYM', '2021-01-11'), read('DYYYYM', true, '2021-01-11')],
+	],
+	[
+		"`'1202405'` is 12 May 240 when it is `strict`, and refused by default, as it can be meant to be 1 May 2024.",
+		[read('DYYYYM', true, '0240-05-12'), (text) => String(resultOf(() => new kk_date(text, 'DYYYYM'))).includes('can be read in more than one way')],
+	],
+	[
 		"`'2024111'` for `YYYYMD` can be 11 January or 1 November. `'2024101'` is 1 October, as `01` is no `D`.",
 		[valid('YYYYMD', true), is(true, () => resultOf(() => new kk_date('2024111', 'YYYYMD')).includes('can be read in more than one way'))],
 		read('YYYYMD', '2024-10-01'),
@@ -431,6 +452,11 @@ module.exports = [
 	// isValid()
 	["A number is converted to a text first (`2024` is valid for `'YYYY'`).", is(true, () => kk_date.isValid(2024, 'YYYY')), OTHER],
 	["also take one digit for the day (`'5 January 2024'`; not `DD MMMM dddd`)", valid('DD MMMM YYYY')],
+	[
+		"So a typing error can be valid: `'0202-08-23'`. In a form, compare the date, too: `date.isBetween('1900-01-01', '2100-12-31')`.",
+		[valid('YYYY-MM-DD'), valid('YYYY-MM-DD', true)],
+		is([false, true], () => ['0202-08-23', '2024-08-23'].map((text) => new kk_date(text, 'YYYY-MM-DD').isBetween('1900-01-01', '2100-12-31'))),
+	],
 	[
 		"(`'24-08-23'` is valid for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is November 2010 without a day)",
 		valid('YYYY-MM-DD'),

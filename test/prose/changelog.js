@@ -42,6 +42,13 @@ module.exports = [
 		wrongFor('YYYYMD', 'Invalid format !'),
 	],
 	["so are a day that does not exist (`'30.2.2024'` for `D.M.YYYY`)", wrongFor('D.M.YYYY')],
+	[
+		"also when they are strict: `new kk_date('9999-12-31', 'YYYY-MM-DD')`, which stands for \"no end\" in databases and contracts, and `'1066-10-14'`.",
+		is('9999-12-31 00:00:00.000', () => readAs('9999-12-31', 'YYYY-MM-DD')),
+		[read('YYYY-MM-DD', '1066-10-14'), read('YYYY-MM-DD', true, '1066-10-14'), valid('YYYY-MM-DD', true)],
+	],
+	["So `isValid()` does not find a year with a typing error any more (`'0202-08-23'`)", [valid('YYYY-MM-DD'), valid('YYYY-MM-DD', true)]],
+	["Without a format, nothing has changed: `'99991231'` can be the number of an order.", [X, read('YYYYMMDD', '9999-12-31')]],
 	// Names
 	[
 		"`'Sa'` with the format `ddd` is Tuesday in Turkish, for which `format('dd')` prints it",

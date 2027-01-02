@@ -243,12 +243,12 @@ describe('isValid() with less common tokens, like moment strict', () => {
 			['23 Aug 2024 25:00', 'DD MMM YYYY HH:mm'],
 			['23rd Aug 2024', 'Do MMM YYYY'],
 			['23 August 24', 'DD MMMM YYYY'],
+			['1st Jan 1699', 'Do MMM YYYY'],
+			['1st Jan 0050', 'Do MMM YYYY'],
+			['1st Jan 50', 'Do MMM YYYY'],
 		]) {
 			expect(`${text} ${kk_date.isValid(text, template, true)}`).toBe(`${text} ${moment(text, template, true).isValid()}`);
 		}
-		// (unlike in moment, a year has to be from 1700 to 2199)
-		expect(kk_date.isValid('1st Jan 1699', 'Do MMM YYYY', true)).toBe(false);
-		expect(kk_date.isValid('1st Jan 1700', 'Do MMM YYYY', true)).toBe(true);
 	});
 
 	test('two letters of a weekday, also of a rare language', () => {

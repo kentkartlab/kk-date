@@ -68,7 +68,7 @@ const UP_TO_366 = '[1-9]|[1-9]\\d|[12]\\d\\d|3[0-5]\\d|36[0-6]';
 
 // token -> the texts it takes, the field they are ('' for one that is compared with no other), and what it writes for an instant
 const TOKENS = {
-	YYYY: ['1[7-9]\\d\\d|2[01]\\d\\d', 'year', ({ year }) => pad(year, 4)],
+	YYYY: ['\\d{4}', 'year', ({ year }) => pad(year, 4)],
 	YY: ['\\d\\d', 'shortYear', ({ year }) => pad(year % 100)],
 	Q: ['[1-4]', 'quarter', ({ quarter }) => quarter],
 	Qo: [`[1-4]${SUFFIX}?`, 'quarter', ({ quarter }) => ordinal(quarter)],

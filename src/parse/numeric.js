@@ -3,7 +3,7 @@
 const { num2, num4, cc2, cc4 } = require('../core/digits');
 const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('../core/characters');
 const { millisecondsOf } = require('../core/numbers');
-const { isRealDate } = require('../calendar/fields');
+const { isRealDate, isUsualYear } = require('../calendar/fields');
 const { isValid } = require('../validate');
 const { localFromFields, localFromDay, parseToday, checkDay } = require('./capture');
 const { fullYear } = require('./text-rules');
@@ -224,7 +224,7 @@ const DATES_WITH_MINUTES = templatesWith(' HH:mm');
 const DATES_WITH_SECONDS = templatesWith(' HH:mm:ss');
 
 /**
- * Claims a date with separators and a 4-digit year, with or without a time behind it. With minutes, hours 24-29 are the next day.
+ * Claims a date with separators and a year from 1700 to 2199, with or without a time behind it. With minutes, hours 24-29 are the next day.
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -245,6 +245,9 @@ function claimDate(kk, s, probe2, probe4, templates) {
 		return false;
 	}
 	const year = cc4(s, isDayFirst ? 6 : 0);
+	if (!isUsualYear(year)) {
+		return false;
+	}
 	const month = cc2(s, isDayFirst ? 3 : 5);
 	const day = cc2(s, isDayFirst ? 0 : 8);
 	const len = s.length;
@@ -294,6 +297,9 @@ function claimDigits(kk, s, template) {
 		return false;
 	}
 	const year = cc4(s, 0);
+	if (!isUsualYear(year)) {
+		return false;
+	}
 	const month = cc2(s, 4);
 	const day = cc2(s, 6);
 	kk.date = s.length === 14 ? localFromFields(year, month - 1, day, cc2(s, 8), cc2(s, 10), cc2(s, 12), 0) : localFromDay(year, month - 1, day);
@@ -310,7 +316,7 @@ function claimDigits(kk, s, template) {
  */
 function claimYearDayMonth(kk, s) {
 	const template = format_types['YYYY-DD-MM'];
-	if (!isValid(s, template)) {
+	if (!isValid(s, template) || !isUsualYear(cc4(s, 0))) {
 		return false;
 	}
 	kk.date = localFromDay(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5));
@@ -347,7 +353,7 @@ function parseNumericDate(kk, s, len, probe2, probe4) {
 		case 8:
 			return claimShortYear(kk, s, probe2, DATES) || claimDigits(kk, s, format_types.YYYYMMDD);
 		case 7:
-			if (probe4 !== DASH || !isValid(s, format_types['YYYY-MM'])) {
+			if (probe4 !== DASH || !isValid(s, format_types['YYYY-MM']) || !isUsualYear(cc4(s, 0))) {
 				return false;
 			}
 			kk.date = localFromDay(cc4(s, 0), cc2(s, 5) - 1, 1);

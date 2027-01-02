@@ -86,7 +86,6 @@ const SAME_IN_ALL = [
 	],
 	["`'14:30'` is a time of today, `'29 Aralık 2026'` is Turkish.", IN_THE_AFTERNOON, '2026-12-29'],
 	['ten days are `weeks: 1` and `days: 3`.', is(1, () => kk_date.duration(10, 'days').weeks), is(3, () => kk_date.duration(10, 'days').days)],
-	['`9999-12-31` as "no end" is only read without one.', ['9999-12-31', read('YYYY-MM-DD', 'Invalid format ! YYYY-MM-DD !')]],
 	["and `duration('PT1H')`.", is(true, () => resultOf(() => kk_date.duration('PT1H')).startsWith('Invalid '))],
 	DAY_OF_WEEK,
 ];
@@ -385,8 +384,13 @@ module.exports = {
 			is(18, () => new kk_date('2004-02-29', { timezone: 'UTC' }).diff(new kk_date('2022-02-28', { timezone: 'UTC' }), 'years')),
 		],
 		[
-			"To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.",
+			"`kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough. Both take every year of four digits, also one with a typing error (`'23.08.0990'`).",
 			is([true, false], () => ['23.08.1990', '30.02.1990'].map((text) => kk_date.isValid(text, 'DD.MM.YYYY', true))),
+			[valid('DD.MM.YYYY', true), read('DD.MM.YYYY', true, '0990-08-23')],
+		],
+		[
+			"compare the date as well: `date.isBetween('1900-01-01', new kk_date())`.",
+			is([false, true], () => ['0990-08-23', '1990-08-23'].map((text) => new kk_date(text).isBetween('1900-01-01', new kk_date()))),
 		],
 		[
 			"it is two hours from `'01:00'` to `'04:00'` in Berlin, and four when they go back.",
@@ -681,7 +685,7 @@ module.exports = {
 			"**Timezones** called `'local'`, `'system'` or `'UTC+3'`.",
 			...Array(3).fill((timezone) => resultOf(() => kk_date.checkTimezone(timezone)) === `Invalid timezone: ${timezone}`),
 		],
-		["and a day of the year with neither a time nor a format (`'2024-236'`).", [INVALID, read('YYYY-DDDD', AUGUST)]],
+		["**A day of the year with neither a time nor a format**: `'2024-236'`.", [INVALID, read('YYYY-DDDD', AUGUST)]],
 		['with `weekStartDay: 1`. `date`, `other`,', is(true, () => startOfWeek(1) === DateTime.fromISO(AUGUST).startOf('week').toISODate())],
 		['`timezone`, `locale`, `weekStartDay: 1` and `strict: true` are set', OTHER],
 		["`iso` is `'2024-08-23T10:30'`, `ms` and `seconds` are numbers.", TIME],

@@ -11,7 +11,7 @@ const SINGLE_SPACES_REGEX = /^[^\s]+(?: [^\s]+)*$/;
 
 /**
  * Strict (moment-strict) semantics for a predefined template validated by its legacy regex:
- * 4-digit years 1700-2199, known month and weekday names, real calendar days (leap years
+ * years of four digits, known month and weekday names, real calendar days (leap years
  * included; year-less templates assume a leap year), wall-clock hours with 24 allowed only as
  * 24:00[:00], and the ordinal suffix that 'Do' requires.
  *
@@ -21,7 +21,7 @@ const SINGLE_SPACES_REGEX = /^[^\s]+(?: [^\s]+)*$/;
  */
 function strictTemplateCheck(template, input) {
 	const f = parseTemplateFields(template, input);
-	if (f.year !== -1 && (f.yearDigits !== 4 || f.year < 1700 || f.year > 2199)) {
+	if (f.yearDigits === 2) {
 		return false;
 	}
 	let month = f.month;

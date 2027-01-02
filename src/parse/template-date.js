@@ -11,6 +11,7 @@ const {
 	startOfWeek,
 	weekdayOf,
 	isRealDate,
+	isUsualYear,
 	getDayOfYear,
 	getIsoWeekInfo,
 	getLocaleWeekInfo,
@@ -372,7 +373,9 @@ function isSaidByAll(slots, match, fields, { days, hour, time, instant, offset }
 
 /**
  * Reads a text with a template. When it can be divided among the tokens in two ways that are different dates ("111" with "Hm"), it is refused. What
- * a strict parse reads is the same date for every parse: "2024101" with "YYYYMD" is 1 October, as 01 is no D.
+ * a strict parse reads is the same date for every parse: "2024101" with "YYYYMD" is 1 October, as 01 is no D. And four digits from 1700 to 2199 are
+ * rather a year than others: "1120211" with "DYYYYM" is 11 January 2021, and not 1 November 1202. Unless it is strict, "1202405" is refused: it would
+ * be 12 May 240, as 05 is no M, but can be meant to be 1 May 2024.
  *
  * @param {string} template
  * @param {string} text
@@ -401,6 +404,10 @@ function readText(template, text, plan, isStrict) {
 		}
 		if (canShare) {
 			reading = isStrict ? null : readText(template, text, plan, true);
+			const isFar = reading !== null && !isUsualYear(dateOf(reading.days).year);
+			if ((isStrict || isFar) && slots.some(({ kind }) => kind === 'year')) {
+				someDivision(validator, written, isStrict, read, refuse, isUsualYear);
+			}
 			if (reading === null) {
 				someDivision(validator, written, isStrict, read, refuse);
 			}

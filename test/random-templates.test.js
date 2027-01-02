@@ -23,8 +23,10 @@ const needsText = (first, second) =>
 
 const random = model.randomNumbers(2024);
 const one = (list) => list[random(list.length)];
+// (each year of four digits is one. Every second date is of the centuries around ours, in which the divisions are looked for first)
+const someYear = () => (random(2) ? 1702 + random(490) : 102 + random(9890));
 const instant = () =>
-	Date.UTC(1702 + random(490), random(12), 1 + random(31), random(4) ? random(24) : 0, random(3) ? random(60) : 0, random(3) ? random(60) : 0) +
+	Date.UTC(someYear(), random(12), 1 + random(31), random(4) ? random(24) : 0, random(3) ? random(60) : 0, random(3) ? random(60) : 0) +
 	(random(2) ? random(1000) : 0);
 
 function randomParts(locale) {

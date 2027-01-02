@@ -10,7 +10,7 @@ const { cc2, cc4, isDigitCode } = require('../core/digits');
 const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH, MAX_DATE_LENGTH } = require('../core/numbers');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
-const { getDayOfWeek } = require('../calendar/fields');
+const { getDayOfWeek, isUsualYear } = require('../calendar/fields');
 const {
 	composed,
 	configuredLanguage,
@@ -93,6 +93,19 @@ const SIGN_AT_END_REGEX = /(?:[^\s,],|\S \d{1,2}:[0-5]\d\.)$/;
 const withoutLastSign = (text) => (SIGN_AT_END_REGEX.test(text) ? text.slice(0, -1) : text);
 // The only one of them that can start with a letter
 const TEXT_TEMPLATES_WITH_WEEKDAY = ['dddd, DD MMMM YYYY'];
+const FOUR_DIGITS_REGEX = /\d{4}/;
+
+/**
+ * Whether the year of a text is one without a format, see isUsualYear(). Next to the ordinal of a day, every one is: "1st Jan 0050".
+ *
+ * @param {string} template - that could be the one of the text
+ * @param {string} date
+ * @returns {boolean} true also when it has none, or one of two digits
+ */
+function hasUsualYear(template, date) {
+	const year = FOUR_DIGITS_REGEX.exec(date);
+	return year === null || template === 'Do MMM YYYY' || isUsualYear(+year[0]);
+}
 
 /**
  * Texts tryParseTextDate declined. One with the shape of a text template names a month kk-date does
@@ -116,7 +129,9 @@ function parseOtherText(kk, date, hasSpace) {
 		return parseStringInput(kk, text);
 	}
 	const templates = isDigitCode(date.charCodeAt(0)) ? TEXT_TEMPLATES : TEXT_TEMPLATES_WITH_WEEKDAY;
-	const template = hasSpace ? templates.find((candidate) => format_types_regex_cache.get(candidate).test(date)) : undefined;
+	const template = hasSpace
+		? templates.find((candidate) => format_types_regex_cache.get(candidate).test(date) && hasUsualYear(candidate, date))
+		: undefined;
 	const isLoose =
 		template === undefined ||
 		(template === 'dddd, DD MMMM YYYY' && ZERO_PADDED_DAY_AFTER_WEEKDAY.test(date)) ||
@@ -577,6 +592,7 @@ function parseIrregularNames(kk, date) {
 				(isNumberFirst || candidate[0] === 'd' || candidate[0] === 'M') &&
 				(words === 0 || !isCommonOnly || words === WORDS_OF_TEMPLATES[i]) &&
 				matchesWithKnownNames(candidate, date, isCommonOnly) &&
+				hasUsualYear(candidate, date) &&
 				hasDayNameBehind(candidate, date),
 		);
 	// (the names of the rare languages take a fifth of a second once: "15. Dez. 2024" does not need them, nor do dates in the words of a common one)
@@ -832,7 +848,7 @@ function parseStringInput(kk, date) {
 	const probe2 = date.charCodeAt(2);
 	const probe4 = date.charCodeAt(4);
 	// Hottest shape first.
-	if (probe4 === DASH && len === 10 && isValid(date, format_types['YYYY-MM-DD'])) {
+	if (probe4 === DASH && len === 10 && isValid(date, format_types['YYYY-MM-DD']) && isUsualYear(cc4(date, 0))) {
 		kk.date = localFromDay(cc4(date, 0), cc2(date, 5) - 1, cc2(date, 8));
 		kk.detected_format = 'YYYY-MM-DD';
 		return false;

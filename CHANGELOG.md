@@ -230,6 +230,11 @@ text, check this list.**
   so are a day that does not exist (`'30.2.2024'` for `D.M.YYYY`) and a format that names no date (`YYYY-[W]WW`): see
   [With a format](docs/API-REFERENCE.md#with-a-format). A format next to an instant is ignored, as in moment: `new kk_date(new Date(), 'DD.MM.YYYY')`
   threw.
+- **With a format, every year from 0000 to 9999 is one**, in the constructor and in `isValid()`, also when they are strict:
+  `new kk_date('9999-12-31', 'YYYY-MM-DD')`, which stands for "no end" in databases and contracts, and `'1066-10-14'`. Most predefined formats, and
+  every format in strict mode, only took 1700 to 2199. So `isValid()` does not find a year with a typing error any more (`'0202-08-23'`), nor one
+  of another calendar: in a form, compare the date as well. Of two ways to divide numbers without separators, the one with a year from 1700 to 2199
+  still counts. Without a format, nothing has changed: `'99991231'` can be the number of an order.
 - **ISO 8601**: without separators (`'20240823T103000Z'`, as in iCalendar), weeks (`'2024-W34-5'`), days of the year
   with a time (`'2024-236T10:30'`), hours alone, offsets of hours (`+03`) or with seconds, a comma as the decimal sign
   (`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal; only at the end of a month in

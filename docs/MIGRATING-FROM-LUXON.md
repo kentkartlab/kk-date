@@ -145,8 +145,7 @@ or `'14:30'`. Where only one form is right, ask `kk_date.isValid(text, format, t
   [With a format](API-REFERENCE.md#with-a-format).
 - **Objects of units**: `add({ days: 1 })`, `set({ hour: 9 })`. **Units in the singular**: `'day'` is `'days'`.
 - **Timezones** called `'local'`, `'system'` or `'UTC+3'`. (`'+03:00'` is one.)
-- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**, and a day of the year with neither a time
-  nor a format (`'2024-236'`).
+- **A day of the year with neither a time nor a format**: `'2024-236'`.
 
 ```javascript
 const { DateTime } = require('luxon');

@@ -598,8 +598,7 @@ describe('ten programs, from a text to a text', () => {
 		function expectedFor(text, pattern) {
 			const { d, m, y } = pattern.exec(text)?.groups ?? {};
 			const day = d === undefined ? Number.NaN : dayOf(+y, +m - 1, +d);
-			// (strict takes the years 1700 to 2199)
-			if (!(+m >= 1 && +m <= 12 && +d >= 1 && dateOf(day).month === +m - 1) || +y < 1700 || +y > 2199) {
+			if (!(+m >= 1 && +m <= 12 && +d >= 1 && dateOf(day).month === +m - 1)) {
 				return 'not a date';
 			}
 			if (day > dayOf(2026, 1, 28)) {

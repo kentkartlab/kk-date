@@ -114,6 +114,15 @@ function isRealDate(year, month, day) {
 }
 
 /**
+ * Whether four digits in a text without a format are a year: "1250W12" and "23 Ağustos 2500" are rather numbers of something else. (With a format, each
+ * number of four digits is one: 9999-12-31 stands for "no end")
+ *
+ * @param {number} year
+ * @returns {boolean}
+ */
+const isUsualYear = (year) => year >= 1700 && year <= 2199;
+
+/**
  * ISO-8601 weeks in an ISO week-year (52 or 53): the year has 53 weeks when Dec 28 falls in week 53.
  *
  * @param {number} year
@@ -215,6 +224,7 @@ module.exports = {
 	getLocaleWeekInfo,
 	daysInMonth,
 	isRealDate,
+	isUsualYear,
 	isoWeeksInYear,
 	localeWeeksInYear,
 	daysFromCivil,

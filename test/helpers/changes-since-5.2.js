@@ -51,6 +51,11 @@ const OTHER_RESULTS = [
 		["'23 Ağustos 2024 2:30 ÖS'", INVALID, '2024-08-23 14:30'],
 	],
 	[["new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')", 'Unsupported Format! DD/MM/YYYY HH:mm !', '2024-08-03 10:30']],
+	[
+		["kk_date.isValid('0202-08-23', 'YYYY-MM-DD')", 'false', 'true'],
+		["kk_date.isValid('9999/12/31', 'YYYY/MM/DD', true)", 'false', 'true'],
+		["new kk_date('9999-12-31', 'YYYY-MM-DD')", 'Invalid format ! YYYY-MM-DD !', '9999-12-31'],
+	],
 	[["kk_date.duration(5, 'days') > kk_date.duration(1, 'days')", 'false', 'true']],
 	[
 		["new kk_date('2024-02-10').add(kk_date.duration(1, 'months'))", '2024-03-12', '2024-03-10'],

@@ -153,8 +153,6 @@ These are easier, because the first run shows them.
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
 - **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isSame()` or `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
-- **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read
-  without one.
 - **A template without a token**: `format('[Closed]')` throws `'template is not right'`.
 
 ```javascript

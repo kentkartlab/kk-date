@@ -48,7 +48,7 @@ const STRICT_OFFSET_SRC = '([+-](?:(?:0\\d|1[0-3])(?::?[0-5]\\d)?|14(?::?00)?)|Z
 // of Do). So a text without separators is divided in the right way: "2024101" with YYYYMD is 1 October, as "01" is no D.
 // (One digit is tried before two: "241" with Hm is 2:41, not one minute behind 24:00)
 const validatorTokenMap = {
-	YYYY: { src: '(\\d{4})', strict: '(1[7-9]\\d{2}|2[01]\\d{2})', kind: 'year' },
+	YYYY: { src: '(\\d{4})', kind: 'year' },
 	YY: { src: '(\\d{2})', kind: 'shortYear' },
 	MMMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
 	MMM: { src: NAME_TOKEN_SRC, kind: 'monthName' },
@@ -695,14 +695,15 @@ const NAME_WORK = 40;
  * @param {boolean} isStrict
  * @param {(fields: Object, match: Array<string|undefined>) => boolean} isRight - is given the fields of each division, see fieldsOfMatch()
  * @param {() => boolean} [giveUp] - see hasDivision()
+ * @param {(year: number) => boolean} [isYear] - which numbers of four digits are one for YYYY
  * @returns {boolean}
  */
-function someDivision(validator, text, isStrict, isRight, giveUp) {
+function someDivision(validator, text, isStrict, isRight, giveUp, isYear = () => true) {
 	const { parts, gaps, slots } = validator;
 	const names = slots.filter(({ token }) => NAME_TOKENS.includes(token)).map(({ g }) => g - 1);
 	const isPossible = (part, group, end) => {
 		if (!names.includes(part)) {
-			return true;
+			return slots[part].kind !== 'year' || isYear(+group);
 		}
 		const start = end - group.length;
 		// (what is in front of the name has matched already)
@@ -728,8 +729,8 @@ function someDivision(validator, text, isStrict, isRight, giveUp) {
  * memoized on first use). Default mode is shape-only, mirroring the predefined
  * templates' philosophy (hours up to 29 for day overflow); strict mode adds
  * moment-strict semantics: wall-clock hours (24 only as exactly 24:00[:00]),
- * 4-digit years 1700-2199 (YY: 1969-2068), real-calendar day checks when year+month+day
- * are present, weekdays that match them and one another, no zero-padded values on single-letter tokens (D M H h m s), a
+ * real-calendar day checks when year+month+day are present (YY: 1969-2068),
+ * weekdays that match them and one another, no zero-padded values on single-letter tokens (D M H h m s), a
  * required ordinal suffix on Do, and week numbers that exist in their week-year. A text that can be divided in
  * several ways is right when one of them is.
  *

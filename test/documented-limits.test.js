@@ -230,17 +230,17 @@ describe('years', () => {
 		expect(rows.length).toBe(70);
 	});
 
-	test('with a format 1700 to 2199', () => {
-		expect(isSaid(REFERENCE, 'With most predefined formats, and always with `strict`, a `YYYY` has to be from 1700 to 2199')).toBe(true);
-		const years = [1699, 1700, 2199, 2200, 9999];
-		const results = years.map((year) => read(`${year}-08-23`, 'YYYY-MM-DD'));
-		expect(results).toEqual(years.map((year) => (year < 1700 || year > 2199 ? 'Invalid format ! YYYY-MM-DD !' : date(year, 7, 23))));
-		// (any other template)
-		expect(years.map((year) => read(`${year}/8/23`, 'YYYY/M/D'))).toEqual(years.map((year) => date(year, 7, 23)));
-		expect(years.map((year) => read(`${year}/8/23`, 'YYYY/M/D', true))).toEqual(
-			years.map((year) => (year < 1700 || year > 2199 ? 'Invalid Date' : date(year, 7, 23))),
-		);
-		expect(isSaid(REFERENCE, '(the years of weeks, `GGGG` and `gggg`, do not)')).toBe(true);
+	test('with a format 0000 to 9999', () => {
+		expect(isSaid(REFERENCE, 'A `YYYY` takes every year from 0000 to 9999, and so do the `GGGG` and `gggg` of weeks')).toBe(true);
+		const years = [0, 1, 99, 100, 1699, 1700, 2199, 2200, 9999];
+		const expected = years.map((year) => date(year, 7, 23));
+		for (const strict of [false, true]) {
+			expect(years.map((year) => read(`${pad(year, 4)}-08-23`, 'YYYY-MM-DD', strict))).toEqual(expected);
+			// (any other template)
+			expect(years.map((year) => read(`${pad(year, 4)}/8/23`, 'YYYY/M/D', strict))).toEqual(expected);
+			expect(read('10000-08-23', 'YYYY-MM-DD', strict)).toBe('Invalid format ! YYYY-MM-DD !');
+			expect(read('10000/8/23', 'YYYY/M/D', strict)).toBe('Invalid format ! YYYY/M/D !');
+		}
 		// (4 January is always in the first ISO week, so that 1 July of 1600, a Saturday as in 2000, is in week 26)
 		expect(read('1600-W26-6', 'GGGG-[W]WW-E', true)).toBe(date(1600, 6, 1));
 		expect(read('4000-W26-6', 'GGGG-[W]WW-E', true)).toBe(date(4000, 6, 1));
@@ -385,11 +385,11 @@ describe('numbers and lengths', () => {
 // The sentences about the numbers isValid() takes, as a table: "By default only the shape is checked", and "With is_strict".
 describe('the fields of every predefined format', () => {
 	// (no year of two digits, one digit for the day, hours up to 23)
-	const FOUR_DIGITS = 'MM/DD/YYYY|DD/MM/YYYY|YYYY-DD-MM|YYYY-MM-DD HH|YYYY.MM.DD HH|DD-MM-YYYY HH|YYYY-MM-DDTHH:mm:ss|YYYY-MM|YYYY|MMMM YYYY'.split(
-		'|',
-	);
+	const FOUR_DIGITS =
+		'MM/DD/YYYY|DD/MM/YYYY|YYYY-DD-MM|YYYY-MM-DD HH|YYYY.MM.DD HH|DD-MM-YYYY HH|YYYY-MM-DDTHH:mm:ss|YYYY-MM|YYYY|MMMM YYYY|Do MMMM YYYY|Do MMM YYYY'.split(
+			'|',
+		);
 	const FORMS = ['DD MMMM YYYY', 'DD MMMM YYYY dddd', 'dddd, DD MMMM YYYY', 'DD MMMM dddd YYYY', 'DD MMMM dddd, YYYY'];
-	const ORDINALS = ['Do MMMM YYYY', 'Do MMM YYYY'];
 	const ONE_DIGIT = ['DD MMMM', ...FORMS];
 	const UP_TO_23 = ['YYYY-MM-DD HH', 'YYYY.MM.DD HH', 'DD-MM-YYYY HH', 'YYYYMMDDHHmmss', 'YYYY-MM-DDTHH:mm:ss'];
 
@@ -428,16 +428,14 @@ describe('the fields of every predefined format', () => {
 	const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 	const weekdayOf = (year) => ({ dddd: WEEKDAYS[new Date(new Date(Date.UTC(2000, 7, 23)).setUTCFullYear(year)).getUTCDay()] });
 
-	const yearsOf = (format, is_strict) => (!is_strict && ORDINALS.includes(format) ? '0-9999' : '1700-2199');
-	const isShort = (format) => ![...FOUR_DIGITS, ...FORMS, ...ORDINALS].includes(format);
+	const isShort = (format) => ![...FOUR_DIGITS, ...FORMS].includes(format);
 
 	test('the sentences are there', () => {
 		for (const sentence of [
 			'`DD MMMM`, `DD MMMM YYYY` and its forms with a weekday also take one digit for the day',
 			'Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and `YYYY-MM-DDTHH:mm:ss`.',
-			'In most predefined formats, years go from 1700 to 2199, and many of them take two digits as well',
-			'`Do MMMM YYYY` and `Do MMM YYYY` take any four digits',
-			'`YYYY` only takes 1700 to 2199',
+			'`YYYY`, `GGGG` and `gggg` take any four digits, 0000 to 9999, and with `is_strict` as well.',
+			'Many predefined formats take two digits for `YYYY` as well',
 		]) {
 			expect(`${sentence}: ${isSaid(REFERENCE, sentence)}`).toBe(`${sentence}: true`);
 		}
@@ -447,7 +445,7 @@ describe('the fields of every predefined format', () => {
 	test.each([false, true])('years, is_strict: %s', (is_strict) => {
 		const formats = FORMATS.filter((format) => has(format, 'YYYY'));
 		const table = formats.map((format) => [format, rangeOf(format, 'YYYY', 4, is_strict), rangeOf(format, 'YYYY', 2, is_strict)]);
-		expect(table).toEqual(formats.map((format) => [format, yearsOf(format, is_strict), !is_strict && isShort(format) ? '0-99' : 'none']));
+		expect(table).toEqual(formats.map((format) => [format, '0-9999', !is_strict && isShort(format) ? '0-99' : 'none']));
 		expect(formats.length).toBeGreaterThan(35);
 	});
 

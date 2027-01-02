@@ -27,9 +27,9 @@ const DATES = [
 	[2100, 3, 30, 4, 5, 6, 78],
 	[1999, 4, 5, 10, 10, 10, 100],
 	[2024, 5, 20, 13, 1, 2, 3],
-	[1700, 6, 4, 9, 30, 0, 500],
+	[1066, 6, 4, 9, 30, 0, 500],
 	[2024, 7, 23, 0, 30, 45, 9],
-	[2199, 8, 9, 20, 20, 20, 20],
+	[9999, 8, 9, 20, 20, 20, 20],
 	[2024, 9, 10, 11, 12, 13, 14],
 	[2024, 10, 1, 4, 1, 9, 123],
 	[2023, 11, 31, 22, 0, 1, 0],
@@ -168,7 +168,6 @@ describe('by default', () => {
 		'more than one space next to the month': (text, format) => format.startsWith('Do ') && / {2}/.test(text),
 	};
 	const ONLY_COMPILED = {
-		'a year outside of 1700 to 2199': (text) => /(?:^|\D)(?:0\d|1[0-6]|2[2-9]|[3-9]\d)\d\d(?:\D|$)|^(?:0\d|1[0-6]|2[2-9]|[3-9]\d)\d{6}/.test(text),
 		'an hour of 24 to 29': (text, format) => NOT_24.includes(format) && /[ T]2[4-9]|^\d{8}2[4-9]/.test(text),
 		'a day without its suffix': (text, format) => format === 'Do MMM YYYY' && /^\d+ /.test(text),
 		'no AM or PM': (text, format) => format.startsWith('hh') && !/M$/.test(text),
@@ -183,10 +182,11 @@ describe('by default', () => {
 		const { year = '2024', month = '01', name, day = '1' } = new RegExp(`^${source}`, 'u').exec(text).groups ?? {};
 		const fullYear = year.length === 4 ? +year : +year + (+year > 68 ? 1900 : 2000);
 		const number = name === undefined ? +month : MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
-		return +day <= new Date(Date.UTC(fullYear, number, 0)).getUTCDate();
+		// (the calendar repeats every 400 years, and Date takes 0 to 99 for 1900 to 1999)
+		return +day <= new Date(Date.UTC(2000 + (fullYear % 400), number, 0)).getUTCDate();
 	}
 
-	test('isValid() and the compiled format differ in eight things, the constructor and isValid() only in days that do not exist', () => {
+	test('isValid() and the compiled format differ in seven things, the constructor and isValid() only in days that do not exist', () => {
 		const wrong = [];
 		const reasons = new Set();
 		let count = 0;

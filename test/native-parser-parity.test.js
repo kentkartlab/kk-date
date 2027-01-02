@@ -48,7 +48,9 @@ describe('numeric inputs outside the templates follow the engine', () => {
 		'DD.MM.YYYY HH:mm',
 		'DD-MM-YYYY HH:mm',
 	];
-	const isTemplate = (text) => TEMPLATES.some((template) => format_types_regex[template].test(text));
+	// (without a format, a year of four digits in them is one from 1700 to 2199: '0023-10-11' is for the engine)
+	const isUsual = (year) => year === undefined || (+year >= 1700 && +year <= 2199);
+	const isTemplate = (text) => TEMPLATES.some((template) => format_types_regex[template].test(text)) && isUsual(text.match(/\d{4}/)?.[0]);
 	const SAMPLES = [
 		'2023-10-11T12:13:14Z',
 		'2023-10-11T12:13:14.156Z',

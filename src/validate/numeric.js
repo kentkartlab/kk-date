@@ -17,7 +17,7 @@ const { isRealDate } = require('../calendar/fields');
  * allocating.
  *
  * `isStrict` layers wall-clock semantics on top of the shape check (moment
- * strict parity): 4-digit years only (1700-2199), real calendar days with leap
+ * strict parity): years of four digits only, real calendar days with leap
  * years, hours 00-23 plus exactly `24:00[:00[.000]]`, and no `:ss` tail on
  * `HH:mm`. Strict always accepts a subset of the default mode.
  * ---------------------------------------------------------------------------
@@ -39,13 +39,13 @@ function checkHour(hour, minute, second, ms, isStrict, hourMax) {
 	return true;
 }
 
-// "YYYY(sep)MM(sep)DD" occupying s[0..9] (4-digit year 1700-2199).
+// "YYYY(sep)MM(sep)DD" occupying s[0..9].
 function ymd4At(s, sep, isStrict) {
 	if (s.charCodeAt(4) !== sep || s.charCodeAt(7) !== sep) {
 		return false;
 	}
 	const y = num4(s, 0);
-	if (y < 1700 || y > 2199) {
+	if (y < 0) {
 		return false;
 	}
 	const m = num2(s, 5);
@@ -77,7 +77,7 @@ function dmy4At(s, sep, isStrict) {
 	const d = num2(s, 0);
 	const m = num2(s, 3);
 	const y = num4(s, 6);
-	if (y < 1700 || y > 2199) {
+	if (y < 0) {
 		return false;
 	}
 	if (m < 1 || m > 12 || d < 1 || d > 31) {
@@ -241,7 +241,7 @@ const formatValidators = new Map();
 		const m = num2(s, 0);
 		const d = num2(s, 3);
 		const y = num4(s, 6);
-		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
+		if (y < 0 || m < 1 || m > 12 || d < 1 || d > 31) {
 			return false;
 		}
 		return !isStrict || isRealDate(y, m, d);
@@ -258,7 +258,7 @@ const formatValidators = new Map();
 		const y = num4(s, 0);
 		const d = num2(s, 5);
 		const m = num2(s, 8);
-		if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
+		if (y < 0 || m < 1 || m > 12 || d < 1 || d > 31) {
 			return false;
 		}
 		return !isStrict || isRealDate(y, m, d);
@@ -270,7 +270,7 @@ const formatValidators = new Map();
 		}
 		const y = num4(s, 0);
 		const m = num2(s, 5);
-		return y >= 1700 && y <= 2199 && m >= 1 && m <= 12;
+		return y >= 0 && m >= 1 && m <= 12;
 	});
 	formatValidators.set('YYYYMMDD', (input, isStrict) => {
 		const s = asString(input);
@@ -278,7 +278,7 @@ const formatValidators = new Map();
 			const y = num4(s, 0);
 			const m = num2(s, 4);
 			const d = num2(s, 6);
-			if (y < 1700 || y > 2199 || m < 1 || m > 12 || d < 1 || d > 31) {
+			if (y < 0 || m < 1 || m > 12 || d < 1 || d > 31) {
 				return false;
 			}
 			return !isStrict || isRealDate(y, m, d);
@@ -303,7 +303,7 @@ const formatValidators = new Map();
 			y = num4(s, 0);
 			m = num2(s, 4);
 			d = num2(s, 6);
-			if (y < 1700 || y > 2199) {
+			if (y < 0) {
 				return false;
 			}
 			timeAt = 8;
@@ -383,8 +383,7 @@ const formatValidators = new Map();
 		if (s.length !== 4) {
 			return false;
 		}
-		const y = num4(s, 0);
-		return y >= 1700 && y <= 2199;
+		return num4(s, 0) >= 0;
 	});
 	formatValidators.set('MM', (input) => {
 		const s = asString(input);

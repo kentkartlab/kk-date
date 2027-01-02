@@ -297,7 +297,6 @@ describe('what throws', () => {
 		],
 		['Invalid Date', () => new kk_date('2026-363'), () => new kk_date('2026363'), () => new kk_date('202612'), () => new kk_date('2024-236')],
 		['Invalid format ! DD.MM.YYYY !', () => new kk_date(TEXT, 'DD.MM.YYYY'), () => new kk_date('23.08.2024 and more', 'DD.MM.YYYY')],
-		['Invalid format ! YYYY-MM-DD !', () => new kk_date('9999-12-31', 'YYYY-MM-DD'), () => new kk_date('1699-12-31', 'YYYY-MM-DD')],
 		['Unsupported Format! ', () => new kk_date('2024-W34', 'YYYY-[W]WW')],
 		['Invalid Date', () => new kk_date('2024-08-23 1', 'YYYY-MM-DD E'), () => new kk_date('14:30 AM', 'HH:mm A'), () => new kk_date('2:30', 'h:mm')],
 		['Invalid unit for ', () => date().add(1, 'day'), () => date().add(1, 'd'), () => date().startOf('month'), () => date().diff(TEXT)],

@@ -100,7 +100,7 @@ test('names that are not known are still told apart', () => {
 		['15 13月 2024', 'DD MMMM YYYY'],
 		['32 févr. 2024', 'DD MMM YYYY'],
 		['15  févr. 2024', 'DD MMM YYYY'],
-		['15 févr. 1600', 'DD MMM YYYY'],
+		['15 févr. 160', 'DD MMM YYYY'], // (1600 is a year since 6.0.0)
 	]) {
 		expect(`${text} ${kk_date.isValid(text, template)}`).toBe(`${text} false`);
 		expect(() => new kk_date(text, template)).toThrow('Invalid format');

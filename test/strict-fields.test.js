@@ -264,7 +264,7 @@ describe('a weekday', () => {
 
 describe('a field that is there twice', () => {
 	const FIELDS = [
-		['YYYY', ['1700', '2024', '2199'], ['1699', '2200', '0000']],
+		['YYYY', ['0000', '1699', '2024', '9999'], ['999', '10000', '24']],
 		['HH', ['00', '23', '24'], ['25', '29', '30', '99']],
 		['H', ['0', '23', '24'], ['25', '99', '05']],
 		['DDD', ['1', '365', '366'], ['367', '999']],
@@ -368,7 +368,7 @@ describe('a field that is there twice', () => {
 
 	// (YY is that of the same century, or else not every date format() writes would be valid)
 	test('a year with four digits and with two, as they are written', () => {
-		for (const year of [1700, 1899, 1901, 1968, 1969, 2068, 2069, 2199]) {
+		for (const year of [1, 50, 99, 100, 1066, 1699, 1700, 1899, 1901, 1968, 1969, 2068, 2069, 2199, 2200, 9999]) {
 			const date = moment.utc([year, 1, 28]);
 			for (const template of ['dddd, YYYY-MM-DD YY', 'dddd, YY-MM-DD YYYY', 'GGGG-[W]WW-E GG, YYYY-MM-DD YY']) {
 				const text = date.format(template);

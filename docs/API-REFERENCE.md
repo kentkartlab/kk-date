@@ -130,7 +130,8 @@ format is given.
 | Photos | `2024:08:23 10:30:00` | Exif |
 | Certificates, LDAP, DICOM, HL7 | `20240823103000Z`, `202408231030Z`, `20240823103000.123456` | GeneralizedTime |
 
-A week without a time (`2024-W34`, `2024-W34-5`) is only read in the years 1700 to 2199, like most formats.
+A week without a time (`2024-W34`, `2024-W34-5`) is only read in the years 1700 to 2199, and so are eight digits alone
+(`20240823`). With a [format](#with-a-format), these are dates in every year.
 
 A **leap second** is at the end of a month in UTC (RFC 3339), which is another local time elsewhere: in Istanbul, `2017-01-01T02:59:60` is one,
 and `2016-12-31T23:59:60` is invalid, however the timezone is given. In which years there was one is not checked. Only the notations of
@@ -329,9 +330,9 @@ new kk_date('23 Aug 2024 10:30:15:123').format('SSS');    // '123'
 
 The text has to match the format, as [`isValid()`](#isvalidtext-format-is_strict) says. The parts a format does not have are those of today, like
 in moment: the current year and month (January when there is no day either), the first of the month, midnight. A time alone is today, a weekday
-alone the one of the current week. When the text has an offset, today is the day at this offset. With most predefined formats, and always with
-`strict`, a `YYYY` has to be from 1700 to 2199 (the years of weeks, `GGGG` and `gggg`, do not). With a format, no order is guessed, and no name
-taken for an everyday word: give one whenever you know it.
+alone the one of the current week. When the text has an offset, today is the day at this offset. A `YYYY` takes every year from 0000 to 9999, and so
+do the `GGGG` and `gggg` of weeks: `'9999-12-31'`, which often stands for "no end", and `'1066-10-14'`. With a format, no order is guessed, and no
+name taken for an everyday word: give one whenever you know it.
 
 ```javascript
 new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm').format('YYYY-MM-DD HH:mm'); // '2024-08-03 10:30'
@@ -361,7 +362,8 @@ stricter, because it needs exactly one date:
   `'2024-236 5 September'` for `YYYY-DDDD D MMMM`, `'14:30 AM'` for `HH:mm A`. Moment.js takes one of the two. Only the name of a weekday is not
   compared with a date by default (`'Monday, 23.8.2024'` for `dddd, D.M.YYYY` is the 23rd, a Friday); with `strict` it is.
 - **A text that can be divided in two ways is none**, when they are two dates: `'2024111'` for `YYYYMD` can be 11 January or 1 November. `'2024101'`
-  is 1 October, as `01` is no `D`.
+  is 1 October, as `01` is no `D`. Of two years, one from 1700 to 2199 counts: `'1120211'` for `DYYYYM` is 11 January 2021, and not 1 November 1202.
+  `'1202405'` is 12 May 240 when it is `strict`, and refused by default, as it can be meant to be 1 May 2024.
 - **`h` and `hh` need AM or PM**: `'2:30'` for `h:mm` can be in the afternoon. With `H:mm A`, `'2:30 PM'` is 14:30 as in Moment.js, unless it is
   `strict`.
 - **The name of a timezone is not read**, as many are ambiguous: `z`, `zz` and `zzz` take `UTC`, `GMT` and offsets such as `GMT+3`. `'10:30 CET'` for
@@ -842,9 +844,10 @@ It compares a text with the form of a template. Whether it is exactly one date s
   without `A` or `a` they can be missing. The same with `is_strict`.
 - Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and
   `YYYY-MM-DDTHH:mm:ss`. `HH:mm` also takes seconds.
-- In most predefined formats, years go from 1700 to 2199, and many of them take two digits as well (`'24-08-23'` is valid
-  for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is November 2010 without a day). `Do MMMM YYYY` and `Do MMM YYYY` take any four
-  digits, and so do other templates.
+- `YYYY`, `GGGG` and `gggg` take any four digits, 0000 to 9999, and with `is_strict` as well. So a typing error can be valid: `'0202-08-23'`. In a
+  form, compare the date, too: `date.isBetween('1900-01-01', '2100-12-31')`.
+- Many predefined formats take two digits for `YYYY` as well (`'24-08-23'` is valid for `YYYY-MM-DD`, but `'201011'` not for `YYYYMMDD`: it is
+  November 2010 without a day).
 - `M`, `D`, `Do`, `H`, `h`, `m` and `s` also take a zero in front (`'08'`).
 - `X` takes up to 16 digits behind its point, as Python and JavaScript write them (`'1724407200.123456'`; three with `is_strict`). The constructor
   cuts off what is behind the milliseconds, however many digits there are. With `X.SSS`, as `format()` prints it, the milliseconds are a number of their
@@ -855,7 +858,7 @@ is no year), hours end at 23 or `24:00`, names have the form of the token, in an
 period](FORMATTING-GUIDE.md#reading-dates-in-other-languages)), and tokens of one letter have no leading zero. When a template has a field twice,
 also in another notation (`MMMM` and `MM`), the last one counts for the date. Some things are stricter than in moment:
 
-- `YYYY` only takes 1700 to 2199, `Do` no leading zero, and `24:00` is not taken by the five formats that end at 23 above.
+- `Do` takes no leading zero, and `24:00` is not taken by the five formats that end at 23 above.
 - The weekday of a text has to be that of the date, as a name and as a number (`d` or `do`, `E`, `e`). Without a year, a month and a day these
   only have to be the same one. Of two names, or of the same number twice, the last one counts, as for every field.
 - Week 53 needs a year that has one: that of `GGGG` or `gggg`, else that of the date. The first three days of January can also be in
