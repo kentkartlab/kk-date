@@ -255,7 +255,11 @@ describe('in an engine without the data of most languages', () => {
 			'a text with a format': [(kk_date) => new kk_date('23 Ağustos 2024', 'DD MMMM YYYY').format('YYYY-MM-DD'), '2024-08-23'],
 			'isValid()': [(kk_date) => kk_date.isValid('23 Ağustos 2024 Cuma', 'D MMMM YYYY dddd', true), true],
 			'fromNow()': [(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).fromNow(), '3 saat önce'],
-			'toLocaleDateString()': [(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).toLocaleDateString(), '23.08.2024'],
+			// ("23.08.2024", without the zero since CLDR 49)
+			'toLocaleDateString()': [
+				(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr' }).toLocaleDateString(),
+				new Date(FRIDAY).toLocaleDateString('tr', { timeZone: 'UTC' }),
+			],
 			'the name of a timezone': [
 				(kk_date) => new kk_date(FRIDAY).config({ locale: 'tr', timezone: 'Europe/Berlin' }).format('zzz'),
 				new Intl.DateTimeFormat('tr', { timeZone: 'Europe/Berlin', timeZoneName: 'long' })

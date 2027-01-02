@@ -53,8 +53,8 @@ The name of the timezone in brackets, as `Temporal.ZonedDateTime` and java.time 
 [API Reference](API-REFERENCE.md#iso-8601-and-other-notations).
 
 A timezone can also be in words. An offset, `UTC`, `GMT` and the abbreviations of the United States are read, with and without
-parentheses. Behind a date, every other one has to be between parentheses. The text is then only right where this is the timezone it is read in,
-and invalid everywhere else:
+parentheses, and `TSİ`, the time of Turkey, without them. Behind a date, every other one has to be between parentheses. The text is then only right
+where this is the timezone it is read in, and invalid everywhere else:
 
 ```javascript
 new kk_date('2024-08-23 10:00 (GMT+3)').toISOString();                               // '2024-08-23T07:00:00.000Z'

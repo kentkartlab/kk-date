@@ -523,7 +523,7 @@ test('isValid() keeps a pattern with the names of a text, unless it is a long on
 		.filter((name) => /[ -]/.test(name))
 		.slice(0, 12);
 	expect(twelve).toHaveLength(12);
-	expect(twelve).toEqual(expect.arrayContaining(['çərşənbə axşamı', 'segunda-feira', 'Thứ Hai']));
+	expect(twelve.map((name) => name.toLowerCase())).toEqual(expect.arrayContaining(['çərşənbə axşamı', 'segunda-feira', 'thứ hai']));
 	const Original = globalThis.RegExp;
 	const madeFor = (template, text) => {
 		let made = 0;

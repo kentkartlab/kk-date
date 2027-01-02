@@ -721,6 +721,12 @@ function plainOf(source) {
 	return lastPlain.plain;
 }
 
+/**
+ * @param {string} text
+ * @returns {boolean} whether its length and the count of its words and numbers can be those of a date
+ */
+const hasSizeOfDate = (text) => plainOf(text) !== null;
+
 const KNOWN = { isKnown: true, isRare: false, isExact: false };
 
 const isRealRead = ({ year, month, day }) => isRealDate(year || LEAP_YEAR, month, day || 1);
@@ -834,4 +840,4 @@ function readPlainWords(source, plain, languages, language) {
 	);
 }
 
-module.exports = { readWords, hourOfPeriod, periodIn, isOwnPeriod, periodNamed, withoutPeriod, withOwnWords, withoutDayPeriod };
+module.exports = { readWords, hasSizeOfDate, hourOfPeriod, periodIn, isOwnPeriod, periodNamed, withoutPeriod, withOwnWords, withoutDayPeriod };

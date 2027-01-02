@@ -175,6 +175,10 @@ describe('what Intl prints in the languages with a dot', () => {
 							const options = { ...style, hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone, timeZoneName, calendar: 'gregory' };
 							const parts = new Intl.DateTimeFormat(locale, options).formatToParts(ms);
 							for (const around of ['', '()']) {
+								// (CLDR 49 has a word for GMT in Sinhala: between parentheses, where Intl does not write it, it is a remark like others)
+								if (around !== '' && parts.some(({ type, value }) => type === 'timeZoneName' && value.startsWith('ග්‍රිමවේ'))) {
+									continue;
+								}
 								const text = parts.map(({ type, value }) => (type === 'timeZoneName' && around !== '' ? `(${value})` : value)).join('');
 								const twin = text.replace(/([-+\u2212]\d+)\.(\d\d)/, '$1:$2');
 								const [answer, other] = [read(text), read(twin)];

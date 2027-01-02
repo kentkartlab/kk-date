@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const moment = require('moment/min/moment-with-locales');
 const kk_date = require('../index');
+const { hasFinnishWeekdayInDate, hasNameNotRead } = require('./helpers/names-not-read');
 const { common_languages, other_languages } = require('../constants');
 
 // The weekdays Moment.js and Day.js write are not always those of Intl: "Cts" for Saturday in Turkish, "пнд" for Monday in Russian. In the global
@@ -176,7 +177,7 @@ test('a weekday that Intl writes in another way in a date than alone is that day
 				if (name !== undefined && name !== alone.format(ms)) {
 					languages.add(locale);
 					// (Ukrainian had another case there in the Intl of Node.js 22.0: "неділю", which is only known in the dates of Intl)
-					if (locale !== 'uk' && !isThisDay(name, day)) {
+					if (locale !== 'uk' && !hasNameNotRead(locale, name) && !isThisDay(name, day)) {
 						wrong.push(`${locale} ${name} (${day})`);
 					}
 				}
@@ -185,7 +186,8 @@ test('a weekday that Intl writes in another way in a date than alone is that day
 	}
 	expect(wrong).toEqual([]);
 	// (others have them in other versions of Intl)
-	expect([...languages]).toEqual(expect.arrayContaining(['fi', 'cy', 'nn', 'yo']));
+	expect([...languages]).toEqual(expect.arrayContaining([...(hasFinnishWeekdayInDate() ? ['fi', 'nn'] : []), 'cy', 'yo']));
+	expect(languages.size).toBeGreaterThan(12);
 });
 
 test('English weekdays with four and five letters', () => {

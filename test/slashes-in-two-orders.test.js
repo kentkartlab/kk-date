@@ -269,7 +269,9 @@ describe('"p.m." with its periods', () => {
 		for (const date of UNCLEAR_DAYS) {
 			const time = new Date(date.getTime() + DAY / 2 + 7500000);
 			// (Node.js 22.0 has other words in Portugal)
-			const texts = /p\.\s?m/.test(format.format(time)) ? [format.format(time), `${numbers.format(time)}, 2:05 p.m.`] : [format.format(time)];
+			// (and that of Node.js 28 none in Argentina: "1/2/24, 02:05:00" is a time in the morning)
+			const own = /\p{L}/u.test(format.format(time)) ? [format.format(time)] : [];
+			const texts = own.length === 0 || /p\.\s?m/.test(own[0]) ? [...own, `${numbers.format(time)}, 2:05 p.m.`] : own;
 			for (const text of texts) {
 				count++;
 				if (text.includes('/') && read(text) !== INVALID) {

@@ -390,12 +390,13 @@ describe('zzz takes no part of a name next to it', () => {
 		['ewo', 0, 2, ['sɔ́ndɔ', 'sɔ́ndɔ məlú mə́bɛ̌']],
 	])('%s: two days, one of which begins with the other', (language, short, long, names) => {
 		const week = namesIn(language, { weekday: 'long' }, WEEK);
-		expect([week[short], week[long]]).toEqual(names);
+		const own = [week[short], week[long]];
+		expect(own.map((name) => name.toLocaleLowerCase(language))).toEqual(names); // (with a capital letter in Azeri since CLDR 49)
 		const zone = zoneIn(language, 'Europe/Istanbul', 'long');
 		for (const locale of [language, 'en']) {
 			kk_date.config({ locale });
 			for (const day of [short, long]) {
-				const valid = names.filter((name) => isStrict(`${dateOf(WEEK[day])} ${name} ${zone}`, 'YYYY-MM-DD dddd zzz'));
+				const valid = own.filter((name) => isStrict(`${dateOf(WEEK[day])} ${name} ${zone}`, 'YYYY-MM-DD dddd zzz'));
 				expect([locale, day, valid]).toEqual([locale, day, [week[day]]]);
 			}
 		}

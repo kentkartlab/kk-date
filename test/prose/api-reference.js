@@ -10,6 +10,8 @@ const inLocale = (locale, value) => within({ locale }, value);
 const strict = (value) => read({ strict: true }, value);
 /** Strict, the text is no date, and by default it is this one. */
 const onlyLoose = (value) => [value, strict(INVALID)];
+const nameOfUtcIn = (locale) =>
+	new Intl.DateTimeFormat(locale, { timeZone: 'UTC', timeZoneName: 'short' }).formatToParts(0).find(({ type }) => type === 'timeZoneName').value;
 
 module.exports = [
 	["a text such as `'2024-08-23 10:00:00'` is read and displayed in the timezone of the system", '2024-08-23 10:00'],
@@ -222,6 +224,10 @@ module.exports = [
 	["`'㉓ August 2024'` and `'½ August 2024'` are invalid.", INVALID, INVALID],
 	["because many have more than one meaning: `'2024-08-23 10:30 CEST'`.", INVALID],
 	["`'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC", '2024-08-23 21:30:45'],
+	["`TSİ`, the time of Turkey (`'23 Ağustos 2024 10:30 TSİ'`)", '2024-08-23 07:30'],
+	["but not before 7 September 2016 (`'23 Ağustos 2010 10:30 TSİ'`)", INVALID],
+	["an offset in front of `GMT` (`'23 de agosto de 2024 às 10:30 -3 GMT'`)", '2024-08-23 13:30'],
+	["such as `TU` in French (`'23 août 2024 à 10:30 TU'`)", nameOfUtcIn('fr') === 'TU' ? '2024-08-23 10:30' : INVALID],
 	["(three numbers need twice the same sign between them: `'Ubuntu 10.04 2024'` is invalid)", INVALID],
 	["`'Tarih: 23.08.2024'` and `'Datum: 17 Juni 2024'` are read, `'Tarih: 23 Ağustos 2024'` is invalid.", '2024-08-23', '2024-06-17', INVALID],
 	["A weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`).", '2024-08-23', '2026-08-23'],
@@ -510,8 +516,9 @@ module.exports = [
 	["(`'2024-2-30UTC'` is not valid for `YYYY-M-Dz`)", notValid('YYYY-M-Dz', true)],
 	[
 		"`'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday.",
-		is('bazar ertəsi', () => new kk_date('2024-08-19').config({ locale: 'az' }).format('dddd')),
-		is('bazar', () => new kk_date('2024-08-18').config({ locale: 'az' }).format('dddd')),
+		// (newer versions of Intl begin them with a capital letter)
+		is('bazar ertəsi', () => new kk_date('2024-08-19').config({ locale: 'az' }).format('dddd').toLowerCase()),
+		is('bazar', () => new kk_date('2024-08-18').config({ locale: 'az' }).format('dddd').toLowerCase()),
 	],
 	["`'FridayAugust'` is not valid for `ddddMMMM`.", notValid('ddddMMMM', true)],
 	["`'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]`", valid('YYYYMD dddd[dır]', true)],

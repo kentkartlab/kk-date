@@ -2,6 +2,7 @@ const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals')
 const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { comparisons } = require('./helpers/compare-with-model');
+const { engineWithLanguages } = require('./helpers/engine-with-languages');
 
 // What stands between parentheses behind a time, or in front of the date, can say in which timezone it is. Every abbreviation, every word that
 // can be around it and every word that makes it something else is asked for here, in the timezone it names and in another one. The offsets are
@@ -672,6 +673,26 @@ describe('words in front of "time"', () => {
 		];
 		expectRows(REMARKS.map((name) => [`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', at('2024-01-15', 345)]));
 	});
+});
+
+// ("Hora d’estiu britànica" is "Hora d’estiu del Regne Unit" since CLDR 49. An engine without the names of both languages knows as little of the old one)
+test('a name of another version of Intl with an adjective is certainly a timezone, too', () => {
+	const giveBack = engineWithLanguages((tag) => (/^(?:ca|es)\b/.test(tag) ? undefined : tag), 'en');
+	try {
+		const names = [
+			'Hora d’estiu britànica',
+			"hora d'estiu britànica",
+			'Hora estàndard britànica',
+			'hora de verano británica',
+			'hora estándar británica',
+		];
+		expectRows(names.map((name) => [`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', INVALID]));
+		// (who or what is British is none)
+		const remarks = ['hora del te britànica', 'hora británica', 'hora de verano'];
+		expectRows(remarks.map((name) => [`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', at('2024-01-15', 345)]));
+	} finally {
+		giveBack();
+	}
 });
 
 test('more than eight different remarks are no date, the same one can be there as often as it wants', () => {

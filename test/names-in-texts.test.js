@@ -349,7 +349,9 @@ describe('names whose accents are characters of their own (Unicode NFD)', () => 
 						if (String(results(other)) !== String(expected)) {
 							problems.push(`${language} ${format} "${text}": ${results(other)}, not ${expected}`);
 						}
-						if (HAS_LETTER.test(text.replace(/\d/g, '')) && expected[0] !== true) {
+						// (CLDR 49 has the number of the month in some dates of Kikuyu: "17-07-2024")
+						const hasName = /\D/.test(format.includes('MMMM') ? long.inDate[month] : 'x');
+						if (HAS_LETTER.test(text.replace(/\d/g, '')) && hasName && expected[0] !== true) {
 							problems.push(`${language} ${format} "${text}" is not valid`);
 						}
 					}

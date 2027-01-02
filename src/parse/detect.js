@@ -61,6 +61,9 @@ const {
 	withoutTimeWords,
 	withColons,
 	withFullYear,
+	withUsualTimezone,
+	TURKISH_TIME,
+	TURKISH_TIME_SINCE,
 	hasOffsetInComment,
 } = require('./spellings');
 const { isDayNameBehind, tryParseTextDate, withEnglishMonth } = require('./text-date');
@@ -162,9 +165,29 @@ function parseOtherText(kk, date, hasSpace) {
 			return true;
 		}
 		const plain = withoutTimeWords(withoutQuotes(withPlainSigns(withoutLastSign(date))));
-		return plain === date || parseStringInput(kk, plain);
+		return plain === date ? parseNewerTimezone(kk, date) : parseStringInput(kk, plain);
 	}
 	return true;
+}
+
+/**
+ * "23 de agosto de 2024 às 10:30 -5 GMT", "23 Ağustos 2024 10:30 TSİ", "23 août 2024 à 10:30 TU": see withUsualTimezone(). Comes last, as nothing else reads
+ * them.
+ *
+ * @param {KkDate} kk - with an invalid date, which stays when it is another text
+ * @param {string} text
+ * @returns {boolean} whether the parse may be cached (see parseStringInput())
+ */
+function parseNewerTimezone(kk, text) {
+	const usual = withUsualTimezone(text);
+	if (usual === text) {
+		return true;
+	}
+	const isCacheable = parseStringInput(kk, usual);
+	if (text.endsWith(TURKISH_TIME) && kk.date.getTime() < TURKISH_TIME_SINCE) {
+		kk.date = new Date(Number.NaN);
+	}
+	return isCacheable;
 }
 
 // "23.08.2024 г." and "23.08.2024 р.": Bulgarian, Russian and Ukrainian have the abbreviation of "year" behind it

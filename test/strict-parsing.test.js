@@ -543,11 +543,14 @@ describe('strict: a weekday in parentheses', () => {
 		}
 	});
 
-	// Intl writes '2024. 1. 2. (화)' for { weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric' }
+	// '2024. 1. 2. (화)' is how Intl wrote { weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric' } up to CLDR 48
 	test('as Intl writes it in Korean, for every day of a week', () => {
-		const korean = new Intl.DateTimeFormat('ko', { weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' });
-		const days = [1, 2, 3, 4, 5, 6, 7].map((day) => korean.format(Date.UTC(2024, 0, day)));
-		expect(days[1]).toMatch(/^2024\. 1\. 2\. ?\(화\)$/);
+		const korean = new Intl.DateTimeFormat('ko', { weekday: 'short', timeZone: 'UTC' });
+		const days = [1, 2, 3, 4, 5, 6, 7].map((day) => `2024. 1. ${day}. (${korean.format(Date.UTC(2024, 0, day))})`);
+		expect(days[1]).toBe('2024. 1. 2. (화)');
+		const options = { weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric', timeZone: 'UTC' };
+		kk_date.config({ locale: 'ko' });
+		expect(outcome(new Intl.DateTimeFormat('ko', options).format(Date.UTC(2024, 0, 2)), STRICT)).toBe('2024-01-02 00:00:00');
 		for (const locale of ['ko', 'en']) {
 			kk_date.config({ locale });
 			expect(days.map((text) => outcome(text, STRICT))).toEqual([1, 2, 3, 4, 5, 6, 7].map((day) => `2024-01-0${day} 00:00:00`));

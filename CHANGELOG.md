@@ -328,6 +328,9 @@ text, check this list.**
   form there (`sunnuntaina` in Finnish), and their shortest weekdays: `'18.08.2024 Mg'` in Indonesian, `'19.08.2024 BE'` in Azeri.
   `'Pz 18.08.2024'` in Turkish is right for Sunday and, because of 5.2.0, for Monday; alone it is neither.
 - **Months with a preposition or an ending in the same word**, as `Intl` prints them: `'15 בינואר 2024'` (Hebrew), Basque, Kurdish, Mongolian.
+- **Timezones behind a time as `Intl` writes them since CLDR 49** (in Node.js 28): `TSİ` in Turkish (`'23 Ağustos 2024 10:30 TSİ'`), an offset in
+  front of `GMT` in Portuguese (`'23 de agosto de 2024 às 10:30 -3 GMT'`), and the word a language has for UTC, such as `TU` in French, in an engine
+  whose `Intl` has it. Before, these were `GMT+3`, `GMT-3` and `UTC`.
 - **A year of two digits next to names with combining marks, on all days**: `'23 नवंबर 27'` in Hindi was invalid, and `'3 नवंबर 27'` was read. The
   same in Bengali, Thai, Tamil and others.
 - The digits of a language with the name of a month (`'٢٣ أغسطس ٢٠٢٤'`), and `'23.08.2024 г.'` (Bulgarian, Russian; `р.` in Ukrainian).

@@ -6,12 +6,21 @@ const { late, LETTER_REGEX } = require('../core/letters');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
-const { irregularNamesIn, isCommonMonth, isOwnWeekday, isWordOfTime, languageOfParse, weekdaysOfName } = require('../locale/names');
+const {
+	irregularNamesIn,
+	isCommonMonth,
+	isOwnWeekday,
+	isWordOfTime,
+	languageOfParse,
+	languagesOfMonths,
+	weekdaysOfName,
+} = require('../locale/names');
+const { nameOfUtc } = require('../timezone/names');
 const { hasTimesWithDots } = require('../locale/date-patterns');
 const { MERIDIEM_SRC, isCompactDate } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
 const { fullYear, isDayName } = require('./text-rules');
-const { isOwnPeriod, periodNamed } = require('./word-order');
+const { hasSizeOfDate, isOwnPeriod, periodNamed } = require('./word-order');
 
 // A bare "+3" is none of them: it can be a number of days. Nor is "est": it can be an estimate
 // (no timezone is further from UTC than 14 hours)
@@ -351,6 +360,43 @@ function withFullYear(text) {
 	return match === null ? null : `${match[2]} ${fullYear(+match[3])}`;
 }
 
+const OFFSET_AND_GMT_REGEX = / ([-+]\d{1,2}(?::[0-5]\d)?) GMT$/;
+// "Türkiye Saati ile", the time of Turkey: three hours ahead of UTC all year since 7 September 2016, and only in summer before
+const TURKISH_TIME = ' TS\u0130';
+const TURKISH_TIME_SINCE = Date.UTC(2016, 8, 6, 21);
+
+/**
+ * A text with a time whose timezone is written as Intl does it since CLDR 49, with the timezone as it was before: "TSİ" (Turkish) is "GMT+3", "-5 GMT"
+ * in Portuguese "GMT-5" (in other languages, these can be two timezones), and "TU" in French "UTC". The last one is the name this Intl has in the
+ * global language or in one that has the month; Malayalam writes it in front of the time.
+ *
+ * @param {string} text
+ * @returns {string} the same text when it has none of them
+ */
+function withUsualTimezone(text) {
+	if (text.length > MAX_DATE_LENGTH || !/\d:\d\d/.test(latinDigits(text))) {
+		return text;
+	}
+	if (text.endsWith(TURKISH_TIME)) {
+		return `${text.slice(0, -TURKISH_TIME.length)} GMT+3`;
+	}
+	const ofMonths = languagesOfMonths(text, true);
+	// ("15 de jan. de 2024", but not "15 Jan 2024")
+	const isPortuguese = /^pt\b/.test(languageOfParse()) || (ofMonths.includes('pt') && (!ofMonths.includes('en') || text.includes(' de ')));
+	if (isPortuguese && OFFSET_AND_GMT_REGEX.test(text)) {
+		return text.replace(OFFSET_AND_GMT_REGEX, ' GMT$1');
+	}
+	// (not for a list of names: Intl would be asked in every language that has one of them)
+	for (const language of hasSizeOfDate(text) ? new Set([languageOfParse(), ...ofMonths]) : []) {
+		const name = nameOfUtc(language);
+		const at = name === 'UTC' ? -1 : `${text} `.indexOf(` ${name} `);
+		if (at !== -1) {
+			return `${text.slice(0, at)} UTC${text.slice(at + 1 + name.length)}`;
+		}
+	}
+	return text;
+}
+
 module.exports = {
 	OFFSET_SRC,
 	US_ZONE_SRC,
@@ -362,5 +408,8 @@ module.exports = {
 	withoutTimeWords,
 	withColons,
 	withFullYear,
+	withUsualTimezone,
+	TURKISH_TIME,
+	TURKISH_TIME_SINCE,
 	hasOffsetInComment,
 };

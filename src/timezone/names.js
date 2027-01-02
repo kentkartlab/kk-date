@@ -7,7 +7,7 @@ const { presentMs, presentDate } = require('../core/now');
 const { HALF_YEAR_MS } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { isTimezone } = require('./offset');
-const { getAvailableTimezones, printedName } = require('./info');
+const { getAvailableTimezones, printedName, timezoneName } = require('./info');
 
 const ID_SRC =
 	'(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)/[\\w+/-]+(?: [\\w+/-]+){0,3}';
@@ -187,4 +187,7 @@ function timezonesNamed(language, name, here) {
 	return table.known.get(name.toLowerCase());
 }
 
-module.exports = { plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName };
+/** The word of a language for UTC behind a time, by the language: "TU" in French since CLDR 49. */
+const nameOfUtc = remembered(mapOfAnswers(), (language) => timezoneName(language, 'UTC', 'short', presentMs()));
+
+module.exports = { nameOfUtc, plainName, timezoneOfId, withoutTimezoneIds, timezoneOfCity, timezonesNamed, hasNamesOf, isOtherName };

@@ -84,9 +84,9 @@ function read(text, options) {
 }
 
 /** Texts that are read as something else than expected, in every spelling of the date, strict or not. */
-function misread(cases) {
+function misread(cases, dates = DATES) {
 	const wrong = [];
-	for (const date of DATES) {
+	for (const date of dates) {
 		for (const [rest, minutes] of cases) {
 			const expected = minutes === null ? 'Invalid Date' : DAY + Math.round(minutes * 60000);
 			for (const strict of [false, true]) {
@@ -112,7 +112,20 @@ describe('a part that is said twice', () => {
 		});
 		expect(cases.filter(([, minutes]) => minutes === null).length).toBeGreaterThan(100);
 		expect(cases.filter(([, minutes]) => minutes !== null).length).toBeGreaterThan(53);
-		expect(misread(cases)).toEqual(NONE);
+		// ("+03 GMT" is GMT+3 in a Portuguese date, as Intl writes it there since CLDR 49, and nowhere else)
+		const isPortuguese = ([text]) => /^09:05 [+-]\d\d(?::\d\d)? GMT$/.test(text) && !text.endsWith('+00:00 GMT');
+		const PORTUGUESE = '5 de janeiro de 2024';
+		expect(DATES).toContain(PORTUGUESE);
+		expect(cases.filter(isPortuguese).map(([text]) => text)).toEqual(['09:05 +03:00 GMT', '09:05 +03 GMT', '09:05 -07:00 GMT']);
+		expect(misread(cases.filter((row) => !isPortuguese(row)))).toEqual(NONE);
+		const others = DATES.filter((date) => date !== PORTUGUESE);
+		expect(misread(cases.filter(isPortuguese), others)).toEqual(NONE);
+		const inPortuguese = [
+			['09:05 +03:00 GMT', at(6, 5)],
+			['09:05 +03 GMT', at(6, 5)],
+			['09:05 -07:00 GMT', at(16, 5)],
+		];
+		expect(misread(inPortuguese, [PORTUGUESE])).toEqual(NONE);
 	});
 
 	test('one that does not exist is not hidden by a second one', () => {

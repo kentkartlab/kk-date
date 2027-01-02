@@ -77,10 +77,11 @@ describe('(locales, options), as for the methods of Date', () => {
 
 	test('no language is that of the instance', () => {
 		const long = { month: 'long', day: 'numeric' };
+		expect(ofDate('toLocaleDateString', 'tr')).toMatch(/^22\.0?8\.2024$/); // (without the zero since CLDR 49)
 		for (const none of [undefined, null, []]) {
 			expect(new kk_date(INSTANT).toLocaleDateString(none, long)).toBe('22 Ağustos');
 			expect(new kk_date(INSTANT).config({ locale: 'fr' }).toLocaleDateString(none, long)).toBe('22 août');
-			expect(new kk_date(INSTANT).toLocaleDateString(none)).toBe('22.08.2024');
+			expect(new kk_date(INSTANT).toLocaleDateString(none)).toBe(ofDate('toLocaleDateString', 'tr'));
 		}
 		expect(new kk_date(INSTANT).toLocaleDateString('fr', null)).toBe('22/08/2024');
 		// and the one that is given only counts for the call

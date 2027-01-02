@@ -312,7 +312,8 @@ module.exports = [
 	["Kazakh, Uzbek and three more printed `'Wed, 25 M12 2024'`.", OTHER], // missing-languages.test.js
 	[
 		"`toLocaleDateString('tr-TR')` printed the global language. One that is none (`'en_US'`) throws, as for `Date`.",
-		is('23.08.2024', () => new kk_date(AUGUST).toLocaleDateString('tr-TR')),
+		// (without the zero in newer versions of Intl)
+		is('23.8.2024', () => new kk_date(AUGUST).toLocaleDateString('tr-TR').replace('.08.', '.8.')),
 		(locale) => resultOf(() => new kk_date(AUGUST).toLocaleDateString(locale)) === resultOf(() => new Date().toLocaleDateString(locale)),
 	],
 
@@ -350,6 +351,8 @@ module.exports = [
 	["(`'10:30, 23 August 2024 (UTC)'`), and dates in quotation marks or brackets (`'\"2024-08-23 10:30:15\"'`)", TIME, '2024-08-23 10:30:15'],
 	["with a comma behind them (`'ven. 23 août 2024,'`).", AUGUST],
 	["`'2024-08-23 15:30:45 +0800 CST'` was in Chicago and not in China.", '2024-08-23 07:30:45'],
+	["`TSİ` in Turkish (`'23 Ağustos 2024 10:30 TSİ'`)", '2024-08-23 07:30'],
+	["in Portuguese (`'23 de agosto de 2024 às 10:30 -3 GMT'`)", '2024-08-23 13:30'],
 	["`'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there)", '2024-08-23 07:30:45'],
 	[
 		"`m=+0.005` of `time.Now()`; `'2024-08-23 7:30:45.5 +00:00:00'`; the year behind the time in every language, `'Di 12 Mär 07:30:45 2024'`; and the time that was never set, `'0001-01-01 00:00:00'`.",

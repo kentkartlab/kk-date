@@ -72,6 +72,8 @@ describe('the names of the regions and scripts of a language', () => {
 	const NOT_READ = ['kok-Latn', 'ku', 'vai-Latn'];
 	// (June in Morocco, and July for MySQL: see what-is-no-date.test.js)
 	const AMBIGUOUS = ['fr-MA MMM jui.'];
+	// (the short name among the long ones of Montenegro, in CLDR 49 only)
+	const NOT_STRICT = ['sr-Latn-ME MMMM sept'];
 
 	test('are read when the language itself is the global one', () => {
 		const wrong = [];
@@ -98,6 +100,10 @@ describe('the names of the regions and scripts of a language', () => {
 						const answers = answersFor(token, name, ms);
 						if (token === 'MMM' && longMonths.includes(name)) {
 							answers.pop(); // ("June" is the short name in Australia, but for English it is the long one: MMMM in strict mode)
+						}
+						if (NOT_STRICT.includes(`${locale} ${token} ${name}`)) {
+							expect(answers).toEqual([true, true, false]);
+							continue;
 						}
 						if (answers.includes(false)) {
 							wrong.push(`${locale} ${token} "${name}": ${answers}`);

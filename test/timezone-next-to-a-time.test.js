@@ -1,4 +1,5 @@
 const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 
 // A timezone next to a time counts, wherever the two stand and whatever else is in the text. Some of them are names as well, "Est" of August in Cornish
@@ -113,4 +114,197 @@ test('in Slovak, "ut" is Tuesday, and "UT" behind a time is Universal Time', () 
 	]) {
 		expect([text, read(text)]).toEqual([text, tuesday + hour * HOUR]);
 	}
+});
+
+// Intl has written these since CLDR 49 (ICU 79, Node.js 28), for texts of which it had "GMT-5", "GMT+3" and "UTC" before. Other versions of it read them, too
+describe('the timezones of newer versions of Intl', () => {
+	// (five of the short names are English as well)
+	const SHORT_MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+	const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+	test('an offset in front of GMT, as in Portuguese', () => {
+		const weekday = new Intl.DateTimeFormat('pt', { weekday: 'long', timeZone: 'UTC' });
+		const wrong = [];
+		let count = 0;
+		for (let minutes = -14 * 60; minutes <= 14 * 60; minutes += 15) {
+			const [hours, rest] = [Math.trunc(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
+			const two = (value) => String(value).padStart(2, '0');
+			const short = `${hours}${rest === 0 ? '' : `:${two(rest)}`}`;
+			for (const sign of minutes === 0 ? ['+', '-'] : minutes < 0 ? ['-', '\u2212'] : ['+']) {
+				for (const offset of [`${sign}${short}`, `${sign}${two(hours)}:${two(rest)}`]) {
+					const day = 1 + (count % 28);
+					const month = count % 12;
+					const inWords = [
+						`${weekday.format(Date.UTC(2024, month, day))}, ${day} de ${MONTHS[month]} de 2024 às 21:05:09 ${offset} GMT`,
+						`${day} de ${SHORT_MONTHS[month]} de 2024, 21:05:09 ${offset} GMT`,
+						`${day} ${MONTHS[month]} 2024 21:05:09 ${offset} GMT`,
+					];
+					const inNumbers = [
+						`2024-${two(month + 1)}-${two(day)} 21:05:09 ${offset} GMT`,
+						`${two(day)}.${two(month + 1)}.2024, 9:05:09 PM ${offset} GMT`,
+					];
+					const expected = Date.UTC(2024, month, day, 21, 5, 9) - minutes * 60000;
+					for (const locale of ['en', 'pt']) {
+						kk_date.config({ locale });
+						for (const strict of [false, true]) {
+							wrong.push(...inWords.filter((text) => read(text, { strict }) !== expected));
+							// (nothing says there that it is Portuguese: the two can be two timezones, see contradictions.test.js)
+							wrong.push(...inNumbers.filter((text) => read(text, { strict }) !== (locale === 'pt' || minutes === 0 ? expected : INVALID)));
+							count++;
+						}
+					}
+				}
+			}
+		}
+		expect(wrong.slice(0, 20)).toEqual([]);
+		expect(count).toBeGreaterThan(900);
+	});
+
+	test.each([
+		...['23 de agosto de 2024 às 10:30 +15 GMT', '23 de agosto de 2024 às 10:30 -14:30 GMT', '23 de agosto de 2024 às 10:30 +5:75 GMT'],
+		...['23 de agosto de 2024 às 10:30 -5 GMT+3', '23 de agosto de 2024 às 10:30 GMT -5 GMT', '23 de agosto de 2024 às 10:30 +03:00 -5 GMT'],
+		...[
+			'23 de agosto de 2024 às 10:30 +0300 GMT',
+			'2024-08-23 10:30 +3 CEST',
+			'2024-08-23 -5 GMT',
+			'10:30 23 de agosto -5',
+			'30 de fevereiro de 2024 às 10:30 x GMT',
+		],
+	])('not %s', (text) => {
+		for (const locale of ['en', 'pt']) {
+			kk_date.config({ locale });
+			expect(read(text)).toBe(INVALID);
+		}
+	});
+
+	test('a text in the cache is read anew in another language', () => {
+		const text = '2024-08-23 10:30 -3 GMT';
+		try {
+			kk_date.caching({ status: true });
+			for (const [locale, expected] of [
+				...Array(2).fill([
+					['en', INVALID],
+					['pt', DAY + 13.5 * HOUR],
+					['pt-BR', DAY + 13.5 * HOUR],
+					['tr', INVALID],
+				]),
+			].flat()) {
+				kk_date.config({ locale });
+				expect([locale, read(text), read(text)]).toEqual([locale, expected, expected]);
+			}
+		} finally {
+			kk_date.caching({ status: false });
+		}
+	});
+
+	// "Türkiye Saati ile". Since 7 September 2016, it is three hours ahead of UTC all year, before it was so only in summer
+	test('TSİ, the time of Turkey', () => {
+		const SINCE = moment.tz('2016-09-07 00:00', 'Europe/Istanbul');
+		const wrong = [];
+		let count = 0;
+		for (let i = -40; i < 200; i++) {
+			const date = SINCE.clone()
+				.add(i * 17, 'days')
+				.add(i * 97, 'minutes');
+			const expected = i < 0 ? INVALID : date.valueOf();
+			for (const locale of ['tr', 'en']) {
+				kk_date.config({ locale });
+				for (const text of [
+					`${date.clone().locale('tr').format('D MMMM YYYY dddd HH:mm')} TSİ`,
+					`${date.clone().locale('tr').format('D MMM YYYY HH:mm')} TSİ`,
+					`${date.format('YYYY-MM-DD HH:mm')} TSİ`,
+					`${date.format('DD.MM.YYYY, HH:mm')} TSI\u0307`,
+				]) {
+					count++;
+					if (read(text, { strict: count % 2 === 0 }) !== expected) {
+						wrong.push(`${text}: ${read(text)}, not ${expected}`);
+					}
+				}
+			}
+		}
+		expect(wrong.slice(0, 10)).toEqual([]);
+		expect(count).toBe(1920);
+		// (small letters are a word, a date without a time has no timezone, and a text of more than 128 characters no words of a language)
+		const remark = `(${'x'.repeat(110)})`;
+		for (const text of [
+			...['23 Ağustos 2024 10:30 tsi', '23 Ağustos 2024 TSİ', '23 Ağustos 2024 10:30 TSİ TSİ GMT', '23 Ağustos 2024 10:30 +02:00 TSİ'],
+			...['05/08/2024 10:30 TSİ', `23.08.2024 10:30 ${remark} TSİ`],
+		]) {
+			expect([text, read(text)]).toEqual([text, INVALID]);
+		}
+		expect(read(`23.08.2024 10:30 (x) TSİ`)).toBe(DAY + 7.5 * HOUR);
+	});
+
+	describe('the name of UTC in the language of the text', () => {
+		// (the names of CLDR 49)
+		const NAMES = { fr: 'TU', ar: 'التوقيت العالمي', bn: 'ইউটিসি', ml: 'യു.ടി.സി.' };
+		/** What a kk-date of its own makes of texts in an engine whose Intl has these names, by the global language */
+		const readIn = (names, locale, texts, options) => {
+			const { formatToParts } = Intl.DateTimeFormat.prototype;
+			Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+				const used = this.resolvedOptions();
+				const name = used.timeZone === 'UTC' ? names[used.locale.split('-')[0]] : undefined;
+				return formatToParts.call(this, date).map((part) => (part.type === 'timeZoneName' && name ? { ...part, value: name } : part));
+			};
+			try {
+				let own;
+				jest.isolateModules(() => {
+					own = require('../index');
+				});
+				own.config({ timezone: 'Asia/Kathmandu', locale });
+				return texts.map((text) => {
+					try {
+						return new own(text, options).toISOString();
+					} catch (error) {
+						return error.message;
+					}
+				});
+			} finally {
+				Intl.DateTimeFormat.prototype.formatToParts = formatToParts;
+			}
+		};
+
+		test.each(['en', 'tr', 'fr', 'ar'])('as Intl writes it, when the global language is %s', (locale) => {
+			const texts = [
+				...['vendredi 23 août 2024 à 10:30:15 TU', '23 août 2024, 10:30:15 TU', '23 août 2024 à 10:30:15 TU'],
+				...['23 أغسطس 2024 في 10:30:15 ص التوقيت العالمي', '٢٣ أغسطس ٢٠٢٤ في ١٠:٣٠:١٥ ص التوقيت العالمي'],
+				...['২৩ আগস্ট, ২০২৪ এ ১০:৩০:১৫ AM ইউটিসি', '2024 ഓഗ 23, യു.ടി.സി. 10:30:15 AM'],
+			];
+			for (const strict of [false, true]) {
+				expect(readIn(NAMES, locale, texts, { strict })).toEqual(Array(7).fill('2024-08-23T10:30:15.000Z'));
+			}
+		});
+
+		test('next to a date in numbers, or an English one, only in the global language', () => {
+			const texts = ['2024-08-23 10:30 TU', '23.08.2024 10:30:00 TU', '23 August 2024 10:30 TU'];
+			expect(readIn(NAMES, 'fr', texts)).toEqual(Array(3).fill('2024-08-23T10:30:00.000Z'));
+			expect(readIn(NAMES, 'en', texts)).toEqual(Array(3).fill(INVALID));
+			expect(readIn({ fr: 'UTC' }, 'fr', texts)).toEqual(Array(3).fill(INVALID));
+		});
+
+		test('not without a time, in other letters, or with another timezone', () => {
+			const texts = ['23 août 2024 TU', '23 août 2024 10:30 tu', '23 août 2024 10:30 TU GMT+3', '23 août 2024 10:30 +02:00 TU', 'août 2024 TU'];
+			expect(readIn(NAMES, 'fr', texts)).toEqual(Array(5).fill(INVALID));
+		});
+
+		test('as this engine writes it, in every common language', () => {
+			const { common_languages } = require('../constants');
+			const wrong = [];
+			let count = 0;
+			for (const language of Intl.DateTimeFormat.supportedLocalesOf(common_languages)) {
+				const name = new Intl.DateTimeFormat(language, { timeZone: 'UTC', timeZoneName: 'short' })
+					.formatToParts(DAY)
+					.find((part) => part.type === 'timeZoneName').value;
+				kk_date.config({ locale: language });
+				for (const text of [`2024-08-23 10:30 ${name}`, `23.08.2024 10:30:00 ${name}`]) {
+					count++;
+					if (read(text) !== DAY + 10.5 * HOUR) {
+						wrong.push(`${language} ${text}: ${read(text)}`);
+					}
+				}
+			}
+			expect(wrong).toEqual([]);
+			expect(count).toBeGreaterThan(140);
+		});
+	});
 });

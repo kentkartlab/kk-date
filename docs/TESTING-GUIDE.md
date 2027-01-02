@@ -73,6 +73,9 @@ A test that passes whatever the code does hides errors.
   of its own.
 - `test/helpers/temporal.js` has the polyfill of Temporal, and the engine's own where there is one (Node.js 26).
 - `engineWithLanguages()` (`test/helpers/engine-with-languages.js`) makes `Intl` that of an engine without the data of most languages.
+- A test also has to pass with the data of the next version of `Intl`: try it with a nightly build of Node.js from time to time. What `Intl` writes there
+  in a language few dates are written in, and kk-date does not read, is listed in `test/helpers/names-not-read.js`, each with the question to `Intl`
+  that tells whether the engine has it.
 
 ### The same question a thousand times
 

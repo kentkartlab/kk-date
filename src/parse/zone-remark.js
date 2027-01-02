@@ -149,6 +149,7 @@ const SEASON_REGEX = late(
 	[
 		'^(?!Local )(?:\\p{Lu}[\\p{L}.-]* )+(?:Standard|Daylight|Summer|STANDARD|DAYLIGHT|SUMMER) (?:Time|TIME)$',
 		"^[Hh]ora (?:est[áà]ndard?|de verano|d'estiu) (?:de|d'|l').*\\p{Lu}",
+		"^[Hh]ora (?:est[áà]ndard?|de verano|d'estiu) brit[áà]nica$",
 		'^\\p{Lu}.* (?:ordu estandarra|udako ordua)$',
 		'^\\p{Lu}.* (?:standart|yozgi|kunduzgi) vaqti$',
 		'^\\p{Lu}.* (?:стандарт|ёзги|кундузги) вақти$',

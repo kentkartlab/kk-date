@@ -211,7 +211,7 @@ const PRINTED = [
 		["date.config({ locale: 'pt' }).format('D MMM. YYYY')", '19 ago.. 2024', '19 ago. 2024'],
 	],
 	[
-		["date.toLocaleDateString('tr-TR')", '8/19/2024', '19.08.2024'],
+		["date.toLocaleDateString('en-GB')", '8/19/2024', '19/08/2024'],
 		["date.toLocaleDateString('de-DE', { dateStyle: 'long' })", '8/19/2024', '19. August 2024'],
 	],
 	[
