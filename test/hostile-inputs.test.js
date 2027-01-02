@@ -45,7 +45,8 @@ describe('texts that are longer than any date', () => {
 
 // A pattern that looks for its end from every place of a text takes 100 times as long for 10 times the length: 26 seconds for 100,000 digits,
 // where 20 milliseconds are usual. What takes longer than any of them does today is compared with four texts of a quarter of its length: they
-// take as long, or a quarter of the time if it grows with the square (test/helpers/growth.js). So a fast computer hides nothing. And no text may take longer than a second.
+// take as long, or a quarter of the time if it grows with the square (test/helpers/growth.js). So a fast computer hides nothing. And no text
+// may take longer than a second, or than the work of a second where the computer is slow: 1,090 ms were measured on one that needed 19 times the usual time.
 describe('the time grows with the length of a text, not with its square', () => {
 	const LENGTH = 60000;
 	const USUAL_MS = 200;
@@ -93,8 +94,20 @@ describe('the time grows with the length of a text, not with its square', () => 
 		// (another text than the one above; what takes minutes is measured once)
 		const measured = growthOf((n) => cpuTime(runFor(n)), length - 100, { step: 12, isEnough: (ms) => ms >= 100 * USUAL_MS });
 		// (Windows counts in steps of 16 ms: what is short when it is measured again has nothing to be compared with)
-		return measured.whole > LIMIT_MS || (measured.whole > USUAL_MS && measured.growth > 2) ? measured : null;
+		const isTooMuch = measured.whole > LIMIT_MS && measured.whole > TIMES_THE_WORK * bestTimeOfWork();
+		return isTooMuch || (measured.whole > USUAL_MS && measured.growth > 2) ? measured : null;
 	};
+	// Something that takes 33 ms where a second is the limit, and no text longer than twice as much
+	const TIMES_THE_WORK = 30;
+	const WORK = '10:30 a1 '.repeat(20000);
+	const work = () => {
+		let count = 0;
+		for (let i = 0; i < 10; i++) {
+			count += WORK.replace(/(\d+):(\d+)/g, (_, hour, minute) => hour + minute).split(' ').length;
+		}
+		return count;
+	};
+	const bestTimeOfWork = () => Math.min(...[1, 2, 3].map(() => cpuTime(work)));
 	const cpuTime = (run) => {
 		const start = process.cpuUsage();
 		const result = errorOf(run);

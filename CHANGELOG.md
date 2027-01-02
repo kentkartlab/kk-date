@@ -153,8 +153,10 @@ text, check this list.**
   stored as JSON. The lengths (`asDays()` and the like) are the same.
 - **`diff()` in months, quarters and years is as many as `add()` can add to the earlier date without passing the later one**, as in Luxon:
   `new kk_date('2024-04-30 12:00').diff('2024-08-31 11:00', 'months')` is 4, in both directions. It was 3, as it is in moment, which counts back
-  from the 31st. Only differences between the last day of a month and a later day of a longer one, at an earlier time, are others, and always one
-  more. Decimal numbers are those of moment as before, but never less than the whole one: 4 here, which was 3.9987.
+  from the 31st. Only differences between the last day of a month and a later day of a longer one, at an earlier time, are one more. And one less is
+  the difference in the last minutes of a month that ends in an hour the clocks skip next to midnight, in Greenland and a few other places: in Nuuk,
+  a month after 27 February 2027, 23:30, is 28 March, 00:30, and at 00:15 it was one already. Decimal numbers are those of moment as before, except
+  where their whole part would be another number: 4 in the first example, which was 3.9987.
 
 ### Changed: options and arguments that were silently ignored
 

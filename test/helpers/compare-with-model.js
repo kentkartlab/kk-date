@@ -228,6 +228,29 @@ function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX
 				same('diff', [new Date(from), 'to', new Date(to), unit, true], isEqual ? expected[1] : answers[1], expected[1]);
 			}
 		}
+		// To this instant from a date that is some units before it, but for some hours: many of these units end at a time the clocks skip, or repeat
+		for (const unit of Object.keys(MONTHS)) {
+			const amount = ofEnds.pick([1, 2, 5, 12]);
+			const from = model.add(ms, -amount, unit) + Math.floor((ofEnds.next() - 0.5) * 4 * 60) * 60000;
+			const end = model.add(from, amount, unit);
+			for (const to of [ms, end - 1, end]) {
+				if (from < to && [from, to].every((time) => isKnown(time) && Math.abs(time) <= MAX_DATE)) {
+					const [one, other] = [from, to].map((time) => make(new Date(time), weekStartDay));
+					same(
+						'diff',
+						[new Date(from), 'to', new Date(to), unit],
+						answerOf(() => one.diff(other, unit)),
+						model.wholeDiff(from, to, unit),
+					);
+					same(
+						'diff',
+						[new Date(to), 'to', new Date(from), unit],
+						answerOf(() => other.diff(one, unit)),
+						model.wholeDiff(to, from, unit),
+					);
+				}
+			}
+		}
 	}
 	return { count: checks.count, wrong: checks.wrong };
 }

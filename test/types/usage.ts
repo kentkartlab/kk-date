@@ -105,6 +105,21 @@ isExactly<string>()(date.format('YYYY' as 'YYYY' | 'DD.MM.YYYY'), true);
 isExactly<string>()(date.format('YYYY' as 'YYYY' | undefined), true);
 isExactly<string>()(date.format('YYYY 1' as `YYYY ${number}`), true);
 isExactly<number>()(new kk_date.immutable('2024-08-23').format('X'), true);
+// (without a template it is a text: with one that may be left out, a number is not certain)
+declare const maybeSeconds: 'X' | null, maybeMilliseconds: 'x' | undefined, nothing: null | undefined;
+isExactly<string | number>()(date.format(maybeSeconds), true);
+isExactly<string | number>()(date.format(maybeMilliseconds), true);
+isExactly<string | number>()(date.format(anyText as string | undefined), true);
+isExactly<string>()(date.format(nothing), true);
+isExactly<string>()(date.format('YYYY' as 'YYYY' | null | undefined), true);
+isExactly<string | number>()(date.format('YYYY' as 'YYYY' | 'X' | null), true);
+// @ts-expect-error a text has no toFixed()
+date.format(maybeSeconds).toFixed(0);
+function secondsOf(template?: 'X'): number {
+	// @ts-expect-error
+	return date.format(template);
+}
+secondsOf('X');
 // @ts-expect-error a number has no trim()
 date.format('YYYY' as 'YYYY' | 'X').trim();
 const _printed: string = String(date.format(anyText));
@@ -134,6 +149,12 @@ isExactly<string[]>()(date.diff_range('2024-08-25', 'days', undefined), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', null), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', 'X x'), true);
 isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', anyText), true);
+isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', maybeSeconds), true);
+isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', maybeMilliseconds), true);
+isExactly<string[]>()(date.diff_range('2024-08-25', 'days', nothing), true);
+isExactly<string[]>()(date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | undefined), true);
+// @ts-expect-error a text has no toFixed()
+date.diff_range('2024-08-25', 'days', maybeMilliseconds)[0].toFixed(0);
 isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'x'), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'MM'), true);
 // @ts-expect-error a number has no trim()

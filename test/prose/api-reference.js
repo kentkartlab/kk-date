@@ -455,6 +455,20 @@ module.exports = [
 		is(true, () => new kk_date().duration(90) > kk_date.duration(89, 'seconds') && new kk_date().duration(90).minutes === 1),
 	],
 	[
+		"24 hours and 45 minutes on them are a day, also when `add(1, 'days')` leads behind a time that is skipped.",
+		is([1, '03:30'], () => {
+			const start = new kk_date('2026-03-07T07:30Z').tz('America/New_York');
+			return [start.diff('2026-03-08T07:15Z', 'days'), start.add(1, 'days').format('HH:mm')];
+		}),
+	],
+	[
+		"compare with its end: `now.isSameOrAfter(start.clone().add(1, 'months'))`.",
+		is([false, true], () => {
+			const start = new kk_date('2027-02-28T01:30Z').tz('America/Nuuk');
+			return ['2027-03-28T01:29:59Z', '2027-03-28T01:30Z'].map((now) => new kk_date(now).isSameOrAfter(start.clone().add(1, 'months')));
+		}),
+	],
+	[
 		"from 30 April 12:00 to 31 August 11:00 it is four: `add(4, 'months')` leads to 30 August 12:00.",
 		is([4, 4, '08-30 12:00'], () => {
 			const start = new kk_date('2024-04-30 12:00');

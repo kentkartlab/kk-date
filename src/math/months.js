@@ -94,6 +94,23 @@ function monthAnchor(date, months, timezone) {
 }
 
 /**
+ * monthAnchor() next to another instant. Where the clocks show the time of the anchor twice, both have to be on the same side of the change: 25 October
+ * 2026 has two midnights in the Azores, and is nine months after 25 January at the first of them, too.
+ *
+ * @param {Date} date
+ * @param {number} months
+ * @param {string|undefined} timezone
+ * @param {number} ms - the other instant
+ * @returns {number}
+ */
+function monthAnchorAt(date, months, timezone, ms) {
+	const anchor = monthAnchor(date, months, timezone);
+	return anchor !== ms && Math.abs(anchor - ms) < DAY_MS
+		? wallClockToInstant(timezone, toWallClock(timezone, anchor), offsetAt(timezone, ms))
+		: anchor;
+}
+
+/**
  * Whole months from the month of one date to that of another, whatever the days.
  *
  * @param {number} from - from civilFromDays()
@@ -105,13 +122,46 @@ function monthsBetween(from, to) {
 }
 
 /**
- * Calendar-aware difference from date `aDate` to `bDate` in `timezone` (positive when b is later), in units of one or more
- * months: moment's anchor arithmetic, including its swap when a's day of month is smaller than b's, which keeps month-end
- * pairs symmetric (Jan 30 -> Feb 29 next year is 13 months both ways).
+ * Calendar-aware month difference from date `aDate` to `bDate` in `timezone` (positive when b is later): moment's anchor arithmetic, including its
+ * swap when a's day of month is smaller than b's, which keeps month-end pairs symmetric (Jan 30 -> Feb 29 next year is 13 months both ways).
  *
- * But it is never less than the whole units add() can add to the earlier date without passing the later one (Luxon). Moment is one short when
- * it counts back to the last day of a shorter month: from 31 August, 11:00, four months lead to 30 April, 11:00, which is before 30 April, 12:00,
- * although four months after that it is 30 August.
+ * @param {Date} aDate
+ * @param {Date} bDate
+ * @param {string|undefined} timezone
+ * @returns {number} fractional months
+ */
+function monthsOfMoment(aDate, bDate, timezone) {
+	const a = civilFromDays(Math.floor(wallClockOf(timezone, aDate) / DAY_MS));
+	const b = civilFromDays(Math.floor(wallClockOf(timezone, bDate) / DAY_MS));
+	if ((a & 31) < (b & 31)) {
+		return -monthsOfMoment(bDate, aDate, timezone);
+	}
+	const bMs = bDate.getTime();
+	const wholeMonthDiff = monthsBetween(a, b);
+	const anchor = monthAnchorAt(aDate, wholeMonthDiff, timezone, bMs);
+	let adjust;
+	if (bMs - anchor < 0) {
+		const anchor2 = monthAnchor(aDate, wholeMonthDiff - 1, timezone);
+		adjust = (bMs - anchor) / (anchor - anchor2);
+	} else {
+		const anchor2 = monthAnchor(aDate, wholeMonthDiff + 1, timezone);
+		adjust = (bMs - anchor) / (anchor2 - anchor);
+	}
+	return wholeMonthDiff + adjust;
+}
+
+// The number of moment can be on the wrong side of a whole one by a day, which is less than this part of a month: where the clocks skip the last hour of
+// a day or the whole day, and at the end of a shorter month
+const NEAR = 0.1;
+
+/**
+ * The difference in units of one or more months: the decimal number of moment, but the whole number is as many as add() can add to the first date without
+ * passing the second one. Moment says
+ * - one less at the end of a shorter month: from 31 August, 11:00, four months back is 30 April, 11:00, which is before 30 April, 12:00, although four
+ *   months after that it is 30 August;
+ * - one more where a month ends in an hour the clocks skip, behind midnight: in Nuuk, 27 February 2027, 23:30, and a month is 28 March, 00:30.
+ * Backward, a whole unit counts when it is one in either direction: in New York, 8 March 2026, 03:00, is less than a month after 8 February, 02:30 (a
+ * month ends at 03:30, as 02:30 is skipped), and that is more than a month before it. Temporal counts so, too.
  *
  * @param {Date} aDate
  * @param {Date} bDate
@@ -120,32 +170,25 @@ function monthsBetween(from, to) {
  * @returns {number} fractional units
  */
 function monthDiff(aDate, bDate, timezone, length) {
-	const a = civilFromDays(Math.floor(wallClockOf(timezone, aDate) / DAY_MS));
-	const b = civilFromDays(Math.floor(wallClockOf(timezone, bDate) / DAY_MS));
-	if ((a & 31) < (b & 31)) {
-		return -monthDiff(bDate, aDate, timezone, length);
+	const isForward = aDate.getTime() <= bDate.getTime();
+	const [earlier, later] = isForward ? [aDate, bDate.getTime()] : [bDate, aDate.getTime()];
+	const months = monthsOfMoment(aDate, bDate, timezone);
+	// (less than an hour in the one that occurs twice can have the other sign: the clocks count)
+	const sign = months < 0 ? -1 : 1;
+	const exact = Math.abs(months) / length;
+	const whole = Math.floor(exact);
+	const part = (exact - whole) * length; // (in months)
+	const endOf = (count) => monthAnchorAt(earlier, count * length, timezone, later);
+	if (length - part < NEAR && endOf(whole + 1) <= later) {
+		return sign * (whole + 1);
 	}
-	const bMs = bDate.getTime();
-	const wholeMonthDiff = monthsBetween(a, b);
-	let anchor = monthAnchor(aDate, wholeMonthDiff, timezone);
-	if (anchor !== bMs && Math.abs(anchor - bMs) < DAY_MS) {
-		// In the hour that occurs twice, both have to be on the same side of the change: 25 October 2026 has two midnights in the Azores, and
-		// is nine months after 25 January at the first of them, too
-		anchor = wallClockToInstant(timezone, toWallClock(timezone, anchor), offsetAt(timezone, bMs));
-	}
-	let adjust;
-	if (bMs - anchor < 0) {
-		const anchor2 = monthAnchor(aDate, wholeMonthDiff - 1, timezone);
-		adjust = (bMs - anchor) / (anchor - anchor2);
-	} else {
-		const isBackToShorterMonth = wholeMonthDiff < 0 && wholeMonthDiff % length === 0 && (a & 31) > (b & 31);
-		if (isBackToShorterMonth && monthAnchor(bDate, -wholeMonthDiff, timezone) <= aDate.getTime()) {
-			return wholeMonthDiff / length;
+	if (isForward && whole > 0 && part < NEAR) {
+		const end = endOf(whole);
+		if (end > later) {
+			return whole - (end - later) / (end - endOf(whole - 1));
 		}
-		const anchor2 = monthAnchor(aDate, wholeMonthDiff + 1, timezone);
-		adjust = (bMs - anchor) / (anchor2 - anchor);
 	}
-	return (wholeMonthDiff + adjust) / length || 0;
+	return sign * exact || 0;
 }
 
 /**

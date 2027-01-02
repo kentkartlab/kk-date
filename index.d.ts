@@ -211,9 +211,9 @@ declare class KkDate {
 	 * the wall-clock times in this instance's timezone (a 23- or 25-hour DST day counts as one, like
 	 * moment; for date-only values Math.round(diff(end, 'days', true)) counts calendar days);
 	 * months/quarters/years are as many as `add()` can add to the earlier date without passing the later one (Luxon;
-	 * moment says 3 months from 30 April 12:00 to 31 August 11:00, where it is 4). Their fractional value
-	 * `a.diff(b, unit, true)` is `-moment(a).diff(b, unit, true)`, but for the hours next to a clock change, and
-	 * never less than the whole number.
+	 * moment says 3 months from 30 April 12:00 to 31 August 11:00, where it is 4). Backward, a month that ends at a time
+	 * the clocks skip is counted from the later date, like in Temporal. Their fractional value `a.diff(b, unit, true)` is
+	 * `-moment(a).diff(b, unit, true)`, except where that has another whole number, and in the hours next to a clock change.
 	 * @param end - End date
 	 * @param type - Unit for the result
 	 * @param is_decimal - Whether to return the fractional value (default: truncated toward zero)
@@ -232,10 +232,10 @@ declare class KkDate {
 	 * and 'x', ISO 8601 with timezone offset for null
 	 */
 	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: null): string[];
-	diff_range<Template extends KkDate.FormatType>(
+	diff_range<Template extends KkDate.FormatType | null | undefined>(
 		end: KkDate.DateInput,
 		type: KkDate.PeriodUnit,
-		template: Template | null | undefined,
+		template: Template,
 	): KkDate.PrintedList<Template>;
 
 	/**
@@ -286,7 +286,7 @@ declare class KkDate {
 	 * date.format()                   // → "2024-01-15T10:30:00+03:00"
 	 */
 	format(template?: null): string;
-	format<Template extends KkDate.FormatType>(template: Template | null | undefined): KkDate.Printed<Template>;
+	format<Template extends KkDate.FormatType | null | undefined>(template: Template): KkDate.Printed<Template>;
 
 	/**
 	 * Configures this instance: how it is displayed and calculates. The instant stays the same

@@ -676,8 +676,8 @@ Milliseconds to hours are elapsed time. Days and weeks are whole days between th
 
 Months, quarters and years are as many as [`add()`](#addamount-unit) can add to the earlier date without passing the later one. So from
 31 January to 29 February it is a month, and from 30 April 12:00 to 31 August 11:00 it is four: `add(4, 'months')` leads to 30 August 12:00.
-(moment says three, because it counts back from the 31st.) A month that would end at a time the clocks skip is over when they show the time behind
-the gap. The decimal numbers are those of moment, but never less than the whole ones: 4 here, and 3.9987 in moment.
+(moment says three, because it counts back from the 31st.) The decimal numbers are those of moment, except where their whole part would be another
+number: 4 here, and 3.9987 in moment.
 
 ```javascript
 const date = new kk_date('2024-08-23');
@@ -688,6 +688,30 @@ new kk_date('2024-01-31').diff('2024-02-29', 'months');            // 1
 new kk_date('2024-04-30 12:00').diff('2024-08-31 11:00', 'months'); // 4
 new kk_date('2024-08-01').diff('2024-08-23 12:00', 'weeks', true); // 3.2142857142857144
 ```
+
+**Where the clocks change**, the time of day decides, as in Temporal:
+
+- A month that would end at a time the clocks skip ends where `add()` leads, behind it. Backward, it is counted from the later date, where that time may
+  exist: then it can be a month in this direction only.
+- In an hour that occurs twice, the clocks count and not the time that has passed: at the second 01:15, a month that ends at 01:30 is not over, although
+  the first 01:30 was before it.
+- Days and weeks are always the difference of the two clocks, as in moment: 24 hours and 45 minutes on them are a day, also when `add(1, 'days')` leads
+  behind a time that is skipped.
+
+```javascript
+const inNewYork = (text) => new kk_date(text).tz('America/New_York');
+// (the clocks skip the time from 02:00 to 03:00 on 8 March 2026)
+const [february, march] = [inNewYork('2026-02-08T02:30-05:00'), inNewYork('2026-03-08T03:00-04:00')];
+february.clone().add(1, 'months').format('D MMMM HH:mm');          // '8 March 03:30'
+february.diff(march, 'months');                                    // 0
+march.clone().add(-1, 'months').format('D MMMM HH:mm');            // '8 February 03:00'
+march.diff(february, 'months');                                    // -1
+inNewYork('2026-03-07T02:30-05:00').diff('2026-03-08T03:15-04:00', 'days'); // 1 (add(1, 'days') leads to 03:30)
+// (they show the time from 01:00 to 02:00 twice on 1 November 2026)
+inNewYork('2026-10-01T01:30-04:00').diff('2026-11-01T01:15-05:00', 'months'); // 0
+```
+
+To know whether a month has passed since a date, compare with its end: `now.isSameOrAfter(start.clone().add(1, 'months'))`.
 
 To count calendar days whatever the time of day, take the starts of the days:
 
