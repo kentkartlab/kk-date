@@ -511,3 +511,27 @@ describe('a month that is a word of English', () => {
 		kk_date.caching({ status: false });
 	});
 });
+
+// ("okt 12" in Hungarian, "mai. 12" in Basque: both write the month in front of the day. It can be October 2012 as well)
+test('a short month with a number behind it needs its language, or something else of its date', () => {
+	const day = (text, locale) => {
+		kk_date.config({ locale, timezone: 'UTC' });
+		try {
+			return new kk_date(text).format('MM-DD');
+		} catch ({ message }) {
+			return message;
+		}
+	};
+	const ROWS = [
+		['Okt 12', 'hu', '10-12'],
+		['okt 12', 'hu', '10-12'],
+		['mai. 12', 'eu', '05-12'],
+	];
+	for (const [text, language, expected] of ROWS) {
+		expect([text, day(text, language), day(text, 'en'), day(text, 'tr')]).toEqual([text, expected, 'Invalid Date', 'Invalid Date']);
+	}
+	// what Intl prints, with a sign only this language has behind the day, is read everywhere
+	const basque = new Intl.DateTimeFormat('eu', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(Date.UTC(2024, 0, 12));
+	expect(basque).toMatch(/^\p{L}+\. 12\(a\)$/u);
+	expect([day(basque, 'eu'), day(basque, 'en'), day(basque, 'tr')]).toEqual(Array(3).fill('01-12'));
+});

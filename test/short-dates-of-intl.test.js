@@ -56,12 +56,18 @@ describe('Korean', () => {
 		dates.push(
 			...[1950, 1969, 1970, 1999, 2000, 2012, 2031, 2049].flatMap((year) => [0, 40, 100, 364].map((day) => Date.UTC(year, 0, 1 + day, 14, 5))),
 		);
+		let styles = 0;
 		for (const options of STYLES) {
 			const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' });
+			if (format.format(0).includes('/')) {
+				continue; // (the data of Node.js 28 have "24/01/13" for some of them: month first in every language)
+			}
+			styles++;
 			const unit = options.timeStyle === 'medium' ? 1000 : options.timeStyle !== undefined || options.hour !== undefined ? 60000 : DAY_MS;
-			const rows = dates.map((ms) => [format.format(ms), `${new Date(Math.floor(ms / unit) * unit).toISOString().slice(0, 19).replace('T', ' ')}`]);
+			const rows = dates.map((ms) => [format.format(ms), new Date(Math.floor(ms / unit) * unit).toISOString().slice(0, 19).replace('T', ' ')]);
 			expect([options, ...both(rows)]).toEqual([options, ...expected(rows)]);
 		}
+		expect(styles).toBeGreaterThan(4);
 	});
 
 	test('as people write it: without spaces, with zeros, without the last period, and with a time', () => {
@@ -155,8 +161,9 @@ test('no short date without slashes is another day in its own language, on any d
 			}
 		}
 	}
-	// (Esperanto has "24-01-13": with dashes, the day is first in every language)
-	expect([...wrong]).toEqual(['eo']);
+	// (Esperanto has "24-01-13" in the data before CLDR 49: with dashes, the day is first in every language)
+	const isOfDashes = /^\d\d-\d\d-\d\d$/.test(new Intl.DateTimeFormat('eo', { dateStyle: 'short', timeZone: 'UTC' }).format(0));
+	expect([...wrong]).toEqual(isOfDashes ? ['eo'] : []);
 	expect(count).toBeGreaterThan(30);
 });
 

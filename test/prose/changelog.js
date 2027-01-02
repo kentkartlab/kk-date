@@ -300,7 +300,14 @@ module.exports = [
 		...['2024-03-03', '2024-06-03', '2024-10-03'].map((day) => inLocale('de', read('D. MMM YYYY', day))),
 	],
 	['Also in Norwegian (`3. mars`, was `3. mar`),', printed('nb', 'D. MMM', '2024-03-03'), inLocale('nb', valid('D. MMM', true))],
-	['in Australia (`3 June 2024`)', printed('en-AU', 'D MMM YYYY', '2024-06-03')],
+	[
+		'in Australia (`3 June 2024`)',
+		// (the data of Node.js 28 have "3 Jun 2024" there: it is what Intl writes)
+		is(true, () => {
+			const written = new Intl.DateTimeFormat('en-AU', { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.UTC(2024, 5, 3));
+			return /^3 June? 2024$/.test(written) && show('en-AU', 'D MMM YYYY', '2024-06-03') === written;
+		}),
+	],
 	['Alone it is the same as before (`Okt 2024`), and both forms are read.', printed('de', 'MMM YYYY', '2024-10-03')],
 	['`D MMM. YYYY` is `3 oct. 2024` in French (was `3 oct.. 2024`)', printed('fr', 'D MMM. YYYY', '2024-10-03'), OTHER],
 	['`15 авг 2024` (was `15 08 2024`).', printed('bg', 'D MMM YYYY', '2024-08-15'), OTHER],

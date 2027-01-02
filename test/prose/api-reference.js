@@ -547,12 +547,15 @@ module.exports = [
 		"`'DoMittlere Greenwich-Zeit'` is not valid for `dddzzz`, as it could be `Do`, Thursday in German, or `Dom`, Sunday in Italian. `'DoMEZ'` is not valid for `dddz`, `'DoUTC'` is.",
 		[
 			notValid('dddzzz', true),
-			is(['Do', 'dom', 'Mittlere Greenwich-Zeit'], () => [
+			// (London in winter: the data of Node.js 28 have "GMT+00:00" for it)
+			is(['Do', 'dom', true], () => [
 				new Intl.DateTimeFormat('de', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 22)),
 				new Intl.DateTimeFormat('it', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 18)),
-				new Intl.DateTimeFormat('de', { timeZone: 'Europe/London', timeZoneName: 'long' })
-					.formatToParts(Date.UTC(2024, 0, 5))
-					.find(({ type }) => type === 'timeZoneName').value,
+				['Mittlere Greenwich-Zeit', 'GMT+00:00'].includes(
+					new Intl.DateTimeFormat('de', { timeZone: 'Europe/London', timeZoneName: 'long' })
+						.formatToParts(Date.UTC(2024, 0, 5))
+						.find(({ type }) => type === 'timeZoneName').value,
+				),
 			]),
 		],
 		notValid('dddz', true),
