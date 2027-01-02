@@ -417,6 +417,9 @@ describe('a month that is a word of English', () => {
 		// (Portuguese and Catalan print "set." and "out.", which are read like all abbreviations of Intl)
 		const ofIntl = ['5 set.', '5 out.'];
 		expect(textsOf(words, WITHOUT_YEAR).filter((text) => isRead(text) && !ofIntl.includes(text))).toEqual([]);
+		// (a weekday of another language, and short ones: Saturday in Breton)
+		const withWeekday = ['5 set Pazartesi', 'Pazartesi, 5 set', '5 now pondělí', '5 here Sad', 'Sad 5 here', 'lun 5 set', '5 set lun'];
+		expect(withWeekday.filter(isRead)).toEqual([]);
 		const capitals = [...WORDS.map((word) => word.toUpperCase()), ...WORDS.map((word) => word[0].toUpperCase() + word.slice(1))];
 		for (const locale of ['en', 'en-GB', 'tr', 'de', 'ja']) {
 			kk_date.config({ locale });
@@ -486,6 +489,9 @@ describe('a month that is a word of English', () => {
 			...['5 lug', '5 juli', '5 tem'].map((text) => [text, '07-05']),
 			...['5 out.', '5 okt', '5 eki', '5 ott'].map((text) => [text, '10-05']),
 			...['5 lis', '5 nov', '5 kas'].map((text) => [text, '11-05']),
+			// (the whole name of a weekday in the same language: no text in English has one)
+			...['sabato 5 set', '5 set sabato', '5 SET SABATO'].map((text) => [text, '09-05']),
+			...['Mercʼher 21 Here', "Merc'her 21 Here", '21 Here Mercʼher'].map((text) => [text, '10-21']),
 		].map(([text, day]) => [text, `${YEAR}-${day} 00:00`]);
 		expect(results(rows)).toEqual(expected(rows));
 	});

@@ -617,7 +617,7 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		if (day === -1 && !isKnown && (TIME_WORDS.has(name) || (isRare && !languageTable(language).forms.MMMM.has(name)))) {
 			continue; // "2024 EST" has a timezone, though "Est" is August in Cornish, and "1984 mies." are months in Polish
 		}
-		if (!hasYear && isEnglishWord(name)) {
+		if (!hasYear && isEnglishWord(name, weekday?.name)) {
 			continue; // "5 now", "5. LED"
 		}
 		// ("mai", "maj" and "mei" are whole names, "maj." is none of theirs)

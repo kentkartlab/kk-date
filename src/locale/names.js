@@ -791,23 +791,21 @@ function isCommonMonth(monthName) {
 const ENGLISH_WORDS = new Set(['here', 'here.', 'led', 'lip', 'mat', 'me', 'met', 'now', 'pro', 'set']);
 
 /**
- * Whether a month name is rather a word of English where nothing else says that it is a month: no year, and not its language either.
+ * Whether the month of a text without a year is rather a word of English. It is a month when its language is the global one, and next to the whole name
+ * of a weekday in it: "Mercʼher 21 Here" can only be Breton.
  *
  * @param {string} monthName
- * @returns {boolean} false in a language that has it, when this is the global one
- */
-function isEnglishWord(monthName) {
-	const folded = foldName(monthName);
-	return ENGLISH_WORDS.has(folded) && inEither(ownTable().months, folded) === undefined;
-}
-
-/**
- * Whether a name is that of a month also in a text without a year.
- *
- * @param {string} monthName
+ * @param {string|null} [dayName] - null when the text has none
  * @returns {boolean}
  */
-const isMonthWithoutYear = (monthName) => isCommonMonth(monthName) && !isEnglishWord(monthName);
+function isEnglishWord(monthName, dayName = null) {
+	const folded = foldName(monthName);
+	if (!ENGLISH_WORDS.has(folded) || inEither(ownTable().months, folded) !== undefined) {
+		return false;
+	}
+	const isWholeDay = dayName !== null && dayName.length > 3 && !languageTable('en').weekdays.has(foldName(dayName));
+	return !(isWholeDay && haveCommonLanguage(monthName, dayName));
+}
 
 /**
  * @param {string} name
@@ -1268,7 +1266,6 @@ module.exports = {
 	monthOfText,
 	isCommonMonth,
 	isEnglishWord,
-	isMonthWithoutYear,
 	isCommonName,
 	endsWithCommonName,
 	haveCommonLanguage,

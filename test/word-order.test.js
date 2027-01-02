@@ -298,7 +298,8 @@ describe('what Intl prints is read back', () => {
 		const languages = COMMON.filter((language) => !isOther(language, style));
 		const common = readAll(languages, STYLES[style], { isOwn: false });
 		expect(common.wrong).toEqual([]);
-		expect([...common.notRead]).toEqual([]);
+		// ("21 Here" is 21 October in Breton, and can be English: see words-with-two-meanings.test.js)
+		expect([...common.notRead]).toEqual(style === 'month and day' ? [['br', '21 Here']] : []);
 		expect(common.read.size).toBeGreaterThan(65);
 		// The others can be invalid, but not another date. (Their abbreviations of up to three letters are those of common languages.)
 		const others = readAll(
