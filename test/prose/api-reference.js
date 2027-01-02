@@ -64,6 +64,10 @@ module.exports = [
 	['| Photos | `2024:08:23 10:30:00` | Exif |', TIME],
 	['`20240823103000Z`, `202408231030Z`, `20240823103000.123456` | GeneralizedTime |', TIME, TIME, '2024-08-23 10:30:00.123'],
 	['With an offset, both have to fit: `+02:00[Europe/Istanbul]` is invalid in 2024', behind('2024-08-23T10:30', INVALID)],
+	[
+		'Niue was at -11:19:40 until 1952, which is `-11:20[Pacific/Niue]` or `-11:19[Pacific/Niue]`.',
+		...Array(2).fill(behind('1940-06-15T10:30:00', '1940-06-15 21:49:40')),
+	], // offsets-with-seconds.test.js
 	['A date alone (`2024-09-08[America/Santiago]`) is its first moment, like in Temporal.', '2024-09-08 04:00'],
 	[
 		'the text is invalid, unless it is this calendar (`gregory`, `iso8601`).',

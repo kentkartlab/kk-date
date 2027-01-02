@@ -300,13 +300,15 @@ function instantInZone(wall, zone, hasTime) {
 	if (hasOffsetSeconds || instant >= WHOLE_MINUTE_OFFSETS_FROM) {
 		return offsetAt(zone, instant) === offset ? instant : Number.NaN;
 	}
-	// Temporal rounds an offset with seconds to minutes: "+01:56" is +01:55:52, Istanbul before 1880. (The instant can lie on the
-	// other side of a change by these seconds.) Of two instants with the same text, it is the first one, also when only the offset of the
-	// second one is a whole number of minutes: "1952-10-15T23:59:50-11:20[Pacific/Niue]" is at -11:19:40, before the change to -11:20.
+	// Hardly any program writes the seconds of an offset. +01:55:52, Istanbul before 1880, is "+01:55" for Luxon, Moment.js and format(), which cut
+	// them off, and "+01:56" for Temporal, which rounds. (The instant can lie on the other side of a change by these seconds.) Of two instants with
+	// the same text, it is the first one, like in Temporal, also when only the offset of the second one is a whole number of minutes:
+	// "1952-10-15T23:59:50-11:20[Pacific/Niue]" is at -11:19:40, before the change to -11:20.
 	for (const near of [instant - MINUTE_MS, instant + MINUTE_MS]) {
 		const exact = offsetAt(zone, near);
-		const rounded = Math.sign(exact) * Math.round(Math.abs(exact) / MINUTE_MS) * MINUTE_MS;
-		if (rounded === offset && offsetAt(zone, wall - exact) === exact) {
+		const minutes = Math.abs(exact) / MINUTE_MS;
+		const written = [Math.floor(minutes), Math.round(minutes)].map((whole) => Math.sign(exact) * whole * MINUTE_MS);
+		if (written.includes(offset) && offsetAt(zone, wall - exact) === exact) {
 			return wall - exact;
 		}
 	}

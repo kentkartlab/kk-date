@@ -212,8 +212,9 @@ text, check this list.**
   UTC, which is `'2017-01-01T02:59:60'` in Istanbul), and a tab or spaces in front of the timezone (`'2024-08-23T10:30:00 UTC'`, as in Moment.js).
   What does not exist does not roll over in these notations.
 - **Dates with the name of their timezone** (RFC 9557), as `Temporal.ZonedDateTime` and java.time write them:
-  `'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`. An offset the timezone does not have then is invalid. Without an
-  offset it is the wall clock there, and `disambiguation` applies.
+  `'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`. An offset the timezone does not have then is invalid. One with seconds (before 1973) can
+  be rounded to minutes, as Temporal writes it, or cut off, as Luxon, Moment.js and `format()` do. Without an offset it is the wall clock
+  there, and `disambiguation` applies.
 - The notations of web servers (`'23/Aug/2024:10:30:00 +0300'`), photos (`'2024:08:23 10:30:00'`), certificates
   (`'20240823103000Z'`), DICOM and HL7 (`'20240823103000.123456'`) and SQL Server (`'Aug 23 2024 10:30AM'`).
 - **What Go, Rust and `strftime` print**: `'2024-08-23 09:30:45 +0200 CEST'` (only the abbreviations of the United States were read there), also with

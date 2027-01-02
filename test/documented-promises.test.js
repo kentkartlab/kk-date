@@ -302,6 +302,7 @@ describe('in every language', () => {
 
 test('format() without a template is read back to the second, in every timezone and year', () => {
 	expect(isSaid(REFERENCE, 'The constructor reads it back to the second, except where the offset has seconds')).toBe(true);
+	expect(isSaid(REFERENCE, 'behind it, it is read back to the second there, too.')).toBe(true);
 	const timezones = kk_date.getAvailableTimezones();
 	let seed = 41;
 	const random = () => {
@@ -317,8 +318,10 @@ test('format() without a template is read back to the second, in every timezone 
 		const text = new kk_date(new Date(ms)).tz(timezone).format();
 		const hasSeconds = kk_date.getTimezoneOffset(timezone, new Date(ms)) % 60000 !== 0;
 		withSeconds += hasSeconds ? 1 : 0;
-		if (!hasSeconds && new kk_date(text).getTime() !== Math.floor(ms / 1000) * 1000) {
-			wrong.push([timezone, ms, text]);
+		// (where the offset has seconds, with the timezone behind it)
+		const whole = hasSeconds ? `${text}[${timezone}]` : text;
+		if (new kk_date(whole).getTime() !== Math.floor(ms / 1000) * 1000) {
+			wrong.push([timezone, ms, whole]);
 		}
 	}
 	expect(wrong).toEqual([]);

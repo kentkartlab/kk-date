@@ -141,8 +141,10 @@ A **timezone in brackets** belongs to the text like an offset. The instance is a
 and the option `timezone` does not change how the text is read.
 
 - With an offset, both have to fit: `+02:00[Europe/Istanbul]` is invalid in 2024, and so is a timezone the engine does not know. With `Z`,
-  the time is in UTC. An offset with seconds, as they were in use until 1972, can be rounded to minutes, as Temporal prints it. Where that
-  makes two instants of a text, some seconds apart, it is the first one, like in Temporal.
+  the time is in UTC.
+- An offset with seconds, as they were in use until 1972, can have only its minutes: rounded, as Temporal prints it, or cut off, as
+  Luxon, Moment.js and `format()` do. Niue was at -11:19:40 until 1952, which is `-11:20[Pacific/Niue]` or `-11:19[Pacific/Niue]`. Where
+  the clocks went back by a few seconds, two instants can have the same text: it is the first one, like in Temporal.
 - Without an offset, it is the wall clock in this timezone. If that occurs twice or never, the option `disambiguation` decides.
   A date alone (`2024-09-08[America/Santiago]`) is its first moment, like in Temporal.
 - Notes such as `[u-ca=hebrew]` are ignored: the date in the text is always one of the Gregorian calendar. With an exclamation mark
@@ -159,6 +161,7 @@ new kk_date('23/Aug/2024:10:30:00 +0300').toISOString();           // '2024-08-2
 new kk_date('2024-08-23T10:30[Europe/Istanbul]').toISOString();    // '2024-08-23T07:30:00.000Z'
 new kk_date('2024-08-23T10:30Z[Europe/Istanbul]').toISOString();   // '2024-08-23T10:30:00.000Z'
 new kk_date('2024-08-23T10:30+02:00[Europe/Istanbul]');            // throws 'Invalid Date' (it was +03:00)
+new kk_date('1940-06-15T10:30-11:19[Pacific/Niue]').toISOString(); // '1940-06-15T21:49:40.000Z' (it was -11:19:40)
 new kk_date('20240230T103000Z');                                   // throws 'Invalid Date'
 ```
 
@@ -460,8 +463,10 @@ belong to another year than the date. The [tokens](FORMATTING-GUIDE.md#tokens) `
 The date as text. A template is any combination of the [tokens](FORMATTING-GUIDE.md#tokens); other text goes in
 brackets. Without a template, the result is ISO 8601 with the offset; as in `toISOString()`, a year before 0 or after 9999
 then has a sign and six digits. The constructor reads it back to the second, except where the offset has seconds, as that of a
-place before it had standard time: the text only has its minutes. The templates `'X'` and `'x'` alone return numbers. So in
-TypeScript, the result for a template that is only known as a `string` is `string | number`: `String(date.format(template))` is always a text.
+place before it had standard time: the text only has its minutes. With the name of the timezone
+[in brackets](#iso-8601-and-other-notations) behind it, it is read back to the second there, too. The templates `'X'` and `'x'` alone
+return numbers. So in TypeScript, the result for a template that is only known as a `string` is `string | number`:
+`String(date.format(template))` is always a text.
 
 ```javascript
 const date = new kk_date('2024-08-23 10:30:45');

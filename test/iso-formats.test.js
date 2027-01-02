@@ -569,7 +569,8 @@ describe('a date with its timezone (RFC 9557)', () => {
 			'2024-08-23T10:30:00+03:00[+02:00]',
 			'2024-03-31T02:30+01:00[Europe/Berlin]', // skipped
 			'2024-03-31T02:30+02:00[Europe/Berlin]',
-			'1960-01-01T00:00:00-00:44[Africa/Monrovia]', // -00:44:30
+			'1960-01-01T00:00:00-00:43[Africa/Monrovia]', // -00:44:30
+			'1960-01-01T00:00:00-00:46[Africa/Monrovia]',
 			'1800-01-01T10:00:00+01:56:56[Europe/Istanbul]', // +01:55:52
 		];
 		for (const text of list) {
