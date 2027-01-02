@@ -402,7 +402,10 @@ module.exports = [
 		[X, inLocale('da', '2024-08-23 14:05:07')],
 		inLocale('fi', '2024-08-23 14:05:07'),
 	],
-	["says that it is one: `'23.08.2024 saat 14.05'`, `'23.08.2024 um 14.05 Uhr'`.", ...Array(2).fill('2024-08-23 14:05')],
+	[
+		"says that it is one: `'23.08.2024 saat 14.05'`, `'23.08.2024 um 14.05 Uhr'`, `'23. August 2024 um 14.05 Uhr'`.",
+		...Array(3).fill('2024-08-23 14:05'),
+	],
 	["So does `'23/8/2024, 14.05.07'` in Indonesian: dates with slashes are month first.", inLocale('id', X)],
 	["`'23.8.2024 14.05'` can have a price, and throws as before.", X],
 	["`'23.08.2024 um 10:30 Uhr'`, `'8/23/2024 at 10:30'`.", TIME, TIME],

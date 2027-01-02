@@ -244,7 +244,7 @@ function withRemarkBehind(text) {
 }
 
 const ISO_AND_ZONE_REGEX = new RegExp(
-	`^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?) (?=\\(?(?:${OFFSET_SRC}|${US_ZONE_SRC})\\)?$)`,
+	`^(\\d{4}-\\d\\d-\\d\\d)T(\\d\\d:\\d\\d(?::\\d\\d(?:[.,]\\d+)?)?) (?=\\(?(?:${OFFSET_SRC}|${US_ZONE_SRC}|TS\u0130)\\)?$)`,
 );
 
 /**
@@ -312,11 +312,16 @@ const TIME_WITH_DOTS_REGEX = new RegExp(
 	[
 		'^(?<date>\\D*(?:\\d{1,2}(?<sign>[.-])\\d{1,2}\\2(?:\\d{4}|(?<shortYear>\\d\\d))|\\d{4}([./-])\\d{1,2}\\4\\d{1,2})),? ',
 		`(?:(?<clock>${CLOCK_SRC})\\.? ?|(?<at>at|um) )?(?<time>(?:[01]?\\d|2[0-3])\\.[0-5]\\d(?:\\.[0-5]\\d(?:,\\d{1,3})?)?)`,
-		'(?: ?(?<half>[ap]\\.? ?m\\.?)| (?<hour>Uhr)| (?!UTC|GMT)(?<period>[^\\d(]{1,12}?))?',
-		'(?<zone> ?(?:UTC|GMT)(?: ?[-+\u2212]\\d{1,2}(?::?[0-5]\\d)?)?)?(?<remark> ?\\((?:[^()\\d]*|(?:UTC|GMT)[^()]*)\\))?$',
+		'(?: ?(?<half>[ap]\\.? ?m\\.?)| (?<hour>Uhr)| (?!UTC|GMT|TS\u0130)(?<period>[^\\d(]{1,12}?))?',
+		'(?<zone> ?(?:TS\u0130|(?:UTC|GMT)(?: ?[-+\u2212]\\d{1,2}(?::?[0-5]\\d)?)?))?(?<remark> ?\\((?:[^()\\d]*|(?:UTC|GMT)[^()]*)\\))?$',
 	].join(''),
 	'i',
 );
+
+const TIME_BEFORE_UHR_REGEX = / (?:[01]?\d|2[0-3])\.[0-5]\d(?:\.[0-5]\d)?(?= Uhr(?:$|[ ,]))/;
+// "8.30", "16.30" and "1.14.05", but not "23.08.2024"
+const NUMBER_LIKE_TIME_REGEX = /(?:\d+\.)+\d+/g;
+const withColonsInTime = (time) => time.replace(/\./g, ':');
 
 /**
  * A text with colons in its time instead of dots, and without the word in front of this, when it has nothing but such a time behind a date in
@@ -330,7 +335,9 @@ const TIME_WITH_DOTS_REGEX = new RegExp(
 function withColons(text) {
 	const match = text.includes('.') ? TIME_WITH_DOTS_REGEX.exec(text) : null;
 	if (match === null) {
-		return text;
+		// "3. Oktober 2024 um 14.05 Uhr". (Not "8.30 - 16.30 Uhr")
+		const isShort = text.length <= MAX_DATE_LENGTH && text.includes('Uhr');
+		return isShort && text.match(NUMBER_LIKE_TIME_REGEX)?.length === 1 ? text.replace(TIME_BEFORE_UHR_REGEX, withColonsInTime) : text;
 	}
 	const { date, sign, shortYear, clock, at, time, half, hour, period, zone = '', remark = '' } = match.groups;
 	const isMarked = half !== undefined || hour !== undefined;
@@ -343,7 +350,7 @@ function withColons(text) {
 		return text;
 	}
 	const words = half ?? period;
-	return `${date} ${time.replace(/\./g, ':').replace(',', '.')}${words === undefined ? '' : ` ${words}`}${zone}${remark}`;
+	return `${date} ${withColonsInTime(time).replace(',', '.')}${words === undefined ? '' : ` ${words}`}${zone}${remark}`;
 }
 
 // (readDateText() knows such a year behind a name that starts like the English one, unless there are double quotation marks around both)
@@ -362,13 +369,15 @@ function withFullYear(text) {
 
 const OFFSET_AND_GMT_REGEX = / ([-+]\d{1,2}(?::[0-5]\d)?) GMT$/;
 // "Türkiye Saati ile", the time of Turkey: three hours ahead of UTC all year since 7 September 2016, and only in summer before
-const TURKISH_TIME = ' TS\u0130';
+const TURKISH_TIME_REGEX = /(^|[ (])TS\u0130(?=$|[ ,)])/;
 const TURKISH_TIME_SINCE = Date.UTC(2016, 8, 6, 21);
 
+const hasTurkishTime = (text) => TURKISH_TIME_REGEX.test(text);
+
 /**
- * A text with a time whose timezone is written as Intl does it since CLDR 49, with the timezone as it was before: "TSİ" (Turkish) is "GMT+3", "-5 GMT"
- * in Portuguese "GMT-5" (in other languages, these can be two timezones), and "TU" in French "UTC". The last one is the name this Intl has in the
- * global language or in one that has the month; Malayalam writes it in front of the time.
+ * A text with a time whose timezone is written as Intl does it since CLDR 49, with the timezone as it was before: "TSİ" (Turkish) is "GMT+3", also in
+ * front of the time and between parentheses; "-5 GMT" in Portuguese "GMT-5" (in other languages, these can be two timezones), and "TU" in French
+ * "UTC". The last one is the name this Intl has in the global language or in one that has the month; Malayalam writes it in front of the time.
  *
  * @param {string} text
  * @returns {string} the same text when it has none of them
@@ -377,8 +386,8 @@ function withUsualTimezone(text) {
 	if (text.length > MAX_DATE_LENGTH || !/\d:\d\d/.test(latinDigits(text))) {
 		return text;
 	}
-	if (text.endsWith(TURKISH_TIME)) {
-		return `${text.slice(0, -TURKISH_TIME.length)} GMT+3`;
+	if (hasTurkishTime(text)) {
+		return text.replace(TURKISH_TIME_REGEX, '$1GMT+3');
 	}
 	const ofMonths = languagesOfMonths(text, true);
 	// ("15 de jan. de 2024", but not "15 Jan 2024")
@@ -409,7 +418,7 @@ module.exports = {
 	withColons,
 	withFullYear,
 	withUsualTimezone,
-	TURKISH_TIME,
+	hasTurkishTime,
 	TURKISH_TIME_SINCE,
 	hasOffsetInComment,
 };

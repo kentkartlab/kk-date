@@ -144,7 +144,9 @@ describe('abbreviations', () => {
 	test('and none anywhere else: not in a timezone whose clocks show an hour more or less', () => {
 		// (Etc/GMT-3 is three hours ahead of UTC. Moscow had MSK for another time from 2011 to 2014, as Pyongyang had KST)
 		const isAlsoOf = (name, hours) => ABBREVIATIONS.some(([other, offset]) => other === name && offset === hours * 60);
-		const rows = others.flatMap(([name, offset, , day]) =>
+		// (Intl writes "TSİ" behind a time like "GMT+3": it is an offset in every timezone, see timezone-next-to-a-time.test.js)
+		const names = others.filter(([name]) => name !== 'TSİ');
+		const rows = names.flatMap(([name, offset, , day]) =>
 			[-1, 1].map((hours) => {
 				const other = Math.floor(offset / 60) + hours;
 				const zone = `Etc/GMT${other > 0 ? '-' : '+'}${Math.abs(other)}`;
@@ -364,7 +366,15 @@ describe('a place and an offset', () => {
 
 	test('the cities of all timezones', () => {
 		const day = '2024-01-15';
-		const ids = moment.tz.names().filter((id) => /^(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(id));
+		// (Node.js 22.0.0 does not know Coyhaique yet)
+		const isKnown = (timeZone) => {
+			try {
+				return new Intl.DateTimeFormat('en', { timeZone }) !== null;
+			} catch {
+				return false;
+			}
+		};
+		const ids = moment.tz.names().filter((id) => /^(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(id) && isKnown(id));
 		const rows = ids.flatMap((id, i) => {
 			const place = id.slice(id.lastIndexOf('/') + 1).replace(/_/g, ' ');
 			const offset = moment.tz(`${day} 10:30`, id).utcOffset();

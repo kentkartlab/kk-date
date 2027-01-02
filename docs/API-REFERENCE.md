@@ -272,8 +272,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   more than one meaning: `'2024-08-23 10:30 CEST'`. These are always those of the United States, as in `Date`, wherever the text is read:
   `'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC, but the program `date` prints it in China at 07:30 UTC. Let it print an offset (`%z`).
 - What `Intl` writes behind a time since CLDR 49 (in Node.js 28) is read in older engines as well: `TSİ`, the time of Turkey
-  (`'23 Ağustos 2024 10:30 TSİ'`), but not before 7 September 2016 (`'23 Ağustos 2010 10:30 TSİ'`), as its offset was another one in winter then;
-  and in Portuguese an offset in front of `GMT` (`'23 de agosto de 2024 às 10:30 -3 GMT'`), which is invalid in other languages. A word for UTC in
+  (`'23 Ağustos 2024 10:30 TSİ'`), wherever `GMT+3` is read (`'23.08.2024 10:30 TSİ Cuma'` in Turkish, `'23 Ağustos 2024, TSİ 10:30'`), but not before
+  7 September 2016 (`'23 Ağustos 2010 10:30 TSİ'`), as its offset was another one in winter then; and in Portuguese an offset in front of `GMT` (`'23 de agosto de 2024 às 10:30 -3 GMT'`), which is invalid in other languages. A word for UTC in
   the language of the text, such as `TU` in French (`'23 août 2024 à 10:30 TU'`), is only read in an engine whose `Intl` writes it.
 - Another word can only be in front of a date with a day, a month and a year of four digits (three numbers need twice the same sign between
   them: `'Ubuntu 10.04 2024'` is invalid), not in it or behind it, and only when the month is a number or has its English name, or one that

@@ -245,7 +245,8 @@ it is the global one. They come from the engine, too, so there is no list of the
   offset (`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).
 - **A time with periods behind a date in numbers**, as `Intl` prints it in Danish and Finnish: `'23.8.2024, 14.05.07'` when a language that writes a
   time so is the global one. In every language when something next to it says that it is a time: `'23.8.2024 klo 14.05'`, `'23.08.2024 saat 14.05'`,
-  `'23.08.2024 um 14.05 Uhr'`, `'23.8.2024 2.05 pm'`, `'23.8.2024 14.05 GMT+3'`.
+  `'23.08.2024 um 14.05 Uhr'`, `'23.8.2024 2.05 pm'`, `'23.8.2024 14.05 GMT+3'`. In front of `Uhr` also behind the name of a month:
+  `'23. August 2024 um 14.05 Uhr'`.
 - **The word for "at" in front of a time**, and one for the hour behind it: `'15 Ocak saat 14:30'`, `'23.08.2024 um 10:30 Uhr'`,
   `'23-08-2024 om 10:30'`, `'5 May 2024 at 10:30 pm'`.
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,

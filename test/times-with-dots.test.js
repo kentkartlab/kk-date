@@ -104,10 +104,17 @@ describe('what Intl prints comes back with the same global language', () => {
 		}
 	};
 
-	test.each(['da', 'fi', 'da-DK', 'fi-FI', 'sv-FI'])('%s', (locale) => {
+	// (the older data of Node.js 22.0.0 have colons in some of the styles of Swedish in Finland)
+	test.each([
+		['da', 350],
+		['fi', 350],
+		['da-DK', 350],
+		['fi-FI', 350],
+		['sv-FI', 250],
+	])('%s', (locale, least) => {
 		const { count, wrong } = mistakes(locale);
 		expect(wrong).toEqual([]);
-		expect(count).toBeGreaterThanOrEqual(hasDots(locale) ? 350 : 0);
+		expect(count).toBeGreaterThanOrEqual(hasDots(locale) ? least : 0);
 	});
 
 	test.each(['id', 'id-ID', 'ms-ID', 'en-FI', 'en-DK'])('%s: dates with slashes are refused, and never another day', (locale) => {
@@ -302,4 +309,50 @@ test('the cache does not keep the answer for another language', () => {
 		}
 	}
 	kk_date.caching({ status: false });
+});
+
+// ("23.08.2024 um 14.05 Uhr" was read, and the same behind the name of a month refused)
+describe('with "Uhr" behind it, also behind the name of a month', () => {
+	test('is a time', () => {
+		const DATES = [
+			'23. August 2024',
+			'23. Aug. 2024',
+			'Freitag, 23. August 2024',
+			'Fr., 23. Aug. 2024',
+			'23 August 2024',
+			'August 23, 2024',
+			'23 août 2024',
+		];
+		const TIMES = {
+			'14.05 Uhr': '14:05:00',
+			'um 14.05 Uhr': '14:05:00',
+			', 14.05 Uhr': '14:05:00',
+			'14.05.07 Uhr': '14:05:07',
+			'8.30 Uhr': '08:30:00',
+		};
+		for (const locale of ['de', 'en', 'tr']) {
+			kk_date.config({ locale });
+			for (const date of DATES) {
+				const rows = Object.entries(TIMES).map(([time, clock]) => [`${date} ${time}`.replace(' ,', ','), `2024-08-23 ${clock}`]);
+				expect([locale, ...shown(rows)]).toEqual([locale, ...expected(rows)]);
+			}
+		}
+	});
+
+	test('is none in a range, and without the word', () => {
+		for (const locale of ['de', 'en']) {
+			kk_date.config({ locale });
+			const rows = [
+				...['8.30-16.30 Uhr', '8.30 - 16.30 Uhr', '8.30 bis 16.30 Uhr', 'von 8.30 bis 16.30 Uhr', '24.30 Uhr', '14.65 Uhr', '14.5 Uhr', '14.055 Uhr'],
+				...['14.05', 'um 14.05', '14.05 Euro', '1.2.14.05 Uhr', '14.05 Uhren', '14.05 und 15.05 Uhr'],
+			].map((time) => [`23. August 2024 ${time}`, null]);
+			expect(shown(rows)).toEqual(rows.map(([text]) => [text, INVALID, INVALID]));
+		}
+		// (a weekday that is another one, and a day that does not exist)
+		kk_date.config({ locale: 'de' });
+		expect(shown([['Montag, 23. August 2024 um 14.05 Uhr'], ['30. Februar 2024 um 14.05 Uhr']])).toEqual([
+			['Montag, 23. August 2024 um 14.05 Uhr', '2024-08-23 14:05:00', INVALID],
+			['30. Februar 2024 um 14.05 Uhr', INVALID, INVALID],
+		]);
+	});
 });

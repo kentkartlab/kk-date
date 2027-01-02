@@ -325,11 +325,12 @@ describe('abbreviations', () => {
 		const names = [...every].filter((name) => !/^(?:UTC|GMT|[ECMP][SD]T)$/.test(name) && !NOT_CERTAIN.includes(name));
 		expect(names.length).toBeGreaterThan(30);
 		expect(names).toEqual(expect.arrayContaining(['CET', 'CEST', 'BST', 'JST', 'MSK', 'ChST']));
-		const others = ['MEZ', 'MESZ', 'TSİ', 'TRT', 'МСК', 'SGT', 'Berlin, CET', 'CET, Berlin', 'CET/MEZ', 'CET time'];
+		const others = ['MEZ', 'MESZ', 'TRT', 'МСК', 'SGT', 'Berlin, CET', 'CET, Berlin', 'CET/MEZ', 'CET time'];
 		expect(inKathmandu([...names, ...others])).toEqual(all([...names, ...others], 'Invalid Date'));
-		const american = { EST: 5, EDT: 4, CST: 6, CDT: 5, MST: 7, MDT: 6, PST: 8, PDT: 7 };
-		expect(inKathmandu(Object.keys(american))).toEqual(
-			Object.entries(american).map(([name, hours]) => `${name}: ${Date.UTC(2024, 0, 5, 9 + hours, 5)}`),
+		// ("TSİ" is what Intl writes for "GMT+3" in Turkish)
+		const certain = { EST: 5, EDT: 4, CST: 6, CDT: 5, MST: 7, MDT: 6, PST: 8, PDT: 7, TSİ: -3 };
+		expect(inKathmandu(Object.keys(certain))).toEqual(
+			Object.entries(certain).map(([name, hours]) => `${name}: ${Date.UTC(2024, 0, 5, 9 + hours, 5)}`),
 		);
 	});
 

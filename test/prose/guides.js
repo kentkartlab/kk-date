@@ -198,6 +198,7 @@ module.exports = {
 			...Array(4).fill('2024-08-23 14:05'),
 			'2024-08-23 11:05',
 		],
+		["In front of `Uhr` also behind the name of a month: `'23. August 2024 um 14.05 Uhr'`.", '2024-08-23 14:05'],
 		[
 			'(`14:30`, `2:30 PM`, `GMT`, `+03:00`).',
 			behind('23 août 2024 ', '2024-08-23 14:30'),

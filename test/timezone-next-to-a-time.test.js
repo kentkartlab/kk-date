@@ -225,14 +225,51 @@ describe('the timezones of newer versions of Intl', () => {
 		expect(wrong.slice(0, 10)).toEqual([]);
 		expect(count).toBe(1920);
 		// (small letters are a word, a date without a time has no timezone, and a text of more than 128 characters no words of a language)
-		const remark = `(${'x'.repeat(110)})`;
 		for (const text of [
 			...['23 Ağustos 2024 10:30 tsi', '23 Ağustos 2024 TSİ', '23 Ağustos 2024 10:30 TSİ TSİ GMT', '23 Ağustos 2024 10:30 +02:00 TSİ'],
-			...['05/08/2024 10:30 TSİ', `23.08.2024 10:30 ${remark} TSİ`],
+			'05/08/2024 10:30 TSİ',
 		]) {
 			expect([text, read(text)]).toEqual([text, INVALID]);
 		}
-		expect(read(`23.08.2024 10:30 (x) TSİ`)).toBe(DAY + 7.5 * HOUR);
+		expect([read('23.08.2024 10:30 (x) TSİ'), read(`23.08.2024 10:30 (${'x'.repeat(110)}) TSİ`)]).toEqual([DAY + 7.5 * HOUR, INVALID]);
+	});
+
+	// (it was only read at the end of a text)
+	test('TSİ is read wherever GMT+3 is, and as the same', () => {
+		const PLACES = [
+			...['23 Ağustos 2024 10:30 @ Cuma', '23 Ağustos 2024 10:30 (@)', '23 Ağustos 2024, @ 10:30', '23.08.2024 @ 10:30', '23.08.2024 10:30 (@)'],
+			...['23.08.2024 10:30 @ Cuma', '2024-08-23 10:30 @, Cuma', '23.08.2024 saat 10.30 @', '2024-08-23T10:30:00 @', '2024-08-23 10:30 @ (Cuma)'],
+			...['10:30 @ 23 Ağustos 2024', 'Cuma, 23 Ağustos 2024 10:30 @', '20240823 10:30 @', '23 Ağu 2024 Cuma 10:30 @', '23.08.2024 10:30 @ (not)'],
+		];
+		for (const timezone of ['UTC', 'Europe/Istanbul', 'America/New_York']) {
+			for (const locale of ['tr', 'en']) {
+				kk_date.config({ timezone, locale });
+				// (in English, "Cuma" behind a date is no weekday)
+				const texts = PLACES.filter((place) => locale === 'tr' || !/@,? Cuma/.test(place));
+				expect(texts.length).toBeGreaterThan(11);
+				const answers = (zone, options) => texts.map((place) => [place, read(place.replace('@', zone), options)]);
+				const expected = texts.map((place) => [place, DAY + 7.5 * HOUR]);
+				for (const options of [{}, { strict: true }]) {
+					expect(answers('TSİ', options)).toEqual(expected);
+					expect(answers('GMT+3', options)).toEqual(expected);
+				}
+			}
+		}
+		kk_date.config({ timezone: 'UTC', locale: 'tr' });
+		// on another day, or a day that does not exist, and when the clocks of Turkey went back in winter
+		for (const text of [
+			'30 Şubat 2024 10:30 TSİ Cuma',
+			'23.08.2010 10:30 (TSİ)',
+			'23.08.2010 TSİ 10:30',
+			'10:30 TSİ',
+			'TSİ 10:30, 23 Ağustos 2024',
+			'23.08.2024 TSİ',
+		]) {
+			expect([text, read(text)]).toEqual([text, INVALID]);
+		}
+		expect([read('22 Ağustos 2024 10:30 TSİ Cuma'), read('22 Ağustos 2024 10:30 TSİ Cuma', { strict: true })]).toEqual([DAY - 16.5 * HOUR, INVALID]);
+		// a word that has these letters in it is another word
+		expect([read('23.08.2024 10:30 TSİX'), read('23.08.2024 10:30 XTSİ'), read('23.08.2024 10:30 TSİ2')]).toEqual(Array(3).fill(INVALID));
 	});
 
 	describe('the name of UTC in the language of the text', () => {

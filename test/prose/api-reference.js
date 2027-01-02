@@ -225,6 +225,11 @@ module.exports = [
 	["because many have more than one meaning: `'2024-08-23 10:30 CEST'`.", INVALID],
 	["`'Fri Aug 23 15:30:45 CST 2024'` is 21:30 UTC", '2024-08-23 21:30:45'],
 	["`TSİ`, the time of Turkey (`'23 Ağustos 2024 10:30 TSİ'`)", '2024-08-23 07:30'],
+	[
+		"wherever `GMT+3` is read (`'23.08.2024 10:30 TSİ Cuma'` in Turkish, `'23 Ağustos 2024, TSİ 10:30'`)",
+		[INVALID, inLocale('tr', '2024-08-23 07:30')],
+		'2024-08-23 07:30',
+	],
 	["but not before 7 September 2016 (`'23 Ağustos 2010 10:30 TSİ'`)", INVALID],
 	["an offset in front of `GMT` (`'23 de agosto de 2024 às 10:30 -3 GMT'`)", '2024-08-23 13:30'],
 	["such as `TU` in French (`'23 août 2024 à 10:30 TU'`)", nameOfUtcIn('fr') === 'TU' ? '2024-08-23 10:30' : INVALID],

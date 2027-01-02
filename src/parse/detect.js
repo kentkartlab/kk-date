@@ -62,7 +62,7 @@ const {
 	withColons,
 	withFullYear,
 	withUsualTimezone,
-	TURKISH_TIME,
+	hasTurkishTime,
 	TURKISH_TIME_SINCE,
 	hasOffsetInComment,
 } = require('./spellings');
@@ -171,8 +171,8 @@ function parseOtherText(kk, date, hasSpace) {
 }
 
 /**
- * "23 de agosto de 2024 às 10:30 -5 GMT", "23 Ağustos 2024 10:30 TSİ", "23 août 2024 à 10:30 TU": see withUsualTimezone(). Comes last, as nothing else reads
- * them.
+ * "23 Ağustos 2024 10:30 TSİ", "23 de agosto de 2024 às 10:30 -5 GMT", "23 août 2024 à 10:30 TU": see withUsualTimezone(). Comes last: nothing else reads
+ * them, but for "(TSİ)" where this is the timezone of the text, also before 2016.
  *
  * @param {KkDate} kk - with an invalid date, which stays when it is another text
  * @param {string} text
@@ -183,8 +183,9 @@ function parseNewerTimezone(kk, text) {
 	if (usual === text) {
 		return true;
 	}
+	forgetMismatch();
 	const isCacheable = parseStringInput(kk, usual);
-	if (text.endsWith(TURKISH_TIME) && kk.date.getTime() < TURKISH_TIME_SINCE) {
+	if (kk.date.getTime() < TURKISH_TIME_SINCE && hasTurkishTime(text)) {
 		kk.date = new Date(Number.NaN);
 	}
 	return isCacheable;
