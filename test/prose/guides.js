@@ -287,7 +287,12 @@ module.exports = {
 		["as in Canadian French (`'23 février 2051 à 20 h 41'`);", [INVALID, within({ locale: 'fr-CA' }, INVALID)]],
 		["(`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);", INVALID, INVALID],
 		["`'here 12'` has the Breton word for October;", INVALID],
-		["except in a date like `'17-Dez-26'` or `'17 Dez 26'`;", ...Array(2).fill(within({ locale: 'de' }, '2026-12-17'))],
+		["except in a date like `'17-Dez-26'` or `'17 Dez 26'`.", ...Array(2).fill(within({ locale: 'de' }, '2026-12-17'))],
+		[
+			"what `Intl` prints in Hungarian with `{ year: '2-digit' }` needs its format: `YY. MMMM D.` for `'99. január 23.'`;",
+			OTHER, // (days-that-do-not-exist.test.js)
+			[INVALID, within({ locale: 'hu' }, INVALID), read('YY. MMMM D.', '1999-01-23')],
+		],
 		["a day and a month with a hyphen (`'17-Ocak'`), unless its language is the global one;", [INVALID, within({ locale: 'tr' }, '2026-01-17')]],
 		[
 			"`'août-24'` and `'Kasım/23'` are August 2024 and November 2023 for Excel, and would be the 24th and the 23rd. (`'Aug-24'` is 24 August, as for `Date`);",

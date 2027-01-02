@@ -84,6 +84,10 @@ module.exports = [
 		...Array(4).fill(X),
 	],
 	["Only some notations (`'30.2.2026'`) and the option `strict` refused them. Now all do, with and without a format.", X],
+	[
+		"`'32 Jan 23 10:30'` was 23 January 2032 and `'99-Jan-23'` 23 January 1999, though `'31-Jan-23'` is 31 January 2023, and `'32 Jan 23'` was invalid without a time. With four digits (`'2032 Jan 23'`) it is one.",
+		...[X, X, '2023-01-31', X, '2032-01-23'],
+	],
 	["`'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year.", X, X],
 	["(`'Sept 5, 2024'`). Misspelled names (`'Januray 5, 2024'`) throw, too.", '2024-09-05', X],
 	["`'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of this year.", X],

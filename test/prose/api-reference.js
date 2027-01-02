@@ -95,6 +95,7 @@ module.exports = [
 	["`'2024-08'`, `'2024/08'` and `'2024.8'` are 1 August.", '2024-08-01', '2024-08-01', '2024-08-01'],
 	["the first three or more letters of an English one (`'Sept 5, 2024'`).", '2024-09-05'],
 	["(`'Version 1.2.10'` is none, nor is `'5 January 09:05 24'`, with a time in between)", INVALID, INVALID],
+	["are the day, and no year: `'31 Jan 23'` is 31 January 2023, and `'32 Jan 23'` is invalid.", '2023-01-31', INVALID],
 	[
 		"also between quotation marks: `\"Aug '24\"` and `\"'Aug '24'\"` are August 2024, `\"Eki '24\"` October 2024, `'Aug 24'` is 24 August.",
 		'2024-08-01',

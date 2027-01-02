@@ -104,6 +104,10 @@ const ERRORS = [
 		["new kk_date('30.02.2026', 'DD.MM.YYYY')", '2026-03-02', INVALID],
 	],
 	[
+		["'32 Jan 23 10:30'", '2032-01-23 10:30', INVALID],
+		["'99-Jan-23'", '1999-01-23', INVALID],
+	],
+	[
 		["'Marketing 2024'", '2024-03-01', INVALID],
 		["'15 May meeting'", '2026-05-15', INVALID],
 		["'Version 1.2.10'", '2010-02-01', INVALID],

@@ -79,6 +79,8 @@ text, check this list.**
 - **A day its month does not have is no date**: `'2026-02-30'` and `'30 February 2026'` were 2 March, `'31.04.2026'` was 1 May, and `'29 Feb'`
   1 March in a year without one. Only some notations (`'30.2.2026'`) and the option `strict` refused them. Now all do, with and without a format.
   `isValid()` still looks at the form alone, unless `is_strict` is on, and the hours from 24 to 29 are those of the next day as before.
+- **Nor is a number that can be no day a year in front of the name of a month**: `'32 Jan 23 10:30'` was 23 January 2032 and `'99-Jan-23'` 23 January
+  1999, though `'31-Jan-23'` is 31 January 2023, and `'32 Jan 23'` was invalid without a time. With four digits (`'2032 Jan 23'`) it is one.
 - **A word that only starts like an English month is none**: `'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year. A month
   is a name in any language, or the first three or more letters of an English one (`'Sept 5, 2024'`). Misspelled names (`'Januray 5, 2024'`)
   throw, too.

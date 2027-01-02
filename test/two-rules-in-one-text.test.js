@@ -338,9 +338,10 @@ test('a year of two digits next to a name in every script, on every day', () => 
 		}
 	}
 	expect(wrong).toEqual([]);
-	// (32 and more can only be a year in front, and no text has it with spaces: it can be a wrong day)
-	expect(day('32 Aug 27')).toBe('Invalid Date');
-	expect(day('32 अगस्त 27')).toBe('Invalid Date');
+	// (a number that is no day is a wrong one, and no year in front: days-that-do-not-exist.test.js)
+	for (const text of ['32 Aug 27', '32 अगस्त 27', '32 Aug 27 14:30', '32 अगस्त 27 14:30', '32-Aug-27']) {
+		expect([text, day(text)]).toEqual([text, 'Invalid Date']);
+	}
 });
 
 test('the number in the name of a month is the month, whatever is behind it', () => {

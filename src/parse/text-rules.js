@@ -884,8 +884,10 @@ function isOutOfOrder(text, { start, numbers, lengths, positions, months, monthI
 		// dayFirstText() did not recognize the spelling ("11Z10.2023").
 		return numbers[0] >= 1 && numbers[0] <= 12 && numbers[1] <= 12 && !text.includes('/', positions[0]);
 	}
+	// Two digits in front of a name are the day: "24 Jan 23" is the 24th, so that "32 Jan 23" and "00 Jan 23" are a wrong day, and not in 2032 or 2000
+	const isWrongDay = yearIndex === 0 && lengths[0] === 2;
 	// the year is between the month and the day ("Mart 1250.10") or the day and the month ("5-10 May")
-	return numbers.length > 1 && monthIndex === 2 * yearIndex;
+	return numbers.length > 1 && (isWrongDay || monthIndex === 2 * yearIndex);
 }
 
 /**
@@ -1020,12 +1022,8 @@ function missingInPart(text, { month, monthIndex, numbers, lengths, positions, m
  * @param {string} source - as it was written
  * @returns {boolean}
  */
-function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes, hasTwoMonths }, source) {
+function namesRealDate(text, { year, month, day, offset, offsetMinutes, hasTwoMonths }, source) {
 	if (hasTwoMonths || (offset !== null && (Math.abs(offset) > MAX_OFFSET || offsetMinutes > 59))) {
-		return false;
-	}
-	// (a 0 in front is neither a day nor a month, and nobody writes the year 2000 like that, except in "Aug '00")
-	if (!iso && numbers.length > 1 && numbers[0] === 0) {
 		return false;
 	}
 	const { plain, comments } = text.indexOf('(') === -1 ? { plain: text, comments: '' } : splitComments(text);

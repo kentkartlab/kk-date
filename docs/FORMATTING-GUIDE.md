@@ -280,7 +280,8 @@ This is not read without a format. With one, most of it is: see the last lines o
 - a timezone behind the time in the letters of a language (`Гринуич+3`, `غرينتش+3`), or with other words or signs around it, as in Persian,
   Bengali, Thai, Vietnamese and Basque;
 - a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
-- a year outside 1700-2199 in one of these spellings, and one with two digits, except in a date like `'17-Dez-26'` or `'17 Dez 26'`;
+- a year outside 1700-2199 in one of these spellings, and one with two digits, except in a date like `'17-Dez-26'` or `'17 Dez 26'`. In front of the
+  name they are the day. So what `Intl` prints in Hungarian with `{ year: '2-digit' }` needs its format: `YY. MMMM D.` for `'99. január 23.'`;
 - a month in front of the day without a year, when the language does not write it that way and is not the global one:
   `'here 12'` has the Breton word for October;
 - a day and a month with a hyphen (`'17-Ocak'`), unless its language is the global one;

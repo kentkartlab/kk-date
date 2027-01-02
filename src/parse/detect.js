@@ -574,6 +574,9 @@ const IRREGULAR_NAME_TEMPLATES = [
 ];
 const countWords = (text) => text.split(' ').length;
 const WORDS_OF_TEMPLATES = IRREGULAR_NAME_TEMPLATES.map(countWords);
+// ("32 tháng 1 23" is a wrong day, and not in 2032: without a format, a year of two digits is never in front of a name, see isOutOfOrder() in
+// text-rules.js)
+const YEAR_IN_FRONT_REGEX = /^\d{4} /;
 
 /**
  * Text dates with names that are not a single word of letters, as format() prints them in some
@@ -593,6 +596,7 @@ function parseIrregularNames(kk, date) {
 		IRREGULAR_NAME_TEMPLATES.find(
 			(candidate, i) =>
 				(isNumberFirst || candidate[0] === 'd' || candidate[0] === 'M') &&
+				(candidate[0] !== 'Y' || YEAR_IN_FRONT_REGEX.test(date)) &&
 				(words === 0 || !isCommonOnly || words === WORDS_OF_TEMPLATES[i]) &&
 				matchesWithKnownNames(candidate, date, isCommonOnly) &&
 				hasUsualYear(candidate, date) &&

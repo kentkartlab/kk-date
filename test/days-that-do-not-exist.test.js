@@ -190,6 +190,108 @@ describe('the 28th to the 32nd of every month, in notations without a format', (
 	});
 });
 
+// Date takes 32 to 99, and 00, for the year, where 1 to 31 are the day: "31 Jan 23" is 31 January 2023, and "32 Jan 23 10:30" was 23 January 2032. (No
+// program writes two digits of a year there. PostgreSQL reads them only in its mode for it, too)
+describe('a 32nd in front of the name of a month is a wrong day, and no year', () => {
+	const DATES = {
+		spaces: (first, month) => `${first} ${month} 23`,
+		dashes: (first, month) => `${first}-${month}-23`,
+		slashes: (first, month) => `${first}/${month}/23`,
+		dots: (first, month) => `${first}.${month}.23`,
+		'a period': (first, month) => `${first}. ${month} 23`,
+		'two periods, as in Hungarian': (first, month) => `${first}. ${month} 23.`,
+		nothing: (first, month) => `${first}${month}23`,
+		'a comma': (first, month) => `${first}, ${month} 23`,
+		'an apostrophe': (first, month) => `'${first} ${month} 23`,
+		'the day between them': (first, month) => `${first} 23 ${month}`,
+	};
+	const AROUND = [
+		...['@', '@ 10:30', '@ 10:30:15', '@ 2:30 PM', '@T10:30', '10:30 @', '10:30, @', '@:10:30:00', '@:10:30:00 +0300', '"@ 10:30"', '@ (x)'],
+		...[
+			'@ UTC',
+			'@ 10:30 GMT',
+			'@ 10:30 +03:00',
+			'@ 10:30 EST',
+			'@ (UTC)',
+			'Mon @',
+			'Mon @ 10:30',
+			'Friday, @ 10:30',
+			'@ (Friday)',
+			'@ Fri',
+			'Date: @',
+		],
+	];
+
+	test.each(Object.entries(DATES))('with %s', (_name, spell) => {
+		const taken = [];
+		for (const first of ['00', '32', '45', '68', '99']) {
+			for (const month of ['Jan', 'January', 'AUG', 'Ağustos', 'août', 'január', 'мая', 'tháng 1']) {
+				for (const around of AROUND) {
+					const text = around.replace('@', spell(first, month));
+					for (const options of [undefined, { strict: true }]) {
+						if (read(text, options) !== INVALID) {
+							taken.push([text, read(text, options)]);
+						}
+					}
+				}
+			}
+		}
+		expect(taken).toEqual([]);
+	});
+
+	test('in every common language', () => {
+		const wrong = [];
+		const languages = new Set();
+		for (const locale of common_languages) {
+			kk_date.config({ locale });
+			for (const month of MONTHS) {
+				const name = nameOf(month, locale, { day: 'numeric', month: 'long' });
+				if (!/\p{L}/u.test(name)) {
+					continue; // (Chinese and a few others have a number there: "32 1 23" is a date in numbers)
+				}
+				languages.add(locale);
+				for (const text of [`32 ${name} 23`, `32 ${name} 23 10:30`, `99-${name}-23 UTC`, `00. ${name} 23. 10:30`]) {
+					if (read(text) !== INVALID) {
+						wrong.push([locale, text, read(text)]);
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(languages.size).toBeGreaterThan(75);
+	});
+
+	test('the year behind the day is read, and so is one of four digits in front', () => {
+		for (const [text, date] of [
+			['31 Jan 23 10:30', '2023-01-31T10:30:00'],
+			['31-Jan-23', '2023-01-31T00:00:00'],
+			['23 Jan 32 10:30', '2032-01-23T10:30:00'],
+			['23-Jan-99', '1999-01-23T00:00:00'],
+			['Jan 23 32', '2032-01-23T00:00:00'], // ("Jan 23, 32" is what SQL Server writes with its style 7)
+			['Jan 23, 32 10:30', '2032-01-23T10:30:00'],
+			["23 Jan '32", '2032-01-23T00:00:00'],
+			['2032 Jan 23 10:30', '2032-01-23T10:30:00'],
+			['2032-Jan-23', '2032-01-23T00:00:00'],
+			['2032. január 23. 10:30', '2032-01-23T10:30:00'],
+			['2032 tháng 1 23', '2032-01-23T00:00:00'],
+			['32.01.23', '2032-01-23T00:00:00'], // (numbers alone have no other order that is a date)
+			['99-01-23 10:30', '1999-01-23T10:30:00'],
+		]) {
+			expect([text, read(text), read(text, { strict: true })]).toEqual([text, date, date]);
+		}
+	});
+
+	test('with a format, it is the year the format says', () => {
+		expect(read('32-Jan-23', 'YY-MMM-DD')).toBe('2032-01-23T00:00:00');
+		expect(read('99 Jan 23 10:30', 'YY MMM DD HH:mm')).toBe('1999-01-23T10:30:00');
+		// (what Intl prints in Hungarian with { year: '2-digit', month: 'long', day: 'numeric' })
+		for (const ms of [Date.UTC(1999, 0, 23), Date.UTC(2024, 2, 5), Date.UTC(2032, 11, 31)]) {
+			const text = new Intl.DateTimeFormat('hu', { year: '2-digit', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(ms);
+			expect([text, read(text, 'YY. MMMM D.')]).toEqual([text, new Date(ms).toISOString().slice(0, 19)]);
+		}
+	});
+});
+
 describe('in every language', () => {
 	// the months Date makes another date of a 31st
 	const SHORT_MONTHS = [2, 4, 6, 9, 11];
