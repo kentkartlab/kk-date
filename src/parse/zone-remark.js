@@ -100,8 +100,17 @@ const OFFSET_REGEX = /^(UTC|UT(?= ?[+-])|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{
 // Also in hours that are no whole ones, "UTC+5.5": offsetOf() has no number for them, which is another offset than any. ("GMT-04:21:40" is left out: behind
 // the offset in minutes, Date#toString() has it for the time before the timezones)
 const NAMED_OFFSET_SRC = '(?:UTC?|GMT) ?[+-] ?\\d{1,2}(?::?\\d{2}|[.,:]\\d+)?';
-// "Istanbul, UTC+3", "GMT+03:00 Istanbul", "UTC+3h" ("+3h" alone can be a delay), "UTC+3 hours"
-const OFFSET_AND_PLACE_REGEX = new RegExp(`^(?:[^\\d+-]+, ?)?(${NAMED_OFFSET_SRC})(?:h(?:rs|ours)?|[ ,.][^\\d+-]+)?$`, 'i');
+// A place, with the dashes it can have: "Port-au-Prince", "Istanbul - "
+const PLACE_SRC = '(?:[^\\d+-]|-(?=[^\\d+-]))+';
+// "Istanbul, UTC+3", "Istanbul UTC+3", "Istanbul (UTC+3)", "GMT+03:00 Istanbul", "UTC+3h" ("+3h" alone can be a delay), "UTC+3 hours". No list has all
+// places: any words are one, but not those that say the time is none of this timezone, "converted from UTC+3". (And "Istanbul, Etc/GMT-3" is UTC+3)
+const OFFSET_AND_PLACE_REGEX = new RegExp(
+	[
+		'^(?!.*\\betc/|(?:.* )?(?:not|from|was|nicht|pas|no|non)(?: in)? (?:UT|GMT))',
+		`(?:${PLACE_SRC}[^a-z\\d+])?(${NAMED_OFFSET_SRC})(?:h(?:rs|ours)?|(?![a-z])${PLACE_SRC})?$`,
+	].join(''),
+	'i',
+);
 // No timezone is further from UTC than 14 hours: "+30" is something else
 const MAX_OFFSET_MINUTES = 14 * 60;
 // What can be around it: "all times UTC", "in CET", "TZ: Europe/Berlin", "Timestamp UTC", "UTC time", "CET timezone", "hora CET"
@@ -209,6 +218,12 @@ function offsetsOf(text, here) {
 // "CET", "CET/CEST", "Europe/Berlin", "Berlin, CET", "CET (Argel)"
 function isCodeHere(name, isInFront, here, instant) {
 	const text = FRAME_REGEX.exec(name)[1];
+	const isAllowed = (code) => !isInFront || IN_FRONT.has(code) || /^(?:UTC|GMT)/i.test(code);
+	const codes = text.replace(/ \([^()]*\)$/, '').split('/');
+	const offsets = codes.map((code) => (isAllowed(code) ? offsetsOf(code, here) : undefined));
+	if (offsets.every((list) => list !== undefined)) {
+		return hasOffset(here, instant, offsets.flat());
+	}
 	const withPlace = OFFSET_AND_PLACE_REGEX.exec(text);
 	if (withPlace !== null) {
 		return hasOffset(here, instant, [offsetOf(withPlace[1])]);
@@ -217,12 +232,6 @@ function isCodeHere(name, isInFront, here, instant) {
 	const id = timezoneOfId(text) ?? (parts.length === 2 && !isInFront ? (timezoneOfId(parts[0]) ?? timezoneOfId(parts[1])) : undefined);
 	if (id !== undefined) {
 		return areSame([id], here, instant);
-	}
-	const isAllowed = (code) => !isInFront || IN_FRONT.has(code) || /^(?:UTC|GMT)/i.test(code);
-	const codes = text.replace(/ \([^()]*\)$/, '').split('/');
-	const offsets = codes.map((code) => (isAllowed(code) ? offsetsOf(code, here) : undefined));
-	if (offsets.every((list) => list !== undefined)) {
-		return hasOffset(here, instant, offsets.flat());
 	}
 	const code = parts.length === 2 && !isInFront ? parts.find((part) => offsetsOf(part, here) !== undefined) : undefined;
 	return code === undefined ? null : hasOffset(here, instant, offsetsOf(code, here));

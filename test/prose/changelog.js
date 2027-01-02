@@ -165,6 +165,10 @@ module.exports = [
 		onlyIn('Europe/Berlin', TIME),
 		...['Europe/Berlin', 'Europe/London', 'Europe/Berlin', 'Africa/Cairo'].map((timezone) => behind(WITH_TIME, onlyIn(timezone, TIME))),
 	],
+	[
+		"an offset with a place in any order (`'(Istanbul UTC+3)'`, `'(UTC+3, Istanbul)'`)",
+		...Array(2).fill(behind(WITH_TIME, onlyIn('Europe/Istanbul', TIME))),
+	],
 	["in front of the date: `'UTC 2024-08-23 10:30'`,", within({ timezone: 'Asia/Tokyo' }, X)],
 	[
 		"but none that `Intl` knows or that exists, always throws: `'(W. Europe Standard Time)'`, `'(+15:00)'`, `'(GMT+15)'`, `'(UTC+5.5)'`.",

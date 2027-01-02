@@ -287,7 +287,8 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
 - A timezone counts also between parentheses, when the text has a time. `'23 August 2024 10:30 (UTC)'`, `'(GMT+3)'`, `'(+03:00)'` and `'(EST)'` are
   read like without parentheses, and so is `'(UTC+5.30)'`, as Danish and Finnish write UTC+5:30. With another one the text is invalid, unless it is
   read in this timezone anyway: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`, `'(Central European Summer Time)'` or, as `Intl`
-  writes it in Spanish, `'(hora de verano de Europa central)'`. The same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`, `MEZ`, `MESZ` and
+  writes it in Spanish, `'(hora de verano de Europa central)'`. An offset with a place is one of these, in any order and with any sign between them:
+  `'(Istanbul UTC+3)'`, `'(UTC+3, Istanbul)'`. The same holds for `UTC`, `GMT`, `CET`, `CEST`, `EET`, `EEST`, `MEZ`, `MESZ` and
   the ids of the IANA database with a slash or a number in front of a date: `'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`,
   `'EST5EDT 2024-08-23 10:30'`. (The others can be a place, and are skipped: `'Japan 2024-08-23 10:30'`.)
 - Everything else between parentheses is skipped, also when it can be something else than a timezone: `'(Istanbul)'`, `'(IST)'` (an

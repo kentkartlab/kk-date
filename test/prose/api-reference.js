@@ -301,6 +301,10 @@ module.exports = [
 	],
 	["as `Intl` writes it in Spanish, `'(hora de verano de Europa central)'`.", behind(WITH_TIME, onlyIn('Europe/Berlin', TIME))],
 	[
+		"in any order and with any sign between them: `'(Istanbul UTC+3)'`, `'(UTC+3, Istanbul)'`.",
+		...Array(2).fill(behind(WITH_TIME, onlyIn('Europe/Istanbul', TIME))),
+	],
+	[
 		"`'UTC 2024-08-23 10:30'`, `'[Europe/Berlin] 2024-08-23 10:30'`, `'EST5EDT 2024-08-23 10:30'`.",
 		[TIME, within({ timezone: 'Asia/Tokyo' }, INVALID)],
 		onlyIn('Europe/Berlin', TIME),

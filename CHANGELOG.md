@@ -25,7 +25,8 @@ New are above all the formats of the constructor, which takes all of them now, a
 - **A timezone counts also between parentheses**, when the text has a time. It was skipped, and the text read in the global timezone.
   `'23 August 2024 10:30 (UTC)'` is UTC now, and `'(GMT+2)'`, `'(UTC+5.30)'` and `'(EST)'` are an offset. With another one the text throws, unless
   it is read in this timezone anyway: `'2024-08-23 10:30 (CEST)'`, `'(Europe/Berlin)'`, `'(London time)'`,
-  `'(hora de verano de Europa central)'` and `'(hora de Egipto)'`, as `Intl` writes it in Spanish. The same for `UTC`, `GMT`, `CET` and the like
+  `'(hora de verano de Europa central)'` and `'(hora de Egipto)'`, as `Intl` writes it in Spanish, and an offset with a place in any order
+  (`'(Istanbul UTC+3)'`, `'(UTC+3, Istanbul)'`). The same for `UTC`, `GMT`, `CET` and the like
   and the ids of the IANA database in front of the date: `'UTC 2024-08-23 10:30'`, also next to a part of the day (`'UTC PM 2:30 23 August 2024'`).
   What is certainly a timezone, but none that `Intl` knows or that exists, always throws: `'(W. Europe Standard Time)'`, `'(+15:00)'`, `'(GMT+15)'`,
   `'(UTC+5.5)'`. Every other remark is skipped as before, also when it could be a timezone (`'(IST)'`).

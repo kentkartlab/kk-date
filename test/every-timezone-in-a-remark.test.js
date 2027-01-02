@@ -1,4 +1,5 @@
 const { describe, test, expect, beforeAll, afterAll } = require('@jest/globals');
+const moment = require('moment-timezone');
 const kk_date = require('../index');
 const { comparisons } = require('./helpers/compare-with-model');
 
@@ -319,6 +320,120 @@ describe('the words around a timezone', () => {
 		// a delay, a number, another unit
 		const others = ['+3h', '+3 hours', '+30', '+3 min', 'UTC+3d', 'gate 3', '3'];
 		expectRows(others.map((name) => [`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', at('2024-01-15', 345)]));
+	});
+});
+
+// "(Istanbul, UTC+3)" and "(UTC+3 Istanbul)" were taken for a timezone, and "(Istanbul UTC+3)", "(Istanbul (UTC+3))" and "(UTC-5 Port-au-Prince)" skipped
+describe('a place and an offset', () => {
+	const ORDERS = [
+		...['P, O', 'P,O', 'P O', 'P  O', 'P: O', 'P - O', 'P \u2013 O', 'P / O', 'P/O', 'P (O)', 'P [O]', 'P; O', 'P = O'],
+		...['O, P', 'O,P', 'O P', 'O - P', 'O / P', 'O/P', 'O (P)', '(O) P', '[O] P', 'O: P', 'O = P'],
+	];
+	const remarkOf = (order, place, offset) => order.replace(/[PO]/g, (letter) => (letter === 'P' ? place : offset));
+	/** "+3", "+5:30" */
+	const short = (offset) => `${offset < 0 ? '-' : '+'}${Math.floor(Math.abs(offset) / 60)}${offset % 60 === 0 ? '' : `:${Math.abs(offset) % 60}`}`;
+
+	test('in every order, with every sign between them or none', () => {
+		const places = [
+			...[
+				'Istanbul',
+				'istanbul',
+				'ISTANBUL',
+				'İstanbul',
+				'Ankara',
+				'ankara',
+				'Türkiye',
+				'Addis-Abeba',
+				'Dar es Salaam',
+				'Turkey time',
+				'Turkey Time',
+			],
+			...['Türkiye saati', 'heure de Moscou', 'Москва', 'الرياض', '伊斯坦布尔', 'Ankara, Turkey', 'local time'],
+		];
+		const offsets = ['UTC+3', 'GMT+3', 'UTC +3', 'UTC + 3', 'UTC+03:00', 'GMT+0300', 'utc+3'];
+		const remarks = places.flatMap((place) => ORDERS.flatMap((order) => offsets.map((offset) => remarkOf(order, place, offset))));
+		expectRows(
+			remarks.flatMap((name) => [
+				[`2024-01-15 10:30 (${name})`, 'Europe/Istanbul', at('2024-01-15', 180)],
+				[`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', INVALID],
+			]),
+		);
+	});
+
+	test('the cities of all timezones', () => {
+		const day = '2024-01-15';
+		const ids = moment.tz.names().filter((id) => /^(?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//.test(id));
+		const rows = ids.flatMap((id, i) => {
+			const place = id.slice(id.lastIndexOf('/') + 1).replace(/_/g, ' ');
+			const offset = moment.tz(`${day} 10:30`, id).utcOffset();
+			const name = (by) => remarkOf(ORDERS[(i + by) % ORDERS.length], place, `UTC${short(offset)}`);
+			return [
+				[`${day} 10:30 (${place} UTC${short(offset)})`, id, at(day, offset)],
+				[`${day} 10:30 (${name(0)})`, id, at(day, offset)],
+				[`${day} 10:30 (${place} UTC${short(offset)})`, 'Pacific/Marquesas', offset === -570 ? at(day, offset) : INVALID],
+				[`${day} 10:30 (${name(1)})`, 'Pacific/Marquesas', offset === -570 ? at(day, offset) : INVALID],
+			];
+		});
+		expectRows(rows);
+		expect(ids.length).toBeGreaterThan(400);
+	});
+
+	test('in front of the date, and behind one in the words of a language', () => {
+		const texts = ['(Istanbul UTC+3) 2024-01-15 10:30', '(Istanbul (UTC+3)) 15 January 2024 10:30', '15 Ocak 2024 10:30 (İstanbul UTC+3)'];
+		texts.push('15 de enero de 2024 10:30 (Estambul UTC+3)', 'Mon, 15 Jan 2024 10:30 (Istanbul UTC+3)', '10:30, 15 January 2024 (Istanbul UTC+3)');
+		expectRows(
+			texts.flatMap((text) => [
+				[text, 'Europe/Istanbul', at('2024-01-15', 180)],
+				[text, 'Asia/Kathmandu', INVALID],
+			]),
+		);
+	});
+
+	// (as with the comma: in the names of Windows, the offset is that of the winter)
+	test('next to an offset outside, they are a remark like every other', () => {
+		const names = ['Istanbul, UTC+2', 'Istanbul UTC+2', 'UTC+2 Istanbul', 'Istanbul (UTC+2)', 'UTC-5 Port-au-Prince'];
+		expectRows(names.map((name) => [`2024-01-15 10:30 +03:00 (${name})`, 'Asia/Kathmandu', at('2024-01-15', 180)]));
+	});
+
+	test('words that say it is another one, and numbers that are no offset, are a remark', () => {
+		const NO_PLACES = [
+			'not UTC+3',
+			'Not UTC+3',
+			'not in UTC+3',
+			'converted from UTC+3',
+			'Converted from GMT+3',
+			'it was UTC+3',
+			'nicht UTC+3',
+			'pas UTC+3',
+			'no UTC+3',
+			'non UTC+3',
+		];
+		const others = ['Istanbul UTC+3 10', 'Istanbul 2 UTC+3', 'Istanbul +3', 'IstanbulUTC+3', 'UTC+3Istanbul', 'Istanbul UTC+3 or UTC+2', 'Gate UTC'];
+		expectRows([...NO_PLACES, ...others].map((name) => [`2024-01-15 10:30 (${name})`, 'Asia/Kathmandu', at('2024-01-15', 345)]));
+		// (the sign of these ids is the other one)
+		for (const name of ['Etc/GMT-3', 'Istanbul, Etc/GMT-3', 'Etc/GMT-3, Istanbul']) {
+			expectRows([
+				[`2024-01-15 10:30 (${name})`, 'Europe/Istanbul', at('2024-01-15', 180)],
+				[`2024-01-15 10:30 (${name})`, 'America/Montevideo', INVALID],
+			]);
+		}
+	});
+
+	test('without a space next to a sign of Chinese, and with an abbreviation, which has to be right as well', () => {
+		expectRows([
+			['2024-01-15 10:30 (北京UTC+8)', 'Asia/Shanghai', at('2024-01-15', 480)],
+			['2024-01-15 10:30 (UTC+8北京)', 'Asia/Shanghai', at('2024-01-15', 480)],
+			['2024-01-15 10:30 (北京UTC+8)', 'Asia/Kathmandu', INVALID],
+			['2024-01-15 10:30 (UTC+8北京)', 'Asia/Kathmandu', INVALID],
+			['2024-01-15 10:30 (EET (UTC+2))', 'Europe/Athens', at('2024-01-15', 120)],
+			['2024-01-15 10:30 (EET (UTC+3))', 'Europe/Istanbul', INVALID],
+			['2024-01-15 10:30 (EET (UTC+2))', 'Asia/Kathmandu', INVALID],
+		]);
+	});
+
+	test('an offset that no timezone has is that of no place', () => {
+		const names = ['Istanbul UTC+15', 'Istanbul UTC+3:60', 'Istanbul UTC+5.5', 'Istanbul (UTC+15)'];
+		expectRows(names.flatMap((name) => ['Europe/Istanbul', 'Asia/Kathmandu'].map((zone) => [`2024-01-15 10:30 (${name})`, zone, INVALID])));
 	});
 });
 
