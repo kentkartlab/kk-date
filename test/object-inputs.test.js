@@ -332,7 +332,7 @@ describe('what is no date', () => {
 			}
 			expect(`${name}: ${message}`).toBe(`${name}: Error: Invalid Date`);
 			// nothing of it is left: 25:30 rolls over, which a strict parse does not allow, and is read in UTC
-			expect(new kk_date('2024-02-30 25:30').toISOString()).toBe('2024-03-02T01:30:00.000Z');
+			expect(new kk_date('2024-02-29 25:30').toISOString()).toBe('2024-03-01T01:30:00.000Z');
 		}
 	});
 
@@ -375,8 +375,9 @@ describe('what is no date', () => {
 				return text;
 			},
 		});
-		expect(() => new kk_date(object('2024-02-30'), { strict: true })).toThrow(/^Invalid Date$/);
-		expect(() => new kk_date(object('30 February 2024'), { strict: true })).toThrow(/^Invalid Date$/);
+		// (the first one is the next day without strict, and the second one was a Friday)
+		expect(() => new kk_date(object('2024-02-28 25:30'), { strict: true })).toThrow(/^Invalid Date$/);
+		expect(() => new kk_date(object('Monday, 23 August 2024'), { strict: true })).toThrow(/^Invalid Date$/);
 		for (const disambiguation of ['earlier', 'later']) {
 			// 01:30 occurs twice on that day
 			const options = { timezone: 'America/New_York', disambiguation };
@@ -440,8 +441,9 @@ describe('an instant and a format', () => {
 		expect(new kk_date(20240823n, 'YYYYMMDD').getTime()).toBe(Date.UTC(2024, 7, 23));
 		expect(() => new kk_date(MS, 'YYYY-MM-DD')).toThrow('Invalid format ! YYYY-MM-DD !');
 		expect(new kk_date(new String('08/23/2024'), 'MM/DD/YYYY').getTime()).toBe(Date.UTC(2024, 7, 23));
-		expect(new kk_date(new String('30/02/2024'), 'DD/MM/YYYY').getTime()).toBe(Date.UTC(2024, 2, 1));
-		expect(() => new kk_date(new String('30/02/2024'), 'DD/MM/YYYY', true)).toThrow(/^Invalid Date$/);
+		expect(() => new kk_date(new String('30/02/2024'), 'DD/MM/YYYY')).toThrow(/^Invalid Date$/);
+		expect(new kk_date(new String('23.02.2024 25:30'), 'DD.MM.YYYY HH:mm').getTime()).toBe(Date.UTC(2024, 1, 24, 1, 30));
+		expect(() => new kk_date(new String('23.02.2024 25:30'), 'DD.MM.YYYY HH:mm', true)).toThrow(/^Invalid Date$/);
 		class LocalDate {
 			toString() {
 				return '2024-05-03';
@@ -512,9 +514,9 @@ describe('an object that changes the settings while it is read', () => {
 	});
 
 	test('strict', () => {
-		expect(new kk_date(changing({ strict: true }, '30.02.2024 10:00')).format('YYYY-MM-DD')).toBe('2024-03-01');
+		expect(new kk_date(changing({ strict: true }, '29.02.2024 25:30')).format('YYYY-MM-DD')).toBe('2024-03-01');
 		// (from now on it is)
-		expect(() => new kk_date(changing({ strict: false }, '30.02.2024 10:00'))).toThrow(new Error('Invalid Date'));
+		expect(() => new kk_date(changing({ strict: false }, '29.02.2024 25:30'))).toThrow(new Error('Invalid Date'));
 	});
 
 	test('disambiguation', () => {
@@ -525,9 +527,9 @@ describe('an object that changes the settings while it is read', () => {
 
 	test('what is kept of it is kept as it was read', () => {
 		kk_date.caching({ status: true });
-		new kk_date(changing({ strict: true }, '30.02.2024 10:00'));
+		new kk_date(changing({ strict: true }, '29.02.2024 25:30'));
 		kk_date.config({ strict: false });
-		expect(new kk_date('30.02.2024 10:00').format('YYYY-MM-DD')).toBe('2024-03-01');
+		expect(new kk_date('29.02.2024 25:30').format('YYYY-MM-DD')).toBe('2024-03-01');
 		expect(kk_date.caching_status()).toMatchObject({ totalHits: 1, totalMisses: 1 });
 	});
 });

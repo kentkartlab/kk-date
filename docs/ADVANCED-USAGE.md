@@ -220,8 +220,8 @@ arrival.diff_range(new kk_date('2024-08-23', { timezone }), 'days'); // ['2024-0
 
 ## Checking Input
 
-The constructor throws for everything that is no date. For the input of a form, take a format and `strict`, so that
-neither the order of day and month nor a wrong day is guessed:
+The constructor throws for everything that is no date, also for a day that does not exist. For the input of a form, take a format and `strict`, so
+that the order of day and month is not guessed, and no other form is taken:
 
 ```javascript
 function parseBirthday(text) {
@@ -235,6 +235,7 @@ function parseBirthday(text) {
 parseBirthday('23.08.1990'); // '1990-08-23'
 parseBirthday('08/23/1990'); // null
 parseBirthday('30.02.1990'); // null
+parseBirthday('23.08.90');   // null (without strict, it was 1990)
 ```
 
 To check a text without using it, `kk_date.isValid(text, 'DD.MM.YYYY', true)` is enough.

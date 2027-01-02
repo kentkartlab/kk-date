@@ -214,14 +214,14 @@ describe('the order and the words of a language', () => {
 		}
 	});
 
-	test('strict: the day has to exist, and the weekday to be right', () => {
+	test('the day has to exist, and with strict the weekday to be right', () => {
+		for (const text of ['31 de abril de 2024', 'Nisan 31, 2024', '31 de abril de 2024 14:30']) {
+			expect([text, read(text), read(text, { strict: true })]).toEqual([text, 'Invalid Date', 'Invalid Date']);
+		}
 		for (const [text, expected] of [
-			['31 de abril de 2024', '2024-05-01 00:00:00'],
-			['Nisan 31, 2024', '2024-05-01 00:00:00'],
 			['lunes, 23 de agosto de 2024', '2024-08-23 00:00:00'],
 			['2026年1月1日金曜日', '2026-01-01 00:00:00'],
 			['Monday, August 23rd, 2024', '2024-08-23 00:00:00'],
-			['31 de abril de 2024 14:30', '2024-05-01 14:30:00'],
 			['lunes, 23 de agosto de 2024 14:30 GMT', '2024-08-23 14:30:00'],
 		]) {
 			expect(`${text}: ${read(text)}, ${read(text, { strict: true })}`).toBe(`${text}: ${expected}, Invalid Date`);

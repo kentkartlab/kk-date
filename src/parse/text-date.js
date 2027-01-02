@@ -81,7 +81,7 @@ function isDayNameBehind(word, month, year = -1, day = 0) {
 /**
  * Claims a text-month input for `template` when — and only when — the happy path is certain:
  * the template's own legacy regex accepts the whole string, the month name is known, and the
- * day is 1-31 (one the month does not have rolls over).
+ * day is 1-31 (one the month does not have is refused later, see checkDay() in capture.js).
  * Every other shape returns false so the caller's legacy ladder handles it byte-identically.
  *
  * @param {KkDate} kkDate

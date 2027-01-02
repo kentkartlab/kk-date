@@ -298,9 +298,9 @@ describe('the last value that is one, and the next', () => {
 			['31 Ocak', '2026-01-31'],
 			['32 Ocak', INVALID],
 			['April 30', '2026-04-30'],
-			['April 31', '2026-05-01', INVALID],
+			['April 31', INVALID],
 			['30 April', '2026-04-30'],
-			['31 April', '2026-05-01', INVALID],
+			['31 April', INVALID],
 		]);
 	});
 

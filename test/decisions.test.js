@@ -176,8 +176,8 @@ describe('the name of a month that is two', () => {
 	});
 
 	test('and a day none of its months has', () => {
-		// (only Polish has "czwartek", and November no 31st: like "31 April", unless the parse is strict)
-		expect([read('czwartek 31 listopada, 2024'), read('31 April 2024')]).toEqual(['2024-12-01', '2024-05-01']);
+		// (only Polish has "czwartek", and November no 31st: like "31 April")
+		expect([read('czwartek 31 listopada, 2024'), read('31 April 2024')]).toEqual([INVALID, INVALID]);
 		expect([read('czwartek 31 listopada, 2024', { strict: true }), read('31 April 2024', { strict: true })]).toEqual([INVALID, INVALID]);
 	});
 });

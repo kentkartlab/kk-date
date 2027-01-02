@@ -4,7 +4,7 @@
 const { intl } = require('../core/intl');
 const { presentMs } = require('../core/now');
 const { DAY_MS, HOUR_MS, MINUTE_MS, CYCLE_YEARS, MAX_DATE_MS } = require('../core/numbers');
-const { daysInMonth, civilFromDays, daysFromCivil, isBeforeNewMonth } = require('../calendar/fields');
+const { civilFromDays, daysFromCivil, isRealDate, isBeforeNewMonth } = require('../calendar/fields');
 const { takeLocaleNamesUsed } = require('../locale/names');
 const { LAST_YEAR_WITH_SPLIT_GAP, toWallClock, wallClockToInstant, dayToInstant } = require('../timezone/wall-clock');
 const { system, followSystemTimezone, onSystemTimezoneChange } = require('../timezone/system');
@@ -112,14 +112,13 @@ function usedDisambiguation() {
 	return disambiguationUsed ? parseDisambiguation : null;
 }
 
-// Whether the current parse is strict, and whether its date is not the one the text names: a day or an
-// hour that does not exist was rolled over (30 February, 25:30), or the weekday is another one. Only a
-// strict parse looks for it.
+// Whether the current parse is strict, and whether its date is not the one the text names. Every parse looks for a day that does not exist (30
+// February), a strict one also for an hour that does not (25:30), and for another weekday.
 let strictParse = false;
 let parseMismatch = false;
 
 /**
- * Whether the current parse has to be checked (see noteMismatch).
+ * Whether the current parse has to be checked for more than its day (see noteMismatch).
  *
  * @returns {boolean}
  */
@@ -128,10 +127,24 @@ function isStrictParse() {
 }
 
 /**
- * Records that the date of the current parse is not the one its text names: a strict parse fails.
+ * Records that the date of the current parse is not the one its text names: the parse fails.
  */
 function noteMismatch() {
 	parseMismatch = true;
+}
+
+/**
+ * Notes a day its month does not have: a text with one is no date. (Date makes one of the next month of it.) Everything that makes a date of the
+ * fields of a text asks for it: localFromFields(), and the parsers of instants.
+ *
+ * @param {number} year
+ * @param {number} month - 1-12
+ * @param {number} day
+ */
+function checkDay(year, month, day) {
+	if (day > 28 && !isRealDate(year, month, day)) {
+		parseMismatch = true;
+	}
 }
 
 /** For a text that is read from the start again: what the first attempt noted is about a date it is not. */
@@ -189,16 +202,6 @@ function isWrongLeapSecond(date) {
 }
 
 /**
- * Whether Date moves these fields to another date: a day the month does not have, or an hour above 23
- * other than 24:00.
- *
- * @returns {boolean}
- */
-function rollsOver(y, mo, d, h, mi, s, ms) {
-	return d > daysInMonth(y, mo) || h > 24 || (h === 24 && (mi !== 0 || s !== 0 || ms !== 0));
-}
-
-/**
  * followSystemTimezone(), for a parse that reads its text in the timezone of the system.
  *
  * @param {boolean} [always] - also for one that reads it in another one, but asks for the clock of the system
@@ -225,8 +228,9 @@ function localFromFields(y, mo, d, h, mi, s, ms) {
 	if (captureWall || global_config.timezoneConfigured) {
 		followInParse();
 	}
-	if (strictParse && (d > 28 || h > 23) && rollsOver(y, mo, d, h, mi, s, ms)) {
-		parseMismatch = true;
+	checkDay(y, mo + 1, d);
+	if (strictParse && h > 23 && (h > 24 || mi !== 0 || s !== 0 || ms !== 0)) {
+		parseMismatch = true; // (only 24:00 is a time)
 	}
 	parsedDay.year = y;
 	parsedDay.month = mo;
@@ -426,6 +430,7 @@ module.exports = {
 	isTimezoneUsed,
 	isStrictParse,
 	noteMismatch,
+	checkDay,
 	forgetMismatch,
 	hasMismatch,
 	noteOwnPeriod,

@@ -111,11 +111,11 @@ kk_date.isValid('2024-08-23 4', 'YYYY-MM-DD e', true);                        //
 
 ```javascript
 kk_date.config({ strict: true });
-new kk_date('2026-02-30');       // throws 'Invalid Date'
-new kk_date('2026-02-30', { strict: false }).format('YYYY-MM-DD'); // '2026-03-02'
+new kk_date('2026-08-23 25:30'); // throws 'Invalid Date'
+new kk_date('2026-08-23 25:30', { strict: false }).format('YYYY-MM-DD HH:mm'); // '2026-08-24 01:30'
 ```
 
 The settings also apply to texts in `date.isBefore('…')` and the like.
 
-- `strict`: see [Dates that do not exist](API-REFERENCE.md#dates-that-do-not-exist-texts-that-are-no-dates).
+- `strict`: see the [options of the constructor](API-REFERENCE.md#options).
 - `disambiguation`: see [Times that Occur Twice or Never](TIMEZONE-GUIDE.md#times-that-occur-twice-or-never).

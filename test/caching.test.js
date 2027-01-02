@@ -284,10 +284,10 @@ describe('totalHits counts the results that were used', () => {
 
 	test('a cached text that is no date with other options', () => {
 		kk_date.caching({ status: true });
-		new kk_date('30.02.2024 10:00');
-		expect(() => new kk_date('30.02.2024 10:00', { strict: true })).toThrow(new Error('Invalid Date'));
+		new kk_date('29.02.2024 25:30');
+		expect(() => new kk_date('29.02.2024 25:30', { strict: true })).toThrow(new Error('Invalid Date'));
 		expect(kk_date.caching_status()).toMatchObject({ totalHits: 0, totalMisses: 2 });
-		expect(lookup('30.02.2024 10:00')).toBe('hit');
+		expect(lookup('29.02.2024 25:30')).toBe('hit');
 	});
 });
 

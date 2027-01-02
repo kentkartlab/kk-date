@@ -230,7 +230,14 @@ describe('the same call with another result', () => {
 	])('what an input is: %s', (file, library, old) => {
 		// (a number is an instant, whose day depends on the timezone: that in UTC)
 		const day = (input, date) => (typeof input === 'number' ? date.toISOString().slice(0, 10) : date.format('YYYY-MM-DD'));
-		const both = (input) => [day(input, old(input)), day(input, new kk_date(input))];
+		const read = (input) => {
+			try {
+				return day(input, new kk_date(input));
+			} catch (error) {
+				return error.message;
+			}
+		};
+		const both = (input) => [day(input, old(input)), read(input)];
 		const deprecated = moment.suppressDeprecationWarnings;
 		moment.suppressDeprecationWarnings = true;
 		const rows = rowsOf(file, `| Input | ${library} | kk-date |`);

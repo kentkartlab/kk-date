@@ -76,17 +76,12 @@ module.exports = [
 
 	// Dates that do not exist, texts that are no dates
 	[
-		'as in `Date`: with the year in front (`2024-02-30`, `2024-2-30`), in the formats `DD.MM.YYYY` and `DD-MM-YYYY`, without separators (`20240230`)',
-		onlyLoose('2024-03-01'),
-		[
-			...onlyLoose('2024-03-01'),
-			is(Array(4).fill('2024-03-01 00:00:00.000'), () => ['2024 2 30', '2024.2.30', '30.02.2024', '30-02-2024'].map((text) => readAs(text))),
-		],
-		onlyLoose('2024-03-01'),
+		// (days-that-do-not-exist.test.js)
+		'with and without `strict`: `2026-02-30`, `31.04.2026`, `30 February 2026`, and `29 February` in a year without this day.',
+		...Array(4).fill([INVALID, strict(INVALID)]),
 	],
-	['(`30.2.2024` and `30.02.24` are invalid, and so are dates that do not exist', INVALID, INVALID],
-	['the notations of ISO 8601 `Date` does not read: `20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.)', INVALID, INVALID, INVALID],
-	['With the option `strict` both are invalid, except `24:00`, the end of a day.', read({ strict: true }, '2026-08-20')],
+	['Nor is a week or a day its year does not have (`2024-W53-1`, `2023-366T10:30`).', INVALID, INVALID],
+	['With the option `strict` they are invalid, except `24:00`, the end of a day.', [read({ strict: true }, '2026-08-20')]],
 	["(`'2024'` is 1 January, `'August 2024'`,", '2024-01-01', '2024-08-01'],
 	["`'2024-08'`, `'2024/08'` and `'2024.8'` are 1 August.", '2024-08-01', '2024-08-01', '2024-08-01'],
 	["the first three or more letters of an English one (`'Sept 5, 2024'`).", '2024-09-05'],
@@ -318,12 +313,15 @@ module.exports = [
 	["`'Calle 2 de Mayo'` is a street, and no date.", INVALID],
 
 	// With a format, and options
+	[
+		'the hours of a time end at 23, or it is `24:00`, and a weekday in the text has to be that',
+		[valid('HH:mm', true), read({ strict: true }, '2026-08-20')],
+	],
 	["`'23. Foo 2024'` is valid for `D. MMM YYYY` by default, and no date.", [valid('D. MMM YYYY'), read('D. MMM YYYY', INVALID)]],
 	[
-		"`'30.2.2024'` for `D.M.YYYY` is `'Invalid Date'`, as in Moment.js. Only the predefined formats make 1 March of it by default (`'30.02.2024'` for `DD.MM.YYYY`)",
-		read('D.M.YYYY', INVALID),
+		"`'30.02.2024'` for `DD.MM.YYYY` is `'Invalid Date'`, as in Moment.js.",
+		[read('DD.MM.YYYY', INVALID), is(false, () => moment('30.02.2024', 'DD.MM.YYYY').isValid())],
 		OTHER,
-		read('DD.MM.YYYY', '2024-03-01'),
 	],
 	[
 		"Without a year, it has to be one of the current year: `'29 February'` for `D MMMM` is invalid in 2026.",
@@ -372,11 +370,6 @@ module.exports = [
 	[
 		"Only the constructor takes a time alone that is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `strict`.",
 		[read('hh:mm', '2026-08-19 14:30'), read('hh:mm', true, 'Invalid format ! hh:mm !'), notValid('hh:mm')],
-	],
-	[
-		"without a year has to be a date of this one: `'29 February'` with `'DD MMMM'` throws in 2026.",
-		read('DD MMMM', { strict: true }, INVALID),
-		OTHER,
 	],
 	[
 		"also in parentheses (`'2024-08-23 (Monday)'`, `'2024. 1. 2. (수)'`) and behind other words (`'Date: Monday 2024-08-23'`).",

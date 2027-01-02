@@ -57,6 +57,11 @@ module.exports = [
 		'2024-05-14',
 		inLocale('es', '2024-01-09'),
 	],
+	[
+		"`'2026-02-30'` and `'30 February 2026'` were 2 March, `'31.04.2026'` was 1 May, and `'29 Feb'` 1 March in a year without one.",
+		...Array(4).fill(X),
+	],
+	["Only some notations (`'30.2.2026'`) and the option `strict` refused them. Now all do, with and without a format.", X],
 	["`'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year.", X, X],
 	["(`'Sept 5, 2024'`). Misspelled names (`'Januray 5, 2024'`) throw, too.", '2024-09-05', X],
 	["`'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of this year.", X],

@@ -43,7 +43,7 @@ kk_date.config({
 	timezone: 'Europe/Istanbul', // was: Settings.defaultZone = 'Europe/Istanbul'
 	locale: 'tr',                // was: Settings.defaultLocale = 'tr'
 	weekStartDay: 1,             // Monday, as in Luxon
-	strict: true,                // 30 February is no date, as in Luxon
+	strict: true,                // 25:30 is no time, as in Luxon
 });
 ```
 
@@ -94,14 +94,16 @@ new kk_date('2026-12-29T10:30', { zone: 'America/New_York' }).toISOString();    
 new kk_date('2026-12-29T10:30', { timezone: 'America/New_York' }).toISOString(); // '2026-12-29T15:30:00.000Z'
 ```
 
-**A day that does not exist rolls over**, unless `strict` is on, as in the configuration above:
+**The hours 24 to 29 are those of the next day**, unless `strict` is on, as in the configuration above. (A day that does not exist is no date in
+both.)
 
 ```javascript
 const { DateTime } = require('luxon');
 
-DateTime.fromISO('2026-02-30').isValid;         // false
-new kk_date('2026-02-30').format('YYYY-MM-DD'); // '2026-03-02'
-new kk_date('2026-02-30', { strict: true });    // throws 'Invalid Date'
+DateTime.fromSQL('2026-12-29 25:30').isValid;               // false
+new kk_date('2026-12-29 25:30').format('YYYY-MM-DD HH:mm'); // '2026-12-30 01:30'
+new kk_date('2026-12-29 25:30', { strict: true });          // throws 'Invalid Date'
+new kk_date('2026-02-30');                                  // throws 'Invalid Date'
 ```
 
 **Texts for people and for programs:**

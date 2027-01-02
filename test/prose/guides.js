@@ -105,10 +105,6 @@ module.exports = {
 		],
 		["many take two digits for `YYYY` (`'24-08-23'`).", [read('YYYY-MM-DD', AUGUST), read('YYYY-MM-DD[]', 'Invalid format ! YYYY-MM-DD[] !')]],
 		[
-			"is one of the next month for the constructor, `'30.02.2024'` 1 March. With every other template, such a text is invalid.",
-			[read('DD.MM.YYYY', '2024-03-01'), read('DD.MM.YYYY[]', INVALID), read('DD.MM.YYYY', true, INVALID)],
-		],
-		[
 			"`HH:mm` takes seconds, and the constructor reads `'9:30'` with `HH:mm` and `'2:30 pm'` with `hh:mm`.",
 			[read('HH:mm', '2026-08-19 09:30'), read('HH:mm[]', 'Invalid format ! HH:mm[] !'), is(true, () => kk_date.isValid('09:30:15', 'HH:mm'))],
 			[read('hh:mm', IN_THE_AFTERNOON), read('hh:mm[]', 'Invalid format ! hh:mm[] !')],
@@ -349,7 +345,7 @@ module.exports = {
 			"The settings also apply to texts in `date.isBefore('…')` and the like.",
 			within(
 				{ strict: true },
-				is(INVALID, () => new kk_date().isBefore('2026-02-30')),
+				is(INVALID, () => new kk_date().isBefore('2026-02-28 25:30')),
 			),
 		],
 	],
@@ -493,7 +489,10 @@ module.exports = {
 			moment.suppressDeprecationWarnings = suppressed;
 			return date;
 		}),
-		["and so do the hours 24 to 29 (`'2026-12-29 25:30'`), unless `strict` is on.", ['2026-12-30 01:30', read({ strict: true }, INVALID)]],
+		[
+			"**The hours 24 to 29 are those of the next day** (`'2026-12-29 25:30'`), unless `strict` is on.",
+			['2026-12-30 01:30', read({ strict: true }, INVALID)],
+		],
 		[
 			"**A month in a duration has 31 days**, where Moment.js counts 30: `duration(1, 'months').asDays()`.",
 			daysOfAMonth(30, () => moment.duration(1, 'months').asDays()),

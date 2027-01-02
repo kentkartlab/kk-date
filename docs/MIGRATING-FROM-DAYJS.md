@@ -101,11 +101,10 @@ What an input is can differ as well. This is `dayjs(input)` and `new kk_date(inp
 | Input | Day.js | kk-date |
 |-------|--------|---------|
 | `1681210800` | 1970-01-20 | 2023-04-11 |
-| `'2026-02-30'` | 2026-03-02 | 2026-03-02 |
+| `'2026-02-30'` | 2026-03-02 | Invalid Date |
 | `'2026-13-01'` | 2027-01-01 | 2026-01-13 |
 | `'4.1.2026'` | 2026-04-01 | 2026-01-04 |
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
-| `'31.06.2026'` | Invalid Date | 2026-07-01 |
 
 - **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
   can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.

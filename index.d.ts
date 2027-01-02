@@ -34,7 +34,7 @@ declare class KkDate {
 	 * now, leave it out: undefined and null throw. Numbers with up to 10 digits, the minus not counted, are Unix
 	 * seconds, longer ones milliseconds; fractional values follow the same rule on their integer part. Numeric
 	 * texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024'); a text that names no
-	 * date ('5', 'Foo 2024') is invalid.
+	 * date ('5', 'Foo 2024', '2026-02-30') is invalid.
 	 * @param format - Optional template the input must match, any combination of tokens ('DD/MM/YYYY HH:mm',
 	 * 'D MMMM YYYY h:mm A', 'GGGG-[W]WW-E'); its fields then define the date. Missing ones are those of moment: the
 	 * current year and month (January when the day is missing, too), the first of the month, midnight; a time alone is
@@ -429,9 +429,9 @@ declare namespace KkDate {
 	/** How texts are read, for one text or (config()) for all */
 	interface ParseOptions {
 		/**
-		 * A text that does not name an existing date throws: 30 February and the times after 24:00 are not
-		 * rolled over, a weekday has to be that of the date, an offset in parentheses the one of the text,
-		 * and a format is matched like isValid(text, format, true) does. Default: false.
+		 * A text that contradicts itself throws: a weekday has to be that of the date, an offset in parentheses
+		 * the one of the text. The times after 24:00 are not those of the next day, and a format is matched
+		 * like isValid(text, format, true) does. (30 February always throws.) Default: false.
 		 */
 		strict?: boolean | undefined;
 		/**

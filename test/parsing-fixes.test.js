@@ -226,9 +226,9 @@ describe('a day outside 1-31 is no day', () => {
 		expect(wrong).toEqual([]);
 	});
 
-	test('a day the month does not have still rolls over', () => {
-		expect(new kk_date('31 June Monday 2024').format('YYYY-MM-DD')).toBe('2024-07-01');
-		expect(new kk_date('30th Feb 2024', 'Do MMM YYYY').format('YYYY-MM-DD')).toBe('2024-03-01');
+	test('nor is a day the month does not have, though it has the form of one', () => {
+		expect(() => new kk_date('31 June Monday 2024')).toThrow('Invalid Date');
+		expect(() => new kk_date('30th Feb 2024', 'Do MMM YYYY')).toThrow('Invalid Date');
 		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY')).toBe(true);
 		expect(kk_date.isValid('31st Jun 2024', 'Do MMM YYYY', true)).toBe(false);
 	});

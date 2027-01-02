@@ -24,9 +24,6 @@ const TIME_IN_FRONT_SRC = `(?:[01]?\\d|2[0-4]):[0-5]\\d(?::[0-5]\\d(?:[.,]\\d+)?
 // "5 Jan 10:00:00,2021": four digits behind the comma are the year, if there is none in front of the time
 const isYearBehindTime = (digits, front) => /^(?:19|20)\d\d$/.test(digits) && !/\d{4}/.test(front);
 
-// "2024-02-30": with a comma behind the seconds, a day that does not exist is an error, like in every notation of ISO 8601
-const isNoDayOfIso = (text) => /^\d{4}-\d\d-\d\d/.test(text) && !isRealDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10));
-
 // Whether the name behind an offset, if there is one, is that of a timezone that has it: "+0200 CEST", "+0300 +03"
 function isSameOffset(zone, sign, hours, minutes) {
 	if (zone === undefined || zone === `${sign}${hours}${minutes}` || (minutes === '00' && zone === `${sign}${hours}`)) {
@@ -111,17 +108,12 @@ const SPELLINGS = [
 	// "23 Aug 2024 10:30:00,123" (log4j), "2024-08-23 10:30:00,123 UTC"
 	[
 		/^([^:]*\d:[0-5]\d:[0-5]\d),(\d+)(?![/.-]?\d)/,
-		(all, front, digits) =>
-			isYearBehindTime(digits, front) || (isCompactDate(digits) && !/\d{4}/.test(front)) || isNoDayOfIso(front) ? all : `${front}.${digits}`,
+		(all, front, digits) => (isYearBehindTime(digits, front) || (isCompactDate(digits) && !/\d{4}/.test(front)) ? all : `${front}.${digits}`),
 	],
 	// "20240823 9:30", "2024-08-23 7:30:45.5 +00:00:00" (Rust): behind a date, one digit is enough
 	[/^(\d{8}|\d{4}-\d\d-\d\d) (?=\d:)/, '$1 0'],
-	// "20240823 10:30 UTC", "20240823 2:30 PM": with the dashes it is read with everything that can be behind it. (The date has to exist, as in
-	// the other notations without them)
-	[
-		/^((?:1[7-9]|2[01])\d\d)(\d\d)(\d\d) (?=\d\d:\d\d[^-]*[\p{L}(])/u,
-		(all, year, month, day) => (isRealDate(+year, +month, +day) ? `${year}-${month}-${day} ` : all),
-	],
+	// "20240823 10:30 UTC", "20240823 2:30 PM": with the dashes it is read with everything that can be behind it
+	[/^((?:1[7-9]|2[01])\d\d)(\d\d)(\d\d) (?=\d\d:\d\d[^-]*[\p{L}(])/u, '$1-$2-$3 '],
 	// "2024-08-23 09:30:45 +0200 CEST m=+0.005" (Go): the second notation of the offset, and the clock of the program
 	[
 		/^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(?:\.\d+)? ([+-])(\d\d)(\d\d))(?: ([A-Z][A-Zh]{2,4}|[+-]\d\d(?:\d\d)?))?( m=[+-]\d+\.\d+)?$/,
@@ -252,11 +244,7 @@ const ISO_AND_ZONE_REGEX = new RegExp(
  */
 function withoutT(text) {
 	const match = ISO_AND_ZONE_REGEX.exec(text);
-	// (a day that does not exist is an error in all notations of ISO 8601 Date does not read)
-	if (match === null || !isRealDate(+text.slice(0, 4), +text.slice(5, 7), +text.slice(8, 10))) {
-		return null;
-	}
-	return `${match[1]} ${match[2].replace(',', '.')} ${text.slice(match[0].length)}`;
+	return match === null ? null : `${match[1]} ${match[2].replace(',', '.')} ${text.slice(match[0].length)}`;
 }
 
 // (with more than a year, which has to be alone: "[10:30]" is a part of a list in some programming languages)

@@ -65,9 +65,8 @@ function fullDate(fields) {
  * follow moment: no date field at all -> today; otherwise a missing year/month defaults to the
  * current one (month: only when a day is given, else January) and a missing day to the 1st;
  * missing time fields are 0. "Today" is the global timezone's date. A 2-digit year in a YYYY field
- * reads like moment (00-68 -> 2000-2068, 69-99 -> 1969-1999). Hours 24-29 and day overflow roll
- * over like the auto-detected inputs. Weekday names are not cross-checked against the date. All this is about the predefined
- * templates; for every other one see parseTemplate().
+ * reads like moment (00-68 -> 2000-2068, 69-99 -> 1969-1999). Hours 24-29 are the next day, like in the auto-detected inputs. Weekday names
+ * are not cross-checked against the date. All this is about the predefined templates; for every other one see parseTemplate().
  *
  * @param {KkDate} kk
  * @param {string|number} date

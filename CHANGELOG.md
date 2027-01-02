@@ -72,6 +72,9 @@ New are above all the formats of the constructor, which takes all of them now, a
 5.2.0 still took some texts for dates that name none. They throw `'Invalid Date'` now. **If your application passes free
 text, check this list.**
 
+- **A day its month does not have is no date**: `'2026-02-30'` and `'30 February 2026'` were 2 March, `'31.04.2026'` was 1 May, and `'29 Feb'`
+  1 March in a year without one. Only some notations (`'30.2.2026'`) and the option `strict` refused them. Now all do, with and without a format.
+  `isValid()` still looks at the form alone, unless `is_strict` is on, and the hours from 24 to 29 are those of the next day as before.
 - **A word that only starts like an English month is none**: `'Marketing 2024'` was 1 March 2024, `'Marktstraße 12'` 12 March of this year. A month
   is a name in any language, or the first three or more letters of an English one (`'Sept 5, 2024'`). Misspelled names (`'Januray 5, 2024'`)
   throw, too.
@@ -103,8 +106,7 @@ text, check this list.**
 - **With the formats `YYYYMMDD` and `YYYYMMDDHHmmss`, a date that lacks its last part has no year of two digits**: `'201011'` (November 2010) was
   11 October 2020 and `'201012011030'` (1 December 2010, without the seconds) 12 October 2020, in all years from 2001 to 2012. `'240823'` is still
   23 August 2024.
-- **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September. A day the month does not have still
-  rolls over, unless `strict` is on.
+- **A day outside of 1 to 31 is none**, also in `isValid()`: `'33 August Friday 2024'` was 2 September.
 - **No part of a time behind a date can be missing or too long**: `'2024-08-23 10::30'` was 10:00:30, `'2024-08-23 10:'` 10:00 and
   `'2024-08-23 10:30:001'` 10:30:01. The same for an offset (`'+03:001'` was three hours and a minute). One digit is still enough
   (`'2024-08-23 9:5'`), and milliseconds can have a colon in front of them (`'10:30:15:123'`, SQL Server). A fraction has to be one of seconds:
@@ -225,7 +227,6 @@ text, check this list.**
   with a time (`'2024-236T10:30'`), hours alone, offsets of hours (`+03`) or with seconds, a comma as the decimal sign
   (`'2024-08-23 10:30:00,123'`) and leap seconds (`'2016-12-31T23:59:60Z'` is 23:59:59, as in Temporal; only at the end of a month in
   UTC, which is `'2017-01-01T02:59:60'` in Istanbul), and a tab or spaces in front of the timezone (`'2024-08-23T10:30:00 UTC'`, as in Moment.js).
-  What does not exist does not roll over in these notations.
 - **Dates with the name of their timezone** (RFC 9557), as `Temporal.ZonedDateTime` and java.time write them:
   `'2024-08-23T10:30:00+03:00[Europe/Istanbul]'`. An offset the timezone does not have then is invalid. One with seconds (before 1973) can
   be rounded to minutes, as Temporal writes it, or cut off, as Luxon, Moment.js and `format()` do. Without an offset it is the wall clock

@@ -10,7 +10,7 @@ const { cc2, cc4, isDigitCode } = require('../core/digits');
 const { DASH, DOT, COLON, UPPER_T, UPPER_W, UPPER_Z } = require('../core/characters');
 const { MAX_TEXT_LENGTH, MAX_DATE_LENGTH } = require('../core/numbers');
 const { hasOtherDigits, latinDigits, withPlainSigns } = require('../core/signs');
-const { civilFromDays, daysFromCivil, getDayOfWeek } = require('../calendar/fields');
+const { getDayOfWeek } = require('../calendar/fields');
 const {
 	composed,
 	configuredLanguage,
@@ -45,7 +45,7 @@ const {
 	withoutPadding,
 	goesOnBehindNul,
 } = require('./text-rules');
-const { localFromFields, localFromDay, lastParsedDay, parseToday, isStrictParse, noteMismatch, forgetMismatch } = require('./capture');
+const { localFromFields, localFromDay, lastParsedDay, parseToday, isStrictParse, noteMismatch, checkDay, forgetMismatch } = require('./capture');
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
 const {
@@ -534,6 +534,7 @@ function assignDate(kk, text, read) {
 	} else if (isNoOffset(text, read.offset, read.year)) {
 		kk.date = new Date(Number.NaN);
 	} else {
+		checkDay(read.year, read.month, read.day);
 		kk.date = new Date(wallClockOfText(read) - read.offset * 1000);
 		kk.detected_format = ISO_DATE_PREFIX_REGEX.test(text) ? 'ISO8601' : 'RFC2822';
 	}
@@ -691,9 +692,10 @@ function withEnglishDate(text) {
 	if (month === 0) {
 		return null;
 	}
-	// (31 February is 2 March, like without a time)
-	const civil = civilFromDays(daysFromCivil(read.year, month - 1, read.day));
-	const english = `${civil & 31} ${month_numbers[(civil >> 5) & 15]} ${String(civil >> 9).padStart(4, '0')} ${plainZone(match[2])}`;
+	if (month !== read.month + 1) {
+		forgetMismatch(); // ("31 lip 2024 (środa)" with Croatian as the global language: it is July, in Polish, and not June, which has no 31st)
+	}
+	const english = `${read.day} ${month_numbers[month]} ${String(read.year).padStart(4, '0')} ${plainZone(match[2])}`;
 	if (lastWords !== null) {
 		lastEnglish = english;
 	}

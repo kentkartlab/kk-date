@@ -52,6 +52,7 @@ The first rows are about texts, which can fail at any time. The others are about
 
 | You use | 5.2.0 | 6.0.0 | What to do |
 |---------|-------|-------|------------|
+| Days that do not exist: `'2026-02-30'`, `'31.04.2026'`, `'30 February 2026'`, `'29 Feb'` (in 2026), `new kk_date('30.02.2026', 'DD.MM.YYYY')` | `2026-03-02`, `2026-05-01`, `2026-03-02`, `2026-03-01`, `2026-03-02` | `Invalid Date` | Nothing if you catch the error: there is no such day. If the days from the first of the month on are meant, `new kk_date('2026-02-01').set('days', 30)` still is 2 March |
 | Free text without a format: `'Marketing 2024'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'`, `'Due May 5'` | `2024-03-01`, `2026-05-15`, `2010-02-01`, `1250-10-01`, `2030-10-20`, `2026-05-05` | `Invalid Date` | Nothing if you catch the error. If you need the date in a text, cut it out yourself |
 | Ranges: `'23.08.2024 19:00-21:00'`, `'May 5-10'`, `'Jan - Mar 2024'` | `2024-08-24 16:00`, `2010-05-05`, `2024-03-01` | `Invalid Date` | Read both ends on their own |
 | Remarks between parentheses with a part of the date, or a timezone that is not that of the text (here in Istanbul): `'2024-08-23 10:30 (CEST)'`, `'10 August (1955)'`, `'23 August 2024 10:30 (PM)'` | `2024-08-23 10:30`, `2026-08-10`, `2024-08-23 10:30` | `Invalid Date` | Give the timezone as an option, `{ timezone: 'Europe/Berlin' }`; write the other parts without parentheses |
@@ -191,7 +192,7 @@ Take the values of a column as they are, above all where people type a date, and
 Both versions gave the same in all comparisons for
 
 - dates in numbers with a year of four digits, with and without a time, in ISO 8601 and in the
-  [predefined formats](FORMATTING-GUIDE.md#predefined-formats);
+  [predefined formats](FORMATTING-GUIDE.md#predefined-formats), when their day exists;
 - what `format()` and `Intl` print with the names of months, as far as 5.2.0 read it, but for the rows above. In Sesotho and a few other rare
   languages, a short month that is another one in English can now be that of the language;
 - `set()`, `add()` with whole numbers, `startOf()`, `endOf()` and `diff()` but for the days in the table above. The last digit of a decimal result of

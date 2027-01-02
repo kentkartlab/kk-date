@@ -63,8 +63,8 @@ describe('strict: a date that does not exist is invalid', () => {
 					const right = new Date(date - (name.includes('+03:00') ? 3 * 3600000 : 0)).toISOString().slice(0, 19).replace('T', ' ');
 					const lenient = outcome(text);
 					const strict = outcome(text, undefined, STRICT);
-					// the date in the text in both, or none when the parse is strict
-					if (strict !== (exists ? right : 'Invalid Date') || (exists && lenient !== right)) {
+					// the date in the text, or none, also when the parse is not strict
+					if (strict !== (exists ? right : 'Invalid Date') || lenient !== strict) {
 						wrong.push(`${text}: ${strict}, ${lenient}`);
 					}
 				}
@@ -79,10 +79,11 @@ describe('strict: a date that does not exist is invalid', () => {
 		}
 	});
 
-	test('without strict it still rolls over', () => {
-		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
-		expect(outcome('2026-02-30', undefined, { strict: false })).toBe('2026-03-02 00:00:00');
-		expect(outcome('2026-02-30', undefined, {})).toBe('2026-03-02 00:00:00');
+	test('without strict it is, too, but the hours 24 to 29 are those of the next day', () => {
+		for (const options of [undefined, { strict: false }, {}]) {
+			expect(outcome('2026-02-30', undefined, options)).toBe('Invalid Date');
+			expect(outcome('2026-02-28 25:30', undefined, options)).toBe('2026-03-01 01:30:00');
+		}
 	});
 
 	test('the hours 24-29 are invalid, except 24:00 at the end of a day', () => {
@@ -292,27 +293,28 @@ describe('strict with a format follows moment strict', () => {
 
 describe('how strict is turned on', () => {
 	test('true is short for { strict: true }, like the third argument of moment', () => {
-		expect(outcome('2026-02-30', 'YYYY-MM-DD', true)).toBe('Invalid Date');
-		expect(outcome('2026-02-28', 'YYYY-MM-DD', true)).toBe('2026-02-28 00:00:00');
-		expect(outcome('2026-02-30', 'YYYY-MM-DD', false)).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-28 25:30', 'YYYY-MM-DD HH:mm', true)).toBe('Invalid Date');
+		expect(outcome('2026-02-28 23:30', 'YYYY-MM-DD HH:mm', true)).toBe('2026-02-28 23:30:00');
+		expect(outcome('2026-02-28 25:30', 'YYYY-MM-DD HH:mm', false)).toBe('2026-03-01 01:30:00');
 	});
 
 	test('the options can be the second argument', () => {
-		expect(outcome('2026-02-30', STRICT)).toBe('Invalid Date');
-		expect(outcome('2026-02-28', STRICT)).toBe('2026-02-28 00:00:00');
+		expect(outcome('2026-02-28 25:30', STRICT)).toBe('Invalid Date');
+		expect(outcome('2026-02-28 23:30', STRICT)).toBe('2026-02-28 23:30:00');
 	});
 
 	test('config({ strict: true }) is the default of every text, and an option overrides it', () => {
 		kk_date.config({ strict: true });
-		expect(outcome('2026-02-30')).toBe('Invalid Date');
-		expect(outcome('2026-02-30', 'YYYY-MM-DD')).toBe('Invalid Date');
-		expect(() => new kk_date('2026-02-01').isBefore('2026-02-30')).toThrow('Invalid Date');
-		expect(() => new kk_date('2026-02-01').diff('2026-02-30', 'days')).toThrow('Invalid Date');
-		expect(outcome('2026-02-30', undefined, { strict: false })).toBe('2026-03-02 00:00:00');
+		const text = '2026-02-28 25:30';
+		expect(outcome(text)).toBe('Invalid Date');
+		expect(outcome(text, 'YYYY-MM-DD HH:mm')).toBe('Invalid Date');
+		expect(() => new kk_date('2026-02-01').isBefore(text)).toThrow('Invalid Date');
+		expect(() => new kk_date('2026-02-01').diff(text, 'days')).toThrow('Invalid Date');
+		expect(outcome(text, undefined, { strict: false })).toBe('2026-03-01 01:30:00');
 		kk_date.config({ locale: 'en' }); // says nothing about strict
-		expect(outcome('2026-02-30')).toBe('Invalid Date');
+		expect(outcome(text)).toBe('Invalid Date');
 		kk_date.config({ strict: false });
-		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
+		expect(outcome(text)).toBe('2026-03-01 01:30:00');
 	});
 
 	test('anything but a boolean is an error', () => {
@@ -320,16 +322,17 @@ describe('how strict is turned on', () => {
 			expect(() => kk_date.config({ strict })).toThrow('strict must be a boolean');
 			expect(() => new kk_date('2026-02-28', undefined, { strict })).toThrow('strict must be a boolean');
 		}
-		expect(outcome('2026-02-30')).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-28 25:30')).toBe('2026-03-01 01:30:00');
 	});
 
 	test('a cached parse is only used for the same strictness', () => {
 		kk_date.caching({ status: true });
 		for (let i = 0; i < 3; i++) {
-			expect(outcome('30.02.2026 10:00')).toBe('2026-03-02 10:00:00');
-			expect(outcome('30.02.2026 10:00', undefined, STRICT)).toBe('Invalid Date');
-			expect(outcome('30 February 2026', 'DD MMMM YYYY')).toBe('2026-03-02 00:00:00');
-			expect(outcome('30 February 2026', 'DD MMMM YYYY', STRICT)).toBe('Invalid Date');
+			expect(outcome('28.02.2026 25:30')).toBe('2026-03-01 01:30:00');
+			expect(outcome('28.02.2026 25:30', undefined, STRICT)).toBe('Invalid Date');
+			// (this was a Saturday)
+			expect(outcome('28 February 2026 Sunday', 'DD MMMM YYYY dddd')).toBe('2026-02-28 00:00:00');
+			expect(outcome('28 February 2026 Sunday', 'DD MMMM YYYY dddd', STRICT)).toBe('Invalid Date');
 			expect(outcome('28.02.2026 10:00', undefined, STRICT)).toBe('2026-02-28 10:00:00');
 		}
 	});
@@ -704,10 +707,10 @@ describe('a boolean as the second argument', () => {
 	});
 
 	test('false is short for { strict: false }, also when config() says otherwise', () => {
-		expect(outcome('2026-02-30', false)).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-28 25:30', false)).toBe('2026-03-01 01:30:00');
 		kk_date.config({ strict: true });
-		expect(outcome('2026-02-30')).toBe('Invalid Date');
-		expect(outcome('2026-02-30', false)).toBe('2026-03-02 00:00:00');
+		expect(outcome('2026-02-28 25:30')).toBe('Invalid Date');
+		expect(outcome('2026-02-28 25:30', false)).toBe('2026-03-01 01:30:00');
 	});
 });
 

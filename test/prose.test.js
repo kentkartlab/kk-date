@@ -208,14 +208,14 @@ test('the examples in the comments of the types', () => {
 	const comments = fs.readFileSync(path.join(ROOT, 'index.d.ts'), 'utf8').replace(/\s+\* /g, ' ');
 	const SENTENCES = [
 		["Numeric texts are day first ('4.1.2024', '04-01-24'), with slashes month first ('1/4/2024')", '2024-01-04', '2024-01-04', '2024-01-04'],
-		["a text that names no date ('5', 'Foo 2024') is invalid", INVALID, INVALID],
+		["a text that names no date ('5', 'Foo 2024', '2026-02-30') is invalid", INVALID, INVALID, INVALID],
 	];
 	const wrong = SENTENCES.flatMap(([sentence, ...values]) => {
 		const texts = [...sentence.matchAll(/'([^']+)'/g)].map(([, text]) => text);
 		return comments.includes(sentence) ? texts.filter((text, i) => readAs(text) !== completed(values[i])) : [sentence];
 	});
 	expect(wrong).toEqual([]);
-	expect(SENTENCES.flat()).toHaveLength(7);
+	expect(SENTENCES.flat()).toHaveLength(8);
 });
 
 test('names and messages exist, wherever they are named', () => {

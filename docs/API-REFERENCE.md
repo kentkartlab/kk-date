@@ -167,17 +167,20 @@ new kk_date('20240230T103000Z');                                   // throws 'In
 
 #### Dates that do not exist, texts that are no dates
 
-A day a month does not have rolls over into the next month, as in `Date`: with the year in front (`2024-02-30`, `2024-2-30`), in the formats
-`DD.MM.YYYY` and `DD-MM-YYYY`, without separators (`20240230`), with slashes, with the name of the month, and in the notation of web servers.
-(`30.2.2024` and `30.02.24` are invalid, and so are dates that do not exist in the notations of ISO 8601 `Date` does not read:
-`20240230T103000Z`, `2024-W53-1`, `2023-366T10:30`.) The hours 24-29, with which timetables write trips after midnight, roll over into the
-next day: in a time alone, and after a date in the format `YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY` or `DD-MM-YYYY` (also with two digits of the
-year), or in that of photos, and a space. With the option `strict` both are invalid, except `24:00`, the end of a day.
+A day its month does not have is no date, in every notation, language and format, with and without `strict`: `2026-02-30`, `31.04.2026`,
+`30 February 2026`, and `29 February` in a year without this day. Nor is a week or a day its year does not have (`2024-W53-1`, `2023-366T10:30`).
+In Node.js, `Date` makes 2 March of the first one, and [`isValid()`](#isvalidtext-format-is_strict) takes it unless `is_strict` is on, as it only
+looks at the form. Numbers still go on to the next month: a day that is [set](#setunit-value), and the fields of a `Date`.
+
+The hours 24-29, with which timetables write trips after midnight, roll over into the next day: in a time alone, and after a date in the format
+`YYYY-MM-DD`, `YYYY.MM.DD`, `DD.MM.YYYY` or `DD-MM-YYYY` (also with two digits of the year), or in that of photos, and a space. With the option
+`strict` they are invalid, except `24:00`, the end of a day.
 
 ```javascript
-new kk_date('2026-02-30').format('YYYY-MM-DD');                // '2026-03-02'
-new kk_date('2026-12-22 25:30:00').format('YYYY-MM-DD HH:mm'); // '2026-12-23 01:30'
-new kk_date('2026-02-30', { strict: true });                   // throws 'Invalid Date'
+new kk_date('2026-02-30');                                      // throws 'Invalid Date'
+new kk_date('2026-02-01').set('days', 30).format('YYYY-MM-DD'); // '2026-03-02'
+new kk_date('2026-12-22 25:30:00').format('YYYY-MM-DD HH:mm');  // '2026-12-23 01:30'
+new kk_date('2026-12-22 25:30:00', { strict: true });           // throws 'Invalid Date'
 ```
 
 A text has to name a year, a day with the name of its month, or a time. (`'2024'` is 1 January, `'August 2024'`,
@@ -351,9 +354,8 @@ stricter, because it needs exactly one date:
 
 - **A word in the place of a name has to be one**: `'23. Foo 2024'` is valid for `D. MMM YYYY` by default, and no date. (By default, three
   [predefined formats](FORMATTING-GUIDE.md#predefined-formats) take any word for the weekday.)
-- **A day has to exist**: `'30.2.2024'` for `D.M.YYYY` is `'Invalid Date'`, as in Moment.js. Only the predefined formats make 1 March of it by
-  default (`'30.02.2024'` for `DD.MM.YYYY`). Without a year, it has to be one of the current year: `'29 February'` for
-  `D MMMM` is invalid in 2026. The hours 24-29 are those of the night after the date with every format that
+- **A day has to exist**: `'30.02.2024'` for `DD.MM.YYYY` is `'Invalid Date'`, as in Moment.js. Without a year, it has to be one of the current year:
+  `'29 February'` for `D MMMM` is invalid in 2026. The hours 24-29 are those of the night after the date with every format that
   [takes them](#isvalidtext-format-is_strict), unless it is `strict`.
 - **Fields must not contradict each other**: `'2024-08-23 W35'` for `YYYY-MM-DD [W]W` (it was in week 34), `'August 2024 (09)'` for `MMMM YYYY (MM)`,
   `'2024-236 5 September'` for `YYYY-DDDD D MMMM`, `'14:30 AM'` for `HH:mm A`. Moment.js takes one of the two. Only the name of a weekday is not
@@ -379,8 +381,8 @@ is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `stric
 
 - `timezone` (string): the text is read in this timezone instead of the global one, and the instance is displayed
   in it. An instant stays the same.
-- `strict` (boolean, default `false`): the text has to name a date that exists, and a weekday in it has to be that
-  of the date, also in parentheses (`'2024-08-23 (Monday)'`, `'2024. 1. 2. (수)'`) and behind other words (`'Date: Monday 2024-08-23'`).
+- `strict` (boolean, default `false`): the hours of a time end at 23, or it is `24:00`, and a weekday in the text has to be that of the
+  date, also in parentheses (`'2024-08-23 (Monday)'`, `'2024. 1. 2. (수)'`) and behind other words (`'Date: Monday 2024-08-23'`).
   A name that is another day in a second language is no contradiction: `So` is Sunday in German and Saturday in Czech. Nor is
   the name of the month, though `mar` is Tuesday in Spanish.
   An abbreviation of up to three plain letters can also be an everyday word, as in `'Son tarih: 2024-01-05'`, `'Due to 2024-01-05'`, `'(min)'` and
@@ -393,8 +395,7 @@ is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `stric
   (`'(EST)'`, `'(UTC)'`) and what can be something else (`'(+1)'`).
   `'2026-13-01'` is 13 January and `'12.25.2024'` 25 December: read so, the text names a date that exists, and it can be no other one. If you know the
   order, give the format: `'2026-05-03'` is 3 May without one, and 5 March with `'YYYY-DD-MM'`.
-  An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply, and a text
-  without a year has to be a date of this one: `'29 February'` with `'DD MMMM'` throws in 2026.
+  An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply.
   `true` alone is short for `{ strict: true }`. The default can be changed with [`kk_date.config()`](#configoptions-1).
 - `disambiguation` (`'compatible'`, `'earlier'`, `'later'` or `'reject'`, default `'compatible'`): which instant a
   wall clock stands for when the clocks change, see the
@@ -834,9 +835,9 @@ It compares a text with the form of a template. Whether it is exactly one date s
 
 **By default**, only the shape is checked:
 
-- Digits and names are in their places, months go up to 12, days up to 31. `DD MMMM`, `DD MMMM YYYY` and its forms with a weekday also
-  take one digit for the day (`'5 January 2024'`; not `DD MMMM dddd`), and `Do MMMM YYYY` a day without its suffix (`Do MMM YYYY` does not).
-  Names and suffixes are taken in any case (`'23RD AUGUST 2024'`).
+- Digits and names are in their places, months go up to 12, days up to 31, also in a month that has fewer (the constructor refuses these).
+  `DD MMMM`, `DD MMMM YYYY` and its forms with a weekday also take one digit for the day (`'5 January 2024'`; not `DD MMMM dddd`), and
+  `Do MMMM YYYY` a day without its suffix (`Do MMM YYYY` does not). Names and suffixes are taken in any case (`'23RD AUGUST 2024'`).
 - `hh:mm`, `hh:mm:ss` and `hh:mm:ss.SSS` need ` AM` or ` PM` at the end, as `format()` writes them. In every other template with `h` or `hh` and
   without `A` or `a` they can be missing. The same with `is_strict`.
 - Hours go up to 29; up to 23 in `YYYY-MM-DD HH`, `YYYY.MM.DD HH`, `DD-MM-YYYY HH`, `YYYYMMDDHHmmss` and

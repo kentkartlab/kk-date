@@ -4,7 +4,7 @@ const path = require('node:path');
 const rows = require('./fixtures/issues-of-other-libraries.json');
 
 // What people have reported to the other date libraries: 1,330 issues, each as a task for kk-date with its right result. The results were checked by
-// hand, or come from Temporal, Intl, or the library itself where it does it right today. kk-date 5.2.0 had another one in 127 of them. (An issue is only
+// hand, or come from Temporal, Intl, or the library itself where it does it right today. kk-date 5.2.0 had another one in 128 of them. (An issue is only
 // here when its result is the same in every version of Node.js that is tested, on any day.)
 const REPOSITORIES = {
 	moment: 'moment/moment',

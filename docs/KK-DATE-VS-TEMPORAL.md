@@ -81,14 +81,14 @@ new kk_date(skipped, { timezone: zone, disambiguation: 'earlier' }).toISOString(
 
 ## Where Results Differ
 
-**Texts of days and times that do not exist** are an error for Temporal. kk-date lets days (without a format or with a predefined one) and the hours
-24 to 29 (only 24:00 behind a `T`) roll over unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
+**Texts of days and times that do not exist** are an error for Temporal. So are days for kk-date, but it lets the hours 24 to 29 (only 24:00 behind
+a `T`) roll over unless `strict` is on, and takes a month above 12 for the day, also with `strict`:
 
 ```javascript
 Temporal.PlainDate.from('2026-02-30');                         // throws
-new kk_date('2026-02-30').format('YYYY-MM-DD');                // '2026-03-02'
-new kk_date('2026-02-30', { strict: true });                   // throws 'Invalid Date'
+new kk_date('2026-02-30');                                     // throws 'Invalid Date'
 new kk_date('2026-08-23 25:30').format('YYYY-MM-DD HH:mm');    // '2026-08-24 01:30'
+new kk_date('2026-08-23 25:30', { strict: true });             // throws 'Invalid Date'
 new kk_date('2026-13-01').format('YYYY-MM-DD');                // '2026-01-13'
 ```
 

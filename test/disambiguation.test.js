@@ -158,7 +158,8 @@ describe('which inputs it applies to', () => {
 
 	test('together with strict', () => {
 		expect(kkInstant('2026-10-25 01:30', { strict: true, disambiguation: 'later' })).toBe(SECOND);
-		expect(() => new kk_date('2026-02-30 01:30', { strict: true, disambiguation: 'later' })).toThrow('Invalid Date');
+		expect(() => new kk_date('2026-10-24 25:30', { strict: true, disambiguation: 'later' })).toThrow('Invalid Date');
+		expect(kkInstant('2026-10-24 25:30', { disambiguation: 'later' })).toBe(SECOND);
 	});
 });
 
@@ -305,14 +306,14 @@ describe('a date without a time is the first moment of its day, where the clocks
 	});
 
 	test('every notation says whether it has a time, also those of days on which it makes no difference', () => {
-		const withoutTime = ['23.08.24', '2024-08', 'August 2024', '2024', '2024-W34', '23.08.2024', '30.02.2024'];
+		const withoutTime = ['23.08.24', '2024-08', 'August 2024', '2024', '2024-W34', '23.08.2024', '29.02.2024'];
 		// (the first one is an instant: nothing is left of the text before)
 		const withTime = [
 			'2024-08-23T00:00Z',
 			'23.08.24 00:00',
 			'23.08.24 00:00:00',
 			'2024-08-23T00:00',
-			'2024-02-30T00:00',
+			'2024-02-29T00:00',
 			'2024-W34-5T00',
 			'10:30',
 			'00:00',

@@ -214,7 +214,8 @@ describe('one by one', () => {
 
 	test('a day that a month does not have, and the names of two languages at once', () => {
 		kk_date.config({ locale: 'tr' });
-		expect([read('2024-Şub-30'), read('2024-Şub-30', { strict: true })]).toEqual([iso(2024, 2, 1), INVALID]);
+		expect([read('2024-Şub-30'), read('2024-Şub-30', { strict: true })]).toEqual([INVALID, INVALID]);
+		expect(read('2024-Şub-29')).toBe(iso(2024, 1, 29));
 		expect(read('2024-August-23 (Cuma)')).toBe(iso(2024, 7, 23));
 	});
 

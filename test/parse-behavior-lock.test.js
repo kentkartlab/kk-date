@@ -58,7 +58,7 @@ const DATE_CASES = [
 	['15.01.2024 14', 'THROW', null],
 	['2024-01-15 24', 'THROW', null],
 	['2024.01.15', 'YYYY.MM.DD', '2024-01-15 00:00:00.000'],
-	['2021.02.30', 'YYYY.MM.DD', '2021-03-02 00:00:00.000'],
+	['2021.02.30', 'THROW', null],
 	['2024 Jan 15', 'YYYY MMM DD', '2024-01-15 00:00:00.000'],
 	['Monday, 15 January 2024', 'dddd, DD MMMM YYYY', '2024-01-15 00:00:00.000'],
 	['Monday, 15 January 2024 14:30', null, '2024-01-15 14:30:00.000'],
@@ -79,8 +79,9 @@ const DATE_CASES = [
 	// native-fallback oddities (V8 legacy string parser) that must keep falling through
 	['12:30:60', 'THROW', null],
 	['12:30:90', 'THROW', null],
-	['2021-02-30', 'YYYY-MM-DD', '2021-03-02 00:00:00.000'],
-	['31 February 2024', 'DD MMMM YYYY', '2024-03-02 00:00:00.000'],
+	// a day the month does not have
+	['2021-02-30', 'THROW', null],
+	['31 February 2024', 'THROW', null],
 	['24 Jan 15', 'D MMMM YYYY', '2015-01-24 00:00:00.000'],
 	['05-12-31', 'DD-MM-YYYY', '2031-12-05 00:00:00.000'],
 	['15 janv. 2024', null, '2024-01-15 00:00:00.000'],
@@ -92,9 +93,9 @@ const DATE_CASES = [
 	['15 Jan 2024 GMT 10:20', 'RFC2822', '2024-01-15 10:20:00.000'],
 	['2300.01.15', null, '2300-01-15 00:00:00.000'],
 	['Blah 2024', 'THROW', null],
-	['2024-02-31T14:30:45Z', 'ISO8601', '2024-03-02 14:30:45.000'],
-	['2024-02-31T14:30Z', 'ISO8601', '2024-03-02 14:30:00.000'],
-	['2024-02-31T14:30', null, '2024-03-02 14:30:00.000'],
+	['2024-02-31T14:30:45Z', 'THROW', null],
+	['2024-02-31T14:30Z', 'THROW', null],
+	['2024-02-31T14:30', 'THROW', null],
 	// 2-digit years are day first, too, and hours 24-29 roll into the next day
 	['01-02-03 25:30', 'DD-MM-YYYY HH:mm', '2003-02-02 01:30:00.000'],
 	['01-02-03 25:30:15', 'DD-MM-YYYY HH:mm:ss', '2003-02-02 01:30:15.000'],

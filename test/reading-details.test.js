@@ -24,7 +24,7 @@ const outcome = (...args) => {
 };
 const pad = (n) => String(n).padStart(2, '0');
 
-describe('a day the month does not have rolls over like in Date', () => {
+describe('a day the month does not have is no date', () => {
 	const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 	// the spellings the API reference names, each of which has a parser of its own
@@ -38,19 +38,20 @@ describe('a day the month does not have rolls over like in Date', () => {
 		['DD MMMM YYYY', (y, m, d) => `${pad(d)} ${MONTHS[m - 1]} ${y}`],
 	])('%s', (_name, spell) => {
 		const wrong = [];
-		let rolled = 0;
+		let refused = 0;
 		for (const year of [1900, 2000, 2023, 2024]) {
 			for (let month = 1; month <= 12; month++) {
 				for (let day = 28; day <= 31; day++) {
 					const expected = new Date(Date.UTC(year, month - 1, day));
-					rolled += expected.getUTCDate() === day ? 0 : 1;
+					const isReal = expected.getUTCDate() === day;
+					refused += isReal ? 0 : 1;
 					for (const [time, ms] of [
 						['', 0],
 						[' 14:30', 14.5 * 3600000],
 					]) {
 						const text = spell(year, month, day) + time;
 						const actual = outcome(text);
-						if (actual !== new Date(expected.getTime() + ms).toISOString()) {
+						if (actual !== (isReal ? new Date(expected.getTime() + ms).toISOString() : 'Invalid Date')) {
 							wrong.push(`${text}: ${actual}`);
 						}
 					}
@@ -58,7 +59,7 @@ describe('a day the month does not have rolls over like in Date', () => {
 			}
 		}
 		expect(wrong).toEqual([]);
-		expect(rolled).toBe(4 * 4 + 3 + 2 + 3 + 2); // four months of 30 days, and February, in each year
+		expect(refused).toBe(4 * 4 + 3 + 2 + 3 + 2); // four months of 30 days, and February, in each year
 	});
 });
 
@@ -184,7 +185,8 @@ test('null for the format is no format', () => {
 		expect(outcome(text, undefined)).toBe(outcome(text));
 		expect(outcome(text, null, { timezone: 'Asia/Tokyo' })).toBe(outcome(text, { timezone: 'Asia/Tokyo' }));
 	}
-	expect(outcome('2024-02-30', null, { strict: true })).toBe('Invalid Date');
+	expect(outcome('2024-02-28 25:30', null, { strict: true })).toBe('Invalid Date');
+	expect(outcome('2024-02-28 25:30', null)).toBe('2024-02-29T01:30:00.000Z');
 });
 
 test('detected_format is the predefined format a text of digits has', () => {
@@ -259,8 +261,8 @@ describe('the cache of texts', () => {
 	});
 });
 
-// (the others the reference names are above)
-describe('a day the month does not have rolls over in the formats with a parser of their own, too', () => {
+// (the others are above)
+describe('a day the month does not have is no date in the formats with a parser of their own, either', () => {
 	const read = (text, options) => {
 		try {
 			return new kk_date(text, options).toISOString();
@@ -278,19 +280,19 @@ describe('a day the month does not have rolls over in the formats with a parser 
 		['web servers', 37845000, (y, m, d) => `${pad(d)}/${MONTHS[m - 1]}/${y}:10:30:45 +0000`],
 	])('%s', (_name, time, spell) => {
 		kk_date.config({ timezone: 'UTC' });
-		let rolled = 0;
+		let refused = 0;
 		for (const year of [2023, 2024]) {
 			for (let month = 1; month <= 12; month++) {
 				for (let day = 28; day <= 31; day++) {
 					const text = spell(year, month, day);
 					const expected = new Date(Date.UTC(year, month - 1, day) + time);
 					const isReal = expected.getUTCDate() === day;
-					rolled += isReal ? 0 : 1;
-					expect([text, read(text)]).toEqual([text, expected.toISOString()]);
+					refused += isReal ? 0 : 1;
+					expect([text, read(text)]).toEqual([text, isReal ? expected.toISOString() : 'Invalid Date']);
 					expect([text, read(text, { strict: true })]).toEqual([text, isReal ? expected.toISOString() : 'Invalid Date']);
 				}
 			}
 		}
-		expect(rolled).toBe(4 * 2 + 3 + 2); // four months of 30 days, and February, in each year
+		expect(refused).toBe(4 * 2 + 3 + 2); // four months of 30 days, and February, in each year
 	});
 });

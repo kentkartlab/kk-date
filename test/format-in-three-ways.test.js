@@ -6,7 +6,8 @@ const { pinToOrdinaryDay } = require('./helpers/ordinary-day');
 
 // A predefined format is checked in three places: isValid() has validators of its own for it, with '[]' behind it the same format is compiled like any
 // other template, and the constructor reads its fields. A correction in one of them has been forgotten in another one before. Here all three get the
-// same texts, and in strict mode a second validator (test/helpers/strict-model.js) says what is right. Where they differ on purpose is a list.
+// same texts, and in strict mode a second validator (test/helpers/strict-model.js) says what is right. Where they differ on purpose is a list. (And
+// isValid() only asks for a day that exists when it is strict.)
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 pinToOrdinaryDay(); // (17 January 2024: a text without a year or a day has those of today)
@@ -173,10 +174,23 @@ describe('by default', () => {
 		'no AM or PM': (text, format) => format.startsWith('hh') && !/M$/.test(text),
 	};
 
-	test('isValid() and the compiled format differ in eight things, the constructor and isValid() in none', () => {
+	const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+	const DATE_TOKENS = { YYYY: '(?<year>\\d{4}|\\d\\d)', MM: '(?<month>\\d\\d)', MMM: '(?<name>\\p{L}+)', DD: '(?<day>\\d\\d?)' };
+	Object.assign(DATE_TOKENS, { MMMM: DATE_TOKENS.MMM, D: DATE_TOKENS.DD, Do: `${DATE_TOKENS.DD}\\p{L}*` });
+	/** Whether the day in a text of this form is one of its month. (Without a year it is 2024, and without a month January) */
+	function hasRealDay(parts, text) {
+		const source = parts.map((part) => part.text?.replace(/\./g, '\\.').replace(/ /g, '\\s+') ?? DATE_TOKENS[part.token] ?? '.+').join('');
+		const { year = '2024', month = '01', name, day = '1' } = new RegExp(`^${source}`, 'u').exec(text).groups ?? {};
+		const fullYear = year.length === 4 ? +year : +year + (+year > 68 ? 1900 : 2000);
+		const number = name === undefined ? +month : MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+		return +day <= new Date(Date.UTC(fullYear, number, 0)).getUTCDate();
+	}
+
+	test('isValid() and the compiled format differ in eight things, the constructor and isValid() only in days that do not exist', () => {
 		const wrong = [];
 		const reasons = new Set();
 		let count = 0;
+		let refused = 0;
 		for (const format of FORMATS) {
 			const parts = partsOf(format);
 			for (const ms of DATES) {
@@ -191,17 +205,20 @@ describe('by default', () => {
 							wrong.push(`${format}: isValid("${candidate}") is ${valid}, but not with [] behind it`);
 						}
 					}
-					if ((read(candidate, format, false) !== null) !== valid) {
+					const isDate = valid && hasRealDay(parts, candidate);
+					refused += valid && !isDate ? 1 : 0;
+					if ((read(candidate, format, false) !== null) !== isDate) {
 						// (a time alone can be written shorter: "9:30" and "2:30 pm")
 						const isShorterTime = !valid && /^\d:|^\d\d:.*(?<! )[ap]m$/i.test(candidate) && /^(?:HH|hh|mm):/.test(format);
 						if (!isShorterTime) {
-							wrong.push(`${format}: isValid("${candidate}") is ${valid}, the constructor is not`);
+							wrong.push(`${format}: "${candidate}" is ${isDate ? 'a' : 'no'} date, and the constructor says something else`);
 						}
 					}
 				}
 			}
 		}
 		expect(wrong).toEqual([]);
+		expect(refused).toBeGreaterThan(250);
 		expect([...reasons].sort()).toEqual([...Object.keys(ONLY_PREDEFINED), ...Object.keys(ONLY_COMPILED)].sort());
 		expect(count).toBeGreaterThan(20000);
 	});

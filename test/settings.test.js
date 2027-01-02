@@ -201,8 +201,8 @@ describe('what is no value of a setting', () => {
 		expect(new kk_date('2026-10-25 01:30', { disambiguation: null }).toISOString()).toBe('2026-10-25T01:30:00.000Z');
 		expect(new kk_date('2026-10-25 01:30', { timezone: null }).toISOString()).toBe('2026-10-25T01:30:00.000Z');
 		expect(new kk_date('2026-10-25 01:30', { timezone: null }).temp_config).toEqual(new kk_date('2026-10-25 01:30').temp_config);
-		expect(() => new kk_date('2026-02-30', { strict: null })).toThrow(new Error('Invalid Date'));
-		expect(new kk_date('2026-02-30', { strict: false }).format('YYYY-MM-DD')).toBe('2026-03-02');
+		expect(() => new kk_date('2026-02-28 25:30', { strict: null })).toThrow(new Error('Invalid Date'));
+		expect(new kk_date('2026-02-28 25:30', { strict: false }).format('YYYY-MM-DD')).toBe('2026-03-01');
 	});
 
 	test('a setting is asked for once: what was checked is what counts', () => {
@@ -241,7 +241,8 @@ test('config() without an object of settings', () => {
 describe('the arguments of the constructor', () => {
 	const MESSAGE =
 		'Invalid arguments: the order is new kk_date(date, format, options), with one format, no language, and options like { strict: true } or true';
-	const [text, format] = ['2021-02-30', 'YYYY-MM-DD'];
+	// (on the next day, unless it is strict)
+	const [text, format] = ['2021-02-28 25:30', 'YYYY-MM-DD HH:mm'];
 
 	// (Date takes its fields one by one: this was the 2,024th second of 1970, without a word)
 	test('a number, or anything else that is neither a format nor options, is an error in the second place', () => {
@@ -328,7 +329,7 @@ describe('the arguments of the constructor', () => {
 				[text, false, nothing],
 				[text, format, {}],
 			]) {
-				expect(new kk_date(...args).format('YYYY-MM-DD')).toBe('2021-03-02');
+				expect(new kk_date(...args).format('YYYY-MM-DD')).toBe('2021-03-01');
 			}
 		}
 	});

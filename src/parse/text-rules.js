@@ -989,8 +989,8 @@ function missingInPart(text, { month, monthIndex, numbers, lengths, positions, m
 }
 
 /**
- * Whether the date a text names exists (30 February does not), is on the weekday it names, and has an offset a
- * timezone can have, at most 14 hours like in isValid(), and no other one in parentheses. And whether its month is certain.
+ * Whether the date a text names is on the weekday it names, and has an offset a timezone can have, at most 14 hours like in isValid(), and no other
+ * one in parentheses. And whether its month is certain. (Every parse asks whether the date exists, see checkDay() in capture.js.)
  *
  * @param {string} text - as it was written
  * @param {DateText} read
@@ -1001,7 +1001,7 @@ function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMin
 		return false;
 	}
 	// (a 0 in front is neither a day nor a month, and nobody writes the year 2000 like that, except in "Aug '00")
-	if ((!iso && numbers.length > 1 && numbers[0] === 0) || !isRealDate(year, month, day)) {
+	if (!iso && numbers.length > 1 && numbers[0] === 0) {
 		return false;
 	}
 	const { plain, comments } = text.indexOf('(') === -1 ? { plain: text, comments: '' } : splitComments(text);

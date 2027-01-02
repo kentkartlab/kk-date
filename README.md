@@ -64,9 +64,9 @@ date.diff_range('2024-08-25', 'days');                      // ['2024-08-23', '2
 
 // Check
 new kk_date('no date');                                     // throws 'Invalid Date'
-new kk_date('2026-02-30').format('YYYY-MM-DD');             // '2026-03-02' (rolls over, like Date)
-new kk_date('2026-02-30', { strict: true });                // throws 'Invalid Date'
+new kk_date('2026-02-30');                                  // throws 'Invalid Date' (there is no such day)
 kk_date.isValid('2024-13-45', 'YYYY-MM-DD');                // false
+kk_date.isValid('2026-02-30', 'YYYY-MM-DD', true);          // false (true: the date has to exist, too)
 ```
 
 `add()`, `set()`, `startOf()`, `endOf()`, `tz()` and `config()` change the instance. Copy it with `clone()` as above, or
@@ -131,6 +131,7 @@ what to do. Check these first:
 |------|--------|-----|
 | `new kk_date(-1262304000)`, seconds of ten digits with a minus | milliseconds: 17 December 1969 | 1 January 1930 |
 | `process.env.TZ`, set after kk-date was loaded (by `dotenv`), and no global timezone | the timezone of the start | the new one, like `Date` |
+| `'2026-02-30'`, `'31.04.2026'` | 2 March and 1 May, like `Date` | `Invalid Date` |
 | `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |
 | `'23.08.2024 19:00-21:00'`, `'2024-08-23 09:00-17:30'` | 19:00 with the offset -21:00, on the next day | `Invalid Date` |
 | `new kk_date(text, { timeZone })`, `config({ timezone: '' })`, `new kk_date([2024, 7, 23])` | no error | an error |

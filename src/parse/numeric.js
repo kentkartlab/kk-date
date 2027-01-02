@@ -5,7 +5,7 @@ const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('..
 const { millisecondsOf } = require('../core/numbers');
 const { isRealDate } = require('../calendar/fields');
 const { isValid } = require('../validate');
-const { localFromFields, localFromDay, parseToday, isStrictParse, noteMismatch } = require('./capture');
+const { localFromFields, localFromDay, parseToday, checkDay } = require('./capture');
 const { fullYear } = require('./text-rules');
 const { format_types } = require('../../constants');
 
@@ -156,8 +156,7 @@ function parseTimeText(kk, text) {
  *   len 19 "YYYY-MM-DDTHH:mm:ss"      → local time (utc = false)
  *   len 20 "YYYY-MM-DDTHH:mm:ssZ"     → UTC
  *   len 24 "YYYY-MM-DDTHH:mm:ss.SSSZ" → UTC
- * Day overflow rolls over. What needs a closer look (month 13, hour 24, years below 100) returns
- * false, for the caller to use readDateText().
+ * What needs a closer look (month 13, hour 24, years below 100) returns false, for the caller to use readDateText().
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -203,12 +202,12 @@ function parseIsoExact(kk, s, len, utc) {
 		}
 		milliseconds = msHi * 10 + msLo;
 	}
-	if (utc && isStrictParse() && !isRealDate(year, month, day)) {
-		noteMismatch();
+	if (utc) {
+		checkDay(year, month, day);
+		kk.date = new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds, milliseconds));
+	} else {
+		kk.date = localFromFields(year, month - 1, day, hours, minutes, seconds, milliseconds);
 	}
-	kk.date = utc
-		? new Date(Date.UTC(year, month - 1, day, hours, minutes, seconds, milliseconds))
-		: localFromFields(year, month - 1, day, hours, minutes, seconds, milliseconds);
 	return true;
 }
 
@@ -259,7 +258,7 @@ function claimDate(kk, s, probe2, probe4, templates) {
 
 /**
  * Claims a date with a 2-digit year, "DD(sep)MM(sep)YY[ HH:mm[:ss]]": day first like the 4-digit
- * templates. A date that does not exist (April 31) may be written in another order: not claimed.
+ * templates.
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -275,9 +274,6 @@ function claimShortYear(kk, s, probe2, templates) {
 	const day = cc2(s, 0);
 	const month = cc2(s, 3);
 	const year = fullYear(cc2(s, 6));
-	if (!isRealDate(year, month, day)) {
-		return false;
-	}
 	const len = s.length;
 	kk.date = len > 8 ? localFromFields(year, month - 1, day, cc2(s, 9), cc2(s, 12), len > 14 ? cc2(s, 15) : 0, 0) : localFromDay(year, month - 1, day);
 	kk.detected_format = template;
@@ -306,8 +302,7 @@ function claimDigits(kk, s, template) {
 }
 
 /**
- * Claims "YYYY-DD-MM", for a text that is no YYYY-MM-DD. A day the month does not have may be a month: like "04-31-2024",
- * such a text is no date.
+ * Claims "YYYY-DD-MM", for a text that is no YYYY-MM-DD.
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -315,7 +310,7 @@ function claimDigits(kk, s, template) {
  */
 function claimYearDayMonth(kk, s) {
 	const template = format_types['YYYY-DD-MM'];
-	if (!isValid(s, template) || !isRealDate(cc4(s, 0), cc2(s, 8), cc2(s, 5))) {
+	if (!isValid(s, template)) {
 		return false;
 	}
 	kk.date = localFromDay(cc4(s, 0), cc2(s, 8) - 1, cc2(s, 5));

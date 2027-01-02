@@ -35,47 +35,47 @@ function partsOf([year, month, day, hour, minute, second]) {
 	};
 }
 
-// What a notation can have besides the real dates: ROLLS - 31 April is 1 May without strict; LATE - the hours 24 to 29 are the next day without
-// strict; USUAL - only the years 1700 to 2199; MINUTES - no seconds; CENTURY - a year of two digits
-const [ROLLS, LATE, USUAL, MINUTES, CENTURY] = [1, 2, 4, 8, 16];
+// What a notation can have besides the real dates: LATE - the hours 24 to 29 are the next day without strict; USUAL - only the years 1700 to 2199;
+// MINUTES - no seconds; CENTURY - a year of two digits
+const [LATE, USUAL, MINUTES, CENTURY] = [1, 2, 4, 8];
 // name: [writer, rules, milliseconds, minutes from UTC]
 const NOTATIONS = {
-	'ISO 8601': [(p) => `${p.YYYY}-${p.MM}-${p.DD}T${p.time}:${p.ss}`, ROLLS],
-	'ISO 8601, UTC': [(p) => `${p.YYYY}-${p.MM}-${p.DD}T${p.time}:${p.ss}Z`, ROLLS],
+	'ISO 8601': [(p) => `${p.YYYY}-${p.MM}-${p.DD}T${p.time}:${p.ss}`, 0],
+	'ISO 8601, UTC': [(p) => `${p.YYYY}-${p.MM}-${p.DD}T${p.time}:${p.ss}Z`, 0],
 	'ISO 8601, basic': [(p) => `${p.YYYY}${p.MM}${p.DD}T${p.HHmm}${p.ss}`, 0],
-	'14 digits': [(p) => `${p.YYYY}${p.MM}${p.DD}${p.HHmm}${p.ss}`, ROLLS | USUAL],
-	SQL: [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss}`, ROLLS | LATE],
-	'photos (Exif)': [(p) => `${p.YYYY}:${p.MM}:${p.DD} ${p.time}:${p.ss}`, ROLLS | LATE],
-	log4j: [(p) => `${p.D} ${p.mon} ${p.YYYY} ${p.time}:${p.ss},123`, ROLLS, 123],
+	'14 digits': [(p) => `${p.YYYY}${p.MM}${p.DD}${p.HHmm}${p.ss}`, USUAL],
+	SQL: [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss}`, LATE],
+	'photos (Exif)': [(p) => `${p.YYYY}:${p.MM}:${p.DD} ${p.time}:${p.ss}`, LATE],
+	log4j: [(p) => `${p.D} ${p.mon} ${p.YYYY} ${p.time}:${p.ss},123`, 0, 123],
 	'Python (logging)': [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss},123`, 0, 123],
 	'8 digits and a time': [(p) => `${p.YYYY}${p.MM}${p.DD} ${p.H}:${p.time.slice(3)}`, USUAL | MINUTES],
 	'8 digits, a time and UTC': [(p) => `${p.YYYY}${p.MM}${p.DD} ${p.time} UTC`, USUAL | MINUTES],
 	'8 digits, a time and a remark': [(p) => `${p.YYYY}${p.MM}${p.DD} ${p.time}:${p.ss} (x)`, USUAL],
-	Go: [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss}.5 +0000 UTC`, ROLLS, 500],
-	'Go, with an offset': [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss} -0300 -03`, ROLLS, 0, -180],
-	'Go, time.Now()': [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss} +0530 +0530 m=-0.005`, ROLLS, 0, 330],
-	'C (strftime)': [(p) => `${p.ddd} ${p.D} ${p.mon} ${p.time}:${p.ss} ${p.YYYY}`, ROLLS],
-	'C (strftime), UTC': [(p) => `${p.ddd} ${p.D} ${p.mon} ${p.time}:${p.ss} UTC ${p.YYYY}`, ROLLS],
-	'C (strftime), an offset': [(p) => `${p.ddd} ${p.D}. ${p.mon} ${p.time} GMT-3 ${p.YYYY}`, ROLLS | MINUTES, 0, -180],
-	'C (strftime), in Turkish': [(p) => `${p.D} ${p.turkish} ${p.time}:${p.ss} ${p.YYYY}`, ROLLS | USUAL],
-	'SQL Server': [(p) => `${p.mon} ${p.D} ${p.YYYY} ${p.h}${p.A}`, ROLLS | MINUTES],
-	'SQL Server, with milliseconds': [(p) => `${p.mon} ${p.D} ${p.YYYY} ${p.h}:${p.ss}:123${p.A}`, ROLLS, 123],
-	Wikipedia: [(p) => `${p.time}, ${p.D} ${p.name} ${p.YYYY} (UTC)`, ROLLS | MINUTES],
-	'a time in front of numbers and a remark': [(p) => `${p.time}, ${p.YYYY}-${p.MM}-${p.DD} (UTC)`, ROLLS | MINUTES],
-	'a time in front of numbers with spaces': [(p) => `${p.time}, ${p.YYYY} ${p.M} ${p.D} (UTC)`, ROLLS | MINUTES],
+	Go: [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss}.5 +0000 UTC`, 0, 500],
+	'Go, with an offset': [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss} -0300 -03`, 0, 0, -180],
+	'Go, time.Now()': [(p) => `${p.YYYY}-${p.MM}-${p.DD} ${p.time}:${p.ss} +0530 +0530 m=-0.005`, 0, 0, 330],
+	'C (strftime)': [(p) => `${p.ddd} ${p.D} ${p.mon} ${p.time}:${p.ss} ${p.YYYY}`, 0],
+	'C (strftime), UTC': [(p) => `${p.ddd} ${p.D} ${p.mon} ${p.time}:${p.ss} UTC ${p.YYYY}`, 0],
+	'C (strftime), an offset': [(p) => `${p.ddd} ${p.D}. ${p.mon} ${p.time} GMT-3 ${p.YYYY}`, MINUTES, 0, -180],
+	'C (strftime), in Turkish': [(p) => `${p.D} ${p.turkish} ${p.time}:${p.ss} ${p.YYYY}`, USUAL],
+	'SQL Server': [(p) => `${p.mon} ${p.D} ${p.YYYY} ${p.h}${p.A}`, MINUTES],
+	'SQL Server, with milliseconds': [(p) => `${p.mon} ${p.D} ${p.YYYY} ${p.h}:${p.ss}:123${p.A}`, 0, 123],
+	Wikipedia: [(p) => `${p.time}, ${p.D} ${p.name} ${p.YYYY} (UTC)`, MINUTES],
+	'a time in front of numbers and a remark': [(p) => `${p.time}, ${p.YYYY}-${p.MM}-${p.DD} (UTC)`, MINUTES],
+	'a time in front of numbers with spaces': [(p) => `${p.time}, ${p.YYYY} ${p.M} ${p.D} (UTC)`, MINUTES],
 	'a time in front of numbers': [(p) => `${p.time}, ${p.DD}.${p.MM}.${p.YYYY}`, MINUTES],
-	'a time in front of a name': [(p) => `${p.time} ${p.D} ${p.turkish} ${p.YYYY}`, ROLLS | USUAL | MINUTES],
-	'Apache, nginx': [(p) => `${p.DD}/${p.mon}/${p.YYYY}:${p.time}:${p.ss} +0000`, ROLLS],
-	'web servers, a short year': [(p) => `${p.DD}-${p.mon}-${p.YY}:${p.time}:${p.ss}`, ROLLS | CENTURY],
-	SAS: [(p) => `${p.DD}${p.mon.toUpperCase()}${p.YYYY}:${p.time}:${p.ss}`, ROLLS],
-	'SAS, a short year': [(p) => `${p.D}${p.mon.toUpperCase()}${p.YY}:${p.time}`, ROLLS | CENTURY | MINUTES],
+	'a time in front of a name': [(p) => `${p.time} ${p.D} ${p.turkish} ${p.YYYY}`, USUAL | MINUTES],
+	'Apache, nginx': [(p) => `${p.DD}/${p.mon}/${p.YYYY}:${p.time}:${p.ss} +0000`, 0],
+	'web servers, a short year': [(p) => `${p.DD}-${p.mon}-${p.YY}:${p.time}:${p.ss}`, CENTURY],
+	SAS: [(p) => `${p.DD}${p.mon.toUpperCase()}${p.YYYY}:${p.time}:${p.ss}`, 0],
+	'SAS, a short year': [(p) => `${p.D}${p.mon.toUpperCase()}${p.YY}:${p.time}`, CENTURY | MINUTES],
 	'certificates, LDAP': [(p) => `${p.YYYY}${p.MM}${p.DD}${p.HHmm}${p.ss}Z`, 0],
 	'LDAP, with an offset': [(p) => `${p.YYYY}${p.MM}${p.DD}${p.HHmm}${p.ss}.5-0300`, 0, 500, -180],
 	'DICOM, HL7': [(p) => `${p.YYYY}${p.MM}${p.DD}${p.HHmm}${p.ss}.123456`, 0, 123],
-	'e-mail, HTTP': [(p) => `${p.ddd}, ${p.DD} ${p.mon} ${p.YYYY} ${p.time}:${p.ss} GMT`, ROLLS],
-	'the United States': [(p) => `${p.M}/${p.D}/${p.YYYY} ${p.h}:${p.ss} ${p.A}`, ROLLS],
-	English: [(p) => `${p.name} ${p.D}, ${p.YYYY} at ${p.time}`, ROLLS | MINUTES],
-	'a weekday behind the time': [(p) => `${p.D} ${p.name} ${p.YYYY} ${p.time} ${p.ddd}`, ROLLS | USUAL | MINUTES],
+	'e-mail, HTTP': [(p) => `${p.ddd}, ${p.DD} ${p.mon} ${p.YYYY} ${p.time}:${p.ss} GMT`, 0],
+	'the United States': [(p) => `${p.M}/${p.D}/${p.YYYY} ${p.h}:${p.ss} ${p.A}`, 0],
+	English: [(p) => `${p.name} ${p.D}, ${p.YYYY} at ${p.time}`, MINUTES],
+	'a weekday behind the time': [(p) => `${p.D} ${p.name} ${p.YYYY} ${p.time} ${p.ddd}`, USUAL | MINUTES],
 };
 
 /** What a text with these fields has to be */
@@ -84,7 +84,7 @@ function expectedOf([year, month, day, hour, minute, second], [, rules, ms = 0, 
 	const seconds = has(MINUTES) ? 0 : second;
 	// (00-49 are in this century, and 50-99 in the last one)
 	const fullYear = has(CENTURY) ? (year % 100) + (year % 100 < 50 ? 2000 : 1900) : year;
-	const lastDay = has(ROLLS) && !strict ? 31 : new Date(Date.UTC(fullYear, month, 0)).getUTCDate();
+	const lastDay = new Date(Date.UTC(fullYear, month, 0)).getUTCDate();
 	const isDay = month >= 1 && month <= 12 && day >= 1 && day <= lastDay;
 	const isLate = hour < 30 && has(LATE) && !strict;
 	const isMidnight = hour === 24 && minute === 0 && seconds === 0 && ms === 0;
@@ -118,7 +118,7 @@ const numbers = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => fr
 
 test('every day of a year with 366 days, and those a month does not have', () => {
 	const days = numbers(1, 12).flatMap((month) => numbers(1, 31).map((day) => [2024, month, day, 9 + (day % 12), 30, 15]));
-	check(days, [true]);
+	check(days);
 	check(
 		[
 			[2024, 2, 30],

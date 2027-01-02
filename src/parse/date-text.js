@@ -746,7 +746,7 @@ function setTime(read, time, halfDay) {
 }
 
 /**
- * The fields of a text as if it were UTC, in milliseconds. A day the month does not have rolls over.
+ * The fields of a text as if it were UTC, in milliseconds. (Whether its month has the day is asked by checkDay() in capture.js.)
  *
  * @param {DateText} read
  * @returns {number}

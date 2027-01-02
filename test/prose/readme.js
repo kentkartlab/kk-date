@@ -17,6 +17,11 @@ module.exports = [
 		'2024-08-19',
 	],
 	[
+		"| `'2026-02-30'`, `'31.04.2026'` | 2 March and 1 May, like `Date` | `Invalid Date` |",
+		[INVALID, is('2026-03-02', () => new Date('2026-02-30').toISOString().slice(0, 10))],
+		INVALID,
+	],
+	[
 		"| `'Marketing 2024'`, `'May contain 5%'`, `'15 May meeting'`, `'Version 1.2.10'`, `'1250.10'`, `'10,20,30'` | some date | `Invalid Date` |",
 		...Array(6).fill(INVALID),
 	],

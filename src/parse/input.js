@@ -59,7 +59,7 @@ function parseInput(kk, input, template, needsWall) {
 	const isCacheable = parse(kk, input, template);
 	// (a template that is not predefined has asked isValid() itself)
 	const isToCheck = template !== null && typeof input !== 'object' && format_types_regex_cache.has(template);
-	if (isStrictParse() && (hasMismatch() || (isToCheck && !isValid(input, template, true)))) {
+	if (hasMismatch() || (isStrictParse() && isToCheck && !isValid(input, template, true))) {
 		throw new Error('Invalid Date');
 	}
 	const wall = takeParsedWall();

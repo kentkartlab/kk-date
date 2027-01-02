@@ -242,7 +242,7 @@ test('without a weekday, only a month that has the day', () => {
 		['31 listopada 2024', '2024-10-31'], // (November has 30 days)
 		['31 lip 2024', '2024-07-31'],
 		['30 listopada 2024', '2024-11-30'],
-		['czwartek, 31 listopada 2024', '2024-12-01'], // (the weekday is Polish: 31 November, like "31 April 2024")
+		['czwartek, 31 listopada 2024', INVALID], // (the weekday is Polish: 31 November, like "31 April 2024")
 	];
 	expect(rows.map(([text]) => [text, read(text)])).toEqual(rows);
 	expect(kk_date.isValid('31 listopada 2024', 'DD MMMM YYYY', true)).toBe(true);

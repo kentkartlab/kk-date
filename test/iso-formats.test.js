@@ -219,8 +219,8 @@ describe('date and time without separators, and other precisions', () => {
 	});
 
 	test('a date that does not exist is none', () => {
-		// (2024-02-30T10:30:00Z rolls over, as always)
 		const list = [
+			'2024-02-30T10:30:00Z',
 			'20240230T103000Z',
 			'20230229T103000Z',
 			'20240431T1030',
@@ -1045,8 +1045,7 @@ test('a comma of a list behind a text with a T', () => {
 	}
 });
 
-// "2024-02-30T10:30:00 UTC" was 1 March, although the same with an offset or without a space is invalid. (Only "2024-02-30T10:30:00Z" rolls over,
-// as in Date)
+// "2024-02-30T10:30:00 UTC" was 1 March
 test('a day that does not exist is none in ISO 8601 with a space in front of the timezone', () => {
 	const ZONES = { UTC: 0, GMT: 0, Z: 0, EST: -5, PDT: -7, '+03:00': 3, '(UTC)': 0 };
 	const readInUtc = (text, strict) => {

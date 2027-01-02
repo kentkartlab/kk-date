@@ -218,7 +218,6 @@ function dayOf(fields, plan, named, offset) {
 	if (plan.way === 'D') {
 		const month = monthName === null ? fields.month : monthOfTemplate(monthName, weekdayName, year, day, ofToday);
 		const date = completeDate(year, month === -1 && quarter !== -1 ? quarter * 3 - 2 : month, day, ofToday);
-		// (only with the predefined templates, a day the month does not have is one of the next month)
 		const isRight = month !== 0 && isRealDate(date.year, date.month, date.day);
 		return isRight ? daysFromCivil(date.year, date.month - 1, date.day) : Number.NaN;
 	}

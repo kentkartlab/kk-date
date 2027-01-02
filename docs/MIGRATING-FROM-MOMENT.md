@@ -40,7 +40,7 @@ kk_date.config({
 	timezone: 'Europe/Istanbul', // was: moment.tz.setDefault('Europe/Istanbul')
 	locale: 'tr',                // was: moment.locale('tr')
 	weekStartDay: 1,             // Monday. In Moment.js, the language decides
-	strict: true,                // 30 February is no date, as in Moment.js
+	strict: true,                // 25:30 is no time, as in Moment.js
 });
 ```
 
@@ -99,15 +99,15 @@ What an input is can differ as well. This is `moment(input)` and `new kk_date(in
 | Input | Moment.js | kk-date |
 |-------|-----------|---------|
 | `1681210800` | 1970-01-20 | 2023-04-11 |
-| `'2026-02-30'` | Invalid date | 2026-03-02 |
+| `'2026-12-29 25:30'` | Invalid date | 2026-12-30 |
 | `'2026-13-01'` | Invalid date | 2026-01-13 |
 | `'4.1.2026'` | 2026-04-01 | 2026-01-04 |
 | `'4/1/2026'` | 2026-04-01 | 2026-04-01 |
 
 - **A number of up to ten digits is seconds** (the years 1653 to 2286); a longer one is milliseconds. Where milliseconds
   can be close to 1970, give a `Date`: `new kk_date(new Date(ms))`, `new kk_date(new Date(seconds * 1000))`.
-- **A day that does not exist rolls over** without a format and with a [predefined one](FORMATTING-GUIDE.md#predefined-formats), and so do the hours
-  24 to 29 (`'2026-12-29 25:30'`), unless `strict` is on. A month above 12 is taken for the day, with `strict` as well.
+- **The hours 24 to 29 are those of the next day** (`'2026-12-29 25:30'`), unless `strict` is on. A month above 12 is taken for the day, with `strict`
+  as well.
 - **Without a format, dates with dots, dashes or spaces are day first.** Moment.js hands them to `Date`, which reads the
   month first. Dates with slashes are month first in both.
 - **A day without a year** (`'29 Dec'`) is in the current one, and in Moment.js in 2001.

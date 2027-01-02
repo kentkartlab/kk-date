@@ -107,7 +107,7 @@ function namesWallClock(text, time) {
 	const named = { date: null, detected_format: null };
 	resetParseCapture(false, undefined, 'compatible');
 	parseStringInput(named, text);
-	// (the difference is NaN when the text is no date)
+	// (the difference is NaN when the text is no date. One with a day its month does not have is still near, and refused when it is parsed)
 	return !ABSOLUTE_FORMATS.has(named.detected_format) && Math.abs(named.date.getTime() - time) <= MAX_CLOCK_DIFFERENCE_MS;
 }
 

@@ -123,7 +123,7 @@ describe('times', () => {
 
 	test('up to 29:59 in the formats of timetables, up to 24:00 everywhere else and with strict', () => {
 		expect(isSaid(REFERENCE, 'The hours 24-29, with which timetables write trips after midnight, roll over into the next day')).toBe(true);
-		expect(isSaid(REFERENCE, 'With the option `strict` both are invalid, except `24:00`, the end of a day.')).toBe(true);
+		expect(isSaid(REFERENCE, 'With the option `strict` they are invalid, except `24:00`, the end of a day.')).toBe(true);
 		const rows = [
 			...ROLLING.flatMap((notation) => [...['23:59', '24:00', '24:01', '29:59'].map((time) => row(notation, time)), refused(notation, '30:00')]),
 			...OTHERS.flatMap((notation) => [

@@ -2870,7 +2870,7 @@
 		"id": "dayjs#82.2",
 		"what": "29 February 2015",
 		"code": "new kk_date('2015-02-29').format('YYYY-MM-DD')",
-		"expected": "2015-03-01"
+		"expected": "INVALID"
 	},
 	{
 		"id": "dayjs#105",

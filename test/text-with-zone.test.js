@@ -181,8 +181,8 @@ test('what is no time or zone is an error in every language', () => {
 	}
 });
 
-test('strict: the date has to exist and the weekday to be right', () => {
-	expect(read('30 Şubat 2024 14:30 GMT')).toBe('2024-03-01T14:30:00.000Z');
+test('the date has to exist, and with strict the weekday to be right', () => {
+	expect(read('30 Şubat 2024 14:30 GMT')).toBe('Invalid Date');
 	expect(read('30 Şubat 2024 14:30 GMT', { strict: true })).toBe('Invalid Date');
 	expect(read('29 Şubat 2024 14:30 GMT', { strict: true })).toBe('2024-02-29T14:30:00.000Z');
 	expect(read('Perşembe, 23 Ağustos 2024 14:30 GMT', { strict: true })).toBe('Invalid Date');
