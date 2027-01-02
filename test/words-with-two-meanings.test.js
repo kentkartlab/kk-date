@@ -1,4 +1,4 @@
-const { describe, test, expect, beforeEach, afterAll } = require('@jest/globals');
+const { describe, test, expect, beforeEach, afterEach, afterAll } = require('@jest/globals');
 const kk_date = require('../index');
 const { common_languages, other_languages } = require('../constants');
 
@@ -364,6 +364,11 @@ describe('a weekday that is a month as well, next to a date in numbers', () => {
 
 // "5 now" was 5 November, as "now" is an abbreviation in Sorbian, "5 LED" 5 January (Czech) and "5 Set" 5 September (Italian)
 describe('a month that is a word of English', () => {
+	// (a text without a year is in the present one, which must not end in the middle of a test)
+	const YEAR = 2026;
+	beforeEach(() => jest.useFakeTimers({ now: Date.UTC(YEAR, 5, 15, 12) }));
+	afterEach(() => jest.useRealTimers());
+
 	// The most common ones, without the months of English
 	const COMMON_WORDS =
 		`a able about above accept across act add after again age ago ahead air all allow almost alone along also am an and animal answer any apple
@@ -422,7 +427,6 @@ describe('a month that is a word of English', () => {
 	});
 
 	test('is the month next to a year, and without one in a language that has it: the month is that of Intl', () => {
-		const year = new Date().getUTCFullYear();
 		const pad = (number) => String(number).padStart(2, '0');
 		let count = 0;
 		for (const language of LANGUAGES) {
@@ -443,9 +447,9 @@ describe('a month that is a word of English', () => {
 				expect([language, word, ...texts.map((text) => read(text))]).toEqual([
 					language,
 					word,
-					day(year),
-					day(year),
-					day(year).replace('00:00', '10:30'),
+					day(YEAR),
+					day(YEAR),
+					day(YEAR).replace('00:00', '10:30'),
 					day(2024),
 					day(2024).replace('-05 ', '-01 '),
 				]);
@@ -472,7 +476,6 @@ describe('a month that is a word of English', () => {
 	});
 
 	test('what is a date in English and elsewhere still is one', () => {
-		const year = new Date().getUTCFullYear();
 		const rows = [
 			...['5 may', '5 May', 'May 5', '5 may.'].map((text) => [text, '05-05']),
 			...['5 mar', 'mar 5', '5 march', '5 MAR', '5 mart', '5 Mart', '5 mars'].map((text) => [text, '03-05']),
@@ -483,17 +486,16 @@ describe('a month that is a word of English', () => {
 			...['5 lug', '5 juli', '5 tem'].map((text) => [text, '07-05']),
 			...['5 out.', '5 okt', '5 eki', '5 ott'].map((text) => [text, '10-05']),
 			...['5 lis', '5 nov', '5 kas'].map((text) => [text, '11-05']),
-		].map(([text, day]) => [text, `${year}-${day} 00:00`]);
+		].map(([text, day]) => [text, `${YEAR}-${day} 00:00`]);
 		expect(results(rows)).toEqual(expected(rows));
 	});
 
 	test('the cache does not keep the answer for another language', () => {
 		kk_date.caching({ status: true });
-		const year = new Date().getUTCFullYear();
 		for (let i = 0; i < 2; i++) {
 			for (const [locale, answer] of [
 				['en', 'Invalid Date'],
-				['it', `${year}-09-05 00:00`],
+				['it', `${YEAR}-09-05 00:00`],
 				['tr', 'Invalid Date'],
 			]) {
 				kk_date.config({ locale });
