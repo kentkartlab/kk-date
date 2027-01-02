@@ -494,7 +494,7 @@ text, check this list.**
   weekday takes two to three times as long, and a remark between parentheses behind a time, which was skipped unread, 5 to 13 µs. With a format, and
   for `'2024-08-23'` and `'23.08.2024'`, reading is as fast as before. To refuse a text takes 5 to 40 µs.
 - Loading kk-date takes a little longer than before (about 31 ms instead of 27 on the same computer), as there is more to load: the package has about
-  135 KB instead of 95, compressed. In an application for browsers, minified and compressed, it is 93 KB instead of 34.
+  137 KB instead of 95, compressed. In an application for browsers, minified and compressed, it is 95 KB instead of 34.
 
 ### Types
 

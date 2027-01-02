@@ -181,7 +181,7 @@ to run them.
 <!-- /BENCH:readme-memory -->
 
 The size is that of all files Node.js loads, compressed. In an application for browsers, where a bundler puts them together and shortens the
-names, kk-date has about 93 KB compressed (Day.js with its plugins for timezones and formats 6 KB, Luxon 22 to 25 KB, Moment.js with
+names, kk-date has about 95 KB compressed (Day.js with its plugins for timezones and formats 6 KB, Luxon 22 to 25 KB, Moment.js with
 its timezones 57 KB).
 
 ## React Native

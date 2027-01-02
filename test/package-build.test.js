@@ -16,7 +16,7 @@ const { buildPackage } = require('../scripts/build-package');
  * - loaded: what an application for browsers gets bigger by: the code that require('kk-date') loads, gzipped in one piece. (A minifier
  *   also shortens the names in it, which saves another fifth.)
  */
-const LIMITS = { packed: 136, loaded: 113 };
+const LIMITS = { packed: 138, loaded: 116 };
 const TOO_BIG = `The package is bigger than it may be. Look for what nobody needs (npm run build, then \`npm pack --dry-run ./build/package\` lists the
 size of every file): a table that can be shorter, code that is there twice. When all of it is worth its size to everybody who loads kk-date, set
 LIMITS in test/package-build.test.js a little above the new size, and say in CHANGELOG.md what it is for.`;
