@@ -44,7 +44,7 @@ new kk_date('4-1-2024').format('YYYY-MM-DD'); // '2024-01-04'
 new kk_date('4/1/2024').format('YYYY-MM-DD'); // '2024-04-01'
 // ... with dots, dashes and spaces also month first, when the date only exists that way
 new kk_date('12.25.2024').format('YYYY-MM-DD'); // '2024-12-25'
-new kk_date('12.25.24');                        // throws 'Invalid Date' (with two digits of the year, dots are always day first)
+new kk_date('12.25.24');                        // throws 'Invalid Date' (with two digits of the year, dots are day first, in Korean year first)
 // The year first: then the month, and the day only with dashes, when the date only exists that way
 new kk_date('2024.08.23').format('YYYY-MM-DD'); // '2024-08-23'
 new kk_date('2024-23-08').format('YYYY-MM-DD'); // '2024-08-23'

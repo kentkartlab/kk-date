@@ -273,6 +273,15 @@ const isMonthFirst = remembered(mapOfAnswers(), (locale) => {
 	return format.formatToParts(SAMPLE).find(({ type }) => type !== 'literal').type === 'month';
 });
 
+/**
+ * @param {string} locale
+ * @returns {boolean} whether its short date begins with two digits of the year and a period: "24. 1. 13." is 13 January 2024 in Korean
+ */
+const hasShortYearFirst = remembered(mapOfAnswers(), (locale) => {
+	const [first, sign] = nameFormatter(locale, { dateStyle: 'short' }).formatToParts(SAMPLE);
+	return first.type === 'year' && first.value.length === 2 && sign.value.startsWith('.');
+});
+
 const MINUTES = { hour: 'numeric', minute: 'numeric' };
 
 /**
@@ -338,5 +347,6 @@ module.exports = {
 	timePatterns,
 	dayPeriods,
 	isMonthFirst,
+	hasShortYearFirst,
 	hasTimesWithDots,
 };

@@ -30,6 +30,7 @@ const {
 	datesOf,
 	timePatterns,
 	dayPeriods,
+	hasShortYearFirst,
 } = require('../locale/date-patterns');
 const { getOrdinal, isRealDate } = require('../calendar/fields');
 const { escapeForRegex } = require('../validate/dynamic');
@@ -411,7 +412,7 @@ function withoutPeriod(text) {
 	const date = `${front}${behind}`.trim();
 	// ("24. 8. 23." is a day of 2024 in Korean and one of 2023 in German, and nobody writes "5/1/24 AM 12:30" in English)
 	const hasWholeYear = /(?:^|[. /]|\d-)\d{4}(?!\d)/.test(date) || (isBehind && date.includes('/'));
-	const isClear = hasWholeYear || !/\d[. /-]+\d/.test(date);
+	const isClear = hasWholeYear || !/\d[. /-]+\d/.test(date) || (/^\d\d\. ?\d/.test(date) && hasShortYearFirst(languageOfParse()));
 	const found = hourWith(period.value, +hour);
 	// (behind a time, "ip." is PM in Finnish and AM in Inari Sami, and "popiet" a word as any other, though not in Lithuanian)
 	if (!isClear || found === undefined || (isBehind && (period.isPlain || AGAIN_REGEX.test(behind)))) {

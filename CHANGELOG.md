@@ -64,6 +64,9 @@ New are above all the formats of the constructor, which takes all of them now, a
   `'2024 Jan 3'` is 3 June in Sesotho. `'6 Jan 2024 13:25 UTC'` is read as an English date (6 January), and is invalid with `strict`, when no
   weekday says which month it is. `'Labone, 6 Jan 2024 13:25 UTC'` (Thursday) was 6 January, and is 6 June. A word for a part of the day says it as
   well: `'ebyámu 2:30 6 may 2024'` was 6 May in Duala, 02:30, and is 6 October, 14:30.
+- **The short date of Korean has the year first**, when this is the global language: `'24. 1. 13.'`, as `Intl` prints 13 January 2024, was 24 January
+  2013, also with `strict`. So was `'24.01.13'`, as people write it. On the first nine days of a month it threw (`'24. 1. 3.'`), and with the part
+  of the day (`'24. 1. 13. 오후 2:05'`) always. In all other languages, such a date is day first.
 - **With a format, a name of the global language is this one**, also when it is another day in a second language: `'Sa'` with the format `ddd` is
   Tuesday in Turkish, for which `format('dd')` prints it (was Saturday, as in German), and `'su'` Saturday in Croatian (was Sunday, as in Finnish).
   Names of other languages are still read where the global one does not have them.

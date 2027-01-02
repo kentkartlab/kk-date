@@ -259,6 +259,11 @@ module.exports = {
 				}),
 			),
 		],
+		["With periods the day comes first (`'13.01.24'`),", '2024-01-13'],
+		[
+			"`'24. 1. 13.'` and `'24.01.13'` are 13 January 2024 when this is the global language, and 24 January 2013 in every other.",
+			...Array(2).fill(['2013-01-24', within({ locale: 'ko' }, '2024-01-13'), within({ locale: 'hu' }, '2013-01-24')]),
+		],
 		[
 			"`'06/01/2024'` is 1 June, also where `Intl` writes it for 6 January, as in British English, French, Brazilian Portuguese and Friulian.",
 			[

@@ -261,7 +261,9 @@ The years are always those of the Gregorian calendar, after Christ. A date with 
 `new Date().toLocaleDateString('th')` is `'5/2/2567'` in 2024, and would be the year 2567. For a text kk-date can read, ask it for
 `{ calendar: 'gregory', dateStyle: 'long' }`: with the calendar alone, `'5/2/2024'` is 5 February in Thai, and 2 May for kk-date.
 
-Dates in numbers alone are not read in the order of a language. With slashes the month comes first everywhere: `'06/01/2024'` is 1 June, also where
+Dates in numbers alone are not read in the order of a language, with one exception. With periods the day comes first (`'13.01.24'`), but two digits
+in front are the year where the short date of `Intl` begins with them, as it does in Korean: `'24. 1. 13.'` and `'24.01.13'` are 13 January 2024 when
+this is the global language, and 24 January 2013 in every other. With slashes the month comes first everywhere: `'06/01/2024'` is 1 June, also where
 `Intl` writes it for 6 January, as in British English, French, Brazilian Portuguese and Friulian. Give the format, `DD/MM/YYYY`. Only when something
 next to such a date says that it is not American, as in `'05/08/2024 saat 14:30'`, it is
 [invalid](API-REFERENCE.md#dates-that-do-not-exist-texts-that-are-no-dates) instead of 8 May.

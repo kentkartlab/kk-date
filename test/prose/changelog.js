@@ -51,6 +51,20 @@ module.exports = [
 	["Without a format, nothing has changed: `'99991231'` can be the number of an order.", [X, read('YYYYMMDD', '9999-12-31')]],
 	// Names
 	[
+		"`'24. 1. 13.'`, as `Intl` prints 13 January 2024, was 24 January 2013, also with `strict`. So was `'24.01.13'`, as people write it.",
+		[
+			inLocale('ko', ['2024-01-13', strict('2024-01-13')]),
+			'2013-01-24',
+			is('24. 1. 13.', () => new Date(2024, 0, 13).toLocaleDateString('ko', { dateStyle: 'short' })),
+		],
+		[inLocale('ko', ['2024-01-13', strict('2024-01-13')]), '2013-01-24'],
+	],
+	[
+		"On the first nine days of a month it threw (`'24. 1. 3.'`), and with the part of the day (`'24. 1. 13. 오후 2:05'`) always.",
+		inLocale('ko', '2024-01-03'),
+		[inLocale('ko', '2024-01-13 14:05'), X],
+	],
+	[
 		"`'Sa'` with the format `ddd` is Tuesday in Turkish, for which `format('dd')` prints it",
 		inLocale('tr', thisWeek(18)),
 		is('Sa', () => show('tr', 'dd', '2026-08-18')),

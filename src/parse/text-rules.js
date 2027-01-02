@@ -29,7 +29,7 @@ const { namesWrongWeekday, hasWrongWeekdayInComment, withWholeName } = require('
 const { namesOtherOffset, namesOtherTimezone } = require('./zone-remark');
 const { periodIn, periodNamed } = require('./word-order');
 const { hasOwnPeriod } = require('./capture');
-const { dayPeriods, isMonthFirst } = require('../locale/date-patterns');
+const { dayPeriods, hasShortYearFirst, isMonthFirst } = require('../locale/date-patterns');
 const { month_numbers } = require('../../constants');
 
 // A numeric date with dots, dashes or spaces: after words and at most one time, which has to be complete ("14:30:15.5 23 August 2024" has no
@@ -37,6 +37,9 @@ const { month_numbers } = require('../../constants');
 // pattern runs in linear time.
 const DAY_FIRST_REGEX =
 	/^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?![.:]\d)[^\d(]+)?)(\d{1,2})([\s.-]+)(\d{1,2})([\s.-]+)(\d{4}|\d{2})(?![\d:])/;
+// "24. 1. 13." and "24.01.13 14:05", which are 13 January 2024 where the short date of the global language has the year first: in Korean
+const SHORT_YEAR_FIRST_REGEX =
+	/^([^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?![.:]\d)[^\d(]+)?)(\d\d)\. ?(\d{1,2})\. ?(\d{1,2})(?:\.(?!\d)|(?![\d.:]))/;
 // What is in front of all others: "mar. 2026-08-18", "10:30 mar 8/18/2026"
 const FRONT_OF_DATE_REGEX =
 	/^[^\d(]*(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?![.:]\d)[^\d(]+)?(?=\d{4}([-/.])\d{1,2}\1\d{1,2}(?!\d)|(\d{1,2})\/(\d{1,2})\/(\d{4}|\d\d)(?!\d))/;
@@ -490,6 +493,8 @@ const withSlashes = (year, month, day) => `${month}/${day}/${String(year).padSta
  * date is handed over as "month/day/year", the rest of the text (time, zone) unchanged. A date that
  * only exists month first ("12-25-2024") is left as it is.
  *
+ * In Korean, two digits of a year come first ("24. 1. 13."), with and without spaces: nobody writes another order there.
+ *
  * @param {string} text
  * @returns {string|null} null for a date that would be misread and nobody writes that way
  */
@@ -506,6 +511,13 @@ function dayFirstText(text) {
 		return text; // "4/1/2024", "4-Jan-24"
 	}
 	const source = withoutComments(text);
+	const shortYear = SHORT_YEAR_FIRST_REGEX.exec(source);
+	if (shortYear !== null && hasShortYearFirst(languageOfParse())) {
+		const [all, front, digitsOfYear, month, day] = shortYear;
+		const year = fullYear(+digitsOfYear);
+		const isDate = isRealDate(year, +month, +day) && !hasOtherWords(front);
+		return isDate ? `${front}${withSlashes(year, +month, +day)}${source.slice(all.length)}` : null;
+	}
 	const match = DAY_FIRST_REGEX.exec(source);
 	if (match === null) {
 		const [front, , month, day, digitsOfYear] = (digits > 0 && code !== COLON ? null : FRONT_OF_DATE_REGEX.exec(source)) ?? [''];

@@ -5,6 +5,8 @@ const { SPACE, DASH, DOT, ZERO, COLON, UPPER_A, UPPER_M, UPPER_P } = require('..
 const { millisecondsOf } = require('../core/numbers');
 const { isRealDate, isUsualYear } = require('../calendar/fields');
 const { isValid } = require('../validate');
+const { languageOfParse } = require('../locale/names');
+const { hasShortYearFirst } = require('../locale/date-patterns');
 const { localFromFields, localFromDay, parseToday, checkDay } = require('./capture');
 const { fullYear } = require('./text-rules');
 const { format_types } = require('../../constants');
@@ -261,7 +263,7 @@ function claimDate(kk, s, probe2, probe4, templates) {
 
 /**
  * Claims a date with a 2-digit year, "DD(sep)MM(sep)YY[ HH:mm[:ss]]": day first like the 4-digit
- * templates.
+ * templates, with dots year first in Korean.
  *
  * @param {KkDate} kk
  * @param {string} s
@@ -274,12 +276,14 @@ function claimShortYear(kk, s, probe2, templates) {
 	if ((probe2 !== DOT && probe2 !== DASH) || !isValid(s, template)) {
 		return false;
 	}
-	const day = cc2(s, 0);
+	// ("24.01.13" is a day of 2024 in Korean, as "24. 1. 13.": see dayFirstText() in text-rules.js)
+	const isYearFirst = probe2 === DOT && hasShortYearFirst(languageOfParse());
+	const day = cc2(s, isYearFirst ? 6 : 0);
 	const month = cc2(s, 3);
-	const year = fullYear(cc2(s, 6));
+	const year = fullYear(cc2(s, isYearFirst ? 0 : 6));
 	const len = s.length;
 	kk.date = len > 8 ? localFromFields(year, month - 1, day, cc2(s, 9), cc2(s, 12), len > 14 ? cc2(s, 15) : 0, 0) : localFromDay(year, month - 1, day);
-	kk.detected_format = template;
+	kk.detected_format = isYearFirst ? null : template; // (no predefined format has this order)
 	return true;
 }
 

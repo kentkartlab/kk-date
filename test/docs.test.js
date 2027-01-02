@@ -430,7 +430,7 @@ describe('sentences of the guides that were wrong once', () => {
 			file: 'docs/API-REFERENCE.md',
 			says: [
 				'// ... with dots, dashes and spaces also month first, when the date only exists that way',
-				"new kk_date('12.25.24'); // throws 'Invalid Date' (with two digits of the year, dots are always day first)",
+				"new kk_date('12.25.24'); // throws 'Invalid Date' (with two digits of the year, dots are day first, in Korean year first)",
 				'// The year first: then the month, and the day only with dashes, when the date only exists that way',
 			],
 			check: () => {
