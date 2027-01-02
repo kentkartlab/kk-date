@@ -92,6 +92,25 @@ describe('the end of a month, a quarter or a year in an hour the clocks skip', (
 		}
 	});
 
+	// Kiribati skipped 31 December 1994 in Kiritimati: five years after 31 December 1989, 16:00, is 1 January 1995, 16:00. But 1 January 1995, 00:00, and
+	// five years less is 1 January 1990, 00:00, which is behind it
+	test('a last day of the month that is skipped, counted backward', () => {
+		const zone = 'Pacific/Kiritimati';
+		const [from, to] = ['1989-12-31 16:00', '1995-01-01 00:00'].map((clock) => moment.tz(clock, zone).valueOf());
+		expect([at(from, zone).add(5, 'years'), at(to, zone).add(-5, 'years')].map((date) => date.format('YYYY-MM-DD HH:mm'))).toEqual([
+			'1995-01-01 16:00',
+			'1990-01-01 00:00',
+		]);
+		for (const [unit, whole] of [
+			['years', [4, -5]],
+			['quarters', [19, -20]],
+			['months', [59, -60]],
+		]) {
+			expect(wholeUnits(from, to, unit, zone)).toEqual(whole);
+			expect([unit, ...differences(from, to, unit, zone)]).toEqual([unit, ...whole, ...whole]);
+		}
+	});
+
 	// (Temporal says 0 months from 31 January to 29 February, where add() gives this day. Luxon counts as add() does)
 	test('the last day of a shorter month is a month after a later day of the one before', () => {
 		const [from, due] = ['2024-01-31 23:30', '2024-02-29 23:30'].map((clock) => moment.tz(clock, 'Europe/Istanbul').valueOf());

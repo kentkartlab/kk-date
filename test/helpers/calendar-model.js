@@ -264,10 +264,11 @@ class Model {
 		return this.instantOf(addMonths(day, count * MONTHS[unit]) * DAY + time, this.offsetAt(end));
 	}
 
-	/** How many months, quarters or years can be added to a date without passing a later one. */
+	/** How many months, quarters or years can be added to a date, or taken from it, without passing another one. */
 	unitsBetween(start, end, unit) {
-		let count = Math.ceil((end - start) / (28 * DAY * MONTHS[unit])) + 1;
-		while (count > 0 && this.overAt(start, count, unit, end) > end) {
+		const sign = start <= end ? 1 : -1;
+		let count = Math.ceil(Math.abs(end - start) / (28 * DAY * MONTHS[unit])) + 1;
+		while (count > 0 && (this.overAt(start, sign * count, unit, end) - end) * sign > 0) {
 			count--;
 		}
 		return count;
@@ -302,8 +303,7 @@ class Model {
 		if (start <= end) {
 			return this.unitsBetween(start, end, unit);
 		}
-		const count = Math.abs(whole(this.months(start, end)[0] / MONTHS[unit]));
-		return -Math.max(count, this.unitsBetween(end, start, unit)) || 0;
+		return -Math.max(this.unitsBetween(start, end, unit), this.unitsBetween(end, start, unit)) || 0;
 	}
 
 	/** The instants of diff_range() */

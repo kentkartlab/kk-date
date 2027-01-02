@@ -179,7 +179,9 @@ function monthDiff(aDate, bDate, timezone, length) {
 	const whole = Math.floor(exact);
 	const part = (exact - whole) * length; // (in months)
 	const endOf = (count) => monthAnchorAt(earlier, count * length, timezone, later);
-	if (length - part < NEAR && endOf(whole + 1) <= later) {
+	const isOver = (count) =>
+		endOf(count) <= later || (!isForward && monthAnchorAt(aDate, -count * length, timezone, bDate.getTime()) >= bDate.getTime());
+	if (length - part < NEAR && isOver(whole + 1)) {
 		return sign * (whole + 1);
 	}
 	if (isForward && whole > 0 && part < NEAR) {
