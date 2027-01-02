@@ -274,6 +274,16 @@ const isMonthFirst = remembered(mapOfAnswers(), (locale) => {
 });
 
 const MINUTES = { hour: 'numeric', minute: 'numeric' };
+
+/**
+ * @param {string} locale
+ * @returns {boolean} whether a time has a dot there: "14.05" in Danish, Finnish and Indonesian
+ */
+const hasTimesWithDots = remembered(mapOfAnswers(), (locale) => {
+	const parts = nameFormatter(locale, MINUTES).formatToParts(SAMPLE);
+	return parts[parts.findIndex(({ type }) => type === 'hour') + 1]?.value === '.';
+});
+
 const DATES_WITH_TIME = [
 	[{ dateStyle: 'full' }, { timeStyle: 'short' }],
 	[{ dateStyle: 'long' }, { timeStyle: 'short' }],
@@ -314,4 +324,19 @@ const timePatterns = remembered(knownTimes, (locale) => {
 	return { patterns, words: new Set(patterns.flatMap(({ items }) => items.filter(isWord))) };
 });
 
-module.exports = { DAY, MONTH, YEAR, WEEKDAY, TIME, SHORT_TIME, DAY_PERIOD, isGap, plainText, datesOf, timePatterns, dayPeriods, isMonthFirst };
+module.exports = {
+	DAY,
+	MONTH,
+	YEAR,
+	WEEKDAY,
+	TIME,
+	SHORT_TIME,
+	DAY_PERIOD,
+	isGap,
+	plainText,
+	datesOf,
+	timePatterns,
+	dayPeriods,
+	isMonthFirst,
+	hasTimesWithDots,
+};

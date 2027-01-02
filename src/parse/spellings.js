@@ -5,7 +5,8 @@ const { isDigitCode } = require('../core/digits');
 const { MAX_DATE_LENGTH } = require('../core/numbers');
 const { latinDigits, withPlainSigns } = require('../core/signs');
 const { getDayOfWeek, isRealDate } = require('../calendar/fields');
-const { irregularNamesIn, isCommonMonth, isOwnWeekday, isWordOfTime, weekdaysOfName } = require('../locale/names');
+const { irregularNamesIn, isCommonMonth, isOwnWeekday, isWordOfTime, languageOfParse, weekdaysOfName } = require('../locale/names');
+const { hasTimesWithDots } = require('../locale/date-patterns');
 const { MERIDIEM_SRC, isCompactDate } = require('./numeric');
 const { isAbbreviationOf } = require('./zone-remark');
 const { fullYear, isDayName } = require('./text-rules');
@@ -293,6 +294,48 @@ function withoutTimeWords(text) {
 	return at === null || AT_AT_END_REGEX.test(at[1]) ? time : `${at[1]} ${time.slice(at[0].length)}`;
 }
 
+// Words that stand only in front of the time of a clock. (Behind "um" and "at" there can be a price: these need "Uhr" and "pm" behind the time)
+const CLOCK_SRC = 'klo|kl|klockan|klokken|pukul|jam|saat|(?:o )?godz|alle ore';
+// "23.8.2024, 14.05.07", "fre. 23.8.2024 kl. 14.05", "2024-08-23 2.05.07 PM GMT+5:30", "23.08.2024 um 14.05 Uhr", and nothing else. (A number in
+// a remark can be that of an offset with another name than GMT: "(ග්‍රිමවේ+5.30)")
+const TIME_WITH_DOTS_REGEX = new RegExp(
+	[
+		'^(?<date>\\D*(?:\\d{1,2}(?<sign>[.-])\\d{1,2}\\2(?:\\d{4}|(?<shortYear>\\d\\d))|\\d{4}([./-])\\d{1,2}\\4\\d{1,2})),? ',
+		`(?:(?<clock>${CLOCK_SRC})\\.? ?|(?<at>at|um) )?(?<time>(?:[01]?\\d|2[0-3])\\.[0-5]\\d(?:\\.[0-5]\\d(?:,\\d{1,3})?)?)`,
+		'(?: ?(?<half>[ap]\\.? ?m\\.?)| (?<hour>Uhr)| (?!UTC|GMT)(?<period>[^\\d(]{1,12}?))?',
+		'(?<zone> ?(?:UTC|GMT)(?: ?[-+\u2212]\\d{1,2}(?::?[0-5]\\d)?)?)?(?<remark> ?\\((?:[^()\\d]*|(?:UTC|GMT)[^()]*)\\))?$',
+	].join(''),
+	'i',
+);
+
+/**
+ * A text with colons in its time instead of dots, and without the word in front of this, when it has nothing but such a time behind a date in
+ * numbers. "23.8.2024 14.05" can have a price, and "23.8.2024, 14.05.07" a second date. So something has to say that it is a time: a word, AM or PM
+ * or a timezone next to it; or the global language, when Intl writes times so in it. (With slashes, a date is month first, and no American writes
+ * such a time: those stay no date, "23/8/2024, 14.05.07" in Indonesian as well)
+ *
+ * @param {string} text
+ * @returns {string} the same text when it is anything else
+ */
+function withColons(text) {
+	const match = text.includes('.') ? TIME_WITH_DOTS_REGEX.exec(text) : null;
+	if (match === null) {
+		return text;
+	}
+	const { date, sign, shortYear, clock, at, time, half, hour, period, zone = '', remark = '' } = match.groups;
+	const isMarked = half !== undefined || hour !== undefined;
+	const isSure = clock !== undefined || isMarked || zone !== '';
+	if ((at !== undefined && !isMarked) || (period !== undefined && !isOwnPeriod(period))) {
+		return text;
+	}
+	// ("23.08.24, 17.05.07" are two dates as well, and "24-08-23" can be one of 2024)
+	if (shortYear === undefined ? !isSure && !hasTimesWithDots(languageOfParse()) : !isSure || sign === '-') {
+		return text;
+	}
+	const words = half ?? period;
+	return `${date} ${time.replace(/\./g, ':').replace(',', '.')}${words === undefined ? '' : ` ${words}`}${zone}${remark}`;
+}
+
 // (readDateText() knows such a year behind a name that starts like the English one, unless there are double quotation marks around both)
 const YEAR_WITH_APOSTROPHE_REGEX = /^(["']?)([^\p{L}"'’‘]*\p{L}[\p{L}\p{M}. ]*?) ?['’‘](\d\d)\1?$/u;
 
@@ -316,6 +359,7 @@ module.exports = {
 	withoutT,
 	withoutQuotes,
 	withoutTimeWords,
+	withColons,
 	withFullYear,
 	hasOffsetInComment,
 };

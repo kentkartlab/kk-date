@@ -58,6 +58,7 @@ const {
 	withoutT,
 	withoutQuotes,
 	withoutTimeWords,
+	withColons,
 	withFullYear,
 	hasOffsetInComment,
 } = require('./spellings');
@@ -125,7 +126,7 @@ function parseOtherText(kk, date, hasSpace) {
 		kk.date = new Date(Number.NaN);
 		return true;
 	}
-	const text = withOwnWords(composed(withColon(date)));
+	const text = withOwnWords(composed(withColon(withColons(date))));
 	if (text !== date) {
 		return parseStringInput(kk, text);
 	}

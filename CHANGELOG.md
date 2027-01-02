@@ -270,6 +270,10 @@ text, check this list.**
   `'2024-08-23 2:30 下午'`. They threw.
 - What `toLocaleString()` prints in Korean and in Chinese of Taiwan and Hong Kong, `'2024. 8. 23. 오후 2:30:05'` and `'2024/8/23 下午2:30:05'`, and
   such a time alone, `'오후 2:30'`. In Taiwan also with the names of `{ timeStyle: 'short' }`: `'凌晨1:30'`, `'晚上7:30'`.
+- What it prints in Danish and Finnish, when this is the global language: `'23.8.2024, 14.05.07'` and `'23.8.2024 klo 14.05.07'`. In every language,
+  a time with periods is read behind a date in numbers when a word, `PM` or `GMT` says that it is one: `'23.08.2024 saat 14.05'`,
+  `'23.08.2024 um 14.05 Uhr'`. `'23.8.2024 14.05'` can have a price, and throws as before. So does `'23/8/2024, 14.05.07'` in Indonesian: dates with
+  slashes are month first.
 - The word for "at" in front of a time in the languages of Europe and some others, and the one for the hour behind it: `'23.08.2024 um 10:30 Uhr'`,
   `'8/23/2024 at 10:30'`.
 - **The time of `Intl` with its timezone** behind a date in the words of a language: `'August 23, 2024 at 10:30:00 PM UTC'`,

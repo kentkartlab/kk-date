@@ -242,6 +242,9 @@ it is the global one. They come from the engine, too, so there is no list of the
 - **A time next to it** as `Intl` prints it (`'fredag den 1. maj 2026 kl. 14.30'`), or as behind any other date (`14:30`,
   `2:30 PM`, `GMT`, `+03:00`). Behind the time of `Intl` can be `UTC`, `GMT+3` or `EDT`, also as French, Croatian and Finnish write an
   offset (`'August 23, 2024 at 10:30:00 PM UTC'`, `UTC−5`, `GMT +3`, `UTC+5.30`).
+- **A time with periods behind a date in numbers**, as `Intl` prints it in Danish and Finnish: `'23.8.2024, 14.05.07'` when a language that writes a
+  time so is the global one. In every language when something next to it says that it is a time: `'23.8.2024 klo 14.05'`, `'23.08.2024 saat 14.05'`,
+  `'23.08.2024 um 14.05 Uhr'`, `'23.8.2024 2.05 pm'`, `'23.8.2024 14.05 GMT+3'`.
 - **The word for "at" in front of a time**, and one for the hour behind it: `'15 Ocak saat 14:30'`, `'23.08.2024 um 10:30 Uhr'`,
   `'23-08-2024 om 10:30'`, `'5 May 2024 at 10:30 pm'`.
 - **What `format()` prints** with the day and the name of the month in any order: `'Ağustos 23, 2024'`,
@@ -269,7 +272,8 @@ language. What a program reads again should be ISO 8601 with an offset, as `toIS
 This is not read without a format. With one, most of it is: see the last lines of the examples.
 
 - hours that `Intl` writes with other signs than `:` and `.`, as in Canadian French (`'23 février 2051 à 20 h 41'`);
-- a time with periods behind a date in numbers, as in Danish and Finnish (`'23.8.2024 klo 17.25'`);
+- a time with periods behind a date in numbers, when nothing says that it is one: `'23.8.2024 17.25'` can have a price, `'23.8.2024, 14.05.07'` a
+  second date, and so can `'23.08.24, 14.05.07'` also in Danish. Behind a date with slashes it never is one: `'23/8/2024, 14.05.07'` in Indonesian;
 - a timezone behind the time in the letters of a language (`Гринуич+3`, `غرينتش+3`), or with other words or signs around it, as in Persian,
   Bengali, Thai, Vietnamese and Basque;
 - a text with any other word or sign, also in front of the date (`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);
@@ -303,7 +307,7 @@ kk_date.config({ locale: 'en' }); // with a format, in any global language
 new kk_date('Nisan 12', 'MMMM D').format('MM-DD');                          // '04-12'
 new kk_date('août-24', 'MMMM-YY').format('YYYY-MM-DD');                     // '2024-08-01'
 new kk_date('le 23 août 2024', '[le] D MMMM YYYY').format('YYYY-MM-DD');    // '2024-08-23'
-new kk_date('23.8.2024 klo 17.25', 'D.M.YYYY [klo] HH.mm').format('HH:mm'); // '17:25'
+new kk_date('23.8.2024 17.25', 'D.M.YYYY HH.mm').format('HH:mm');           // '17:25'
 ```
 
 ## Upgrading from Version 4

@@ -190,6 +190,15 @@ module.exports = {
 		["(`'٢٣ أغسطس ٢٠٢٤'`) and with spaces around the characters (`'2024 年 8 月 23 日'`).", AUGUST, AUGUST],
 		["(`'fredag den 1. maj 2026 kl. 14.30'`)", '2026-05-01 14:30'],
 		[
+			"as `Intl` prints it in Danish and Finnish: `'23.8.2024, 14.05.07'` when a language that writes a time so is the global one.",
+			[INVALID, ...['da', 'fi', 'id'].map((locale) => within({ locale }, '2024-08-23 14:05:07'))],
+		],
+		[
+			"`'23.8.2024 klo 14.05'`, `'23.08.2024 saat 14.05'`, `'23.08.2024 um 14.05 Uhr'`, `'23.8.2024 2.05 pm'`, `'23.8.2024 14.05 GMT+3'`.",
+			...Array(4).fill('2024-08-23 14:05'),
+			'2024-08-23 11:05',
+		],
+		[
 			'(`14:30`, `2:30 PM`, `GMT`, `+03:00`).',
 			behind('23 août 2024 ', '2024-08-23 14:30'),
 			behind('23 août 2024 ', '2024-08-23 14:30'),
@@ -263,7 +272,13 @@ module.exports = {
 			],
 		],
 		["that it is not American, as in `'05/08/2024 saat 14:30'`, it is [invalid]", [INVALID, within({ locale: 'tr' }, INVALID)]],
-		["as in Danish and Finnish (`'23.8.2024 klo 17.25'`);", [INVALID, within({ locale: 'fi' }, INVALID)]],
+		[
+			"when nothing says that it is one: `'23.8.2024 17.25'` can have a price, `'23.8.2024, 14.05.07'` a second date, and so can `'23.08.24, 14.05.07'` also in Danish. Behind a date with slashes it never is one: `'23/8/2024, 14.05.07'` in Indonesian;",
+			[INVALID, within({ locale: 'de' }, INVALID), read('D.M.YYYY HH.mm', '2024-08-23 17:25')],
+			[INVALID, within({ locale: 'de' }, INVALID)],
+			[INVALID, within({ locale: 'da' }, INVALID)],
+			[INVALID, within({ locale: 'id' }, INVALID)],
+		],
 		["as in Canadian French (`'23 février 2051 à 20 h 41'`);", [INVALID, within({ locale: 'fr-CA' }, INVALID)]],
 		["(`'le 23 août 2024'`, `'Freitag, den 1. März 2024'`);", INVALID, INVALID],
 		["`'here 12'` has the Breton word for October;", INVALID],
