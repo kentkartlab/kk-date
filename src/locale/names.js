@@ -785,6 +785,30 @@ function isCommonMonth(monthName) {
 	return (inEither(ownTable().months, folded) ?? inEither(commonTable.get().months, folded, hasTwoSpellings(folded, false))) !== undefined;
 }
 
+// The names of months that are everyday words of English and can stand behind a number: November in Sorbian ("5 now"), January in Czech ("5 LED"),
+// September in Italian ("5 Set"). "here" is October in Breton, which writes it without a period. (Not "ago", August in Spanish and Italian: in English it
+// needs a unit, and "5 ago" can only be a date. And not "set." and "out.", as Portuguese writes them)
+const ENGLISH_WORDS = new Set(['here', 'here.', 'led', 'lip', 'mat', 'me', 'met', 'now', 'pro', 'set']);
+
+/**
+ * Whether a month name is rather a word of English where nothing else says that it is a month: no year, and not its language either.
+ *
+ * @param {string} monthName
+ * @returns {boolean} false in a language that has it, when this is the global one
+ */
+function isEnglishWord(monthName) {
+	const folded = foldName(monthName);
+	return ENGLISH_WORDS.has(folded) && inEither(ownTable().months, folded) === undefined;
+}
+
+/**
+ * Whether a name is that of a month also in a text without a year.
+ *
+ * @param {string} monthName
+ * @returns {boolean}
+ */
+const isMonthWithoutYear = (monthName) => isCommonMonth(monthName) && !isEnglishWord(monthName);
+
 /**
  * @param {string} name
  * @returns {boolean} whether it is one of a month or a weekday in the global language or in a common one
@@ -1243,6 +1267,8 @@ module.exports = {
 	isWordOfTime,
 	monthOfText,
 	isCommonMonth,
+	isEnglishWord,
+	isMonthWithoutYear,
 	isCommonName,
 	endsWithCommonName,
 	haveCommonLanguage,

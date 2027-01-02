@@ -17,6 +17,7 @@ const {
 	endsWithCommonName,
 	irregularNamesIn,
 	isCommonMonth,
+	isEnglishWord,
 	isValidDayName,
 	isWordOfTime,
 	monthOfText,
@@ -594,7 +595,8 @@ function parseIrregularNames(kk, date) {
 				(words === 0 || !isCommonOnly || words === WORDS_OF_TEMPLATES[i]) &&
 				matchesWithKnownNames(candidate, date, isCommonOnly) &&
 				hasUsualYear(candidate, date) &&
-				hasDayNameBehind(candidate, date),
+				hasDayNameBehind(candidate, date) &&
+				!isWordWithoutYear(candidate, date),
 		);
 	// (the names of the rare languages take a fifth of a second once: "15. Dez. 2024" does not need them, nor do dates in the words of a common one)
 	const common = find(true);
@@ -617,6 +619,9 @@ function hasDayNameBehind(template, date) {
 	const { monthName, weekday, year, day } = parseTemplateFields(template, date);
 	return isDayNameBehind(weekday, monthName, year, day);
 }
+
+// Whether the month in a template without a year is a word of English: "5 here."
+const isWordWithoutYear = (template, date) => !template.includes('YYYY') && isEnglishWord(parseTemplateFields(template, date).monthName);
 
 /**
  * "<text date> HH:mm[:ss]" where the date is one of kk-date's text templates (any supported

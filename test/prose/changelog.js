@@ -75,6 +75,13 @@ module.exports = [
 	["`'15 Temmuz Meydanı'` (a square in Istanbul) was 15 July of this year.", X],
 	["`'May contain 5%'` was 5 May.", X],
 	[
+		"`'5 now'` was 5 November (Sorbian), `'5 LED'` 5 January (Czech), and `'5 set'` 5 September (Italian). `'5 set 2024'` still is a date.",
+		[X, inLocale('hsb', '2026-11-05')],
+		[X, inLocale('cs', '2026-01-05')],
+		[X, inLocale('it', '2026-09-05')],
+		'2024-09-05',
+	],
+	[
 		"`'Jan - Mar 2024'` was 1 March 2024, `'5 Jan Mar'` 5 March of this year, `'May 5-10'` 5 May 2010, `'Feb 1/22'` 1 February 2022, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15 October, `'mar 14.30'` (a Tuesday at half past two in Italian) 14 March 2030, `'Ara-Mar 2024'` (December to March in Turkish) 1 March 2024.",
 		...Array(6).fill(X),
 		[X, within({ locale: 'it' }, X)],

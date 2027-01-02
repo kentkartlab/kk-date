@@ -64,6 +64,9 @@ const REASONS = {
 	'another month in a second language': ({ language, text }) => ['hr', 'cs', 'pl'].includes(language) && /\b(?:lip|srp|lis)/i.test(text),
 	'three letters in front of the day, where the language has them behind it': ({ template, text }) =>
 		template === 'MMMM D, YYYY' && /^\w{2,3}\.? /.test(text),
+	// Italian, Filipino and Quechua, Czech, Croatian, Sorbian and Bambara, Breton, Cornish, Xhosa (see words-with-two-meanings.test.js)
+	'a word of English, without a year': ({ template, text }) =>
+		!template.includes('YYYY') && /^\d\d (?:here|led|lip|mat|me|met|now|pro|set)\b/i.test(text),
 	// August in Cornish
 	'the name of a timezone': ({ language, text }) => language === 'kw' && /\bEst\b/.test(text),
 };

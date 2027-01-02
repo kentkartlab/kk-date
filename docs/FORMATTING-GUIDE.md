@@ -216,6 +216,9 @@ Nheengatu. Their names of up to three letters from A to Z are therefore only rea
 year, unless the format is given. The names of a more common language are read as `Intl` prints them: `'16 out. 2024'` is October in Portuguese.
 Without the period, `'16 out 2024'` is only read when this is the global language, or with the format `DD MMM YYYY`.
 
+Nine names of months are also a word of English: `here`, `led`, `lip`, `mat`, `me`, `met`, `now`, `pro` and `set`. Without a year, they are only read
+when their language is the global one: `'5 set 2024'` is 5 September (Italian), and `'5 set'`, `'5 now'` and `'5. LED'` are no date.
+
 ```javascript
 new kk_date('15 KASIM 2024').format('YYYY-MM-DD');    // '2024-11-15'
 new kk_date('15 listopad 2024').format('YYYY-MM-DD'); // '2024-11-15' (Polish)

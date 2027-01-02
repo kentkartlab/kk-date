@@ -10,6 +10,7 @@ const {
 	foldName,
 	getMonthNumber,
 	isCommonMonth,
+	isMonthWithoutYear,
 	isDisputedMonth,
 	isNameOfForm,
 	haveCommonLanguage,
@@ -132,7 +133,7 @@ const endsWithComma = (token) => token.charCodeAt(token.length - 1) === COMMA;
 function claimTwoWords(kkDate, input, [first, second]) {
 	if (isDayNumber(first)) {
 		// "15 January" — current year in the global timezone (legacy behavior)
-		return isCommonMonth(second) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, second, +first);
+		return isMonthWithoutYear(second) && claimTextDate(kkDate, input, 'DD MMMM', parseToday().year, second, +first);
 	}
 	return digitCount(first) === 0 && isYear(second) && claimTextDate(kkDate, input, 'MMMM YYYY', +second, first, 1);
 }
@@ -158,7 +159,7 @@ function claimThreeWords(kkDate, input, [first, second, third]) {
 			case 0:
 				// "15 January Monday" — a real weekday name is required ("15 Temmuz Meydanı" is a square)
 				return (
-					isCommonMonth(second) &&
+					isMonthWithoutYear(second) &&
 					isDayNameBehind(third, second) &&
 					claimTextDate(kkDate, first.length === 1 ? `0${input}` : input, 'DD MMMM dddd', parseToday().year, second, +first, third)
 				);

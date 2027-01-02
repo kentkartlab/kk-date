@@ -173,6 +173,13 @@ module.exports = {
 			'2024-10-16',
 			[INVALID, within({ locale: 'pt' }, '2024-10-16'), read('DD MMM YYYY', '2024-10-16')],
 		],
+		[
+			"`'5 set 2024'` is 5 September (Italian), and `'5 set'`, `'5 now'` and `'5. LED'` are no date.",
+			'2024-09-05',
+			[INVALID, within({ locale: 'it' }, '2026-09-05')],
+			[INVALID, within({ locale: 'hsb' }, '2026-11-05')],
+			[INVALID, within({ locale: 'cs' }, '2026-01-05')],
+		],
 		['in the form they have in a date (`15 января 2024`, `15 בינואר 2024`)', '2024-01-15', '2024-01-15'],
 		[
 			"(`dateStyle` `'full'`, `'long'` and `'medium'`, or the same as parts)",

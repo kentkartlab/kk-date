@@ -87,6 +87,8 @@ text, check this list.**
 - **One or two letters in front of a short date are no weekday of any language**: `'v. 1.2.10'`, `'# 1.2.10'` and `'PO 3/4/24'` were dates. German
   and other ones with dots are read (`'Fr 23.08.24'`), and those of the global language. Nor is a number with a comma in front of the month a day,
   when there is another word: `'Version 2, June 1991'` was 2 June.
+- **A word of English is no month without a year**, unless its language is the global one: `'5 now'` was 5 November (Sorbian), `'5 LED'` 5 January
+  (Czech), and `'5 set'` 5 September (Italian). `'5 set 2024'` still is a date.
 - **Two months or two days are no date**: `'Jan - Mar 2024'` was 1 March 2024, `'5 Jan Mar'` 5 March of this year, `'May 5-10'` 5 May 2010,
   `'Feb 1/22'` 1 February 2022, `'Ekim 5-11 2024'` (in October) 5 November, `'Eylül 10-15, 2026'` 15 October, `'mar 14.30'` (a Tuesday at half past
   two in Italian) 14 March 2030, `'Ara-Mar 2024'` (December to March in Turkish) 1 March 2024. Nor is a year in front of the day and the month,

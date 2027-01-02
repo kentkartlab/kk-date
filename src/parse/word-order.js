@@ -10,6 +10,7 @@ const {
 	foldName,
 	irregularNamesIn,
 	isDisputedMonth,
+	isEnglishWord,
 	isOwnWeekday,
 	isValidDayName,
 	languageOfParse,
@@ -614,6 +615,9 @@ function readIn({ text, words }, language, { isKnown, isRare, isExact }) {
 		const { name, value: month } = found[MONTH];
 		if (day === -1 && !isKnown && (TIME_WORDS.has(name) || (isRare && !languageTable(language).forms.MMMM.has(name)))) {
 			continue; // "2024 EST" has a timezone, though "Est" is August in Cornish, and "1984 mies." are months in Polish
+		}
+		if (!hasYear && isEnglishWord(name)) {
+			continue; // "5 now", "5. LED"
 		}
 		// ("mai", "maj" and "mei" are whole names, "maj." is none of theirs)
 		const isMay = month === MAY && languageTable(language).forms.MMMM.has(name) && !text.includes(`${name}.`);

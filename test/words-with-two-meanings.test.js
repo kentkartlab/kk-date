@@ -361,3 +361,142 @@ describe('a weekday that is a month as well, next to a date in numbers', () => {
 		}
 	});
 });
+
+// "5 now" was 5 November, as "now" is an abbreviation in Sorbian, "5 LED" 5 January (Czech) and "5 Set" 5 September (Italian)
+describe('a month that is a word of English', () => {
+	// The most common ones, without the months of English
+	const COMMON_WORDS =
+		`a able about above accept across act add after again age ago ahead air all allow almost alone along also am an and animal answer any apple are area
+		arm army around art as ask at away baby back bad bag ball bank bar base be bear beat bed bee been before began behind being bell best better between big bill
+		bird bit black block blood blue board boat body bone book born both bottom bow box boy bread bring brown build burn bus busy but buy by cake call came camp can
+		cap car card care carry case cat catch cause cell cent chair check child choose circle city class clean clear clock close cloud coat code cold come cook cool
+		copy corn corner cost count country cover cow cross cry cup cut dance dark data day dead deal dear deep desk did die dinner do doctor dog done door double down
+		draw dream dress drink drive drop dry each ear early earth east easy eat edge egg eight else end enough enter equal even ever every eye face fact fair fall
+		family far farm fast fat father fear feed feel feet fell felt few field fight fill film final find fine finger fire first fish fit five floor flow flower fly
+		follow food foot for force form found four free fresh friend from front fruit full fun game garden gas gave get girl give glad glass go goal god gold gone good
+		got green grew ground group grow guess guest gun guy had hair half hall hand happy hard has hat have he head hear heart heat held help her here high hill him
+		his hit hold hole home hope horse hot hour house how huge human hundred hurt ice idea if in inch into iron is it item job join joy jump just keep kept key kid
+		kill kind king knew know lady lake land large last late laugh law lay lead leaf learn least leave led left leg length less let letter level lie life lift light
+		like line lion lip list listen little live long look lose lost lot love low luck lunch machine mad made mail main make man many map mark market mass mat match
+		matter me meal mean meat meet men met mid middle mile milk mind mine minute miss mix mom money month moon more most mother mountain mouth move much music must
+		my name near neck need net never new news next nice night nine no none noon north nose not note nothing now nut of off offer office often oil old on once one
+		only open or orange order other our out over own page paid pain pair pan paper parent park part party pass past pay pen people per person pick picture pie piece
+		pig pink place plan plane plant play point poor pop post pot power press pretty price pro problem pull push put queen question quick quiet quite race radio rain
+		ran rat raw reach read ready real red rest rice rich ride right ring rise river road rock roll room root rose round row rule run sad safe said sail salt same
+		sand sat save saw say scale school sea seat second see seed seem seen sell send sense sent set seven several shape share sharp she sheet ship shoe shop short
+		shot should show shut sick side sign silver sing single sir sister sit six size skin sky sleep slow small smell smile snow so soft soil sold some son song soon
+		sorry sort sound soup south space speak speed spell spend spot spring square stand star start state stay step still stone stood stop store story street strong
+		such sugar suit sum summer sun sure swim table tail take talk tall taste tax tea teach team tell ten tent test than thank that the their them then there these
+		they thick thin thing think third this those though thousand three through throw tie till time tiny tip tire to today toe told tone too took tool top total
+		touch toward town toy track train travel tree trip true try turn twelve twenty two type uncle under unit until up upon us use usual van very view visit voice
+		vote wait walk wall want war warm was wash watch water wave way we wear weather week weight well went were west wet what wheel when where which while white who
+		whole why wide wife wild will win wind window wine wing winter wish with woman wood word work world worry would write wrong yard year yellow yes yet you young
+		your zero zoo`.match(/\S+/g);
+	// "5 ago" says nothing in English, which would need "days" in between: it is the 5 August of Spanish and Italian
+	const IS_A_DATE = ['ago'];
+	const WITHOUT_YEAR = [
+		...['5 …', '05 …', '5. …', '5 ….', '… 5', '…. 5', '5 …,', '5th …', '… 5th', '5-…', '5/…', '5…', '5 … Monday', '5 …, Monday', 'Monday 5 …'],
+		...['Mon, 05 …', '5 … 10:30', '5 …, 10:30', '10:30 5 …', '10:30, 5 …', '5 … at 10:30', '5 … 2:30 PM', '5 … 10:30 UTC', '5 … UTC', '5 … (note)'],
+		...['(note) 5 …', '"5 …"', 'Due: 5 …', '5  …'],
+	];
+	const WORDS = ['here', 'led', 'lip', 'mat', 'me', 'met', 'now', 'pro', 'set'];
+	const textsOf = (words, forms) => words.flatMap((word) => forms.map((form) => form.replace('…', word)));
+	const isRead = (text) => read(text) !== 'Invalid Date';
+
+	test('makes no date without a year, whatever the global language is', () => {
+		const words = COMMON_WORDS.filter((word) => !IS_A_DATE.includes(word));
+		expect(new Set(words).size).toBeGreaterThan(750);
+		// (Portuguese and Catalan print "set." and "out.", which are read like all abbreviations of Intl)
+		const ofIntl = ['5 set.', '5 out.'];
+		expect(textsOf(words, WITHOUT_YEAR).filter((text) => isRead(text) && !ofIntl.includes(text))).toEqual([]);
+		const capitals = [...WORDS.map((word) => word.toUpperCase()), ...WORDS.map((word) => word[0].toUpperCase() + word.slice(1))];
+		for (const locale of ['en', 'en-GB', 'tr', 'de', 'ja']) {
+			kk_date.config({ locale });
+			expect([locale, ...textsOf([...WORDS, ...capitals], WITHOUT_YEAR).filter((text) => isRead(text) && !/^5 set\.$/i.test(text))]).toEqual([
+				locale,
+			]);
+		}
+	});
+
+	test('is the month next to a year, and without one in a language that has it: the month is that of Intl', () => {
+		const year = new Date().getUTCFullYear();
+		const pad = (number) => String(number).padStart(2, '0');
+		let count = 0;
+		for (const language of LANGUAGES) {
+			const months = new Map();
+			for (const month of ['long', 'short']) {
+				for (const options of [{ month }, { month, day: 'numeric' }]) {
+					const format = new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC', numberingSystem: 'latn', calendar: 'gregory' });
+					for (let i = 0; i < 12; i++) {
+						const name = format.formatToParts(Date.UTC(2024, i, 5)).find(({ type }) => type === 'month').value;
+						months.set(name.toLowerCase(), i + 1);
+					}
+				}
+			}
+			kk_date.config({ locale: language });
+			for (const word of WORDS.filter((name) => months.has(name))) {
+				const day = (ofYear) => `${ofYear}-${pad(months.get(word))}-05 00:00`;
+				const texts = [`5 ${word}`, `5 ${word} Monday`, `5 ${word} 10:30`, `5 ${word} 2024`, `${word} 2024`];
+				expect([language, word, ...texts.map((text) => read(text))]).toEqual([
+					language,
+					word,
+					day(year),
+					day(year),
+					day(year).replace('00:00', '10:30'),
+					day(2024),
+					day(2024).replace('-05 ', '-01 '),
+				]);
+				count++;
+			}
+		}
+		expect(count).toBeGreaterThanOrEqual(8);
+		kk_date.config({ locale: 'en' });
+		const rows = [
+			['5 now 2024', '2024-11-05 00:00'],
+			['Now 2024', '2024-11-01 00:00'],
+			['5 now 24', '2024-11-05 00:00'],
+			['10:30, 5 now 2024', '2024-11-05 10:30'],
+			['5 set 2024', '2024-09-05 00:00'],
+			['5. led 2024', '2024-01-05 00:00'],
+			['5 pro 2024 10:30', '2024-12-05 10:30'],
+			['5 here 2024', '2024-10-05 00:00'],
+			['5 here. 24', '2024-10-05 00:00'],
+			['2024 here', '2024-10-01 00:00'],
+			['5 now, 2024', '2024-11-05 00:00'],
+			['set 5, 2024', '2024-09-05 00:00'],
+		];
+		expect(results(rows)).toEqual(expected(rows));
+	});
+
+	test('what is a date in English and elsewhere still is one', () => {
+		const year = new Date().getUTCFullYear();
+		const rows = [
+			...['5 may', '5 May', 'May 5', '5 may.'].map((text) => [text, '05-05']),
+			...['5 mar', 'mar 5', '5 march', '5 MAR', '5 mart', '5 Mart', '5 mars'].map((text) => [text, '03-05']),
+			...['5 dec', 'Dec 5', '5 Dec.', '5 dic'].map((text) => [text, '12-05']),
+			...['5 sept', '5 sep', '5 set.', '5 de set', '5 eyl'].map((text) => [text, '09-05']),
+			...['5 ago', '5 ago.', '5 Ago', '5 de ago', '5 août', '5 aug'].map((text) => [text, '08-05']),
+			...['5 jan', '5 gen', '5 sty', '5 oca'].map((text) => [text, '01-05']),
+			...['5 lug', '5 juli', '5 tem'].map((text) => [text, '07-05']),
+			...['5 out.', '5 okt', '5 eki', '5 ott'].map((text) => [text, '10-05']),
+			...['5 lis', '5 nov', '5 kas'].map((text) => [text, '11-05']),
+		].map(([text, day]) => [text, `${year}-${day} 00:00`]);
+		expect(results(rows)).toEqual(expected(rows));
+	});
+
+	test('the cache does not keep the answer for another language', () => {
+		kk_date.caching({ status: true });
+		const year = new Date().getUTCFullYear();
+		for (let i = 0; i < 2; i++) {
+			for (const [locale, answer] of [
+				['en', 'Invalid Date'],
+				['it', `${year}-09-05 00:00`],
+				['tr', 'Invalid Date'],
+			]) {
+				kk_date.config({ locale });
+				expect([locale, read('5 set')]).toEqual([locale, answer]);
+			}
+		}
+		kk_date.caching({ status: false });
+	});
+});
