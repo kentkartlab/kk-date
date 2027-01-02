@@ -91,8 +91,8 @@ How dates are read in other languages is described in the
 
 ## Week Start
 
-The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isBetween(…, 'weeks')` and the tokens `w`, `gg` and `e`. The
-global one also decides which day a weekday alone is: `new kk_date('Sunday', 'dddd')` is in the current week. And `e`, `w` and `gg` in a
+The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isSame(…, 'weeks')`, `isBetween(…, 'weeks')` and the tokens `w`, `gg` and
+`e`. The global one also decides which day a weekday alone is: `new kk_date('Sunday', 'dddd')` is in the current week. And `e`, `w` and `gg` in a
 text count from it, in the constructor and in strict `isValid()`. Neither knows the setting of an instance: what `e` prints when the week of an
 instance starts on another day is not valid there, or another date (`gggg-ww-e`). `E` and `W` do not depend on any of them.
 

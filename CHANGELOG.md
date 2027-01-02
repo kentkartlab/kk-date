@@ -5,8 +5,9 @@
 **[Upgrading to 6](docs/UPGRADING-TO-6.md) says in tables whom this concerns**: what you use, what 5.2.0 gave, what 6.0.0 gives, and what to do.
 
 It is a major version, because some calls give another result without an error: numbers of ten digits with a minus, some texts that were read
-wrong, `format('dd')` in many languages, `fromNow()`, `isDST()` in some years, and `toLocaleDateString()` and the like with a language. Some texts
-are no dates any more, options that were ignored throw, the messages of some errors are others, and `kk-date/functions` is gone.
+wrong, `isSame()` with a unit, `format('dd')` in many languages, `fromNow()`, `isDST()` in some years, and `toLocaleDateString()` and the like with
+a language. Some texts are no dates any more, options that were ignored throw, the messages of some errors are others, and `kk-date/functions` is
+gone.
 
 New are above all the formats of the constructor, which takes all of them now, and dates in the words of 250 languages.
 
@@ -149,6 +150,9 @@ text, check this list.**
 - **`caching()` and `prepare()` throw for a wrong setting**: `status: 'true'`, `defaultTtl: 0` and `prepare('tr')` were
   ignored. So does `config()` with something that is no object of settings (`config('tr')`).
 - **`add()`, `set()`, `startOf()` and `endOf()` of a frozen instance throw**, like `tz()`. They gave the unchanged date.
+- **The unit of `isSame()` counts**: `new kk_date('2024-08-23 10:00').isSame('2024-08-23 12:00', 'days')` was `false`, and is `true`, as in moment
+  and Day.js: both are on the same day. It takes the same units as `isBetween()` and throws for what is none, `null` included. `undefined` is none
+  given.
 - **A unit has to be a text**: `add(1, ['days'])` added a month.
 - **`set()` with a value that is no number throws**, as documented. `null` and `''` counted as 0. A text has to be a
   number (`'5'`, `' 5 '`); every other one throws, also an empty one.

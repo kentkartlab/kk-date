@@ -74,6 +74,96 @@ describe('every comparison is exact to the millisecond', () => {
 	});
 });
 
+describe('isSame() with a unit: both are in the same period of the calendar', () => {
+	const UNITS = ['milliseconds', 'seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'quarters', 'years'];
+	// Next to the beginning and the end of a second, a minute, an hour, a day, a week, a month, a quarter and a year, and a leap day
+	const TEXTS = [
+		...['2024-08-23 10:30:45.000', '2024-08-23 10:30:45.999', '2024-08-23 10:30:59.999', '2024-08-23 10:00:00.000', '2024-08-23 23:59:59.999'],
+		...['2024-08-25 00:00:00.000', '2024-08-26 00:00:00.000', '2024-08-31 23:59:59.999', '2024-07-01 00:00:00.000', '2024-09-30 23:59:59.999'],
+		...['2024-12-31 23:59:59.999', '2025-01-01 00:00:00.000', '2024-02-29 12:00:00.000', '2023-02-28 12:00:00.000', '1969-12-31 23:59:59.999'],
+	];
+	const AWAY = [0, 1, -1, 999, -999, 30000, -30000, 1800000, -1800000, 43200000, -43200000, 86400000, -86400000, 604800000, -604800000, 2592000000];
+
+	// (in Kathmandu, an hour of the clock does not begin with one of UTC)
+	test.each(['UTC', 'America/New_York', 'Asia/Kathmandu', 'Asia/Tokyo'])('like in moment, in %s', (timezone) => {
+		const wrong = [];
+		const answers = new Set();
+		for (const unit of UNITS) {
+			for (const weekStartDay of unit === 'weeks' ? [0, 1] : [0]) {
+				for (const text of TEXTS) {
+					for (const away of AWAY) {
+						const old = moment.tz(text, timezone);
+						const other = old.valueOf() + away;
+						const expected = old.isSame(other, weekStartDay === 1 ? 'isoWeek' : unit);
+						const date = new kk_date(new Date(old.valueOf())).tz(timezone).config({ weekStartDay });
+						const actual = date.isSame(new Date(other), unit);
+						answers.add(`${unit} ${expected}`);
+						if (actual !== expected) {
+							wrong.push(`${text}, ${away} ms later, ${unit} from ${weekStartDay}: ${actual}`);
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+		expect(answers.size).toBe(2 * UNITS.length);
+	});
+
+	test('by hand, with a text in the global timezone', () => {
+		const date = new kk_date('2024-08-23 10:00');
+		expect(date.isSame('2024-08-23 12:00', 'days')).toBe(true);
+		expect(date.isSame('2024-08-24 00:00', 'days')).toBe(false);
+		expect(date.isSame('2023-08-23 10:00', 'months')).toBe(false);
+		// 20:00 UTC is 23:00 on the same day in Istanbul, and 22:00 UTC the next day there
+		date.tz('Europe/Istanbul');
+		expect([date.isSame('2024-08-23 20:00', 'days'), date.isSame('2024-08-23 22:00', 'days')]).toEqual([true, false]);
+	});
+
+	test('everything the constructor takes can be the other date', () => {
+		const noon = Date.UTC(2024, 7, 23, 12);
+		for (const other of ['2024-08-23', '23.08.2024 12:00', noon, noon / 1000, new Date(noon), new kk_date(noon), moment(noon)]) {
+			expect(new kk_date('2024-08-23 10:00').isSame(other, 'days')).toBe(true);
+			expect(new kk_date('2024-08-24 10:00').isSame(other, 'days')).toBe(false);
+		}
+	});
+
+	test('weeks follow weekStartDay, of the instance or the global one', () => {
+		// (25 August 2024 was a Sunday)
+		const sunday = () => new kk_date('2024-08-25');
+		expect([sunday().isSame('2024-08-19', 'weeks'), sunday().isSame('2024-08-31', 'weeks')]).toEqual([false, true]);
+		const fromMonday = sunday().config({ weekStartDay: 1 });
+		expect([fromMonday.isSame('2024-08-19', 'weeks'), fromMonday.isSame('2024-08-31', 'weeks')]).toEqual([true, false]);
+		kk_date.config({ weekStartDay: 1 });
+		expect([sunday().isSame('2024-08-19', 'weeks'), sunday().isSame('2024-08-31', 'weeks')]).toEqual([true, false]);
+	});
+
+	test('without a unit it is the instant, also with undefined', () => {
+		const date = new kk_date('2024-08-23 10:00');
+		for (const args of [[], [undefined], ['milliseconds']]) {
+			expect([date.isSame('2024-08-23 10:00', ...args), date.isSame('2024-08-23 10:00:00.001', ...args)]).toEqual([true, false]);
+		}
+	});
+
+	test('what is no unit throws the error of isBetween() with its own name, whether the dates are equal or not', () => {
+		const date = new kk_date('2024-08-23 10:00');
+		// (an index, as some() and every() give a function, is none either)
+		for (const unit of ['day', 'd', 'Days', '', 'bogus', null, 0, 1, true, false, {}, ['days']]) {
+			let message = '';
+			try {
+				date.isBetween('2024-08-23 10:00', '2024-08-23 10:00', unit);
+			} catch (error) {
+				message = error.message;
+			}
+			expect(message).toMatch(/^Invalid unit for isBetween: /);
+			for (const other of ['2024-08-23 10:00', '2024-08-20']) {
+				expect(() => date.isSame(other, unit)).toThrow(new Error(message.replace('isBetween', 'isSame')));
+			}
+		}
+		// (a wrong date is reported first, as in isBetween())
+		expect(() => date.isSame('no date', 'day')).toThrow(new Error('Invalid Date'));
+	});
+});
+
 describe('isBetween() with weeks follows weekStartDay', () => {
 	// two weeks around Sunday 25 August 2024, compared with the calendar week of 21 August
 	const DAYS = Array.from({ length: 21 }, (_, i) => `2024-08-${String(11 + i).padStart(2, '0')}`);

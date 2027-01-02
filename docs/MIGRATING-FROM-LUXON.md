@@ -202,7 +202,7 @@ new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 Marc
 | `date.diff(other, 'hours').hours` | `-date.diff(other, 'hours', true)` |
 | `date.diff(other).milliseconds` | `-date.diff(other, 'milliseconds')` |
 | `date < other` | `date < other` |
-| `date.hasSame(date, 'day')` | `date.isBetween(date, date, 'days')` |
+| `date.hasSame(date, 'day')` | `date.isSame(date, 'days')` |
 | `Interval.fromDateTimes(start, end).contains(date)` | `date >= start && date < end` |
 | `DateTime.max(date, other)` | `date.isBefore(other) ? other : date` |
 | `date.toFormat('dd.MM.yyyy HH:mm')` | `date.format('DD.MM.YYYY HH:mm')` |
@@ -312,7 +312,7 @@ that is skipped moves forward. What differs:
   program runs. A loop that makes the next time out of the clock of the last one never gets past the first of the two: when the result is not
   behind the start, make it again with `disambiguation: 'later'`.
 - **A day with two midnights** (once a year in Cuba and on the Azores) starts at the second one in Luxon, and at the first one in kk-date.
-- **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')`
+- **`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isSame(other, 'days')`
   takes that of `date` for both.
 - **`isDST()`** is `false` where a country has kept its summer time (Istanbul in December 2016); `isInDST` is `true` until
   the end of the year.

@@ -324,12 +324,14 @@ module.exports = {
 			[within({ locale: 'hr' }, '2024-10-15'), within({ locale: 'pl' }, '2024-11-15')],
 		],
 		[
-			"The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isBetween(…, 'weeks')`",
+			"The first day of the week for `startOf('weeks')`, `endOf('weeks')`, `isSame(…, 'weeks')`, `isBetween(…, 'weeks')`",
 			...['startOf', 'endOf'].map((method, i) =>
 				is([[18, 24][i], [19, 25][i]], () => [0, 1].map((weekStartDay) => new kk_date(FRIDAY).config({ weekStartDay })[method]('weeks').get('days'))),
 			),
-			is([true, false], () =>
-				[0, 1].map((weekStartDay) => new kk_date('2024-08-19').config({ weekStartDay }).isBetween('2024-08-18', '2024-08-18', 'weeks')),
+			...[['2024-08-18'], ['2024-08-18', '2024-08-18']].map((others, i) =>
+				is([true, false], () =>
+					[0, 1].map((weekStartDay) => new kk_date('2024-08-19').config({ weekStartDay })[['isSame', 'isBetween'][i]](...others, 'weeks')),
+				),
 			),
 		],
 		[
@@ -648,7 +650,7 @@ module.exports = {
 			),
 		],
 		[
-			"**`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isBetween(other, other, 'days')` takes that of `date` for both.",
+			"**`hasSame(other, 'day')`** asks Luxon for the day of each date in its own timezone. `date.isSame(other, 'days')` takes that of `date` for both.",
 			OTHER,
 			OTHER,
 		], // migration-guides.test.js

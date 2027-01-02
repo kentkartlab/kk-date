@@ -198,10 +198,18 @@ class KkDate {
 	 * isSame
 	 *
 	 * @param {string|number|Date|KkDate} date - date/datetime/time
+	 * @param {'milliseconds'|'seconds'|'minutes'|'hours'|'days'|'weeks'|'months'|'quarters'|'years'} [unit='milliseconds'] - whether both are
+	 * in the same period
 	 * @returns {boolean}
 	 */
-	isSame(date) {
-		return this.getTime() === this._getTimestamp(date);
+	isSame(date, unit = 'milliseconds') {
+		const time = this.getTime();
+		const other = this._getTimestamp(date);
+		if (unit === 'milliseconds') {
+			return time === other;
+		}
+		const periodOf = periodsOf(this, unit, 'isSame');
+		return periodOf(time) === periodOf(other);
 	}
 
 	/**
@@ -222,16 +230,10 @@ class KkDate {
 			return dateTime >= starts && dateTime <= ends;
 		}
 
-		if (typeof unit !== 'string' || typeof timeInMilliseconds[unit] !== 'number') {
-			throw invalidUnit('isBetween', unit);
-		}
-
-		// Calendar periods in this instance's timezone (moment's isBetween with a unit and '[]'): the
-		// period containing this date must lie between the periods containing start and end.
-		const timezone = effectiveTimezone(this);
-		const weekStartDay = effectiveWeekStartDay(this);
-		const period = startOfPeriod(dateTime, unit, timezone, weekStartDay);
-		return period >= startOfPeriod(starts, unit, timezone, weekStartDay) && period <= startOfPeriod(ends, unit, timezone, weekStartDay);
+		// Like moment's isBetween with a unit and '[]': the period with this date must lie between the periods with start and end.
+		const periodOf = periodsOf(this, unit, 'isBetween');
+		const period = periodOf(dateTime);
+		return period >= periodOf(starts) && period <= periodOf(ends);
 	}
 
 	/**
@@ -790,6 +792,23 @@ function readInput(kk, value) {
 		return null;
 	}
 	return readObject(kk, value);
+}
+
+/**
+ * The calendar periods in the timezone and with the week start of an instance, for comparing dates.
+ *
+ * @param {KkDate} kk
+ * @param {*} unit
+ * @param {string} method - that was called, for the message of an unknown unit
+ * @returns {function(number): number} the start of the period that contains an instant
+ */
+function periodsOf(kk, unit, method) {
+	if (typeof unit !== 'string' || typeof timeInMilliseconds[unit] !== 'number') {
+		throw invalidUnit(method, unit);
+	}
+	const timezone = effectiveTimezone(kk);
+	const weekStartDay = effectiveWeekStartDay(kk);
+	return (ms) => startOfPeriod(ms, unit, timezone, weekStartDay);
 }
 
 /**

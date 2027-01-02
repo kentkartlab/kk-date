@@ -197,8 +197,8 @@ describe('the same call with another result', () => {
 	};
 
 	test.each([
-		['MIGRATING-FROM-MOMENT.md', 'Moment.js', 15],
-		['MIGRATING-FROM-DAYJS.md', 'Day.js', 13],
+		['MIGRATING-FROM-MOMENT.md', 'Moment.js', 14],
+		['MIGRATING-FROM-DAYJS.md', 'Day.js', 12],
 	])('%s', (file, library, count) => {
 		// (Day.js reads texts in the timezone of the system)
 		const isMoment = library === 'Moment.js';
@@ -294,7 +294,13 @@ describe('what throws', () => {
 		['Unsupported Format! ', () => new kk_date('2024-W34', 'YYYY-[W]WW')],
 		['Invalid Date', () => new kk_date('2024-08-23 1', 'YYYY-MM-DD E'), () => new kk_date('14:30 AM', 'HH:mm A'), () => new kk_date('2:30', 'h:mm')],
 		['Invalid unit for ', () => date().add(1, 'day'), () => date().add(1, 'd'), () => date().startOf('month'), () => date().diff(TEXT)],
-		['Invalid unit for ', () => date().isBetween(TEXT, TEXT, null), () => date().set({ hour: 9 })],
+		[
+			'Invalid unit for ',
+			() => date().isBetween(TEXT, TEXT, null),
+			() => date().isSame(TEXT, null),
+			() => date().isSame(TEXT, 'day'),
+			() => date().set({ hour: 9 }),
+		],
 		[
 			'Invalid amount for ',
 			() => date().add('1', 'days'),
@@ -557,6 +563,6 @@ describe('what the guides say', () => {
 		];
 		expect(+here === +there && here.hasSame(there, 'day')).toBe(false);
 		const now = new kk_date(here).tz(NEW_YORK);
-		expect(now.isBetween(there, there, 'days')).toBe(true);
+		expect(now.isSame(there, 'days')).toBe(true);
 	});
 });

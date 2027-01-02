@@ -21,7 +21,7 @@ const READING = {
 	isSameOrBefore: ['2024-08-24'],
 	isAfter: ['2024-08-24'],
 	isSameOrAfter: ['2024-08-24'],
-	isSame: ['2024-08-24'],
+	isSame: ['2024-08-24', 'weeks'],
 	isBetween: ['2024-08-01', '2024-08-24', 'weeks'],
 	toString: [],
 	toDateString: [],

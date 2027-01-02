@@ -99,9 +99,12 @@ declare class KkDate {
 	isSameOrAfter(date: KkDate.DateInput): boolean;
 
 	/**
-	 * Checks if this date is the same as another date
+	 * Checks if this date is the same as another date. With a unit other than 'milliseconds', both have to be in the same
+	 * calendar period in this instance's timezone: `a.isSame(b, unit)` is `a.isBetween(b, b, unit)`.
+	 * @param date - The other date
+	 * @param unit - Unit for comparison (default: 'milliseconds')
 	 */
-	isSame(date: KkDate.DateInput): boolean;
+	isSame(date: KkDate.DateInput, unit?: KkDate.PeriodUnit): boolean;
 
 	/**
 	 * Checks if this date is between two dates, inclusive. With a unit other than 'milliseconds',
@@ -451,7 +454,7 @@ declare namespace KkDate {
 	type TimeUnit = 'milliseconds' | 'seconds' | 'minutes' | 'hours' | 'days' | 'months' | 'quarters' | 'years';
 
 	/**
-	 * Every unit: those that add(), diff(), diff_range(), isBetween(), startOf(), endOf() and duration() take
+	 * Every unit: those that add(), diff(), diff_range(), isSame(), isBetween(), startOf(), endOf() and duration() take
 	 */
 	type PeriodUnit = TimeUnit | 'weeks';
 

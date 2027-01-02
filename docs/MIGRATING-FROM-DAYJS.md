@@ -64,7 +64,7 @@ grep -rnE "dayjs(\.\w+)*\(|dayjs/plugin" src
 
 (`from()` and `to()` are not in them, because of `Array.from()`. Calling them throws.)
 
-With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`,
+With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isBefore()`,
 and a `diff()` without one. It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format
 that names no date.
 
@@ -75,7 +75,6 @@ None of these gives an error. `date` is Tuesday, 29 December 2026, 10:30:45.250,
 | Call | Day.js | kk-date | Write instead |
 |------|--------|---------|---------------|
 | `date.diff(other, 'days')` | `5` | `-5` | `-date.diff(other, 'days')` |
-| `date.isSame('2026-12-29', 'days')` | `true` | `false` | `date.isBetween('2026-12-29', '2026-12-29', 'days')` |
 | `date.isBefore('2026-12-29 17:00', 'days')` | `false` | `true` | `date.endOf('days').isBefore('2026-12-29 17:00')` |
 | `date.isAfter('2026-12-29', 'days')` | `false` | `true` | `date.startOf('days').isAfter('2026-12-29')` |
 | `date.isSameOrBefore('2026-12-29', 'days')` | `true` | `false` | `date.startOf('days').isSameOrBefore('2026-12-29')` |
@@ -93,8 +92,8 @@ In words:
 - **`diff()` has the other sign.** Day.js asks how far the argument lies behind, kk-date how far it lies ahead. Put a minus in front of it. When
   both dates have the same timezone, `other.diff(date, 'days')` says the same, but for decimals of months, quarters and years. (For equal dates the
   minus gives `-0`, which `toBe(0)` of Jest does not take for `0`.)
-- **The comparisons take no unit.** They compare instants, and a second argument is ignored. Only `isBetween()` has one. It
-  includes both ends, wants the earlier one first, and ignores a fourth argument.
+- **Of the comparisons, only `isSame()` and `isBetween()` take a unit.** The others compare instants, and ignore a second argument.
+  `isBetween()` includes both ends, wants the earlier one first, and ignores a fourth argument.
 - **`'days'` in `get()` and `set()` is the day of the month**, not the weekday as `'day'` in Day.js.
 
 What an input is can differ as well. This is `dayjs(input)` and `new kk_date(input)`:
@@ -148,7 +147,7 @@ These are easier, because the first run shows them.
 - **A format that names no date**: `'Unsupported Format!'`, as for `YYYY-[W]WW` (write `GGGG-[W]WW`). All others work, also with quarters, weeks and
   days of the year, which `customParseFormat` does not know: see [With a format](API-REFERENCE.md#with-a-format).
 - **Units in the singular or short**: `'day'` and `'d'` are `'days'`.
-- **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isBetween()`.
+- **`diff()` without a unit** (it is `'milliseconds'`), and `null` as the unit of `isSame()` or `isBetween()`.
 - **Amounts that are no number**: `add('1', 'days')`.
 - **Years outside of 1700 to 2199, with a [predefined format](FORMATTING-GUIDE.md#predefined-formats)**: `9999-12-31` as "no end" is only read
   without one.
@@ -211,12 +210,12 @@ new kk_date('03/08/2024 10:30').format('D MMMM');                     // '8 Marc
 | `date.hour()` | `date.get('hours')` |
 | `date.daysInMonth()` | `date.endOf('months').get('days')` |
 | `date.isLeapYear()` | `date.endOf('years').format('DDD') === '366'` |
-| `date.isToday()` | `date.isBetween(new kk_date(), new kk_date(), 'days')` |
+| `date.isToday()` | `date.isSame(new kk_date(), 'days')` |
 | `date.diff(other)` | `-date.diff(other, 'milliseconds')` |
 | `date.diff(other, 'day')` | `-date.diff(other, 'days')` |
 | `date.diff(other, 'hour', true)` | `-date.diff(other, 'hours', true)` |
 | `date.isBefore(other)` | `date.isBefore(other)` |
-| `date.isSame(other, 'month')` | `date.isBetween(other, other, 'months')` |
+| `date.isSame(other, 'month')` | `date.isSame(other, 'months')` |
 | `date.isBefore(other, 'day')` | `date.endOf('days').isBefore(other)` |
 | `date.isAfter(other, 'day')` | `date.startOf('days').isAfter(other)` |
 | `date.isSameOrBefore(other, 'day')` | `date.startOf('days').isSameOrBefore(other)` |
@@ -395,7 +394,7 @@ Run such a test in more than one timezone (`TZ=America/New_York npm test`).
 - [ ] `kk_date` is `require('kk-date').immutable` in every file, or no code relies on an object that stays as it was.
 - [ ] `locale` and `weekStartDay` are set where the application starts, and `timezone` is a decision.
 - [ ] Every `diff()` has a unit and the right sign.
-- [ ] `isSame()`, `isBefore()`, `isAfter()`, `isSameOrBefore()` and `isSameOrAfter()` have no unit any more.
+- [ ] `isBefore()`, `isAfter()`, `isSameOrBefore()` and `isSameOrAfter()` have no unit any more.
 - [ ] Every `isBetween()` may include its ends and has the earlier one first, or is written with `isAfter()` and
   `isBefore()`.
 - [ ] Small and negative numbers are given as a `Date`.

@@ -75,6 +75,9 @@ test('the laws of the calendar, next to changes of the clocks in every timezone'
 				holds('isBetween() is true from the start to the end', unit, at().isBetween(new Date(start), new Date(end), unit));
 				holds('isBetween() is false for the periods next to it', unit, !at().isBetween(new Date(end + 1), new Date(end + 2 * DAY), unit));
 				holds('isBetween() is false for the periods next to it', unit, !at().isBetween(new Date(start - 2 * DAY), new Date(start - 1), unit));
+				const isSame = (time) => at().isSame(new Date(time), unit);
+				holds('isSame() is true from the start to the end', unit, isSame(start) && isSame(end));
+				holds('isSame() is false for the periods next to it', unit, !isSame(start - 1) && !isSame(end + 1));
 				holds('there is nothing between a date and itself', unit, Object.is(at().diff(at(), unit, true), 0) && Object.is(at().diff(at(), unit), 0));
 				if (unit !== 'weeks') {
 					holds('setting what it has changes nothing', unit, at().set(unit, at().get(unit)).getTime() === ms);

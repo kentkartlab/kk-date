@@ -22,7 +22,7 @@ const wrongFor =
 const thisWeek = (day) => read('ddd', `2026-08-${day}`); // (from Sunday, the 16th)
 
 module.exports = [
-	["some texts that were read wrong, `format('dd')` in many languages", is('Pt', () => show('tr', 'dd', '2024-08-19'))],
+	["`isSame()` with a unit, `format('dd')` in many languages", is('Pt', () => show('tr', 'dd', '2024-08-19'))],
 	// Every format
 	[
 		"`new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm')`, `D MMMM YYYY h:mm A`,",
@@ -211,6 +211,10 @@ module.exports = [
 		throwsError('prepare() takes ', () => kk_date.prepare('tr')),
 	],
 	["no object of settings (`config('tr')`).", throwsError('config() takes an object of settings', () => kk_date.config('tr'))],
+	[
+		"`new kk_date('2024-08-23 10:00').isSame('2024-08-23 12:00', 'days')` was `false`, and is `true`",
+		is(true, () => new kk_date('2024-08-23 10:00').isSame('2024-08-23 12:00', 'days')),
+	],
 	["`add(1, ['days'])` added a month.", throwsError('Invalid unit for add: ', () => new kk_date().add(1, ['days']))],
 	[
 		"`null` and `''` counted as 0. A text has to be a number (`'5'`, `' 5 '`); every other one throws, also an empty one.",

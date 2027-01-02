@@ -74,6 +74,7 @@ describe('the types have what the code has, and nothing else', () => {
 			diff: (date, unit) => date.diff('2024-08-24', unit),
 			diff_range: (date, unit) => date.diff_range('2024-08-23', unit),
 			isBetween: (date, unit) => date.isBetween('2024-08-20', '2024-08-24', unit),
+			isSame: (date, unit) => date.isSame('2024-08-24', unit),
 			startOf: (date, unit) => date.startOf(unit),
 			endOf: (date, unit) => date.endOf(unit),
 			set: (date, unit) => date.set(unit, 1),

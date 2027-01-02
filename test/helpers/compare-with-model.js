@@ -176,6 +176,12 @@ function compareWithModel({ make, model, instants, seed, known = [-MAX_DATE, MAX
 			const isBetween = answerOf(() => at().isBetween(low, high, unit));
 			const starts = [low, high].map((time) => model.startOf(time.getTime(), unit, weekStartDay));
 			same('isBetween', [low, high, unit], isBetween, starts[0] <= start && start <= starts[1]);
+			for (const time of [other, pick([start, end, start - 1, end + 1])]) {
+				if (Math.abs(time) <= MAX_DATE && isKnown(time)) {
+					const isSame = answerOf(() => at().isSame(new Date(time), unit));
+					same('isSame', [new Date(time), unit], isSame, model.startOf(time, unit, weekStartDay) === start);
+				}
+			}
 			if (Math.abs(difference) < 400) {
 				// (with a template that shows the timezone and the week start, when it is short)
 				const template = Math.abs(difference) < 5 ? 'x w e Z' : 'x';

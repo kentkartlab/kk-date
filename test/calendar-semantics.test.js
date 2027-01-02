@@ -528,6 +528,7 @@ describe('isBetween() with a unit compares calendar periods', () => {
 		invalid.getDate().setTime(Number.NaN); // set() rejects NaN since 5.2.0
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31')).toThrow('Invalid Date');
 		expect(() => invalid.isBetween('2024-01-01', '2024-12-31', 'days')).toThrow('Invalid Date');
+		expect(() => invalid.isSame('2024-01-01', 'days')).toThrow('Invalid Date');
 	});
 });
 

@@ -196,14 +196,22 @@ describe('what the guides say about the compiler', () => {
 
 	test('from Moment.js and Day.js', () => {
 		const sentence =
-			'With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isSame()`, and a `diff()` without one. ' +
+			'With TypeScript, the compiler finds many of them: units in the singular, methods that do not exist, a unit for `isBefore()`, and a `diff()` without one. ' +
 			"It does not find a `diff()` with the wrong sign, `get('days')`, numbers of seconds or a format that names no date.";
 		for (const file of ['MIGRATING-FROM-MOMENT.md', 'MIGRATING-FROM-DAYJS.md']) {
 			expect([file, textOf(file).includes(sentence)]).toEqual([file, true]);
 		}
-		const comparisons = ['isSame', 'isBefore', 'isAfter', 'isSameOrBefore', 'isSameOrAfter'].map((method) => `date.${method}(other, 'days');`);
+		const comparisons = ['isBefore', 'isAfter', 'isSameOrBefore', 'isSameOrAfter'].map((method) => `date.${method}(other, 'days');`);
 		const found = [
-			...["date.add(1, 'day');", "date.startOf('month');", "date.diff(other, 'day');", "date.get('hour');", "kk_date.duration(1, 'week');"],
+			...[
+				"date.isSame(other, 'day');",
+				"date.isBetween(other, other, 'day');",
+				"date.add(1, 'day');",
+				"date.startOf('month');",
+				"date.diff(other, 'day');",
+				"date.get('hour');",
+				"kk_date.duration(1, 'week');",
+			],
 			...["date.subtract(1, 'days');", 'date.year();', 'date.toDate();', 'date.unix();', "date.locale('tr');", 'kk_date.unix(5);', 'kk_date.utc();'],
 			...[
 				'date.diff(other);',
@@ -218,6 +226,7 @@ describe('what the guides say about the compiler', () => {
 		const missed = [
 			"date.diff(other, 'days');",
 			"date.get('days');",
+			"date.isSame(other, 'days');",
 			'new kk_date(1724407200);',
 			"new kk_date('03/08/2024 10:30', 'DD/MM/YYYY HH:mm');",
 		];
