@@ -323,7 +323,8 @@ describe('the words around a timezone', () => {
 	});
 });
 
-// "(Istanbul, UTC+3)" and "(UTC+3 Istanbul)" were taken for a timezone, and "(Istanbul UTC+3)", "(Istanbul (UTC+3))" and "(UTC-5 Port-au-Prince)" skipped
+// "(Istanbul, UTC+3)" and "(UTC+3 Istanbul)" were taken for a timezone, and "(Istanbul UTC+3)", "(Istanbul (UTC+3))" and "(UTC-5 Port-au-Prince)"
+// were skipped
 describe('a place and an offset', () => {
 	const ORDERS = [
 		...['P, O', 'P,O', 'P O', 'P  O', 'P: O', 'P - O', 'P \u2013 O', 'P / O', 'P/O', 'P (O)', 'P [O]', 'P; O', 'P = O'],

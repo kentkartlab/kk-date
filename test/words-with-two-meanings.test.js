@@ -366,32 +366,35 @@ describe('a weekday that is a month as well, next to a date in numbers', () => {
 describe('a month that is a word of English', () => {
 	// The most common ones, without the months of English
 	const COMMON_WORDS =
-		`a able about above accept across act add after again age ago ahead air all allow almost alone along also am an and animal answer any apple are area
-		arm army around art as ask at away baby back bad bag ball bank bar base be bear beat bed bee been before began behind being bell best better between big bill
-		bird bit black block blood blue board boat body bone book born both bottom bow box boy bread bring brown build burn bus busy but buy by cake call came camp can
-		cap car card care carry case cat catch cause cell cent chair check child choose circle city class clean clear clock close cloud coat code cold come cook cool
-		copy corn corner cost count country cover cow cross cry cup cut dance dark data day dead deal dear deep desk did die dinner do doctor dog done door double down
-		draw dream dress drink drive drop dry each ear early earth east easy eat edge egg eight else end enough enter equal even ever every eye face fact fair fall
-		family far farm fast fat father fear feed feel feet fell felt few field fight fill film final find fine finger fire first fish fit five floor flow flower fly
-		follow food foot for force form found four free fresh friend from front fruit full fun game garden gas gave get girl give glad glass go goal god gold gone good
-		got green grew ground group grow guess guest gun guy had hair half hall hand happy hard has hat have he head hear heart heat held help her here high hill him
-		his hit hold hole home hope horse hot hour house how huge human hundred hurt ice idea if in inch into iron is it item job join joy jump just keep kept key kid
-		kill kind king knew know lady lake land large last late laugh law lay lead leaf learn least leave led left leg length less let letter level lie life lift light
-		like line lion lip list listen little live long look lose lost lot love low luck lunch machine mad made mail main make man many map mark market mass mat match
-		matter me meal mean meat meet men met mid middle mile milk mind mine minute miss mix mom money month moon more most mother mountain mouth move much music must
-		my name near neck need net never new news next nice night nine no none noon north nose not note nothing now nut of off offer office often oil old on once one
-		only open or orange order other our out over own page paid pain pair pan paper parent park part party pass past pay pen people per person pick picture pie piece
-		pig pink place plan plane plant play point poor pop post pot power press pretty price pro problem pull push put queen question quick quiet quite race radio rain
-		ran rat raw reach read ready real red rest rice rich ride right ring rise river road rock roll room root rose round row rule run sad safe said sail salt same
-		sand sat save saw say scale school sea seat second see seed seem seen sell send sense sent set seven several shape share sharp she sheet ship shoe shop short
-		shot should show shut sick side sign silver sing single sir sister sit six size skin sky sleep slow small smell smile snow so soft soil sold some son song soon
-		sorry sort sound soup south space speak speed spell spend spot spring square stand star start state stay step still stone stood stop store story street strong
-		such sugar suit sum summer sun sure swim table tail take talk tall taste tax tea teach team tell ten tent test than thank that the their them then there these
-		they thick thin thing think third this those though thousand three through throw tie till time tiny tip tire to today toe told tone too took tool top total
-		touch toward town toy track train travel tree trip true try turn twelve twenty two type uncle under unit until up upon us use usual van very view visit voice
-		vote wait walk wall want war warm was wash watch water wave way we wear weather week weight well went were west wet what wheel when where which while white who
-		whole why wide wife wild will win wind window wine wing winter wish with woman wood word work world worry would write wrong yard year yellow yes yet you young
-		your zero zoo`.match(/\S+/g);
+		`a able about above accept across act add after again age ago ahead air all allow almost alone along also am an and animal answer any apple
+		are area arm army around art as ask at away baby back bad bag ball bank bar base be bear beat bed bee been before began behind being bell
+		best better between big bill bird bit black block blood blue board boat body bone book born both bottom bow box boy bread bring brown build
+		burn bus busy but buy by cake call came camp can cap car card care carry case cat catch cause cell cent chair check child choose circle city
+		class clean clear clock close cloud coat code cold come cook cool copy corn corner cost count country cover cow cross cry cup cut dance dark
+		data day dead deal dear deep desk did die dinner do doctor dog done door double down draw dream dress drink drive drop dry each ear early
+		earth east easy eat edge egg eight else end enough enter equal even ever every eye face fact fair fall family far farm fast fat father fear
+		feed feel feet fell felt few field fight fill film final find fine finger fire first fish fit five floor flow flower fly follow food foot
+		for force form found four free fresh friend from front fruit full fun game garden gas gave get girl give glad glass go goal god gold gone
+		good got green grew ground group grow guess guest gun guy had hair half hall hand happy hard has hat have he head hear heart heat held help
+		her here high hill him his hit hold hole home hope horse hot hour house how huge human hundred hurt ice idea if in inch into iron is it item
+		job join joy jump just keep kept key kid kill kind king knew know lady lake land large last late laugh law lay lead leaf learn least leave
+		led left leg length less let letter level lie life lift light like line lion lip list listen little live long look lose lost lot love low
+		luck lunch machine mad made mail main make man many map mark market mass mat match matter me meal mean meat meet men met mid middle mile
+		milk mind mine minute miss mix mom money month moon more most mother mountain mouth move much music must my name near neck need net never
+		new news next nice night nine no none noon north nose not note nothing now nut of off offer office often oil old on once one only open or
+		orange order other our out over own page paid pain pair pan paper parent park part party pass past pay pen people per person pick picture
+		pie piece pig pink place plan plane plant play point poor pop post pot power press pretty price pro problem pull push put queen question
+		quick quiet quite race radio rain ran rat raw reach read ready real red rest rice rich ride right ring rise river road rock roll room root
+		rose round row rule run sad safe said sail salt same sand sat save saw say scale school sea seat second see seed seem seen sell send sense
+		sent set seven several shape share sharp she sheet ship shoe shop short shot should show shut sick side sign silver sing single sir sister
+		sit six size skin sky sleep slow small smell smile snow so soft soil sold some son song soon sorry sort sound soup south space speak speed
+		spell spend spot spring square stand star start state stay step still stone stood stop store story street strong such sugar suit sum summer
+		sun sure swim table tail take talk tall taste tax tea teach team tell ten tent test than thank that the their them then there these they
+		thick thin thing think third this those though thousand three through throw tie till time tiny tip tire to today toe told tone too took tool
+		top total touch toward town toy track train travel tree trip true try turn twelve twenty two type uncle under unit until up upon us use
+		usual van very view visit voice vote wait walk wall want war warm was wash watch water wave way we wear weather week weight well went were
+		west wet what wheel when where which while white who whole why wide wife wild will win wind window wine wing winter wish with woman wood
+		word work world worry would write wrong yard year yellow yes yet you young your zero zoo`.match(/\S+/g);
 	// "5 ago" says nothing in English, which would need "days" in between: it is the 5 August of Spanish and Italian
 	const IS_A_DATE = ['ago'];
 	const WITHOUT_YEAR = [

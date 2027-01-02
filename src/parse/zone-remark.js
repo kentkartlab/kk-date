@@ -102,8 +102,8 @@ const OFFSET_REGEX = /^(UTC|UT(?= ?[+-])|GMT|Z|گرینویچ)?(?: ?([+-]) ?(\d{
 const NAMED_OFFSET_SRC = '(?:UTC?|GMT) ?[+-] ?\\d{1,2}(?::?\\d{2}|[.,:]\\d+)?';
 // A place, with the dashes it can have: "Port-au-Prince", "Istanbul - "
 const PLACE_SRC = '(?:[^\\d+-]|-(?=[^\\d+-]))+';
-// "Istanbul, UTC+3", "Istanbul UTC+3", "Istanbul (UTC+3)", "GMT+03:00 Istanbul", "UTC+3h" ("+3h" alone can be a delay), "UTC+3 hours". No list has all
-// places: any words are one, but not those that say the time is none of this timezone, "converted from UTC+3". (And "Istanbul, Etc/GMT-3" is UTC+3)
+// "Istanbul, UTC+3", "Istanbul UTC+3", "Istanbul (UTC+3)", "GMT+03:00 Istanbul", "UTC+3h" ("+3h" alone can be a delay), "UTC+3 hours". No list has
+// all places: any words are one, but not those that say the time is none of this timezone, "converted from UTC+3". (And "Istanbul, Etc/GMT-3" is UTC+3)
 const OFFSET_AND_PLACE_REGEX = new RegExp(
 	[
 		'^(?!.*\\betc/|(?:.* )?(?:not|from|was|nicht|pas|no|non)(?: in)? (?:UT|GMT))',

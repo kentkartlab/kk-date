@@ -786,8 +786,8 @@ function isCommonMonth(monthName) {
 }
 
 // The names of months that are everyday words of English and can stand behind a number: November in Sorbian ("5 now"), January in Czech ("5 LED"),
-// September in Italian ("5 Set"). "here" is October in Breton, which writes it without a period. (Not "ago", August in Spanish and Italian: in English it
-// needs a unit, and "5 ago" can only be a date. And not "set." and "out.", as Portuguese writes them)
+// September in Italian ("5 Set"). "here" is October in Breton, which writes it without a period. (Not "ago", August in Spanish and Italian: in English
+// it needs a unit, and "5 ago" can only be a date. And not "set." and "out.", as Portuguese writes them)
 const ENGLISH_WORDS = new Set(['here', 'here.', 'led', 'lip', 'mat', 'me', 'met', 'now', 'pro', 'set']);
 
 /**
