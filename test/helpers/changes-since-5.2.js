@@ -81,6 +81,7 @@ const OTHER_RESULTS = [
 	[
 		["kk_date.isValid('01.01.2027 KW 53', 'DD.MM.YYYY [KW] W', true)", 'false', 'true'],
 		["kk_date.isValid('2024101', 'YYYYMD', true)", 'false', 'true'],
+		["kk_date.isValid('2024-08-23 FridayUTC', 'YYYY-MM-DD ddddz', true)", 'false', 'true'],
 	],
 	[
 		["kk_date.isDST('Europe/Istanbul', '2016-12-15')", 'true', 'false'],

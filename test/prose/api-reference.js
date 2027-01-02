@@ -515,26 +515,43 @@ module.exports = [
 	["`'2024111'` is 11 January or 1 November for `YYYYMD`.", valid('YYYYMD', true)],
 	["(`'2024-2-30UTC'` is not valid for `YYYY-M-Dz`)", notValid('YYYY-M-Dz', true)],
 	[
-		"`'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday.",
+		"`'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday, and `'2024-01 UTC15'` the 15th for `YYYY-MM zD`.",
 		// (newer versions of Intl begin them with a capital letter)
 		is('bazar ertəsi', () => new kk_date('2024-08-19').config({ locale: 'az' }).format('dddd').toLowerCase()),
 		is('bazar', () => new kk_date('2024-08-18').config({ locale: 'az' }).format('dddd').toLowerCase()),
+		// (a Monday, and the 5th was a Friday)
+		is([true, false], () => ['2024-01 UTC15 1', '2024-01 UTC15 5'].map((text) => kk_date.isValid(text, 'YYYY-MM zD E', true))),
 	],
-	["`'FridayAugust'` is not valid for `ddddMMMM`.", notValid('ddddMMMM', true)],
-	["`'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]`", valid('YYYYMD dddd[dır]', true)],
 	[
-		"`'UTCCN'` for `z[C]ddd` can be `UTC`, `C` and `N`, or `UT`, `C` and `CN`, two weekdays, and only one of them is compared with the date.",
-		// (a Sunday, and a Thursday in the language with "N")
-		is([true, true, true, false], () => [
-			...['2024-08-18 UT C CN', '2024-08-22 UTC C N'].map((text) => kk_date.isValid(text, 'YYYY-MM-DD z [C] ddd', true)),
-			...['2024-08-18 UTCCN', '2024-08-22 UTCCN'].map((text) => kk_date.isValid(text, 'YYYY-MM-DD z[C]ddd', true)),
-		]),
+		"`'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]` (Friday, 1 November, in Turkish), `'2024111 44thCuma'` for `YYYYMD Wodddd`",
+		valid('YYYYMD dddd[dır]', true),
+		valid('YYYYMD Wodddd', true),
 	],
-	["`'2024111 44thCuma'` is valid for `YYYYMD Wodddd`.", valid('YYYYMD Wodddd', true)],
+	["`'FridayAugust'` for `ddddMMMM`, `'2024111 FridayPM'` for `YYYYMD ddddA`.", valid('ddddMMMM', true), valid('YYYYMD ddddA', true)],
 	[
-		"`'2024111 FridayPM'` is not valid for `YYYYMD ddddA`, `'2024111 Friday PM'` is for `YYYYMD dddd A`.",
-		notValid('YYYYMD ddddA', true),
-		valid('YYYYMD dddd A', true),
+		"`'KamAMUTC'` for `dddAz` is `Kam` (Thursday in Indonesian), `AM` and `UTC`, and not `K` (Tuesday in Hungarian), `am` and `AMUTC`.",
+		[
+			is(['Kam', 'K'], () => [
+				new Intl.DateTimeFormat('id', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 22)),
+				new Intl.DateTimeFormat('hu', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 20)),
+			]),
+			is([true, false], () => ['2024-08-22 KamAMUTC', '2024-08-20 KamAMUTC'].map((text) => kk_date.isValid(text, 'YYYY-MM-DD dddAz', true))),
+		],
+	],
+	[
+		"`'DoMittlere Greenwich-Zeit'` is not valid for `dddzzz`, as it could be `Do`, Thursday in German, or `Dom`, Sunday in Italian. `'DoMEZ'` is not valid for `dddz`, `'DoUTC'` is.",
+		[
+			notValid('dddzzz', true),
+			is(['Do', 'dom', 'Mittlere Greenwich-Zeit'], () => [
+				new Intl.DateTimeFormat('de', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 22)),
+				new Intl.DateTimeFormat('it', { weekday: 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 7, 18)),
+				new Intl.DateTimeFormat('de', { timeZone: 'Europe/London', timeZoneName: 'long' })
+					.formatToParts(Date.UTC(2024, 0, 5))
+					.find(({ type }) => type === 'timeZoneName').value,
+			]),
+		],
+		notValid('dddz', true),
+		valid('dddz', true),
 	],
 
 	// Static functions, properties and errors

@@ -510,23 +510,18 @@ const knows = (table, folded, isEither) => (inEither(table.months, folded, isEit
  * wrong half of the time. Neither are their short names in plain Latin letters (see SHORT_WORD_REGEX).
  *
  * @yields {undefined} after each language
- * @returns {Object} see emptyTable()
+ * @returns {Object} see emptyTable(); leftOut: another one, with these short names
  */
 function* tableOfOthers() {
-	const table = emptyTable();
+	const table = { ...emptyTable(), leftOut: emptyTable() };
 	let current = '';
 	const month = (name, number, token) => {
 		const folded = foldName(name);
-		if (!SHORT_WORD_REGEX.test(folded)) {
-			const known = table.months.get(folded);
-			addMonth(table, name, known === undefined || known === number ? number : 0, token, current);
-		}
+		const known = table.months.get(folded) ?? number;
+		addMonth(SHORT_WORD_REGEX.test(folded) ? table.leftOut : table, name, known === number ? number : 0, token, current);
 	};
-	const weekday = (name, number, token, short = name) => {
-		if (!SHORT_WORD_REGEX.test(foldName(short))) {
-			addWeekday(table, name, number, token);
-		}
-	};
+	const weekday = (name, number, token, short = name) =>
+		addWeekday(SHORT_WORD_REGEX.test(foldName(short)) ? table.leftOut : table, name, number, token);
 	for (const language of other_languages.filter(isSupported)) {
 		current = language;
 		if (eachMonthName(language, month)) {
@@ -1009,6 +1004,21 @@ function isNameOfForm(name, token) {
 }
 
 /**
+ * Whether a text is the name of a month or a weekday in any language and any form, also one that is none for kk-date (see tableOfOthers()).
+ *
+ * @param {string} name
+ * @param {boolean} isMonth
+ * @returns {boolean}
+ */
+function isAnyName(name, isMonth) {
+	const folded = foldName(name);
+	const other = otherTable.get();
+	const tables = [ownTable(), commonTable.get(), other, other.leftOut];
+	const isIn = (kind) => tables.some((table) => inEither(table[kind], folded) !== undefined);
+	return isMonth ? isIn('months') : isIn('weekdaySets') || isIn('minWeekdaySets');
+}
+
+/**
  * The names that begin or end with another one and mean something else: "bazar ertəsi", Monday in Azeri, for "bazar", Sunday. They are those of the
  * global language, and of the common ones, or else of the others, when it does not have the short one.
  *
@@ -1036,8 +1046,7 @@ function longerNames(name, token) {
 }
 
 /**
- * Whether the name of a month or a weekday is only a part of a longer one (see longerNames()), and the text next to it has the rest. (That can also
- * be the text of the template, when it is there once more: "vrrUTC" with ddd[r]z is "vr", Friday in Dutch, and not "v", Sunday in Hungarian)
+ * Whether the name of a month or a weekday is only a part of a longer one (see longerNames()), and the text next to it has the rest.
  *
  * @param {string} name - see longerNames()
  * @param {string} token
@@ -1047,23 +1056,11 @@ function longerNames(name, token) {
  * @returns {boolean}
  */
 function isPartOfName(name, token, gap, next, isInFront) {
-	const names = longerNames(name, token);
-	if (names.length === 0) {
-		return false;
-	}
-	const written = composed(isInFront ? name + gap + next : next + gap + name);
-	const text = foldName(written);
-	const { length } = foldName(name + gap);
-	const between = composed(gap);
-	return names.some((longer) => {
-		if (!(isInFront ? text.startsWith(longer) : text.endsWith(longer))) {
-			return false;
-		}
-		// (as it is written: the template asks for this very text, and the U of "HuUTC" is no "u")
-		const count = text.length - longer.length;
-		const rest = isInFront ? written.slice(-count) : written.slice(0, count);
-		return longer.length > length || (count > between.length && (isInFront ? rest.startsWith(between) : rest.endsWith(between)));
-	});
+	const isRest = (longer) => {
+		const text = foldName(isInFront ? name + gap + next : next + gap + name);
+		return longer.length > foldName(name + gap).length && (isInFront ? text.startsWith(longer) : text.endsWith(longer));
+	};
+	return longerNames(name, token).some(isRest);
 }
 
 // The names are looked for at every place of a text. None of the texts that can have one is longer (see
@@ -1275,6 +1272,7 @@ module.exports = {
 	prepareNames,
 	irregularNamesIn,
 	isNameOfForm,
+	isAnyName,
 	isPartOfName,
 	configuredLanguage,
 	getWeekdayIndex,

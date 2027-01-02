@@ -16,10 +16,8 @@ const LANGUAGES = ['en', 'tr', 'de', 'fr', 'az', 'vi', 'ja', 'id', 'es', 'ru', '
 const TWO_LETTERS = ['en', 'de', 'fr', 'es', 'ru', 'it']; // (dd is a name of its own in the others)
 const GAPS = ['', '', '', ' ', '-', '.', '/', ':', ', ', 'x', 'th', 'T', 'Z', '5', '日', '年', ' de ', 'dır'];
 const DATES = [[], [], [], ['YYYY', 'M', 'D'], ['D', 'M', 'YYYY'], ['YYYY', 'MM', 'D', 'H', 'mm'], ['YY', 'M', 'D']];
-// what needs something between it and a name (docs/API-REFERENCE.md): the pairs are in token-pairs.test.js
-const LETTERS = [...NAME_TOKENS, 'z', 'zz', 'zzz', 'A', 'a', 'Z', 'ZZ'];
-const needsText = (first, second) =>
-	(NAME_TOKENS.includes(first) && LETTERS.includes(second)) || (NAME_TOKENS.includes(second) && LETTERS.includes(first));
+// the name of a timezone in words needs something between it and another name (docs/API-REFERENCE.md): the pairs are in token-pairs.test.js
+const needsText = (first, second) => (NAME_TOKENS.includes(first) && second === 'zzz') || (NAME_TOKENS.includes(second) && first === 'zzz');
 
 const random = model.randomNumbers(2024);
 const one = (list) => list[random(list.length)];

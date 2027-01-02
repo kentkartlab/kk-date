@@ -62,11 +62,13 @@ describe('1 November 2024, whose digits are also 11 January', () => {
 		['en', '2024111 44thxFriday', 'YYYYMD Wodddd', false],
 		['en', '2024111 44thFridays', 'YYYYMD Wodddd', false],
 		['en', '2024111 44thFoo', 'YYYYMD Wodddd', false],
-		// AM and PM are no such end, nor is another name (see docs/API-REFERENCE.md)
-		['en', '2024111 FridayPM', 'YYYYMD ddddA', false],
+		// (nor need AM and PM or another name anything in front of them, see names-side-by-side.test.js)
+		['en', '2024111 FridayPM', 'YYYYMD ddddA', true],
+		['en', '2024111 SaturdayPM', 'YYYYMD ddddA', false],
 		['en', '2024111 Friday PM', 'YYYYMD dddd A', true],
-		['en', '2024111 FridayNovember', 'YYYYMD ddddMMMM', false],
-		['en', '2024111 44thFridayNovember', 'YYYYMD WoddddMMMM', false],
+		['en', '2024111 FridayNovember', 'YYYYMD ddddMMMM', true],
+		['en', '2024111 44thFridayNovember', 'YYYYMD WoddddMMMM', true],
+		['en', '2024111 44thSaturdayNovember', 'YYYYMD WoddddMMMM', false],
 	])('%s: %s (%s)', (locale, text, template, expected) => {
 		kk_date.config({ locale });
 		expect(isStrict(text, template)).toBe(expected);

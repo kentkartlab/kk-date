@@ -387,6 +387,9 @@ text, check this list.**
 - The name of a month or a weekday may have a text of the template directly next to it, also a letter: `'2024111 Cumadır'` for
   `YYYYMD dddd[dır]`, `'2024年111日金曜日'` for `YYYY年MD日dddd`. It may also begin directly behind an ordinal, whichever of the seven it is:
   `'2024111 44thCuma'` for `YYYYMD Wodddd`.
+- **A name may have the letters of another field directly next to it**, as `format()` writes them: strict `isValid()` refused `'FridayAugust'` for
+  `ddddMMMM`, `'2024-08-23 FridayUTC'` for `YYYY-MM-DD ddddz`, and `'2024111 FridayPM'` for `YYYYMD ddddA`. And it took `'2024-11-05 Kam'` for
+  `YYYY-MM-DD dddA`, a Tuesday, as the Hungarian `K` and `am`: `Kam` is Thursday in Indonesian.
 - **`z`, `zz` and `zzz` take every name of a timezone `format()` prints**: those with an apostrophe, a dash, a comma or digits were refused
   (`'heure d’été d’Europe centrale'`, `'GMT-03:00'`), and with `is_strict` what `format('dddd zzz')` prints in most languages. `zzz` takes no part
   of the other name: `'bazar ertəsi Türkiya standart vaxtı'` was a Sunday (`bazar`), but this is Monday in Azeri. The text of these tokens does not

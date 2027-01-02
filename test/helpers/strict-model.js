@@ -254,11 +254,53 @@ function exists(values, weekStartDay) {
 	return isoYear === undefined && isJanuary && says && weeksInYear(year - 1, ISO_WEEKS) === 53;
 }
 
+// What format() writes for the tokens that take nearly any text. (For zzz it can also be a name in the language of the text, which is not known here)
+const SHORT_ZONE = /^(?:UTC|GMT(?:[+-]1?\d(?::\d\d)?)?|[ACEMP][SD]T|AK[SD]T|HA?[SD]T)$/;
+const WRITTEN = { A: /^[AP]M$/, a: /^[ap]m$/, z: SHORT_ZONE, zz: SHORT_ZONE, zzz: /^GMT(?:[+-]\d\d:\d\d)?$/ };
+const isWritten = (token, piece) => !(token in WRITTEN) || WRITTEN[token].test(piece);
+const hasLetters = (token) => isName(token) || token in WRITTEN || token === 'Z' || token === 'ZZ';
+
+/** The tokens of a template next to each other, with the text between them: [number of the first one, number of the second one, text] */
+function neighboursIn(parts) {
+	const tokens = parts.flatMap(({ token }, i) => (token === undefined ? [] : [i]));
+	const textBetween = (from, to) =>
+		parts
+			.slice(from + 1, to)
+			.map(({ text }) => text)
+			.join('');
+	return tokens.slice(1).map((second, i) => [tokens[i], second, textBetween(tokens[i], second)]);
+}
+
+/** Whether a token could take letters or digits of the next one: a name next to other letters, and whatever is behind a timezone. */
+function isTight(parts) {
+	const hasNames = parts.some(({ token }) => token !== undefined && isName(token));
+	return neighboursIn(parts).some(([first, second, text]) => {
+		const tokens = [parts[first].token, parts[second].token];
+		const areNext = text === '' || /[\p{L}\p{M}\p{Nd}]/u.test(text);
+		return areNext && ((hasNames && tokens.every(hasLetters)) || tokens[0][0] === 'z');
+	});
+}
+
+/**
+ * Whether no name that is a single word of letters has the letters of a timezone directly next to it that format() does not write. (A name of several
+ * words, or with a digit, ends where it ends: "9月", "Thứ Năm")
+ */
+function areApart(parts, pieces) {
+	return neighboursIn(parts).every(([first, second, text]) => {
+		const pair = [first, second].map((i) => ({ token: parts[i].token, piece: pieces[i] }));
+		const isWord = pair.some(({ token, piece }) => isName(token) && /^[\p{L}\p{M}.]+$/u.test(piece));
+		const isOther = pair.some(({ token, piece }) => token[0] === 'z' && !isWritten(token, piece));
+		const doLettersMeet = /[\p{L}\p{M}]$/u.test(pieces[first]) && /^[\p{L}\p{M}]/u.test(pieces[second]);
+		return !(text === '' && isWord && isOther && doLettersMeet);
+	});
+}
+
 /** Whether format() writes AM or PM at the end: with h or hh, but without A or a. */
 const endsInHalf = (tokens) => (tokens.includes('h') || tokens.includes('hh')) && !tokens.includes('A') && !tokens.includes('a');
 
 /**
- * Whether one of all ways to divide a text among the parts of a template is right.
+ * Whether one of all ways to divide a text among the parts of a template is right. Where letters of two tokens are next to each other, only those
+ * ways count that are nearest to what format() writes for A, a and the timezones: with the fewest characters it does not write.
  *
  * @param {Array<{token: string}|{text: string}>} parts - of the template: its tokens, and what is between them
  * @param {string} text
@@ -267,9 +309,24 @@ const endsInHalf = (tokens) => (tokens.includes('h') || tokens.includes('hh')) &
  */
 function isRight(parts, text, { locale = 'en', weekStartDay = 0 } = {}) {
 	const values = [];
+	const pieces = [];
+	const tight = isTight(parts);
+	let least = Number.POSITIVE_INFINITY;
+	let isNearestRight = false;
+	const judge = () => {
+		if (!tight) {
+			return exists(values, weekStartDay);
+		}
+		const other = parts.reduce((sum, { token }, i) => sum + (token === undefined || isWritten(token, pieces[i]) ? 0 : pieces[i].length), 0);
+		if (other <= least) {
+			isNearestRight = (other === least && isNearestRight) || (areApart(parts, pieces) && exists(values, weekStartDay));
+			least = other;
+		}
+		return false;
+	};
 	const divide = (part, rest) => {
 		if (part === parts.length) {
-			return rest === '' && exists(values, weekStartDay);
+			return rest === '' && judge();
 		}
 		const { token, text: literal } = parts[part];
 		if (token === undefined) {
@@ -279,6 +336,7 @@ function isRight(parts, text, { locale = 'en', weekStartDay = 0 } = {}) {
 			const value = read(token, rest.slice(0, length), locale);
 			if (value !== undefined) {
 				values.push([token, value]);
+				pieces[part] = rest.slice(0, length);
 				const isDivision = divide(part + 1, rest.slice(length));
 				values.pop();
 				if (isDivision) {
@@ -288,7 +346,8 @@ function isRight(parts, text, { locale = 'en', weekStartDay = 0 } = {}) {
 		}
 		return false;
 	};
-	return divide(0, text) || (/ [AP]M$/.test(text) && endsInHalf(parts.map(({ token }) => token)) && divide(0, text.slice(0, -3)));
+	const answer = (written) => divide(0, written) || isNearestRight;
+	return answer(text) || (/ [AP]M$/.test(text) && endsInHalf(parts.map(({ token }) => token)) && answer(text.slice(0, -3)));
 }
 
 /** The template of parts: with everything that is no token in brackets, so that tokens next to one another stay two. */

@@ -885,16 +885,20 @@ with a zero in front: `'2024 08'` is valid for `YYYY Mo`. The suffix can be that
 
 Without anything between two numbers, there can be several ways to divide a text. It is valid when one of them is a date that exists: `'2024111'` is
 11 January or 1 November for `YYYYMD`. The text of a timezone does not begin with a digit (`'2024-2-30UTC'` is not valid for `YYYY-M-Dz`), and takes
-no part of a name next to it: `'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday.
+no part of a name or a number next to it: `'bazar ertəsi'` is Monday in Azeri, `'bazar'` Sunday, and `'2024-01 UTC15'` the 15th for `YYYY-MM zD`.
 
 `e`, `w` and `gg` count from the global [`weekStartDay`](CONFIGURATION-GUIDE.md#week-start); that of an instance is not known here. `GG` and
-`gg` mean the year next to that of the date; without a date they are 1969 to 2068, like `YY`. Two names next to one another, also that
-of a timezone, need something between them: `'FridayAugust'` is not valid for `ddddMMMM`. A text in brackets is enough, also when it is
-a letter: `'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]` (Friday, 1 November, in Turkish). But letters can be divided in several ways, too:
-`'UTCCN'` for `z[C]ddd` can be `UTC`, `C` and `N`, or `UT`, `C` and `CN`, two weekdays, and only one of them is compared with the date. Write spaces
-between the fields. Directly behind an ordinal, a name needs nothing:
-`'2024111 44thCuma'` is valid for `YYYYMD Wodddd`. Put something between a name and `A`, `a`, `Z` or `ZZ`, too: with numbers that can be divided in
-several ways, `'2024111 FridayPM'` is not valid for `YYYYMD ddddA`, `'2024111 Friday PM'` is for `YYYYMD dddd A`.
+`gg` mean the year next to that of the date; without a date they are 1969 to 2068, like `YY`.
+
+A name can have a text of the template or another field directly next to it: `'2024111 Cumadır'` is valid for `YYYYMD dddd[dır]` (Friday,
+1 November, in Turkish), `'2024111 44thCuma'` for `YYYYMD Wodddd`, `'FridayAugust'` for `ddddMMMM`, `'2024111 FridayPM'` for `YYYYMD ddddA`. Where
+letters can be divided in several ways, the one counts that is nearest to what `format()` writes for `A`, `a` and a timezone: `'KamAMUTC'` for `dddAz`
+is `Kam` (Thursday in Indonesian), `AM` and `UTC`, and not `K` (Tuesday in Hungarian), `am` and `AMUTC`. Two things still need a space or a sign
+between them:
+
+- a name and a timezone that `z` does not write, above all its name in words (`zzz`): `'DoMittlere Greenwich-Zeit'` is not valid for `dddzzz`, as it
+  could be `Do`, Thursday in German, or `Dom`, Sunday in Italian. `'DoMEZ'` is not valid for `dddz`, `'DoUTC'` is.
+- a weekday and a month in one of the [rarer languages](FORMATTING-GUIDE.md#reading-dates-in-other-languages), unless it is the global one.
 
 ```javascript
 kk_date.isValid('2024-08-23', 'YYYY-MM-DD');                // true

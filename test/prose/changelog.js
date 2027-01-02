@@ -629,6 +629,13 @@ module.exports = [
 		valid('YYYY年MD日dddd', true),
 	],
 	["directly behind an ordinal, whichever of the seven it is: `'2024111 44thCuma'` for `YYYYMD Wodddd`.", valid('YYYYMD Wodddd', true)],
+	[
+		"strict `isValid()` refused `'FridayAugust'` for `ddddMMMM`, `'2024-08-23 FridayUTC'` for `YYYY-MM-DD ddddz`, and `'2024111 FridayPM'` for `YYYYMD ddddA`.",
+		valid('ddddMMMM', true),
+		valid('YYYY-MM-DD ddddz', true),
+		valid('YYYYMD ddddA', true),
+	],
+	["And it took `'2024-11-05 Kam'` for `YYYY-MM-DD dddA`, a Tuesday", notValid('YYYY-MM-DD dddA', true)],
 	["what `format('dddd zzz')` prints in most languages", OTHER], // timezone-display.test.js, divisions.test.js
 	["`'bazar ertəsi Türkiya standart vaxtı'` was a Sunday", [valid('dddd zzz', true), notValid('YYYY-MM-DD dddd zzz', true)]],
 	[

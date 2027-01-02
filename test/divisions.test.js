@@ -116,24 +116,20 @@ describe('what is written without separators is valid', () => {
 		expect(isStrict('1724407200.12230820247', 'XDMMYYYYE')).toBe(false);
 	});
 
-	// 'FridayAugust' for ddddMMMM (see docs/API-REFERENCE.md). In other divisions than the first one, a name is a word of its own, as in 170 languages
-	// some name is in nearly every word: "Mon" and "Mondayy" in "MondayyUTC", "SAN" in "SANGMT+3"
+	// (what format() writes with these templates: test/names-side-by-side.test.js. Here the text has something else)
 	test.each([
-		['FridayAugust', 'ddddMMMM'],
-		['FridayAugust232024', 'ddddMMMMDYYYY'],
-		['MarSun 3 2024', 'MMMddd D YYYY'],
-		['MondayUTC', 'ddd[]z'],
+		['MondayUTC', 'ddd[]z'], // (the long name)
 		['MondayyUTC', 'ddd[]z'],
-		['SANGMT+3', 'ddd[]z'],
-		['PMarch 2024', 'AMMMM YYYY'],
+		['SANGMT+3', 'ddd[]z'], // (Thursday in Nkore, a short name of a rare language: such a name is none, as in "SAN GMT+3")
+		['SAN GMT+3', 'ddd z'],
 		['2024-01-13 Lw2GMT+3', 'YYYY-MM-DD ddd[]z'], // (a Saturday: "L" in Estonian. "Lw2" is Tuesday in Luganda)
-		['20240112401 FridayUTC', 'YYYYMMDHmm dddd[]z'],
-		['20240112401 UTCFriday', 'YYYYMMDHmm z[]dddd'],
+		['20240112401 SaturdayUTC', 'YYYYMMDHmm dddd[]z'],
+		['20240112401 UTCSaturday', 'YYYYMMDHmm z[]dddd'],
 		// (a mark belongs to the letter in front of it, and a letter of Adlam is two units of a JavaScript string)
 		['Mon\u0301-3', 'ddd[]z'],
 		['GMT+3\u0301Fri', 'zzz[]ddd'],
 		['A\u{1e900}Fri', 'zzz[]ddd'],
-	])('%s: names need something between them', (text, template) => {
+	])('%s (%s) is not what format() writes', (text, template) => {
 		expect(isStrict(text, template)).toBe(false);
 	});
 });
@@ -262,6 +258,10 @@ describe('a text of the template next to a name', () => {
 		['ja', '2024111日金曜日', 'YYYYMDodddd'],
 		['tr', '2024111 1stCumadır', 'YYYYMD Dodddd[dır]'],
 		['en', '2024111 p.m.Friday', 'YYYYMD adddd'],
+		// two names, one of them with a text of the template on its other side, and a name next to PM (1 December 2018 was a Saturday)
+		['en', '2024111 xFridayNovember', 'YYYYMD [x]ddddMMMM'],
+		['en', '2024111 FridayNovembers', 'YYYYMD ddddMMMM[s]'],
+		['en', '2018121 Satpm+03:00', 'YYYYMD dddAzzz'],
 		['ff-Adlm', '2024111\u{1e903}\u{1e922}\u{1e931}\u{1e932}\u{1e923}\u{1e92b}', 'YYYYMDdddd'],
 	])('%s: %s (%s) is valid', (locale, text, template) => {
 		kk_date.config({ locale });
@@ -287,21 +287,18 @@ describe('a text of the template next to a name', () => {
 		['ja', '2024年111日土曜日', 'YYYY年MD日dddd'],
 		['tr', '2024111 Cumartesidir, 10:30', 'YYYYMD dddd[dir, ]HH:mm'],
 		['en', '2024111stSaturday', 'YYYYMDodddd'],
-		// AM, PM and Z are no end of a name: these are Thursday in Indonesian, Saturday in Swahili and Sunday in Turkish, not "K", "Jum" and "P"
+		// A name does not end where AM, PM or Z can begin: these are Thursday in Indonesian, Saturday in Swahili and Sunday in Turkish, not "K",
+		// "Jum" and "P"
 		['id', '2024-11-05 KamAMUTC', 'YYYY-MM-DD dddAz'],
 		['id', '2024-11 5thKamAMUTC', 'YYYY-MM DodddAz'],
 		['id', '2024115 Kam', 'YYYYMD dddA'],
 		['sw', '2024-11-01 JumamosiAMUTC', 'YYYY-MM-DD dddAz'],
 		['tr', '2024-11-01 PZZUTC', 'YYYY-MM-DD ddZz'],
 		['hu', '2024-11-04 UTCZSZE', 'YYYY-MM-DD zZddd'],
-		['en', '2018121 Satpm+03:00', 'YYYYMD dddAzzz'],
-		// the text on one side says nothing about the other one
-		['en', '2024111 xFridayNovember', 'YYYYMD [x]ddddMMMM'],
-		['en', '2024111 FridayNovembers', 'YYYYMD ddddMMMM[s]'],
-		// nothing between them
-		['tr', 'FridayAugust', 'ddddMMMM'],
+		['en', '2018122 Satpm+03:00', 'YYYYMD dddAzzz'], // (2 December was a Sunday, 22 January a Monday)
+		['en', '2024111 xSaturdayNovember', 'YYYYMD [x]ddddMMMM'],
+		['en', '2024111 SaturdayNovembers', 'YYYYMD ddddMMMM[s]'],
 		['tr', 'MondayyUTC', 'ddd[]z'],
-		['en', '2024111 FridayNovember', 'YYYYMD dddd[]MMMM'],
 	])('%s: %s (%s) is not', (locale, text, template) => {
 		kk_date.config({ locale });
 		expect(isStrict(text, template)).toBe(false);
@@ -704,12 +701,19 @@ describe('the number of divisions', () => {
 	test('nor are those whose names are none', () => {
 		const valid = runInZone(
 			'UTC',
-			`return [['Hm'.repeat(40) + 'MMMM', '1'.repeat(150) + 'foo'], ['MMMM' + 'Hm'.repeat(40), 'foo' + '1'.repeat(150)]].map(([template, text]) =>
-				[false, true].map((strict) => kk_date.isValid(text, template, strict)));`,
+			`return [
+				['Hm'.repeat(40) + 'MMMM', '1'.repeat(150) + 'foo'],
+				['MMMM' + 'Hm'.repeat(40), 'foo' + '1'.repeat(150)],
+				// names, and what timezones have that format() does not write (see leastStrange())
+				['MMMM[]zzz[]'.repeat(10) + 'D', 'maymaymay'.repeat(25) + '32'],
+				['ddd[]A[]z[]'.repeat(30) + 'E', 'FriAMxyz'.repeat(30) + '8'],
+			].map(([template, text]) => [false, true].map((strict) => kk_date.isValid(text, template, strict)));`,
 		);
 		expect(valid).toEqual([
 			[true, false],
 			[true, false],
+			[true, false], // (by default, the text of zzz may end with a digit)
+			[false, false],
 		]);
 	});
 

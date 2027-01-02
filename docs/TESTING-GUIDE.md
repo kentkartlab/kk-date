@@ -121,7 +121,8 @@ Some files hold behavior in place that must not change by accident:
   the clocks, for the instance, the option, the global timezone and that of the system, in all the years a `Date` can hold. A new unit or method
   belongs in `compareWithModel()`. An intended change of a rule is made in the second implementation as well, from its definition.
 - `test/token-pairs.test.js`, `test/random-templates.test.js` and `test/tokens-of-is-valid.test.js`: what strict `isValid()` takes and refuses for
-  every token, and for any two of them. A new token belongs in `test/helpers/strict-model.js`.
+  every token, and for any two of them. A new token belongs in `test/helpers/strict-model.js`. `test/names-side-by-side.test.js` has names with the
+  letters of another token next to them, in every language: none may become the name of another day.
 - `test/parse-behavior-lock.test.js`: how texts without a format are read.
 - The files `test/every-….test.js`: each word, sign, timezone and notation a pattern or a table in `src/parse/` lists is in a text that is read, or
   refused, only because of it. Who adds a word to such a list adds a row there, with a date that does not come from kk-date.

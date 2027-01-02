@@ -5,20 +5,15 @@ const { WEEK_START, PAIRS, DATES, OTHERS, PLACES, ask } = require('./helpers/tok
 
 // Every token next to every other one with nothing between them. Three times a rule that was written for one token was missing for the others of its
 // family: 'Cumadır', '1stFriday' and '44thFriday' were each found from outside. The expected answers are those of a second validator, which tries
-// every way to divide a text (test/helpers/strict-model.js), and what kk-date refuses on purpose is a list here, which has to be complete.
+// every way to divide a text (test/helpers/strict-model.js). What is refused although format() writes it is a list here, which has to be complete.
 
 const SYSTEM_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 beforeAll(() => kk_date.config({ timezone: 'UTC', locale: 'en', weekStartDay: WEEK_START }));
 afterAll(() => kk_date.config({ timezone: SYSTEM_TIMEZONE, locale: 'en', weekStartDay: 0 }));
 
 const pairsOf = (firsts, seconds) => firsts.flatMap((first) => seconds.map((second) => `${first} ${second}`));
-const ZONE_NAMES = ['z', 'zz', 'zzz'];
-const LETTERS = ['A', 'a', 'Z', 'ZZ'];
-// docs/API-REFERENCE.md: "Two names next to one another, also that of a timezone, need something between them"
-const TWO_NAMES = [...pairsOf(NAME_TOKENS, NAME_TOKENS), ...pairsOf(NAME_TOKENS, ZONE_NAMES), ...pairsOf(ZONE_NAMES, NAME_TOKENS)].sort();
-// "Put something between a name and A, a, Z or ZZ, too: with numbers that can be divided in several ways …"
-const WITH_LETTERS = [...pairsOf(NAME_TOKENS, LETTERS), ...pairsOf(LETTERS, NAME_TOKENS)];
-const NEED_A_TEXT = [...TWO_NAMES, ...WITH_LETTERS].sort();
+// docs/API-REFERENCE.md: "Only the name of a timezone in words (zzz) needs something between it and another name"
+const NEED_A_TEXT = [...pairsOf(NAME_TOKENS, ['zzz']), ...pairsOf(['zzz'], NAME_TOKENS)].sort();
 
 test.each(PLACES)('%s of a date whose first division is wrong: valid when one of all divisions is right', (place) => {
 	const refused = new Set();
@@ -43,12 +38,12 @@ test.each(PLACES)('%s of a date whose first division is wrong: valid when one of
 		}
 	}
 	expect(wrong).toEqual([]);
-	expect([...refused].sort()).toEqual(NEED_A_TEXT);
+	expect([...refused]).toEqual([]);
 	expect(counts.valid + counts.invalid).toBe(55 * 55 * 3 * 4);
 	expect(counts.invalid).toBeGreaterThan(4000);
 });
 
-test('behind a date that can be divided in one way: only two names need something between them', () => {
+test('behind a date that can be divided in one way: only zzz and a name need something between them', () => {
 	const refused = [];
 	const date = [{ token: 'YYYY' }, { text: '-' }, { token: 'MM' }, { text: '-' }, { token: 'DD' }, { text: ' ' }];
 	const fields = fieldsAt(Date.UTC(2024, 7, 23, 17, 30, 15, 123), WEEK_START, UTC);
@@ -56,17 +51,13 @@ test('behind a date that can be divided in one way: only two names need somethin
 		const parts = [...date, { token: first }, { text: '' }, { token: second }];
 		const text = textOf(parts, fields);
 		const template = templateOf(parts);
-		expect([text, template, isRight(parts, text, { weekStartDay: WEEK_START }), kk_date.isValid(text, template)]).toEqual([
-			text,
-			template,
-			true,
-			true,
-		]);
-		if (!kk_date.isValid(text, template, true)) {
+		const expected = isRight(parts, text, { weekStartDay: WEEK_START });
+		expect([text, template, kk_date.isValid(text, template, true), kk_date.isValid(text, template)]).toEqual([text, template, expected, true]);
+		if (!expected) {
 			refused.push(`${first} ${second}`);
 		}
 	}
-	expect(refused.sort()).toEqual(TWO_NAMES);
+	expect(refused.sort()).toEqual(NEED_A_TEXT);
 });
 
 // Above, the numbers of the date share their digits whatever the pair does. Here the two tokens are the only ones that can: "2024-11 124:01 4" with
