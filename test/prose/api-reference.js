@@ -218,11 +218,12 @@ module.exports = [
 	["A weekday can also be in front of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`).", '2024-08-23', '2026-08-23'],
 	["`mar` is Tuesday, as in Spanish, and not March (`'mar. 2024-08-20'`).", '2024-08-20'],
 	[
-		"`'23.08.2024 Cuma'` in Turkish, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'2024-08-23 10:30 Friday'`.",
+		"`'23.08.2024 Cuma'` in Turkish, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'2024-08-23 10:30 Friday'`, `'2024-08-23 10:30 +03:00 Friday'`.",
 		[INVALID, inLocale('tr', '2024-08-23')],
 		inLocale('tr', '2024-08-23'),
 		TIME,
 		TIME,
+		['2024-08-23 07:30', strict('2024-08-23 07:30')],
 	],
 	["those of a single letter not at all: `'10:30 R'` has a timezone.)", behind('2024-08-23 ', INVALID)],
 	[
@@ -358,6 +359,13 @@ module.exports = [
 		[valid('X'), notValid('X', true), (text) => resultOf(() => new kk_date(text, 'X').getTime()) === 1724407200123],
 	],
 	[
+		"With `X.SSS`, as `format()` prints it, the milliseconds are a number of their own that is added: `'-1.500'` is half a second before 1970, and one and a half with `X`.",
+		[
+			(text) => new kk_date(text, 'X.SSS').getTime() === -500 && new kk_date(new Date(-500)).format('X.SSS') === text,
+			(text) => new kk_date(text, 'X').getTime() === -1500,
+		],
+	],
+	[
 		"Only the constructor takes a time alone that is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `strict`.",
 		[read('hh:mm', '2026-08-19 14:30'), read('hh:mm', true, 'Invalid format ! hh:mm !'), notValid('hh:mm')],
 	],
@@ -390,7 +398,10 @@ module.exports = [
 		onlyLoose(TIME),
 		behind(WITH_TIME, [onlyLoose(TIME), (text) => readAs(text.replace('.', ''), { strict: true }) === `${TIME}:00.000`]),
 	],
-	["`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid.", ...Array(2).fill(onlyLoose('2024-08-23 07:30'))],
+	[
+		"`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid, and so is `'2024-08-23 10:30 +03:00 (-4:00)'`.",
+		...Array(3).fill(onlyLoose('2024-08-23 07:30')),
+	],
 	[
 		"So are names (`'(EST)'`, `'(UTC)'`) and what can be something else (`'(+1)'`).",
 		...Array(3).fill(behind(`${TIME} +03:00 `, strict('2024-08-23 07:30'))),

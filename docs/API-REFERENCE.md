@@ -269,8 +269,9 @@ new kk_date('14:30Z');            // throws 'Invalid Date' (on which day in UTC?
   of a shorter one (`'Fri, 23.08.24'`, `'Friday, August 23'`). A year, and a year with the number of a month, have to be alone. Next to a date in
   numbers, `mar` is Tuesday, as in Spanish, and not March (`'mar. 2024-08-20'`).
 - Behind a date in numbers, or behind its time, a weekday is read when its name, long or short, is one of the global language or of English:
-  `'23.08.2024 Cuma'` in Turkish, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'2024-08-23 10:30 Friday'`. (The shortest ones, which `dd` prints,
-  only without a time, and those of a single letter not at all: `'10:30 R'` has a timezone.) As in front of a date, it says nothing new, and
+  `'23.08.2024 Cuma'` in Turkish, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'2024-08-23 10:30 Friday'`,
+  `'2024-08-23 10:30 +03:00 Friday'`. (The shortest ones, which `dd` prints, only without a time, and those of a single letter not at all:
+  `'10:30 R'` has a timezone.) As in front of a date, it says nothing new, and
   `strict` compares it. But behind a date with slashes or a year of two digits, which can be meant in another order, one that does not fit always
   makes the text invalid: `'05/08/2024 Monday'` is meant to be 5 August.
 - What is between parentheses is skipped, as in `'23 Aug 2024 (Friday)'` and `'23 Ağustos 2024 (resmi tatil)'` (with `strict`, a weekday there has
@@ -384,9 +385,9 @@ is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `stric
   language or of English: `'Meeting Mon 2024-01-05'`, with two letters only behind a colon (`'Termin: Mo 05.01.2024'`). In parentheses it counts
   in these two languages, in that of the month (`'23 août 2024 10:30 (sam)'`), and with its period (`'(sam.)'`). What is the whole name of a day in
   some language, like `joi` in Romanian, always counts in parentheses and behind a colon.
-  Nor can the text contradict its own offset: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid. Without
-  `strict`, the one in parentheses is skipped, like every other remark there. So are names (`'(EST)'`, `'(UTC)'`) and what can be something
-  else (`'(+1)'`).
+  Nor can the text contradict its own offset: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid,
+  and so is `'2024-08-23 10:30 +03:00 (-4:00)'`. Without `strict`, the one in parentheses is skipped, like every other remark there. So are names
+  (`'(EST)'`, `'(UTC)'`) and what can be something else (`'(+1)'`).
   `'2026-13-01'` is 13 January and `'12.25.2024'` 25 December: read so, the text names a date that exists, and it can be no other one. If you know the
   order, give the format: `'2026-05-03'` is 3 May without one, and 5 March with `'YYYY-DD-MM'`.
   An offset is at most 14 hours. With a format, the rules of [`isValid(text, format, true)`](#isvalidtext-format-is_strict) apply, and a text
@@ -459,7 +460,8 @@ belong to another year than the date. The [tokens](FORMATTING-GUIDE.md#tokens) `
 The date as text. A template is any combination of the [tokens](FORMATTING-GUIDE.md#tokens); other text goes in
 brackets. Without a template, the result is ISO 8601 with the offset; as in `toISOString()`, a year before 0 or after 9999
 then has a sign and six digits. The constructor reads it back to the second, except where the offset has seconds, as that of a
-place before it had standard time: the text only has its minutes. The templates `'X'` and `'x'` alone return numbers.
+place before it had standard time: the text only has its minutes. The templates `'X'` and `'x'` alone return numbers. So in
+TypeScript, the result for a template that is only known as a `string` is `string | number`: `String(date.format(template))` is always a text.
 
 ```javascript
 const date = new kk_date('2024-08-23 10:30:45');
@@ -834,7 +836,8 @@ It compares a text with the form of a template. Whether it is exactly one date s
   digits, and so do other templates.
 - `M`, `D`, `Do`, `H`, `h`, `m` and `s` also take a zero in front (`'08'`).
 - `X` takes up to 16 digits behind its point, as Python and JavaScript write them (`'1724407200.123456'`; three with `is_strict`). The constructor
-  cuts off what is behind the milliseconds.
+  cuts off what is behind the milliseconds, however many digits there are. With `X.SSS`, as `format()` prints it, the milliseconds are a number of their
+  own that is added: `'-1.500'` is half a second before 1970, and one and a half with `X`.
 
 **With `is_strict`**, which everything below is about, the rules are those of moment's strict mode: the date has to exist (29 February does when there
 is no year), hours end at 23 or `24:00`, names have the form of the token, in any language (an abbreviation [with or without its

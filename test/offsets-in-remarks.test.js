@@ -122,3 +122,11 @@ test('what engines write between parentheses next to an offset is never refused'
 	expect(refused).toEqual([]);
 	expect(count).toBeGreaterThan(5000);
 });
+
+// ("(-04:00)" was compared, and "(-4:00)" was a remark)
+test('an hour of one digit in front of a colon is an offset as well', () => {
+	const others = ['-4:00', '+5:30', '+0:60', '+9:99', '-0:30'];
+	expect(answers(others)).toEqual(expected(others, INVALID));
+	const fitting = ['+3:00', '+03:00', '+1', '-4', '+5', '3:00', '+3:0', '+3:000', 'gate +3:45', '+1:30 h'];
+	expect(answers(fitting)).toEqual(expected(fitting, INSTANT));
+});

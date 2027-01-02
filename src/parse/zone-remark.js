@@ -374,8 +374,9 @@ function namesOtherTimezone(comments, front, wall, plain) {
 	return isOther(front, isFrontHere) || [...remarks].some((comment) => isOther(comment, isRemarkHere));
 }
 
-// An offset and nothing else. "(+1)" can be a day, "(+30)" and "(+1500)" anything, and "(UTC-05:00 New York)" is the name of a timezone in summer, too
-const WHOLE_OFFSET_REGEX = new RegExp(`^(?:${NAMED_OFFSET_SRC}|[+-]\\d\\d:\\d\\d|[+-](?:0\\d|1[0-4])(?:\\d\\d)?)$`, 'i');
+// An offset and nothing else, "(+5:30)" as well. "(+1)" can be a day, "(+30)" and "(+1500)" anything, and "(UTC-05:00 New York)" is the name of a
+// timezone in summer, too
+const WHOLE_OFFSET_REGEX = new RegExp(`^(?:${NAMED_OFFSET_SRC}|[+-]\\d\\d?:\\d\\d|[+-](?:0\\d|1[0-4])(?:\\d\\d)?)$`, 'i');
 
 /**
  * Whether one of the comments is another offset than that of the text, or none that exists: "10:30 +03:00 (GMT-04:00)", "10:30 +03:00 (GMT+15)".

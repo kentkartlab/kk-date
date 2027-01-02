@@ -49,6 +49,8 @@ const { localFromFields, localFromDay, lastParsedDay, parseToday, isStrictParse,
 const { parseTimeOnly, parseTimeText, parseIsoExact, parseNumericDate } = require('./numeric');
 const { parseIso } = require('./iso');
 const {
+	OFFSET_SRC,
+	US_ZONE_SRC,
 	otherSpelling,
 	withIdBehind,
 	withRemarkBehind,
@@ -258,7 +260,7 @@ const TEXT_HAS_LETTER_REGEX = /\p{L}/u;
 const WORD_REGEX = /[\p{L}\p{M}]+/gu;
 const TIME_WITH_MERIDIEM_REGEX = /^\d{1,2}:\d\d(?:[:.,]\d+)* ?[ap]\.? ?m(?![a-z])/i;
 // Can only be read in one way
-const USUAL_DATE_REGEX = /^(?:\d{4}([.-])\d{1,2}\1\d{1,2}|\d{1,2}([.-])\d{1,2}\2\d{4})\.?$/;
+const USUAL_DATE_REGEX = /^(?:\d{4}([.-])\d{1,2}\1\d{1,2}|\d{1,2}([.-])\d{1,2}\2\d{4}|\d{8})\.?$/;
 // (a weekday can have a single character in Chinese, Japanese and Korean)
 const FIRST_IDEOGRAPH = 0x2e80;
 // The typographic apostrophes of "Aug ’24" and "Aug ‘24"
@@ -366,9 +368,12 @@ function parseOtherSpelling(kk, text) {
 	return true;
 }
 
-// "23.08.2024 Cuma", "2024-08-23 Fri 10:30", "23.08.2024, 10:30 Cuma": the date, a time, a name, and a time or a remark
-const WEEKDAY_BEHIND_REGEX =
-	/^(\d{1,4}[./ -]+\d{1,2}[./ -]+\d{1,4}\.?)(,? \d{1,2}:[\d:.]*\d(?: ?[ap]\.?m\.?)?)?,? ([^\d\s.,:;/(-][^,:(]*?)(,? \d{1,2}:.*| \(.*)?$/i;
+// "23.08.2024 Cuma", "2024-08-23 Fri 10:30", "23.08.2024, 10:30 Cuma", "2024-08-23 10:30 +03:00 Cuma": the date, a time with or without its timezone,
+// a name, and a time or a remark. (Not "12:00 Zaterdag", a Saturday in Dutch. Eight digits need a time: "20240823 Fri" is a number and a word)
+const WEEKDAY_BEHIND_REGEX = new RegExp(
+	`^(\\d{1,4}[./ -]+\\d{1,2}[./ -]+\\d{1,4}\\.?|\\d{8}(?=.* \\d{1,2}:))(,? \\d{1,2}:[\\d:.]*\\d(?: ?[ap]\\.?m\\.?)?(?: ?(?:${OFFSET_SRC}|${US_ZONE_SRC}|[+-]\\d\\d)(?=[ ,]))?)?,? ([^\\d\\s.,:;/(-][^,:(]*?)(,? \\d{1,2}:.*| \\(.*)?$`,
+	'i',
+);
 
 /**
  * A date in numbers with its weekday behind it, or behind its time. Only names of the global language and of English are taken for one, as the short

@@ -146,6 +146,10 @@ declare const date: kk, other: kk, start: kk, end: kk;`;
 			"{ const labels: Record<kk_date.TimeUnit, string> = { seconds: 's', minutes: 'm', hours: 'h', days: 'd', months: 'M', years: 'y' }; }",
 			"{ const labels: Record<kk_date.TimeUnit, string> = { seconds: 's', minutes: 'm', hours: 'h', days: 'd', months: 'M', years: 'y', quarters: 'Q', milliseconds: 'ms' }; }",
 		],
+		'`const text: string = date.format(template)`': [
+			'{ const text: string = date.format(template); }',
+			'{ const text: string = String(date.format(template)); }',
+		],
 		'`const list: string[]': [
 			"{ const list: string[] = date.diff_range(end, 'days', 'X'); }",
 			"{ const list: number[] = date.diff_range(end, 'days', 'X'); }",
@@ -169,7 +173,7 @@ declare const date: kk, other: kk, start: kk, end: kk;`;
 		const rows = rowsOf('UPGRADING-TO-6.md', '| Code | What to do |');
 		expect(rows.length).toBe(Object.keys(SINCE_5_2).length);
 		const text = fs.readFileSync(path.join(ROOT, 'docs', 'UPGRADING-TO-6.md'), 'utf8');
-		const given = `import kk_date = require('../../index'); declare const maybe: string | undefined, date: kk_date, end: kk_date, PARTS: Omit<kk_date.DurationResult, 'asQuarters' | 'valueOf'>; export {};`;
+		const given = `import kk_date = require('../../index'); declare const maybe: string | undefined, template: string, date: kk_date, end: kk_date, PARTS: Omit<kk_date.DurationResult, 'asQuarters' | 'valueOf'>; export {};`;
 		const [refused, right] = [0, 1].map((side) => {
 			const lines = Object.values(SINCE_5_2).map((pair) => pair[side]);
 			const errors = errorsOf({ 'globals.d.ts': GLOBALS, 'since.ts': [given, ...lines].join('\n') })['since.ts'];

@@ -730,3 +730,66 @@ test('the cache keeps what is the same date the next time, and neither long temp
 	expect(keysAfter(`${'x'.repeat(100)} 2024`, `[${'x'.repeat(100)}] YY[]YY`.replace('YY[]YY', 'YYYY'))).toBe(1);
 	expect(keysAfter(`${'y'.repeat(100)} 2024`, `[${'y'.repeat(50)}][${'y'.repeat(50)}]${'[]'.repeat(20)} YYYY`)).toBe(0);
 });
+
+// (read as a number, which has 16 digits, "1724457599.999999999" was 1724457600: the next day. What is expected is calculated from the digits)
+test('a text with seconds is cut off behind the milliseconds, however many digits it has', () => {
+	const millisecondsOf = (text) => {
+		const [, sign, whole, fraction = ''] = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(text);
+		const unit = 10n ** BigInt(Math.max(fraction.length - 3, 0));
+		const value = BigInt(whole + fraction.padEnd(3, '0'));
+		// (towards the past, as in a text of ISO 8601)
+		return Number(sign === '-' ? -((value + unit - 1n) / unit) : value / unit);
+	};
+	expect(['1.0009', '-1.5', '-1.0001', '-0.0005', '7'].map(millisecondsOf)).toEqual([1000, -1500, -1001, -1, 7000]);
+	kk_date.config({ timezone: 'UTC', locale: 'en' });
+	// ends of a day, a year and a minute, and the last moments before the clocks change in New York and Istanbul
+	const SECONDS = ['1724457599', '1704067199', '1710053999', '1730613599', '1459040399', '0', '1', '59', '253402300799', '8639999999999'];
+	const FRACTIONS = [
+		'9',
+		'999',
+		'9999',
+		'999999',
+		'9999999',
+		'999999999',
+		'9999999999999999',
+		'0009999999999999',
+		'1230000000000001',
+		'000',
+		'0000001',
+		'5',
+	];
+	const wrong = [];
+	for (const seconds of SECONDS) {
+		for (const fraction of ['', ...FRACTIONS]) {
+			for (const sign of ['', '-', '+']) {
+				const text = `${sign}${seconds}${fraction === '' ? '' : `.${fraction}`}`;
+				const expected = millisecondsOf(text);
+				const found = new kk_date(text, 'X').getTime();
+				const isInFront = new kk_date(`at ${text}`, '[at] X').getTime();
+				if (found !== expected || isInFront !== expected || (fraction.length <= 3 && new kk_date(text, 'X', true).getTime() !== expected)) {
+					wrong.push([text, expected, found, isInFront]);
+				}
+			}
+		}
+	}
+	expect(wrong).toEqual([]);
+	// the last instant there is, and the ones next to it
+	const MAX = 8640000000000;
+	expect([`${MAX}`, `${MAX}.0009`, `-${MAX}`, `-${MAX}.000`].map((text) => new kk_date(text, 'X').getTime())).toEqual([
+		8.64e15, 8.64e15, -8.64e15, -8.64e15,
+	]);
+	for (const text of [`${MAX}.001`, `${MAX + 1}`, `-${MAX}.000000001`, `-${MAX}.001`]) {
+		expect(() => new kk_date(text, 'X')).toThrow('Invalid Date');
+	}
+	// the same instant as in ISO 8601, on the evening before
+	const last = new kk_date('2024-08-23T23:59:59.999999999Z');
+	expect(new kk_date('1724457599.999999999', 'X').toISOString()).toBe(last.toISOString());
+	expect(new kk_date('1710053999.999999999', 'X').tz('America/New_York').format('HH:mm:ss.SSS Z')).toBe('01:59:59.999 -05:00');
+});
+
+test('behind X, SSS are milliseconds of their own, and no decimals of the seconds', () => {
+	expect([new kk_date('-1.500', 'X').getTime(), new kk_date('-1.500', 'X.SSS').getTime()]).toEqual([-1500, -500]);
+	expect([new kk_date('1.500', 'X').getTime(), new kk_date('1.500', 'X.SSS').getTime()]).toEqual([1500, 1500]);
+	const date = new kk_date(new Date(-500));
+	expect([date.format('X.SSS'), new kk_date(date.format('X.SSS'), 'X.SSS').getTime()]).toEqual(['-1.500', -500]);
+});

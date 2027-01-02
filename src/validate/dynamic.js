@@ -2,7 +2,7 @@
 
 const { asString } = require('../core/digits');
 const { ORDINAL_SUFFIX_ALTS } = require('../core/ordinals');
-const { MAX_DATE_MS, millisecondsOf } = require('../core/numbers');
+const { MAX_DATE_MS } = require('../core/numbers');
 const { boundedSet, remembered } = require('../core/bounded-set');
 const { getDayOfWeek, isRealDate, isoWeeksInYear, localeWeeksInYear } = require('../calendar/fields');
 const {
@@ -413,6 +413,22 @@ const noFields = () => ({
 });
 
 /**
+ * Milliseconds of a text with a number of seconds. What is behind them is cut off, towards the past. Not by way of a number, which has 16 digits: the
+ * last nanosecond of a day would be the next one ("1724457599.999999999").
+ *
+ * @param {string} text
+ * @returns {number}
+ */
+function millisecondsOfText(text) {
+	const point = text.indexOf('.');
+	if (point === -1) {
+		return +text * 1000;
+	}
+	const ms = Math.abs(+text.slice(0, point)) * 1000 + +`${text.slice(point + 1, point + 4)}00`.slice(0, 3);
+	return text[0] === '-' ? 0 - ms - (+text.slice(point + 4) > 0 ? 1 : 0) : ms;
+}
+
+/**
  * The fields of a text that matches a template, by the kinds of validatorTokenMap. What the template does not have is -1,
  * or null for a name. When a template has a field twice, the last one counts, as in moment, also in another notation ("MMMM (MM)"). But each
  * value has to be possible: the last one must not hide that the first one is none ("Foo Aug" for "MMMM MMM", "24:30 10:00").
@@ -522,14 +538,16 @@ function fieldsOfMatch(slots, match, isStrict) {
 			case 'shortIsoWeekYear':
 				fields.shortIsoWeekYear = value;
 				break;
-			case 'unixSeconds':
-				if (Math.abs(value) * 1000 > MAX_DATE_MS) {
+			case 'unixSeconds': {
+				const ms = millisecondsOfText(raw);
+				if (Math.abs(ms) > MAX_DATE_MS) {
 					return null;
 				}
 				if (Number.isNaN(fields.unix)) {
-					fields.unix = millisecondsOf(value); // (next to x, that one is more exact)
+					fields.unix = ms; // (next to x, that one is more exact)
 				}
 				break;
+			}
 			case 'unixMs':
 				if (Math.abs(value) > MAX_DATE_MS) {
 					return null;

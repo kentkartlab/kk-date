@@ -95,8 +95,19 @@ isExactly<number>()(date.format('X' as 'X' | 'x'), true);
 isExactly<string>()(date.format(), true);
 isExactly<string>()(date.format(null), true);
 isExactly<string>()(date.format('X x'), true);
-isExactly<string>()(date.format(anyText), true);
-isExactly<string>()(date.format('YYYY' as kk_date.FormatType), true);
+// (a string can be 'X': what takes a text for granted would fail when it runs)
+isExactly<string | number>()(date.format(anyText), true);
+isExactly<string | number>()(date.format(anyText as string | null), true);
+isExactly<string | number>()(date.format('YYYY' as kk_date.FormatType), true);
+isExactly<string | number>()(date.format('YYYY' as 'YYYY' | 'X'), true);
+isExactly<string | number>()(date.format('1X' as `${string}X`), true);
+isExactly<string>()(date.format('YYYY' as 'YYYY' | 'DD.MM.YYYY'), true);
+isExactly<string>()(date.format('YYYY' as 'YYYY' | undefined), true);
+isExactly<string>()(date.format('YYYY 1' as `YYYY ${number}`), true);
+isExactly<number>()(new kk_date.immutable('2024-08-23').format('X'), true);
+// @ts-expect-error a number has no trim()
+date.format('YYYY' as 'YYYY' | 'X').trim();
+const _printed: string = String(date.format(anyText));
 const chained: kk_date = date
 	.add(1, 'weeks')
 	.add(5, 'milliseconds')
@@ -122,7 +133,11 @@ isExactly<string[]>()(date.diff_range('2024-08-25', 'days'), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', undefined), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', null), true);
 isExactly<string[]>()(date.diff_range('2024-08-25', 'days', 'X x'), true);
-isExactly<string[]>()(date.diff_range('2024-08-25', 'days', anyText), true);
+isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', anyText), true);
+isExactly<string[] | number[]>()(date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'x'), true);
+isExactly<string[]>()(date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'MM'), true);
+// @ts-expect-error a number has no trim()
+date.diff_range('2024-08-25', 'days', 'YYYY' as 'YYYY' | 'x').map((value) => value.trim());
 // @ts-expect-error (numbers)
 const timestamps: string[] = date.diff_range('2024-08-25', 'days', 'X');
 const between: boolean = date.isBetween('2024-08-20', Temporal.PlainDate.from('2024-08-25'), 'weeks');

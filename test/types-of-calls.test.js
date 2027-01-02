@@ -273,6 +273,13 @@ describe('the results', () => {
 	function misfits(value, type, place) {
 		const { flags } = type;
 		const wrong = (is) => (is ? [] : [`${place}: ${typeof value} ${JSON.stringify(value)} is no ${checker.typeToString(type)}`]);
+		// (what format() returns depends on its template: see the test below, and usage.ts)
+		if ((flags & ts.TypeFlags.Conditional) !== 0) {
+			return misfits(value, checker.getBaseConstraintOfType(type), place);
+		}
+		if (type.isUnion() && (flags & ts.TypeFlags.BooleanLike) === 0) {
+			return wrong(type.types.some((one) => misfits(value, one, place).length === 0));
+		}
 		if ((flags & ts.TypeFlags.StringLike) !== 0) {
 			return wrong(typeof value === 'string');
 		}
@@ -330,6 +337,20 @@ describe('the results', () => {
 		}
 		expect(wrong).toEqual([]);
 		expect(calls).toBeGreaterThan(90);
+	});
+
+	test('format() and diff_range() give numbers for the formats the types say, and texts for all others', () => {
+		const typeNamed = (name) => checker.getDeclaredTypeOfSymbol(checker.getExportsOfModule(root).find((one) => one.getName() === name));
+		const formats = literalsOf(typeNamed('FormatType'));
+		const date = new kk_date('2024-08-23');
+		const typesOf = (format) => [date.format(format), ...date.diff_range('2024-08-24', 'days', format)].map((value) => typeof value);
+		const numbers = formats.filter((format) => typesOf(format).includes('number'));
+		expect(numbers.sort()).toEqual(['X', 'x']);
+		expect(numbers.map(typesOf)).toEqual([Array(3).fill('number'), Array(3).fill('number')]);
+		expect(formats.length).toBeGreaterThan(90);
+		// the same two in the declaration
+		const conditions = ['Printed', 'PrintedList'].map((name) => new RegExp(`type ${name}<Template> = Template extends (.*)\\n`).exec(file.text)[1]);
+		expect(conditions).toEqual(["'X' | 'x'", "'X' | 'x'"]);
 	});
 
 	test('the properties of an instance are what they say', () => {

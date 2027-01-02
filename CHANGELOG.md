@@ -252,7 +252,8 @@ text, check this list.**
   the engine, and every one in the text has to belong to the date: `'Calle 2 de Mayo'` is a street, and throws.
 - **The month in front of the day in every language**: `'Ağustos 23, 2024'`. Also `'23 Ağustos, 2024'` and `'23-août-2024'`.
 - **The weekday behind a date in numbers**, or behind its time, in the global language or in English: `'23.08.2024 Cuma'`, `'2024-08-23 Fri'`,
-  `'2024-08-23 Fri 10:30'`, `'23.08.2024 10:30 Cuma'`. The same behind the time of a date with a name: `'23 August 2024 10:30 Friday'`. `strict`
+  `'2024-08-23 Fri 10:30'`, `'23.08.2024 10:30 Cuma'`, and behind its timezone (`'2024-08-23 10:30 +03:00 Cuma'`). The same
+  behind the time of a date with a name: `'23 August 2024 10:30 Friday'`. `strict`
   compares it with the date.
 - **Every weekday in front of a date in numbers**: `'mar. 2024-08-20'` (Tuesday in French, Spanish, Italian and Romanian) was invalid, unlike the
   six other days, because `mar` is March as well. The same for the days Vietnamese and some others write with a number, in the global language:
@@ -306,7 +307,8 @@ text, check this list.**
 - **It compares a weekday between parentheses, too**: `'2024-08-23 (Monday)'` was valid for a Friday, and `'2024. 1. 2. (수)'`, as `Intl`
   writes a Wednesday in Korean, for a Tuesday. Everything else there is still a remark (`'(week 32)'`, `'(min)'`).
 - **It compares an offset between parentheses with the one of the text**: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and
-  `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid. They still are without `strict`. Names there are remarks (`'(EST)'`).
+  `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid, also with the offset alone (`'(-4:00)'`). They still are without `strict`. Names there
+  are remarks (`'(EST)'`).
 - **It knows the short names of the global language and of that of the month**: `'to 13 avg. 2024'` (Tuesday in Slovenian) and
   `'su, 14 prosinca 2024'` (Saturday in Croatian) were invalid. And `'Th, 09 Feb 2024'`, which was a Friday, was valid. (It still is with Vietnamese
   as the global language, in which `Th` was six days for `dd` in 5.2.0.)
@@ -452,7 +454,10 @@ text, check this list.**
   `typeof kk_date`, because `new kk_date()` is one of its signatures, and one that overrides `toLocaleDateString()` needs both parameters.
 - `temp_config` of an instance is `readonly`, and frozen: `date.temp_config.timezone = …` has no effect any more (`tz()` and
   `config()` do that).
-- `diff_range()` with the template `'X'` or `'x'` returns `number[]`. Every setting takes `undefined`, also with
+- **`format()` and `diff_range()` have the type of what they return**: with a template TypeScript only knows as some `string`, that is
+  `string | number` (and `string[] | number[]`), as it can be `'X'`. It was `string`, and `.trim()` failed when the code ran.
+  `String(date.format(template))` is a text in any case. With `'X'` or `'x'`, `diff_range()` returns `number[]`.
+- Every setting takes `undefined`, also with
   `exactOptionalPropertyTypes`, `prepare()` takes `readonly` lists, and `toLocaleString()` takes `Intl.Locale`.
   `kk_date.immutable` can be used as a type.
 

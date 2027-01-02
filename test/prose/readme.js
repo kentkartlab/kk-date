@@ -7,6 +7,7 @@ const JANUARY = '2024-01-04';
 module.exports = [
 	["`import kk_date from 'kk-date'` works in Node.js and with a bundler", OTHER], // (build-tools.test.js, module.mts)
 
+	['The offset counts: `09:00 +01:00` is 10:00 on the clocks of Berlin in July.', OTHER], // clock-changes-in-four-libraries.test.js
 	["`'Marketing 2024'` and `'May 5-10'` are dates for `Date`, Moment.js and Day.js.", INVALID, INVALID], // clock-changes-in-four-libraries.test.js
 
 	// Upgrading to 6

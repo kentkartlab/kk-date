@@ -293,11 +293,12 @@ module.exports = [
 	["`'Calle 2 de Mayo'` is a street, and throws.", X],
 	["`'Ağustos 23, 2024'`. Also `'23 Ağustos, 2024'` and `'23-août-2024'`.", AUGUST, AUGUST, AUGUST],
 	[
-		"in the global language or in English: `'23.08.2024 Cuma'`, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'23.08.2024 10:30 Cuma'`.",
+		"in the global language or in English: `'23.08.2024 Cuma'`, `'2024-08-23 Fri'`, `'2024-08-23 Fri 10:30'`, `'23.08.2024 10:30 Cuma'`, and behind its timezone (`'2024-08-23 10:30 +03:00 Cuma'`).",
 		[X, inLocale('tr', AUGUST)],
 		inLocale('tr', AUGUST),
 		inLocale('tr', TIME),
 		[X, inLocale('tr', TIME)],
+		[X, inLocale('tr', '2024-08-23 07:30')],
 	],
 	["The same behind the time of a date with a name: `'23 August 2024 10:30 Friday'`. `strict` compares it with the date.", [TIME, strict(TIME)]],
 	[
@@ -582,8 +583,9 @@ module.exports = [
 		},
 	],
 	[
-		"`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid. They still are without `strict`. Names there are remarks (`'(EST)'`).",
+		"`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid, also with the offset alone (`'(-4:00)'`). They still are without `strict`. Names there are remarks (`'(EST)'`).",
 		...Array(2).fill(['2024-08-23 07:30', read({ strict: true }, X)]),
+		behind(`${WITH_TIME}+03:00 `, ['2024-08-23 07:30', read({ strict: true }, X)]),
 		behind(`${WITH_TIME}+03:00 `, ['2024-08-23 07:30', read({ strict: true }, '2024-08-23 07:30')]),
 	],
 	["`'3 Ut 2024 01:25 PM'` and `'23 Ut 2024 13:25 +03:00'` in Wolof.", inLocale('wo', '2024-08-03 13:25'), inLocale('wo', '2024-08-23 10:25')],

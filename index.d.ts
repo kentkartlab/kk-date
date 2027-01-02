@@ -221,8 +221,12 @@ declare class KkDate {
 	 * @param template - Format template for output (default 'YYYY-MM-DD'), with the results of format(): numbers for 'X'
 	 * and 'x', ISO 8601 with timezone offset for null
 	 */
-	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template: 'X' | 'x'): number[];
-	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: KkDate.FormatType | null): string[];
+	diff_range(end: KkDate.DateInput, type: KkDate.PeriodUnit, template?: null): string[];
+	diff_range<Template extends KkDate.FormatType>(
+		end: KkDate.DateInput,
+		type: KkDate.PeriodUnit,
+		template: Template | null | undefined,
+	): KkDate.PrintedList<Template>;
 
 	/**
 	 * Sets a unit of the date on the wall clock of this instance's timezone (mutates and returns this
@@ -258,8 +262,8 @@ declare class KkDate {
 	 * A template without any token throws. Unbracketed token letters are
 	 * interpreted — always bracket literal words. `hh` and `h` add AM or PM at the end when there is no `A` or `a`.
 	 *
-	 * The result is a text, except for the templates 'X' and 'x' alone: they give numbers, also when TypeScript only
-	 * knows that the template is some string.
+	 * The result is a text, except for the templates 'X' and 'x' alone: they give numbers. When TypeScript only knows that
+	 * the template is some string, it is `string | number`: `String(date.format(template))` is a text in any case.
 	 * @param template - Format template (null returns ISO 8601 with timezone offset; the constructor reads it)
 	 * @example
 	 * date.format('YYYY-MM-DD')       // → "2024-01-15"
@@ -271,8 +275,8 @@ declare class KkDate {
 	 * date.format('[ts] X')           // → "ts 1705303800"  (in-template: string)
 	 * date.format()                   // → "2024-01-15T10:30:00+03:00"
 	 */
-	format(template: 'X' | 'x'): number;
-	format(template?: KkDate.FormatType | null): string;
+	format(template?: null): string;
+	format<Template extends KkDate.FormatType>(template: Template | null | undefined): KkDate.Printed<Template>;
 
 	/**
 	 * Configures this instance: how it is displayed and calculates. The instant stays the same
@@ -567,6 +571,29 @@ declare namespace KkDate {
 		| 'YYYY-MM-DD HH:mm:ss.SSS'
 		| 'YYYY-MM-DDTHH:mm:ssZ'
 		| (string & {});
+
+	/**
+	 * What format() returns for a template: a number for 'X' and 'x' alone, either for a string that can be one of them,
+	 * and a text for all others
+	 */
+	type Printed<Template> = Template extends 'X' | 'x'
+		? number
+		: 'X' extends Template
+			? string | number
+			: 'x' extends Template
+				? string | number
+				: string;
+
+	/**
+	 * What diff_range() returns for a template: a list of what format() gives, all of one type
+	 */
+	type PrintedList<Template> = Template extends 'X' | 'x'
+		? number[]
+		: 'X' extends Template
+			? string[] | number[]
+			: 'x' extends Template
+				? string[] | number[]
+				: string[];
 
 	/**
 	 * Week start day (0 = Sunday, 1 = Monday, etc.)

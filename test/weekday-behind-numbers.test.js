@@ -153,6 +153,89 @@ describe('the weekday behind a date in numbers', () => {
 	});
 });
 
+// (with its timezone behind the time, it was invalid, unlike behind a date with the name of its month)
+describe('the weekday behind the timezone of a time', () => {
+	const DATES = ['2024-08-23', '23.08.2024', '23-08-2024', '2024/08/23', '20240823', '23.8.2024'];
+	// hours ahead of UTC
+	const ZONES = {
+		' +03:00': 3,
+		'+03:00': 3,
+		' +0300': 3,
+		' +03': 3,
+		' -0530': -5.5,
+		' UTC': 0,
+		' Z': 0,
+		Z: 0,
+		' GMT': 0,
+		' GMT+3': 3,
+		' UTC-05:30': -5.5,
+		' EST': -5,
+		' PDT': -7,
+	};
+	const LANGUAGES = ['tr', 'en', 'de', 'fr', 'ru', 'ar', 'ja', 'vi', 'nl', 'sk'];
+
+	test('is read in every notation, and compared when the parse is strict', () => {
+		kk_date.config({ timezone: 'Asia/Kathmandu' });
+		const wrong = [];
+		for (const locale of LANGUAGES) {
+			kk_date.config({ locale });
+			const nameOf = (day) => new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(Date.UTC(2024, 7, day));
+			for (const date of DATES) {
+				for (const [zone, hours] of Object.entries(ZONES)) {
+					for (const [time, minutes] of [
+						['10:30', 630],
+						['10:30:00', 630],
+						['2:30 PM', 870],
+					]) {
+						if (time.endsWith('M') && zone[0] !== ' ') {
+							continue; // ("2:30 PMZ" is written by nobody)
+						}
+						const expected = new Date(Date.UTC(2024, 7, 23) + (minutes - hours * 60) * 60000).toISOString();
+						for (const sign of ['', ',']) {
+							const textOf = (day) => `${date} ${time}${zone}${sign} ${nameOf(day)}`;
+							const answers = [read(textOf(23)), read(textOf(23), { strict: true }), read(textOf(22), { strict: true })];
+							if (answers.join() !== [expected, expected, INVALID].join()) {
+								wrong.push([locale, textOf(23), ...answers]);
+							}
+						}
+					}
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
+	});
+
+	test('can be in front of the time as well', () => {
+		kk_date.config({ locale: 'tr' });
+		for (const date of DATES) {
+			for (const [zone, hours] of Object.entries(ZONES)) {
+				const text = `${date} Cuma 10:30${zone}`;
+				expect([text, read(text)]).toEqual([text, new Date(Date.UTC(2024, 7, 23, 10, 30) - hours * 3600000).toISOString()]);
+				expect([text, read(text.replace('Cuma', 'Salı'), { strict: true })]).toEqual([text, INVALID]);
+			}
+			// (a wrong one is only a contradiction where the numbers can be another date)
+			const wrong = [`${date} Salı 10:30`, `${date} 10:30 Salı`];
+			expect([date, ...wrong.map((text) => read(text))]).toEqual([date, ...Array(2).fill(date.includes('/') ? INVALID : AT_TEN)]);
+		}
+	});
+
+	test('a name that begins like a timezone is a name, and another word is none', () => {
+		kk_date.config({ locale: 'nl' });
+		expect([read('2024-08-24 10:30 Zaterdag'), read('2024-08-24 10:30 Z Zaterdag')]).toEqual(Array(2).fill(iso(2024, 7, 24, 10, 30)));
+		kk_date.config({ locale: 'en' });
+		for (const text of [
+			'2024-08-23 10:30 +03:00 meeting',
+			'2024-08-23 10:30 CEST Friday',
+			'2024-08-23 10:30 +15:00 Friday',
+			'2024-08-23 10:30 UTC Friday Monday',
+		]) {
+			expect([text, read(text)]).toEqual([text, INVALID]);
+		}
+		// with slashes, it has to be right in any case
+		expect([read('08/23/2024 10:30 UTC Friday'), read('08/23/2024 10:30 UTC Monday')]).toEqual([AT_TEN, INVALID]);
+	});
+});
+
 describe('what is no weekday', () => {
 	test.each([
 		// names of other languages: short ones are everyday words elsewhere

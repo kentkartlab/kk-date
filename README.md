@@ -11,8 +11,8 @@
 A fast and exact date library for JavaScript: it reads, formats, compares and calculates with dates, in every timezone, and
 is right also on the days when the clocks change. No dependencies, no plugins, no timezone files to load.
 
-- **🎯 Right when the clocks change** - No wrong answer around 1,042 changes of the clocks in all timezones, where Moment.js, Day.js and Luxon have
-  some: [see the examples](#when-the-clocks-change)
+- **🎯 Right when the clocks change** - The same results as `Temporal`, JavaScript's new standard, around all 1,042 changes of the clocks from
+  2024 to 2027. Moment.js, Day.js and Luxon have differences: [see the examples](#when-the-clocks-change)
 <!-- BENCH:readme-why -->
 - **⚡ Fast** - The fastest library, or within 5% of it, in 32 of 32 single operations and 4 of 4 sequential scenarios of our benchmarks
 <!-- /BENCH:readme-why -->
@@ -82,28 +82,31 @@ date.format('YYYY-MM-DD');                // '2026-12-22'
 
 ## When the Clocks Change
 
-A day then has 23 or 25 hours, and some times do not exist or occur twice. In 2026:
+When the clocks move forward or back, a day can be shorter or longer than 24 hours. Some local times are skipped, others happen twice. In 2026:
 
 | On the clocks there | Right | kk-date | Luxon | Moment.js | Day.js |
 |---|---|---|---|---|---|
-| Berlin: a meeting on 15 January at 09:00, six months later | 15 July, 09:00 | ✅ | ✅ | ✅ | ❌ 10:00 |
-| Cairo: 23 April at 00:00, a day later (this midnight is skipped) | 24 April, 01:00 | ✅ | ✅ | ❌ 23 April, 23:00 | ❌ prints 00:00 |
-| Cairo: 23 April at 23:30, an hour later | 24 April, 01:30 | ✅ | ✅ | ✅ | ❌ prints 00:30 |
-| Santiago: the start of 6 September | 01:00 | ✅ | ✅ | ❌ prints 00:00 | ❌ prints 00:00 |
+| Berlin: a meeting on 15 January at 09:00, six months later | 15 July, 09:00 +02:00 | ✅ | ✅ | ✅ | ❌ 09:00 +01:00 |
+| Cairo: 23 April at 00:00, a day later (this midnight is skipped) | 24 April, 01:00 +03:00 | ✅ | ✅ | ❌ 00:00 +03:00 | ❌ 00:00 +02:00 |
+| Cairo: 23 April at 23:30, an hour later | 24 April, 01:30 +03:00 | ✅ | ✅ | ✅ | ❌ 00:30 +02:00 |
+| Santiago: the start of 6 September | 6 September, 01:00 -03:00 | ✅ | ✅ | ❌ 00:00 -04:00 | ❌ 00:00 -04:00 |
 
-("prints": the instant is right, but the library prints a time that was never on the clocks there.)
+A cell with ❌ is what the library prints. The offset counts: `09:00 +01:00` is 10:00 on the clocks of Berlin in July.
 
-And these are the wrong answers around every change of the clocks from 2024 to 2027, in all timezones, of 59,394 for each calculation:
+We compared the date, time and offset each library prints with those of `Temporal`, every half hour around all 1,042 changes of the clocks from 2024 to
+2027, in every timezone. So many of these changes have a difference near them:
 
 | | kk-date | Luxon | Moment.js | Day.js |
 |---|---|---|---|---|
-| An hour later | **0** | 0 | 0 | 2,084 |
-| A day later | **0** | 0 | 1,044 | 50,016 |
-| The start of the day | **0** | 56 | 210 | 1,617 |
+| An hour later | **0** | 0 | 0 | 1,042 |
+| A day later | **0** | 0 | 520 | 1,042 |
+| The start of the day | **0** | 8 | 30 | 163 |
 
-What is right says `Temporal`, the new standard of JavaScript. Counted by [a script](benchmarks/clock-changes.js) with Luxon 3.7, Moment.js 2.31 with
-Moment Timezone 0.6 and Day.js 1.11 in Node.js 26, in the system timezone UTC (Day.js has other numbers in others). The rules are in the
-[Timezone Guide](docs/TIMEZONE-GUIDE.md).
+This does not say how often a library gives another result in everyday use. A day later, Day.js nearly always shows the right time, but with the offset
+from before the change.
+
+Counted by [a script](benchmarks/clock-changes.js) with Luxon 3.7, Moment.js 2.31 with Moment Timezone 0.6 and Day.js 1.11 in Node.js 26.2, with the
+timezone data 2026b and the system timezone UTC (Day.js has other numbers in others). The rules are in the [Timezone Guide](docs/TIMEZONE-GUIDE.md).
 
 ## Documentation
 

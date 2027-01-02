@@ -145,6 +145,7 @@ These lines do not compile any more:
 |------|------------|
 | `new kk_date(maybe)` with `maybe: string \| undefined` | `maybe === undefined ? new kk_date() : new kk_date(maybe)`. It compiled, and threw `'Invalid Date'` |
 | `const labels: Record<kk_date.TimeUnit, string>`, or a `switch` over all units | Add `quarters` and `milliseconds` |
+| `const text: string = date.format(template)` with `template: string`, and the same for `diff_range()` | `String(date.format(template))`. The template can be `'X'`, which gives a number |
 | `const list: string[] = date.diff_range(end, 'days', 'X')` | `number[]`, which it always was |
 | `date.temp_config.timezone = 'Asia/Tokyo'` | `date.tz('Asia/Tokyo')` |
 | A `kk_date.DurationResult` written by hand | Add `asQuarters()` and `valueOf()` |

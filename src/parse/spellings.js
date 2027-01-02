@@ -320,6 +320,8 @@ function withFullYear(text) {
 }
 
 module.exports = {
+	OFFSET_SRC,
+	US_ZONE_SRC,
 	otherSpelling,
 	withIdBehind,
 	withRemarkBehind,

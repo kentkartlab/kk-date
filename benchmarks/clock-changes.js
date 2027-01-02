@@ -1,6 +1,7 @@
 /**
- * How often a library is wrong next to a change of the clocks: every change of all timezones in four years, and the calculations people do most. The
- * right answer is that of Temporal. Each calculation starts from an instant, as a time on the clocks can occur twice. Only changes count in which the timezone data of Moment.js, which it has with it, agree with those of the engine.
+ * Near how many changes of the clocks a library differs from Temporal: every change of all timezones in four years, and the calculations people do
+ * most. What is compared is the date, the time and the offset each prints. Each calculation starts from an instant, as a time on the clocks can occur
+ * twice. Only changes count in which the timezone data of Moment.js, which it has with it, agree with those of the engine.
  *
  * Usage: node benchmarks/clock-changes.js. (test/clock-changes-in-four-libraries.test.js takes its parts)
  */
@@ -15,6 +16,7 @@ dayjs.extend(require('dayjs/plugin/timezone'));
 const [FROM, TO] = [Date.UTC(2024, 0, 1), Date.UTC(2028, 0, 1)];
 const HOUR = 3600000;
 const PRINTED = 'YYYY-MM-DD HH:mm Z';
+const PRINTED_TIME = 'YYYY-MM-DD HH:mm'.length;
 
 /** The instants at which the offset of a timezone changes, to the minute. */
 function changesOf(zone) {
@@ -66,44 +68,57 @@ function right(ms, zone, [amount, unit]) {
 /**
  * @param {Function} KkDate
  * @param {string[]} zones
- * @returns {{changes: number, counts: Object<string, Object<string, number>>, examples: Object<string, string>}} counts: wrong answers by calculation and
- * library, and how many were asked for; examples: the first wrong one of each
+ * @returns {{changes: number, asked: number, counts: Object<string, Object<string, {changes: number, results: number, times: number}>>,
+ * examples: Object<string, string>}} asked: results of each calculation; counts, by calculation and library: the changes with a difference near them,
+ * the results that differ (the same fault has one every half hour), and those of them with another date or time, not only another offset; examples:
+ * the first one of each
  */
-function wrongAnswers(KkDate, zones) {
+function differences(KkDate, zones) {
 	const libraries = Object.entries(librariesWith(KkDate));
-	const counts = Object.fromEntries(Object.keys(CALCULATIONS).map((name) => [name, { asked: 0 }]));
+	const noCounts = () => Object.fromEntries(libraries.map(([library]) => [library, { changes: 0, results: 0, times: 0 }]));
+	const counts = Object.fromEntries(Object.keys(CALCULATIONS).map((name) => [name, noCounts()]));
 	const examples = {};
 	let changes = 0;
+	let asked = 0;
 	for (const zone of zones) {
 		for (const change of changesOf(zone)) {
 			changes++;
+			const found = new Set();
 			// every half hour from a day before the change until three hours after it
 			for (let ms = change - 25 * HOUR; ms <= change + 3 * HOUR; ms += HOUR / 2) {
+				asked++;
 				for (const [name, calculation] of Object.entries(CALCULATIONS)) {
 					const expected = right(ms, zone, calculation);
-					counts[name].asked++;
 					for (const [library, answer] of libraries) {
 						const given = answer(ms, zone, calculation);
-						counts[name][library] = (counts[name][library] ?? 0) + (given === expected ? 0 : 1);
-						if (given !== expected) {
-							examples[`${library}, ${name}`] ??=
-								`${zone} ${shown(Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone))}: ${given}, not ${expected}`;
+						if (given === expected) {
+							continue;
 						}
+						const count = counts[name][library];
+						count.results++;
+						count.times += given.slice(0, PRINTED_TIME) === expected.slice(0, PRINTED_TIME) ? 0 : 1;
+						const key = `${library}, ${name}`;
+						count.changes += found.has(key) ? 0 : 1;
+						found.add(key);
+						examples[key] ??= `${zone} ${shown(Temporal.Instant.fromEpochMilliseconds(ms).toZonedDateTimeISO(zone))}: ${given}, not ${expected}`;
 					}
 				}
 			}
 		}
 	}
-	return { changes, counts, examples };
+	return { changes, asked, counts, examples };
 }
 
 if (require.main === module) {
-	const { changes, counts, examples } = wrongAnswers(require(require('./package')), Intl.supportedValuesOf('timeZone'));
-	console.log(
-		`${changes} changes of the clocks, 2024 to 2027. Node.js ${process.versions.node}, timezone data ${process.versions.tz}. Wrong answers:`,
-	);
-	console.table(counts);
+	const { changes, asked, counts, examples } = differences(require(require('./package')), Intl.supportedValuesOf('timeZone'));
+	const versions = ['luxon', 'moment', 'moment-timezone', 'dayjs'].map((name) => `${name} ${require(`${name}/package.json`).version}`);
+	console.log(`${changes} changes of the clocks, 2024 to 2027, and ${asked} results of each calculation.
+Node.js ${process.versions.node}, timezone data ${process.versions.tz} (Moment Timezone: ${moment.tz.dataVersion}), system timezone ${Intl.DateTimeFormat().resolvedOptions().timeZone}, ${versions.join(', ')}.
+Changes with a difference from Temporal near them, results that differ, and those with another date or time:`);
+	const cell = ({ changes: near, results, times }) => `${near} (${results}, ${times})`;
+	const row = (count) => Object.fromEntries(Object.entries(count).map(([library, numbers]) => [library, cell(numbers)]));
+	console.table(Object.fromEntries(Object.entries(counts).map(([name, count]) => [name, row(count)])));
 	console.log(examples);
 }
 
-module.exports = { librariesWith, right, wrongAnswers };
+module.exports = { librariesWith, right, differences };
