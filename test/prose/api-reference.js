@@ -421,6 +421,11 @@ module.exports = [
 		behind(WITH_TIME, [onlyLoose(TIME), (text) => readAs(text.replace('.', ''), { strict: true }) === `${TIME}:00.000`]),
 	],
 	[
+		"or else that of the date (`'2024年8月23日 (一)'`, a Monday), as they are numbers everywhere else: `'2024-08-23 (一)'`.",
+		onlyLoose('2024-08-23'),
+		[strict('2024-08-23'), inLocale('ja', strict('2024-08-23')), inLocale('zh', onlyLoose('2024-08-23'))],
+	],
+	[
 		"`'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid, and so is `'2024-08-23 10:30 +03:00 (-4:00)'`.",
 		...Array(3).fill(onlyLoose('2024-08-23 07:30')),
 	],

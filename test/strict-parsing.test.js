@@ -605,6 +605,90 @@ describe('strict: a weekday in parentheses', () => {
 			expect([locale, ...answers]).toEqual([locale, ...days.flatMap((day) => [`${date}-${day} 10:30:00`, 'Invalid Date'])]);
 		}
 	});
+
+	// ("(週一)" and "(周一)" were compared, and "(一)" was a remark, which is how most people write it. Intl prints it with { weekday: 'narrow' })
+	describe('of one sign', () => {
+		const DAYS = [19, 20, 21, 22, 23, 24, 25]; // of August 2024, from a Monday on
+		const signsOf = (locale) => {
+			const { format } = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
+			return DAYS.map((day) => format(Date.UTC(2024, 7, day)));
+		};
+		const NOTATIONS = [
+			(day, name) => `2024-08-${day} (${name})`,
+			(day, name) => `2024/08/${day}（${name}）`,
+			(day, name) => `2024/8/${day}(${name}) 10:30`,
+			(day, name) => `${day}.08.2024 ( ${name} )`,
+			(day, name) => `2024-08-${day} (${name}, 10)`,
+			(day, name) => `2024-08-${day} 10:30 +08:00 (${name})`,
+			(day, name) => `2024年8月${day}日 (${name})`,
+			(day, name) => `2024年8月${day}日（${name}） 10:30`,
+		];
+		/** [text, whether it is valid, and with strict] for each day next to each sign */
+		const answers = (notations, signs) =>
+			DAYS.flatMap((day) =>
+				signs.flatMap((name) =>
+					notations.map((textOf) => [
+						textOf(day, name),
+						outcome(textOf(day, name)) !== 'Invalid Date',
+						outcome(textOf(day, name), STRICT) !== 'Invalid Date',
+					]),
+				),
+			);
+		const expected = (notations, signs, isRight) =>
+			DAYS.flatMap((day, i) => signs.flatMap((name, j) => notations.map((textOf) => [textOf(day, name), true, isRight(i, j)])));
+
+		test.each(['zh', 'zh-Hant', 'zh-HK', 'zh-TW', 'yue', 'ja', 'ko'])('in the global language: %s', (locale) => {
+			kk_date.config({ locale, timezone: 'UTC' });
+			const signs = signsOf(locale);
+			expect(new Set(signs).size).toBe(7);
+			expect(signs.every((name) => name.length === 1)).toBe(true);
+			expect(answers(NOTATIONS, signs)).toEqual(expected(NOTATIONS, signs, (i, j) => i === j));
+		});
+
+		test('in that of the date, with the other short names of Chinese', () => {
+			const notations = NOTATIONS.slice(-2);
+			for (const locale of ['en', 'tr', 'ko', 'de']) {
+				kk_date.config({ locale, timezone: 'UTC' });
+				for (const signs of [signsOf('zh'), signsOf('zh').map((name) => `週${name}`), signsOf('zh').map((name) => `周${name}`), signsOf('ja')]) {
+					expect(answers(notations, signs)).toEqual(expected(notations, signs, (i, j) => i === j));
+				}
+			}
+		});
+
+		test('everywhere else, they are a number', () => {
+			const numbers = signsOf('zh').slice(0, 6);
+			for (const [locale, notations] of [
+				['en', NOTATIONS.slice(0, 6)],
+				['tr', NOTATIONS.slice(0, 6)],
+				['ko', NOTATIONS.slice(0, 6)],
+				['ja', NOTATIONS], // (also in "2024年8月23日 (一)", which is Japanese there)
+			]) {
+				kk_date.config({ locale, timezone: 'UTC' });
+				expect(answers(notations, numbers)).toEqual(expected(notations, numbers, () => true));
+			}
+			// (and these are none in Chinese either)
+			kk_date.config({ locale: 'zh' });
+			const others = ['七', '八', '十', '一二', '一/五', '上', '休', '1', '一, 二', '第一'];
+			expect(answers(NOTATIONS.slice(0, 1), others)).toEqual(expected(NOTATIONS.slice(0, 1), others, () => true));
+		});
+	});
+
+	// (the month was looked for in the English text that is read in the place of some dates: "Ağustos" had become "August", and "(Pzt)" was a remark)
+	test('a short name in the language of the month, in every order of the date and with a timezone', () => {
+		for (const [text, wrong, right] of [
+			['23 Ağustos 2024', 'Pzt', 'Cum'],
+			['Ağustos 23, 2024', 'Pzt', 'Cum'],
+			['Ağustos 23, 2024 10:30', 'Pzt', 'Cum'],
+			['Ağustos 23, 2024 10:30 UTC', 'Pzt', 'Cum'],
+			['sierpnia 23, 2024', 'wt', 'pt'],
+			['23 août 2024 à 10:30', 'lun', 'ven'],
+		]) {
+			expect(outcome(text)).toMatch(/^2024-08-23/);
+			expect([wrong, outcome(`${text} (${wrong})`, STRICT)]).toEqual([wrong, 'Invalid Date']);
+			expect([right, outcome(`${text} (${right})`, STRICT)]).toEqual([right, outcome(text)]);
+			expect([wrong, outcome(`${text} (${wrong})`)]).toEqual([wrong, outcome(text)]);
+		}
+	});
 });
 
 // What the name of a day in a second language is worth depends on the text, and not on the language that happens to be set

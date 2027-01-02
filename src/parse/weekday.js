@@ -45,6 +45,8 @@ const COLON_AT_END_REGEX = /: ?$/;
 const COMMENT_REGEX = /\(([^()]{1,64})(?:\)|$)/g;
 // "(GMT+03:00)" and "(Central European Summer Time)" of Date#toString(), and "(5)": no need to look for them in all languages
 const NO_WEEKDAY_REGEX = /\d:|[+/]|\btime$|^\d+$/i;
+// "(一)" and "(週一)" are short for 星期一, Monday in Chinese. In Japanese, they are the first part of something, and "once a week"
+const CHINESE_SIGN_REGEX = /^週?([日一二三四五六])$/;
 
 // What a word says about a weekday
 const UNKNOWN = 0;
@@ -295,11 +297,30 @@ function isWeekdayInComment(name, languagesOfDate) {
 }
 
 /**
+ * The whole name of a weekday Chinese writes with one sign: "2024-08-23 (五)". Only where the global language is Chinese, or the date is written as in
+ * Chinese ("2024年8月23日 (五)") and not as in the global language, which can be Japanese.
+ *
+ * @param {string} name
+ * @param {() => string[]} languagesOfDate - see isWeekdayInComment()
+ * @returns {string} every other name as it is
+ */
+function withWholeName(name, languagesOfDate) {
+	const sign = CHINESE_SIGN_REGEX.exec(name)?.[1];
+	if (sign === undefined) {
+		return name;
+	}
+	const whole = `星期${sign}`;
+	const isIn = (language) => languageTable(language).weekdaySets.has(whole);
+	const own = languageOfParse();
+	return isIn(own) || (!languagesOfDate().includes(own) && languagesOfDate().some(isIn)) ? whole : name;
+}
+
+/**
  * Whether a comment in parentheses is the name of a weekday other than that of the date: "2024-08-23 (Monday)", "2024. 1. 2. (수)". Something
  * else can be behind a comma ("(Monday, holiday)"), but two weekdays are a remark.
  *
  * @param {string} comments - see splitComments() in text-rules.js
- * @param {string} text - without them
+ * @param {string} text - without them, in its language
  * @param {number} year
  * @param {number} month - 1-12
  * @param {number} day
@@ -314,7 +335,7 @@ function hasWrongWeekdayInComment(comments, text, year, month, day) {
 	};
 	// ("10:30 (EST)" has a timezone, and no Saturday of Gusii)
 	return [...withOwnWords(comments, /\d:\d\d/.test(text)).matchAll(COMMENT_REGEX)].some(([, comment]) => {
-		const parts = comment.split(',').map((part) => part.trim());
+		const parts = comment.split(',').map((part) => withWholeName(part.trim(), languagesOfDate));
 		const names = parts.filter((name) => isWeekdayInComment(name, languagesOfDate));
 		if (names.length !== 1) {
 			return false;
@@ -325,4 +346,4 @@ function hasWrongWeekdayInComment(comments, text, year, month, day) {
 	});
 }
 
-module.exports = { namesWrongWeekday, hasWrongWeekdayInComment };
+module.exports = { namesWrongWeekday, hasWrongWeekdayInComment, withWholeName };

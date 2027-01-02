@@ -391,8 +391,9 @@ is written shorter than its format, `'2:30 pm'` for `hh:mm`, unless it is `stric
   An abbreviation of up to three plain letters can also be an everyday word, as in `'Son tarih: 2024-01-05'`, `'Due to 2024-01-05'`, `'(min)'` and
   `'(to)'`. Next to other words in front of the date, it counts when a comma follows, and right in front of the date when it is one of the global
   language or of English: `'Meeting Mon 2024-01-05'`, with two letters only behind a colon (`'Termin: Mo 05.01.2024'`). In parentheses it counts
-  in these two languages, in that of the month (`'23 août 2024 10:30 (sam)'`), and with its period (`'(sam.)'`). What is the whole name of a day in
-  some language, like `joi` in Romanian, always counts in parentheses and behind a colon.
+  in these two languages, in that of the month (`'23 août 2024 10:30 (sam)'`), and with its period (`'(sam.)'`). The signs with which Chinese writes
+  its days count where the global language is Chinese, or else that of the date (`'2024年8月23日 (一)'`, a Monday), as they are numbers everywhere else:
+  `'2024-08-23 (一)'`. What is the whole name of a day in some language, like `joi` in Romanian, always counts in parentheses and behind a colon.
   Nor can the text contradict its own offset: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and `'2024-08-23 10:30 +03:00 (GMT+15)'` are invalid,
   and so is `'2024-08-23 10:30 +03:00 (-4:00)'`. Without `strict`, the one in parentheses is skipped, like every other remark there. So are names
   (`'(EST)'`, `'(UTC)'`) and what can be something else (`'(+1)'`).

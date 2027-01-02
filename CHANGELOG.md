@@ -338,7 +338,8 @@ text, check this list.**
   `'America/St_Johns 2024-01-05 09:05'` were invalid on most days, because `Son`, `to`, `Paz` and `St` are the abbreviation of a weekday in
   some language. The name of a wrong weekday still is (`'Meeting Mon 5 January 2024'`).
 - **It compares a weekday between parentheses, too**: `'2024-08-23 (Monday)'` was valid for a Friday, and `'2024. 1. 2. (수)'`, as `Intl`
-  writes a Wednesday in Korean, for a Tuesday. Everything else there is still a remark (`'(week 32)'`, `'(min)'`).
+  writes a Wednesday in Korean, for a Tuesday. So was `'2024-08-23 (一)'` with Chinese as the global language, where it says Monday. Everything else
+  there is still a remark (`'(week 32)'`, `'(min)'`).
 - **It compares an offset between parentheses with the one of the text**: `'2024-08-23 10:30 +03:00 (GMT-04:00)'` and
   `'2024-08-23 10:30 +03:00 (GMT+15)'` were valid, also with the offset alone (`'(-4:00)'`). They still are without `strict`. Names there
   are remarks (`'(EST)'`).

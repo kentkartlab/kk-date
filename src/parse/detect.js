@@ -337,7 +337,7 @@ function parseLooseText(kk, text) {
 	lastEnglish = null;
 	const read = readLooseText(text, named, first);
 	if (read !== null) {
-		assignDate(kk, lastEnglish ?? text, read);
+		assignDate(kk, lastEnglish ?? text, read, text);
 		lastWords = null; // (parseWords() can have read the date alone on the way)
 		return;
 	}
@@ -535,11 +535,12 @@ function withoutOrdinalSuffix(text) {
  * ISO 8601 with an offset) it is an instant the global timezone never changes, else a wall clock.
  *
  * @param {KkDate} kk
- * @param {string} text - as it was written
+ * @param {string} text - as it was written, or the English text withEnglishDate() has made of it
  * @param {DateText} read
+ * @param {string} [source] - as it was written
  */
-function assignDate(kk, text, read) {
-	if (isStrictParse() && !namesRealDate(text, read)) {
+function assignDate(kk, text, read, source = text) {
+	if (isStrictParse() && !namesRealDate(text, read, source)) {
 		noteMismatch();
 	}
 	if (read.offset === null) {

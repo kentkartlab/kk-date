@@ -160,7 +160,7 @@ describe('a weekday', () => {
 			...refused('tr', ['05/08/2024 Pazartesi', '05/08/2024 (Pazartesi)', '(Pazartesi) 05/08/2024', '05/08/2024 14:30 (Pzt)', '05/08/2024 (Monday)']),
 			// 3 January 2024 was a Wednesday, and 1 March a Friday
 			...refused('en', ['3/1/2024 (Wed)', '3/1/2024 (Çarşamba)', '3/1/2024 (周三)', '3/1/2024（週三）', '3/1/2024（周三）']),
-			...refused('zh-HK', ['3/1/2024（週三）']),
+			...refused('zh-HK', ['3/1/2024（週三）', '3/1/2024 (週三)', '3/1/2024 (三)', '3/1/2024（三）']),
 			['en', '3/1/2024 (Fri)', '2024-03-01 00:00'],
 			['tr', '3/1/2024 (Cuma)', '2024-03-01 00:00'],
 			// (with another word, it does not: nobody writes this)

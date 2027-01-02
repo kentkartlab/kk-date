@@ -486,6 +486,7 @@ module.exports = [
 		[AUGUST, strict(X)],
 		['2024-01-02', strict(X), is('수', () => show('ko', 'ddd', '2024-01-03'))],
 	],
+	["So was `'2024-08-23 (一)'` with Chinese as the global language, where it says Monday.", inLocale('zh', [AUGUST, strict(X)])],
 	["Everything else there is still a remark (`'(week 32)'`, `'(min)'`).", ...Array(2).fill(behind(`${AUGUST} `, strict(AUGUST)))],
 	[
 		"`'to 13 avg. 2024'` (Tuesday in Slovenian) and `'su, 14 prosinca 2024'` (Saturday in Croatian) were invalid.",

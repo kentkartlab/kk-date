@@ -25,7 +25,7 @@ const {
 } = require('../locale/names');
 const { isOfToday, isAfterChrist, isOtherEra } = require('../locale/eras');
 const { isWhiteSpaceCode, wallClockOfText } = require('./date-text');
-const { namesWrongWeekday, hasWrongWeekdayInComment } = require('./weekday');
+const { namesWrongWeekday, hasWrongWeekdayInComment, withWholeName } = require('./weekday');
 const { namesOtherOffset, namesOtherTimezone } = require('./zone-remark');
 const { periodIn, periodNamed } = require('./word-order');
 const { hasOwnPeriod } = require('./capture');
@@ -992,11 +992,12 @@ function missingInPart(text, { month, monthIndex, numbers, lengths, positions, m
  * Whether the date a text names is on the weekday it names, and has an offset a timezone can have, at most 14 hours like in isValid(), and no other
  * one in parentheses. And whether its month is certain. (Every parse asks whether the date exists, see checkDay() in capture.js.)
  *
- * @param {string} text - as it was written
+ * @param {string} text - as it was written, or in English when all its words belong to the date
  * @param {DateText} read
+ * @param {string} source - as it was written
  * @returns {boolean}
  */
-function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes, hasTwoMonths }) {
+function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMinutes, hasTwoMonths }, source) {
 	if (hasTwoMonths || (offset !== null && (Math.abs(offset) > MAX_OFFSET || offsetMinutes > 59))) {
 		return false;
 	}
@@ -1008,7 +1009,9 @@ function namesRealDate(text, { iso, numbers, year, month, day, offset, offsetMin
 	if (offset !== null && namesOtherOffset(comments, offset)) {
 		return false;
 	}
-	return !namesWrongWeekday(plain, year, month, day) && !(comments !== '' && hasWrongWeekdayInComment(comments, plain, year, month, day));
+	return (
+		!namesWrongWeekday(plain, year, month, day) && !(comments !== '' && hasWrongWeekdayInComment(comments, withoutComments(source), year, month, day))
+	);
 }
 
 // A date with slashes whose first two numbers can both be the month. (Not "1/01/2024", which is the same day in both orders)
@@ -1071,7 +1074,7 @@ function isMonthUnclear(text) {
 	}
 	// (a short word in plain letters is a day only in the global language and in English: "(so)". The rare ones are not asked for theirs)
 	const daysOf = (name) => ownWeekdays(name, false) || (/[^ -~]|.{5}/.test(name) && isCommonName(name) ? weekdaysOfName(name) : 0);
-	const days = comments.split(/[(),]/).reduce((all, name) => all | daysOf(name.trim()), 0);
+	const days = comments.split(/[(),]/).reduce((all, name) => all | daysOf(withWholeName(name.trim(), () => [])), 0);
 	return isOn(days, day, month) && !isOn(days, month, day);
 }
 
